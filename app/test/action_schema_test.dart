@@ -27,7 +27,7 @@ void main() {
         'kind': 'select',
         'optionsSource': '/api/obs/scenes',
         'visibleWhen': {
-          'operation': ['setScene']
+          'operation': ['setScene'],
         },
       },
     ],
@@ -38,8 +38,10 @@ void main() {
     expect(obs.stateful, isTrue);
     expect(obs.stateEvent, 'ReceiveObsState');
     expect(obs.fields, hasLength(2));
-    expect(obs.fields.first.options.map((o) => o.value),
-        ['setScene', 'toggleRecord']);
+    expect(obs.fields.first.options.map((o) => o.value), [
+      'setScene',
+      'toggleRecord',
+    ]);
   });
 
   test('valores padrão de um botão novo', () {
@@ -68,10 +70,11 @@ void main() {
   test('catálogo embutido cobre os tipos dos servidores antigos', () {
     final types = fallbackActionCatalog.map((s) => s.type).toSet();
     expect(
-        types,
-        containsAll([
-          'hotkey', 'launch_app', 'media', 'mixer', 'multi', 'discord', //
-          'obs', 'soundboard', 'tuya', 'open_profile', 'back',
-        ]));
+      types,
+      containsAll([
+        'hotkey', 'launch_app', 'media', 'mixer', 'multi', 'discord', //
+        'obs', 'soundboard', 'tuya', 'open_profile', 'back',
+      ]),
+    );
   });
 }

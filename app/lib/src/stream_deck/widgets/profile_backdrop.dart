@@ -33,14 +33,14 @@ class ProfileBackdrop extends StatelessWidget {
     final decoration = start == null
         ? null
         : (end != null && end.toARGB32() != start.toARGB32()
-            ? BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [start, end],
-                ),
-              )
-            : BoxDecoration(color: start));
+              ? BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [start, end],
+                  ),
+                )
+              : BoxDecoration(color: start));
     final image = current.backgroundImageBase64;
     return Stack(
       fit: StackFit.expand,

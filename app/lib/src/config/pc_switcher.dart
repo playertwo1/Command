@@ -168,9 +168,7 @@ Widget _buildPcSwitcherTile({
         dense: true,
         onTap: onTap,
         leading: Icon(
-          isCurrent
-              ? Icons.radio_button_checked
-              : Icons.radio_button_unchecked,
+          isCurrent ? Icons.radio_button_checked : Icons.radio_button_unchecked,
           color: isCurrent ? theme.colorScheme.primary : null,
         ),
         title: Wrap(
@@ -280,11 +278,7 @@ Future<void> showPcSwitcherSheet(
 
 /// Botão da barra do deck para trocar de PC. Só aparece com mais de um PC pareado.
 class PcMenuButton extends StatefulWidget {
-  const PcMenuButton({
-    super.key,
-    this.reachabilityController,
-    this.onSelectPc,
-  });
+  const PcMenuButton({super.key, this.reachabilityController, this.onSelectPc});
 
   final PcReachabilityController? reachabilityController;
   final Future<void> Function(SavedPc pc)? onSelectPc;

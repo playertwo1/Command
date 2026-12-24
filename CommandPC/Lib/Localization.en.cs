@@ -545,6 +545,59 @@ namespace Command.Lib
             ["Script encerrou com código {code}."] = "Script exited with code {code}.",
             ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
             ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
+            ["Permitir execução de scripts"] = "Allow script execution",
+            ["Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."] =
+                "Allow Command buttons to run scripts (.ps1, .py, .bat, .cmd) on this PC?\n\nEnable only if you trust your profiles and paired devices.",
+            ["Execução de scripts ativada neste PC."] = "Script execution enabled on this PC.",
+            ["Execução de scripts desativada neste PC."] = "Script execution disabled on this PC.",
+
+            // ---- Compartilhamento de perfis ----
+            ["Perfil inválido."] = "Invalid profile.",
+            ["Perfil não encontrado."] = "Profile not found.",
+            ["Código de compartilhamento inválido."] = "Invalid share code.",
+            ["Informe um código de perfil compartilhado."] = "Enter a shared profile code.",
+            ["O código do perfil é grande demais para importar."] = "The profile code is too large to import.",
+            ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Invalid format. The profile code must start with CMD1:.",
+            ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "The profile code is incomplete or corrupted. Copy or scan it again.",
+            ["O perfil compartilhado excede o limite máximo suportado."] = "The shared profile exceeds the maximum supported size.",
+
+            // ---- Ponte USB e Enviar para ----
+            ["Atalho \"Enviar para\" do Windows"] = "Windows \"Send to\" shortcut",
+            ["Não foi possível atualizar o atalho Enviar para."] = "Could not update the Send to shortcut.",
+            ["Enviar arquivos para o celular"] = "Send files to phone",
+            ["{count} arquivos enviados para o celular."] = "{count} files sent to the phone.",
+            ["Não foi possível enviar os arquivos para o celular."] = "Could not send the files to the phone.",
+
+            // ---- Monitor e Projecao ----
+            ["Monitor e Projeção"] = "Display & Projection",
+            ["Alterna o modo de projeção de tela (Win+P) ou ajusta o brilho de um monitor."] =
+                "Switches display projection mode (Win+P) or adjusts a monitor's brightness.",
+            ["Modo de projeção"] = "Projection mode",
+            ["Definir brilho"] = "Set brightness",
+            ["Projeção"] = "Projection",
+            ["Somente tela do PC"] = "PC screen only",
+            ["Duplicar"] = "Duplicate",
+            ["Estender"] = "Extend",
+            ["Somente segunda tela"] = "Second screen only",
+            ["Monitor (ex.: wmi:... ou ddc:1)"] = "Monitor (e.g. wmi:... or ddc:1)",
+            ["Brilho"] = "Brightness",
+
+            // ---- Variaveis do deck ----
+            ["Variável do deck"] = "Deck variable",
+            ["Define, incrementa ou alterna uma variável persistente usada em rótulos {{ vars.nome }} e condições."] =
+                "Sets, increments, or toggles a persistent variable used in {{ vars.name }} labels and conditions.",
+            ["Nome da variável"] = "Variable name",
+            ["ex.: modo_live"] = "e.g. live_mode",
+            ["Operação"] = "Operation",
+            ["Definir valor"] = "Set value",
+            ["Incrementar número"] = "Increment number",
+            ["Alternar booleano"] = "Toggle boolean",
+            ["Texto (string)"] = "Text (string)",
+            ["Número (number)"] = "Number (number)",
+            ["Booleano (bool)"] = "Boolean (bool)",
+            ["Valor"] = "Value",
+            ["ex.: 1, true ou Ao vivo"] = "e.g. 1, true or Live",
+            ["Incremento"] = "Increment",
 
             // ---- Ponte USB (ADB) ----
             ["Modo USB (ADB)"] = "USB Mode (ADB)",

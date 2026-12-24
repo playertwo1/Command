@@ -44,8 +44,9 @@ class MethodChannelNotificationMirrorAdapter
     implements NotificationMirrorPlatformAdapter {
   const MethodChannelNotificationMirrorAdapter();
 
-  static const MethodChannel _channel =
-      MethodChannel('command/notification_mirror');
+  static const MethodChannel _channel = MethodChannel(
+    'command/notification_mirror',
+  );
 
   bool get _isAndroid => !kIsWeb && Platform.isAndroid;
 
@@ -64,8 +65,9 @@ class MethodChannelNotificationMirrorAdapter
   Future<bool> openPermissionSettings() async {
     if (!_isAndroid) return false;
     try {
-      final opened =
-          await _channel.invokeMethod<bool>('openPermissionSettings');
+      final opened = await _channel.invokeMethod<bool>(
+        'openPermissionSettings',
+      );
       return opened == true;
     } on MissingPluginException {
       return false;
@@ -78,7 +80,9 @@ class MethodChannelNotificationMirrorAdapter
   Future<List<InstalledAndroidApp>> getInstalledApps() async {
     if (!_isAndroid) return const [];
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>('getInstalledApps');
+      final raw = await _channel.invokeMethod<List<dynamic>>(
+        'getInstalledApps',
+      );
       if (raw == null) return const [];
       final apps = <InstalledAndroidApp>[];
       for (final item in raw) {
@@ -86,8 +90,9 @@ class MethodChannelNotificationMirrorAdapter
           final pkg = item['packageName']?.toString().trim() ?? '';
           final label = item['appLabel']?.toString().trim() ?? '';
           final rawIcon = item['iconBytes'];
-          final iconBytes =
-              rawIcon is Uint8List && rawIcon.isNotEmpty ? rawIcon : null;
+          final iconBytes = rawIcon is Uint8List && rawIcon.isNotEmpty
+              ? rawIcon
+              : null;
           if (pkg.isNotEmpty) {
             apps.add(
               InstalledAndroidApp(
@@ -178,9 +183,9 @@ class NotificationMirroringService {
     NotificationMirrorPlatformAdapter? adapter,
     Future<SharedPreferences> Function()? prefsProvider,
     Future<SavedPc?> Function()? loadCurrentPc,
-  })  : _adapter = adapter ?? const MethodChannelNotificationMirrorAdapter(),
-        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance,
-        _loadCurrentPc = loadCurrentPc ?? PcStore.current;
+  }) : _adapter = adapter ?? const MethodChannelNotificationMirrorAdapter(),
+       _prefsProvider = prefsProvider ?? SharedPreferences.getInstance,
+       _loadCurrentPc = loadCurrentPc ?? PcStore.current;
 
   final NotificationMirrorPlatformAdapter _adapter;
   final Future<SharedPreferences> Function() _prefsProvider;

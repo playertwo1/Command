@@ -122,7 +122,7 @@ namespace Command.Services
                     endpoint.Mute = mute.Value;
 
                 var friendly = device.FriendlyName ?? string.Empty;
-                var idx = friendly.IndexOf("(");
+                var idx = friendly.IndexOf('(');
 
                 return new DeviceAudioState
                 {
@@ -136,14 +136,14 @@ namespace Command.Services
 
         public virtual bool DeviceExists(string id)
         {
-            _logger.LogDebug("Checking if mixer device exists {id}", id);
+            _logger.LogDebug("Checking if mixer device exists {Id}", id);
             using var device = _enumerator.GetDevice(id);
             return device != null;
         }
 
         public MixerEntity? FindOne(string id)
         {
-            _logger.LogDebug("Finding mixer by id {id}", id);
+            _logger.LogDebug("Finding mixer by id {Id}", id);
             using var device = _enumerator.GetDevice(id);
             if (device == null) return null;
             return new MixerEntity(new MixerMaster(device));

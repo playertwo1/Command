@@ -7,13 +7,11 @@ import android.net.Uri
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import androidx.annotation.RequiresApi
 
 /**
  * Quick Settings Tile do Command para disparar Wake-on-LAN, captura de tela ou Modo Trabalho
  * diretamente pela barra de notificações do Android sem abrir o app.
  */
-@RequiresApi(Build.VERSION_CODES.N)
 class CommandQuickTileService : TileService() {
     companion object {
         const val PREFS_NAME = "FlutterSharedPreferences"

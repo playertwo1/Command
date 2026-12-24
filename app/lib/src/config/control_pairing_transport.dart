@@ -11,4 +11,3 @@ Future<ControlPairingCredential> exchangeControlPairingTicket(
 Future<ControlPairingCredential> exchangeControlPairingPin(
   ControlPairingPinRequest request,
 ) => transport.exchangeControlPairingPin(request);
-

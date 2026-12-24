@@ -86,7 +86,9 @@ class MixerClient {
 
   /// Estado de mute atual de um processo (null se não houver sessão de áudio).
   Future<bool?> getMuteState(String process) async {
-    final response = await _transport.dio.get('/api/Software/mute-state/$process');
+    final response = await _transport.dio.get(
+      '/api/Software/mute-state/$process',
+    );
     final data = response.data;
     if (data is Map && data['muted'] is bool) return data['muted'] as bool;
     return null;

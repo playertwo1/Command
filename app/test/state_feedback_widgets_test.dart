@@ -124,14 +124,11 @@ class _ControllableClient extends CommandClient {
 void main() {
   List<Map<String, dynamic>> captureAnnouncements(WidgetTester tester) {
     final announcements = <Map<String, dynamic>>[];
-    tester.binding.defaultBinaryMessenger
-        .setMockDecodedMessageHandler<dynamic>(
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
       SystemChannels.accessibility,
       (dynamic message) async {
         if (message is Map && message['type'] == 'announce') {
-          announcements.add(
-            Map<String, dynamic>.from(message['data'] as Map),
-          );
+          announcements.add(Map<String, dynamic>.from(message['data'] as Map));
         }
         return null;
       },
@@ -139,9 +136,9 @@ void main() {
     addTearDown(() {
       tester.binding.defaultBinaryMessenger
           .setMockDecodedMessageHandler<dynamic>(
-        SystemChannels.accessibility,
-        null,
-      );
+            SystemChannels.accessibility,
+            null,
+          );
     });
     return announcements;
   }
@@ -161,64 +158,65 @@ void main() {
   });
 
   group('SectionStateView', () {
-    testWidgets('renders distinct icons, text, and actions for all four kinds', (
-      tester,
-    ) async {
-      var retried = false;
+    testWidgets(
+      'renders distinct icons, text, and actions for all four kinds',
+      (tester) async {
+        var retried = false;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: Column(
-                children: [
-                  const SectionStateView(
-                    kind: SectionStateKind.loading,
-                    title: 'Carregando dados',
-                    message: 'Aguarde um instante.',
-                  ),
-                  const SectionStateView(
-                    kind: SectionStateKind.offline,
-                    title: 'PC offline',
-                    message: 'Conecte o PC para continuar.',
-                  ),
-                  const SectionStateView(
-                    kind: SectionStateKind.empty,
-                    title: 'Nada por aqui',
-                    message: 'Nenhum item encontrado.',
-                  ),
-                  SectionStateView(
-                    kind: SectionStateKind.error,
-                    title: 'Falha ao carregar',
-                    message: 'Erro de conexão.',
-                    actionLabel: 'Tentar novamente',
-                    onAction: () => retried = true,
-                  ),
-                ],
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    const SectionStateView(
+                      kind: SectionStateKind.loading,
+                      title: 'Carregando dados',
+                      message: 'Aguarde um instante.',
+                    ),
+                    const SectionStateView(
+                      kind: SectionStateKind.offline,
+                      title: 'PC offline',
+                      message: 'Conecte o PC para continuar.',
+                    ),
+                    const SectionStateView(
+                      kind: SectionStateKind.empty,
+                      title: 'Nada por aqui',
+                      message: 'Nenhum item encontrado.',
+                    ),
+                    SectionStateView(
+                      kind: SectionStateKind.error,
+                      title: 'Falha ao carregar',
+                      message: 'Erro de conexão.',
+                      actionLabel: 'Tentar novamente',
+                      onAction: () => retried = true,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.byIcon(Icons.hourglass_top_rounded), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('Carregando dados'), findsOneWidget);
+        expect(find.byIcon(Icons.hourglass_top_rounded), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.text('Carregando dados'), findsOneWidget);
 
-      expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
-      expect(find.text('PC offline'), findsOneWidget);
+        expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+        expect(find.text('PC offline'), findsOneWidget);
 
-      expect(find.byIcon(Icons.inbox_outlined), findsOneWidget);
-      expect(find.text('Nada por aqui'), findsOneWidget);
+        expect(find.byIcon(Icons.inbox_outlined), findsOneWidget);
+        expect(find.text('Nada por aqui'), findsOneWidget);
 
-      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
-      expect(find.text('Falha ao carregar'), findsOneWidget);
+        expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+        expect(find.text('Falha ao carregar'), findsOneWidget);
 
-      await tester.tap(find.text('Tentar novamente'));
-      await tester.pump();
-      expect(retried, isTrue);
-    });
+        await tester.tap(find.text('Tentar novamente'));
+        await tester.pump();
+        expect(retried, isTrue);
+      },
+    );
 
     testWidgets(
       'exposes isLiveRegion semantics, maps assertiveness by kind, supports overrides, and preserves focus',
@@ -356,70 +354,71 @@ void main() {
   });
 
   group('runWithBlockingProgress', () {
-    testWidgets('shows modal progress dialog and closes safely on success and error', (
-      tester,
-    ) async {
-      final completer = Completer<String>();
-      String? resolved;
+    testWidgets(
+      'shows modal progress dialog and closes safely on success and error',
+      (tester) async {
+        final completer = Completer<String>();
+        String? resolved;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => Column(
-                children: [
-                  ElevatedButton(
-                    onPressed: () async {
-                      resolved = await runWithBlockingProgress<String>(
-                        context,
-                        message: 'Processando operação...',
-                        action: () => completer.future,
-                      );
-                    },
-                    child: const Text('Run Success'),
-                  ),
-                  ElevatedButton(
-                    onPressed: () async {
-                      try {
-                        await runWithBlockingProgress<void>(
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    ElevatedButton(
+                      onPressed: () async {
+                        resolved = await runWithBlockingProgress<String>(
                           context,
-                          message: 'Falhando operação...',
-                          action: () async => throw StateError('boom'),
+                          message: 'Processando operação...',
+                          action: () => completer.future,
                         );
-                      } on StateError {
-                        resolved = 'caught';
-                      }
-                    },
-                    child: const Text('Run Error'),
-                  ),
-                ],
+                      },
+                      child: const Text('Run Success'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () async {
+                        try {
+                          await runWithBlockingProgress<void>(
+                            context,
+                            message: 'Falhando operação...',
+                            action: () async => throw StateError('boom'),
+                          );
+                        } on StateError {
+                          resolved = 'caught';
+                        }
+                      },
+                      child: const Text('Run Error'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('Run Success'));
-      await tester.pump();
-      expect(find.text('Processando operação...'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await tester.tap(find.text('Run Success'));
+        await tester.pump();
+        expect(find.text('Processando operação...'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-      // Barrier tap should not dismiss the dialog.
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pump();
-      expect(find.text('Processando operação...'), findsOneWidget);
+        // Barrier tap should not dismiss the dialog.
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pump();
+        expect(find.text('Processando operação...'), findsOneWidget);
 
-      completer.complete('ok');
-      await tester.pumpAndSettle();
-      expect(find.text('Processando operação...'), findsNothing);
-      expect(resolved, 'ok');
+        completer.complete('ok');
+        await tester.pumpAndSettle();
+        expect(find.text('Processando operação...'), findsNothing);
+        expect(resolved, 'ok');
 
-      // Error path closes dialog and rethrows.
-      await tester.tap(find.text('Run Error'));
-      await tester.pumpAndSettle();
-      expect(find.text('Falhando operação...'), findsNothing);
-      expect(resolved, 'caught');
-    });
+        // Error path closes dialog and rethrows.
+        await tester.tap(find.text('Run Error'));
+        await tester.pumpAndSettle();
+        expect(find.text('Falhando operação...'), findsNothing);
+        expect(resolved, 'caught');
+      },
+    );
 
     testWidgets('does not throw when parent widget unmounts mid-request', (
       tester,
@@ -861,8 +860,10 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        final pc1Client = _ControllableClient()..jobs = makeJobs(15, prefix: 'pc1');
-        final pc2Client = _ControllableClient()..jobs = makeJobs(12, prefix: 'pc2');
+        final pc1Client = _ControllableClient()
+          ..jobs = makeJobs(15, prefix: 'pc1');
+        final pc2Client = _ControllableClient()
+          ..jobs = makeJobs(12, prefix: 'pc2');
 
         final controller = PcOverviewController(
           signalRServiceOverride: _FakeSignalRService(),
@@ -926,7 +927,9 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('activity-pc-filter')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('activity-filter-pc1')).last);
+        await tester.tap(
+          find.byKey(const ValueKey('activity-filter-pc1')).last,
+        );
         await tester.pumpAndSettle();
 
         expect(find.text('Mostrando 10 de 15'), findsOneWidget);

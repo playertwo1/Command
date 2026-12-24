@@ -591,9 +591,7 @@ void main() {
       'repeating configurePinnedHttps or configureUnpinnedHttp with unchanged TLS settings keeps the same adapter instance',
       () {
         final pin = List.filled(64, 'a').join();
-        final transport = CommandHttpTransport(
-          baseUrl: 'http://10.0.0.1:4787',
-        );
+        final transport = CommandHttpTransport(baseUrl: 'http://10.0.0.1:4787');
         final initialAdapter = transport.dio.httpClientAdapter;
 
         // Already unpinned -> configureUnpinnedHttp performs 0 swaps.
@@ -647,26 +645,23 @@ void main() {
       },
     );
 
-    test(
-      'close() closes owned Dio but does not close injected custom Dio',
-      () {
-        final customAdapter = _RecordingAdapter();
-        final customDio = Dio()..httpClientAdapter = customAdapter;
-        final customClient = CommandClient(
-          baseUrl: 'http://10.0.0.1:4787',
-          dio: customDio,
-        );
-        customClient.close(force: true);
-        expect(customAdapter.closed, isFalse);
+    test('close() closes owned Dio but does not close injected custom Dio', () {
+      final customAdapter = _RecordingAdapter();
+      final customDio = Dio()..httpClientAdapter = customAdapter;
+      final customClient = CommandClient(
+        baseUrl: 'http://10.0.0.1:4787',
+        dio: customDio,
+      );
+      customClient.close(force: true);
+      expect(customAdapter.closed, isFalse);
 
-        final ownedClient = CommandClient(baseUrl: 'http://10.0.0.1:4787');
-        final ownedAdapter = _RecordingAdapter();
-        ownedClient.transport.dio.httpClientAdapter = ownedAdapter;
-        ownedClient.close(force: true);
-        expect(ownedAdapter.closed, isTrue);
-        expect(ownedAdapter.closedWithForce, isTrue);
-      },
-    );
+      final ownedClient = CommandClient(baseUrl: 'http://10.0.0.1:4787');
+      final ownedAdapter = _RecordingAdapter();
+      ownedClient.transport.dio.httpClientAdapter = ownedAdapter;
+      ownedClient.close(force: true);
+      expect(ownedAdapter.closed, isTrue);
+      expect(ownedAdapter.closedWithForce, isTrue);
+    });
 
     test(
       'configureCommandClientForPc performs at most one swap from pinned to unpinned and zero swaps when already unpinned',

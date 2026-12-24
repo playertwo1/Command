@@ -27,7 +27,8 @@ class RoutineStepData {
             json['delayAfterMs'] ??
             json['DelayAfterMs'],
       ),
-      continueOnError: json['continueOnError'] == true || json['ContinueOnError'] == true,
+      continueOnError:
+          json['continueOnError'] == true || json['ContinueOnError'] == true,
     );
   }
 
@@ -91,10 +92,13 @@ class RoutineDefinitionData {
     return RoutineDefinitionData(
       id: (json['id'] ?? json['Id'] ?? '').toString(),
       name: (json['name'] ?? json['Name'] ?? '').toString(),
-      description: (json['description'] ?? json['Description'] ?? '').toString(),
+      description: (json['description'] ?? json['Description'] ?? '')
+          .toString(),
       icon: (json['icon'] ?? json['Icon'] ?? 'auto_mode').toString(),
       isPreset: json['isPreset'] == true || json['IsPreset'] == true,
-      requiresConfirmation: json['requiresConfirmation'] != false && json['RequiresConfirmation'] != false,
+      requiresConfirmation:
+          json['requiresConfirmation'] != false &&
+          json['RequiresConfirmation'] != false,
       steps: parseSteps(json['steps'] ?? json['Steps']),
     );
   }
@@ -158,7 +162,8 @@ class RoutineStepResultData {
       targetId: (json['targetId'] ?? json['TargetId'] ?? '').toString(),
       status: (json['status'] ?? json['Status'] ?? 'unknown').toString(),
       jobId: json['jobId']?.toString() ?? json['JobId']?.toString(),
-      errorMessage: json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
+      errorMessage:
+          json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
       durationMs: parseJsonInt(json['durationMs'] ?? json['DurationMs']),
     );
   }
@@ -202,8 +207,11 @@ class RoutineExecutionResult {
 
     return RoutineExecutionResult(
       routineId: (json['routineId'] ?? json['RoutineId'] ?? '').toString(),
-      routineName: (json['routineName'] ?? json['RoutineName'] ?? '').toString(),
-      overallStatus: (json['overallStatus'] ?? json['OverallStatus'] ?? 'unknown').toString(),
+      routineName: (json['routineName'] ?? json['RoutineName'] ?? '')
+          .toString(),
+      overallStatus:
+          (json['overallStatus'] ?? json['OverallStatus'] ?? 'unknown')
+              .toString(),
       stepResults: parseResults(json['stepResults'] ?? json['StepResults']),
     );
   }

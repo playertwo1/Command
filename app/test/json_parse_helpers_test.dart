@@ -18,15 +18,18 @@ void main() {
       expect(parseJsonDouble('100'), 100.0);
     });
 
-    test('returns default fallback 0 for null, invalid strings, and unsupported types', () {
-      expect(parseJsonDouble(null), 0.0);
-      expect(parseJsonDouble(''), 0.0);
-      expect(parseJsonDouble('not-a-number'), 0.0);
-      expect(parseJsonDouble(true), 0.0);
-      expect(parseJsonDouble(false), 0.0);
-      expect(parseJsonDouble({'a': 1}), 0.0);
-      expect(parseJsonDouble([1, 2]), 0.0);
-    });
+    test(
+      'returns default fallback 0 for null, invalid strings, and unsupported types',
+      () {
+        expect(parseJsonDouble(null), 0.0);
+        expect(parseJsonDouble(''), 0.0);
+        expect(parseJsonDouble('not-a-number'), 0.0);
+        expect(parseJsonDouble(true), 0.0);
+        expect(parseJsonDouble(false), 0.0);
+        expect(parseJsonDouble({'a': 1}), 0.0);
+        expect(parseJsonDouble([1, 2]), 0.0);
+      },
+    );
 
     test('respects custom fallback values', () {
       expect(parseJsonDouble(null, fallback: 0), 0.0);
@@ -66,16 +69,19 @@ void main() {
       expect(parseJsonInt('-14'), -14);
     });
 
-    test('returns default fallback 0 for null, invalid strings, and unsupported types', () {
-      expect(parseJsonInt(null), 0);
-      expect(parseJsonInt(''), 0);
-      expect(parseJsonInt('12.5'), 0);
-      expect(parseJsonInt('abc'), 0);
-      expect(parseJsonInt(true), 0);
-      expect(parseJsonInt(false), 0);
-      expect(parseJsonInt({'port': 9}), 0);
-      expect(parseJsonInt([9]), 0);
-    });
+    test(
+      'returns default fallback 0 for null, invalid strings, and unsupported types',
+      () {
+        expect(parseJsonInt(null), 0);
+        expect(parseJsonInt(''), 0);
+        expect(parseJsonInt('12.5'), 0);
+        expect(parseJsonInt('abc'), 0);
+        expect(parseJsonInt(true), 0);
+        expect(parseJsonInt(false), 0);
+        expect(parseJsonInt({'port': 9}), 0);
+        expect(parseJsonInt([9]), 0);
+      },
+    );
 
     test('respects custom fallback values 0, 1, and 9', () {
       expect(parseJsonInt(null, fallback: 0), 0);
@@ -91,34 +97,37 @@ void main() {
   });
 
   group('Model fromJson integration with shared numeric helpers', () {
-    test('preserves non-zero fallbacks for EncryptedBackupEnvelopeModel and NetworkWakeInfo', () {
-      final envelope = EncryptedBackupEnvelopeModel.fromJson({
-        'formatVersion': 'invalid',
-        'createdAtUtc': '2026-01-01T00:00:00Z',
-        'saltBase64': 'a',
-        'nonceBase64': 'b',
-        'tagBase64': 'c',
-        'ciphertextBase64': 'd',
-        'plaintextSha256': 'e',
-      });
-      expect(envelope.formatVersion, 1);
+    test(
+      'preserves non-zero fallbacks for EncryptedBackupEnvelopeModel and NetworkWakeInfo',
+      () {
+        final envelope = EncryptedBackupEnvelopeModel.fromJson({
+          'formatVersion': 'invalid',
+          'createdAtUtc': '2026-01-01T00:00:00Z',
+          'saltBase64': 'a',
+          'nonceBase64': 'b',
+          'tagBase64': 'c',
+          'ciphertextBase64': 'd',
+          'plaintextSha256': 'e',
+        });
+        expect(envelope.formatVersion, 1);
 
-      final wakeInfo = NetworkWakeInfo.fromJson({
-        'hostName': 'PC',
-        'macAddress': 'AA:BB:CC:DD:EE:FF',
-        'localIp': '192.168.1.10',
-        'wolPort': null,
-      });
-      expect(wakeInfo.wolPort, 9);
+        final wakeInfo = NetworkWakeInfo.fromJson({
+          'hostName': 'PC',
+          'macAddress': 'AA:BB:CC:DD:EE:FF',
+          'localIp': '192.168.1.10',
+          'wolPort': null,
+        });
+        expect(wakeInfo.wolPort, 9);
 
-      final wakeInfoCustomPort = NetworkWakeInfo.fromJson({
-        'hostName': 'PC',
-        'macAddress': 'AA:BB:CC:DD:EE:FF',
-        'localIp': '192.168.1.10',
-        'wolPort': '7',
-      });
-      expect(wakeInfoCustomPort.wolPort, 7);
-    });
+        final wakeInfoCustomPort = NetworkWakeInfo.fromJson({
+          'hostName': 'PC',
+          'macAddress': 'AA:BB:CC:DD:EE:FF',
+          'localIp': '192.168.1.10',
+          'wolPort': '7',
+        });
+        expect(wakeInfoCustomPort.wolPort, 7);
+      },
+    );
 
     test('deserializes SignalR and REST numeric fields consistently', () {
       final stats = SystemStats.fromJson({
@@ -131,7 +140,12 @@ void main() {
           {'cpu': '10.5', 'ram': null, 'gpu': true, 'cpuTempC': '55.2'},
         ],
         'disks': [
-          {'name': 'C:', 'totalGB': '500.5', 'availableGB': 120, 'usagePercent': null},
+          {
+            'name': 'C:',
+            'totalGB': '500.5',
+            'availableGB': 120,
+            'usagePercent': null,
+          },
         ],
       });
       expect(stats.cpuUsage, 45.5);

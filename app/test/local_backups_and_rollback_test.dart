@@ -15,10 +15,10 @@ class FakeLocalBackupClient extends CommandClient {
 
   LocalBackupScheduleSettingsModel settings =
       const LocalBackupScheduleSettingsModel(
-    cadence: 'daily',
-    keepLatest: 10,
-    runOnStartup: false,
-  );
+        cadence: 'daily',
+        keepLatest: 10,
+        runOnStartup: false,
+      );
 
   List<LocalBackupSnapshotModel> snapshots = [
     const LocalBackupSnapshotModel(
@@ -147,9 +147,7 @@ class FakeLocalBackupClient extends CommandClient {
   }
 
   @override
-  Future<LocalBackupSnapshotModel> triggerLocalBackup({
-    String? note,
-  }) async {
+  Future<LocalBackupSnapshotModel> triggerLocalBackup({String? note}) async {
     triggerLocalBackupCalled = true;
     final created = LocalBackupSnapshotModel(
       id: 'snap-manual-new',
@@ -223,56 +221,58 @@ void main() {
   });
 
   group('Modelos de Backup Local e Prévia', () {
-    test('BackupRestorePreviewModel e LocalBackupCatalogModel parsing JSON',
-        () {
-      final preview = BackupRestorePreviewModel.fromJson({
-        'success': true,
-        'profilesAdded': 2,
-        'profilesReplaced': 1,
-        'routinesAdded': 3,
-        'routinesReplaced': 1,
-        'permissionsAdded': 1,
-        'permissionsReplaced': 2,
-        'privilegedCount': 1,
-        'safeButtonCount': 5,
-        'addedProfileNames': ['Main', 'OBS'],
-        'replacedProfileNames': ['Gaming'],
-      });
-      expect(preview.success, isTrue);
-      expect(preview.profilesAdded, 2);
-      expect(preview.profilesReplaced, 1);
-      expect(preview.routinesAdded, 3);
-      expect(preview.permissionsReplaced, 2);
-      expect(preview.addedProfileNames, ['Main', 'OBS']);
-      expect(preview.replacedProfileNames, ['Gaming']);
+    test(
+      'BackupRestorePreviewModel e LocalBackupCatalogModel parsing JSON',
+      () {
+        final preview = BackupRestorePreviewModel.fromJson({
+          'success': true,
+          'profilesAdded': 2,
+          'profilesReplaced': 1,
+          'routinesAdded': 3,
+          'routinesReplaced': 1,
+          'permissionsAdded': 1,
+          'permissionsReplaced': 2,
+          'privilegedCount': 1,
+          'safeButtonCount': 5,
+          'addedProfileNames': ['Main', 'OBS'],
+          'replacedProfileNames': ['Gaming'],
+        });
+        expect(preview.success, isTrue);
+        expect(preview.profilesAdded, 2);
+        expect(preview.profilesReplaced, 1);
+        expect(preview.routinesAdded, 3);
+        expect(preview.permissionsReplaced, 2);
+        expect(preview.addedProfileNames, ['Main', 'OBS']);
+        expect(preview.replacedProfileNames, ['Gaming']);
 
-      final catalog = LocalBackupCatalogModel.fromJson({
-        'settings': {
-          'cadence': 'weekly',
-          'keepLatest': 5,
-          'runOnStartup': true,
-        },
-        'snapshots': [
-          {
-            'id': 'snap-1',
-            'kind': 'scheduled',
-            'createdAtUtc': '2026-10-18T10:00:00Z',
-            'sizeBytes': 512,
-            'profileCount': 2,
-            'routineCount': 1,
-            'permissionCount': 1,
-            'isPinned': true,
-          }
-        ],
-        'latestSafetySnapshotId': 'snap-safety',
-      });
-      expect(catalog.settings.cadence, 'weekly');
-      expect(catalog.settings.keepLatest, 5);
-      expect(catalog.settings.runOnStartup, isTrue);
-      expect(catalog.snapshots, hasLength(1));
-      expect(catalog.snapshots.first.isPinned, isTrue);
-      expect(catalog.latestSafetySnapshotId, 'snap-safety');
-    });
+        final catalog = LocalBackupCatalogModel.fromJson({
+          'settings': {
+            'cadence': 'weekly',
+            'keepLatest': 5,
+            'runOnStartup': true,
+          },
+          'snapshots': [
+            {
+              'id': 'snap-1',
+              'kind': 'scheduled',
+              'createdAtUtc': '2026-10-18T10:00:00Z',
+              'sizeBytes': 512,
+              'profileCount': 2,
+              'routineCount': 1,
+              'permissionCount': 1,
+              'isPinned': true,
+            },
+          ],
+          'latestSafetySnapshotId': 'snap-safety',
+        });
+        expect(catalog.settings.cadence, 'weekly');
+        expect(catalog.settings.keepLatest, 5);
+        expect(catalog.settings.runOnStartup, isTrue);
+        expect(catalog.snapshots, hasLength(1));
+        expect(catalog.snapshots.first.isPinned, isTrue);
+        expect(catalog.latestSafetySnapshotId, 'snap-safety');
+      },
+    );
   });
 
   group('EncryptedBackupSheet: Prévia Dry-Run, Rollback e Aba Locais', () {
@@ -283,9 +283,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            home: Scaffold(
-              body: EncryptedBackupSheet(client: fakeClient),
-            ),
+            home: Scaffold(body: EncryptedBackupSheet(client: fakeClient)),
           ),
         );
 
@@ -304,8 +302,9 @@ void main() {
           'plaintextSha256': 'a1b2c3d4e5f6',
         });
 
-        final advancedToggle =
-            find.byKey(const Key('restore_advanced_json_disclosure'));
+        final advancedToggle = find.byKey(
+          const Key('restore_advanced_json_disclosure'),
+        );
         await tester.ensureVisible(advancedToggle);
         await tester.tap(advancedToggle);
         await tester.pumpAndSettle();
@@ -319,25 +318,31 @@ void main() {
           'senha123',
         );
 
-        final restoreBtn =
-            find.byKey(const Key('btn_execute_encrypted_restore'));
+        final restoreBtn = find.byKey(
+          const Key('btn_execute_encrypted_restore'),
+        );
         await tester.ensureVisible(restoreBtn);
         await tester.tap(restoreBtn);
         await tester.pumpAndSettle();
 
         // Diálogo de prévia dry-run deve aparecer antes da restauração
-        expect(find.byKey(const Key('backup_restore_preview_dialog')),
-            findsOneWidget);
+        expect(
+          find.byKey(const Key('backup_restore_preview_dialog')),
+          findsOneWidget,
+        );
         expect(fakeClient.encryptedRestoreCalled, isFalse);
 
-        await tester
-            .tap(find.byKey(const Key('btn_confirm_encrypted_restore_preview')));
+        await tester.tap(
+          find.byKey(const Key('btn_confirm_encrypted_restore_preview')),
+        );
         await tester.pumpAndSettle();
 
         expect(fakeClient.encryptedRestoreCalled, isTrue);
 
         // Botão de rollback 1-clique aparece no cartão de resumo
-        final rollbackBtn = find.byKey(const Key('btn_rollback_encrypted_restore'));
+        final rollbackBtn = find.byKey(
+          const Key('btn_rollback_encrypted_restore'),
+        );
         expect(rollbackBtn, findsOneWidget);
 
         await tester.ensureVisible(rollbackBtn);
@@ -355,9 +360,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            home: Scaffold(
-              body: EncryptedBackupSheet(client: fakeClient),
-            ),
+            home: Scaffold(body: EncryptedBackupSheet(client: fakeClient)),
           ),
         );
 
@@ -365,9 +368,14 @@ void main() {
         await tester.pumpAndSettle();
 
         // Carregou snapshots e banner de ponto de segurança
-        expect(find.byKey(const Key('btn_rollback_latest_safety')), findsOneWidget);
-        expect(find.byKey(const Key('btn_restore_snapshot_snap-scheduled-1')),
-            findsOneWidget);
+        expect(
+          find.byKey(const Key('btn_rollback_latest_safety')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('btn_restore_snapshot_snap-scheduled-1')),
+          findsOneWidget,
+        );
 
         // Atualizar agenda e retenção
         await tester.tap(find.byKey(const Key('btn_keep_latest_inc')));
@@ -392,29 +400,36 @@ void main() {
         expect(fakeClient.triggerLocalBackupCalled, isTrue);
 
         // Restaurar snapshot com prévia dry-run
-        final restoreSnapBtn =
-            find.byKey(const Key('btn_restore_snapshot_snap-scheduled-1'));
+        final restoreSnapBtn = find.byKey(
+          const Key('btn_restore_snapshot_snap-scheduled-1'),
+        );
         await tester.ensureVisible(restoreSnapBtn);
         await tester.tap(restoreSnapBtn);
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('backup_restore_preview_dialog')),
-            findsOneWidget);
+        expect(
+          find.byKey(const Key('backup_restore_preview_dialog')),
+          findsOneWidget,
+        );
         expect(fakeClient.lastRestoredLocalSnapshotId, isNull);
 
-        await tester
-            .tap(find.byKey(const Key('btn_confirm_local_snapshot_restore')));
+        await tester.tap(
+          find.byKey(const Key('btn_confirm_local_snapshot_restore')),
+        );
         await tester.pumpAndSettle();
         expect(fakeClient.lastRestoredLocalSnapshotId, 'snap-scheduled-1');
 
         // Rollback pelo banner de segurança (agora exige confirmação explícita)
-        final rollbackBannerBtn =
-            find.byKey(const Key('btn_rollback_latest_safety'));
+        final rollbackBannerBtn = find.byKey(
+          const Key('btn_rollback_latest_safety'),
+        );
         await tester.ensureVisible(rollbackBannerBtn);
         await tester.tap(rollbackBannerBtn);
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('btn_confirm_rollback_safety')),
-            findsOneWidget);
+        expect(
+          find.byKey(const Key('btn_confirm_rollback_safety')),
+          findsOneWidget,
+        );
         expect(fakeClient.lastRollbackSnapshotId, isNull);
         await tester.tap(find.byKey(const Key('btn_confirm_rollback_safety')));
         await tester.pumpAndSettle();
@@ -430,9 +445,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: ThemeData.dark(),
-            home: Scaffold(
-              body: LocalBackupsTab(client: failingClient),
-            ),
+            home: Scaffold(body: LocalBackupsTab(client: failingClient)),
           ),
         );
         await tester.pumpAndSettle();
@@ -448,11 +461,11 @@ void main() {
         failingClient.failCatalogLoad = false;
         await tester.tap(find.text(tr('Tentar novamente')));
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('local_backups_load_error')), findsNothing);
         expect(
-          find.byKey(const Key('local_backups_load_error')),
-          findsNothing,
+          find.byKey(const Key('btn_trigger_local_backup')),
+          findsOneWidget,
         );
-        expect(find.byKey(const Key('btn_trigger_local_backup')), findsOneWidget);
 
         // Cancelar exclusão não chama deleteLocalBackup
         final deleteBtn = find.byIcon(Icons.delete_outline).first;
@@ -472,12 +485,14 @@ void main() {
         expect(failingClient.deletedIds, isEmpty);
 
         // Cancelar rollback não chama rollback
-        final rollbackBtn =
-            find.byKey(const Key('btn_rollback_latest_safety'));
+        final rollbackBtn = find.byKey(const Key('btn_rollback_latest_safety'));
         await tester.ensureVisible(rollbackBtn);
         await tester.tap(rollbackBtn);
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('btn_confirm_rollback_safety')), findsOneWidget);
+        expect(
+          find.byKey(const Key('btn_confirm_rollback_safety')),
+          findsOneWidget,
+        );
         await tester.tap(find.text(tr('Cancelar')));
         await tester.pumpAndSettle();
         expect(failingClient.lastRollbackSnapshotId, isNull);
@@ -513,8 +528,10 @@ void main() {
         await tester.tap(find.text('Start Import'));
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('backup_import_preview_summary')),
-            findsOneWidget);
+        expect(
+          find.byKey(const Key('backup_import_preview_summary')),
+          findsOneWidget,
+        );
         expect(fakeClient.importDetailedCalled, isFalse);
 
         await tester.tap(find.text(tr('Importar')));

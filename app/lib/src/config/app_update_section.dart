@@ -28,9 +28,9 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
           'version': update.currentVersion,
         });
         setState(() => _appUpdateStatus = message);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
         return;
       }
 
@@ -102,9 +102,9 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
       if (!mounted) return;
       final message = tr('Não foi possível verificar atualizações agora.');
       setState(() => _appUpdateStatus = message);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _isCheckingAppUpdate = false);
     }

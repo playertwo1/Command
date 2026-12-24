@@ -4,11 +4,8 @@ import 'dart:typed_data';
 import 'package:command/core/core.dart';
 
 /// Função injetável para envio do datagrama UDP (permite testes isolados sem rede real).
-typedef WakePacketSender = Future<int> Function(
-  Uint8List packet,
-  String targetIp,
-  int port,
-);
+typedef WakePacketSender =
+    Future<int> Function(Uint8List packet, String targetIp, int port);
 
 /// Verificação limitada da conexão pareada para confirmar que o PC voltou a responder.
 typedef WakeConnectionProbe = Future<bool> Function();
@@ -84,14 +81,15 @@ class WakeOnLanService {
     final parts = clean.contains(':')
         ? clean.split(':')
         : clean.contains('-')
-            ? clean.split('-')
-            : <String>[];
+        ? clean.split('-')
+        : <String>[];
 
     if (parts.length != 6) {
       throw FormatException(
-        tr('Endereço MAC inválido (deve conter 6 octetos hexadecimais): "{mac}"', {
-          'mac': mac,
-        }),
+        tr(
+          'Endereço MAC inválido (deve conter 6 octetos hexadecimais): "{mac}"',
+          {'mac': mac},
+        ),
       );
     }
 
@@ -203,31 +201,45 @@ class WakeOnLanService {
     final steps = <String>[];
     if (tailscaleDetected) {
       steps.add(
-        tr('Tailscale não transporta broadcast do segmento LAN. Conecte o celular na mesma rede local conhecida do PC.'),
+        tr(
+          'Tailscale não transporta broadcast do segmento LAN. Conecte o celular na mesma rede local conhecida do PC.',
+        ),
       );
     }
     if (wifiChanged) {
       steps.add(
-        tr('O celular parece estar em outra rede Wi-Fi/sub-rede diferente do PC salvo. Volte ao Wi-Fi da LAN do PC e tente novamente.'),
+        tr(
+          'O celular parece estar em outra rede Wi-Fi/sub-rede diferente do PC salvo. Volte ao Wi-Fi da LAN do PC e tente novamente.',
+        ),
       );
     }
     if (wifiInterface) {
       steps.add(
-        tr('O MAC salvo é de uma interface Wi-Fi. Prefira cabo Ethernet: despertar por Wi-Fi depende do hardware e nem sempre funciona.'),
+        tr(
+          'O MAC salvo é de uma interface Wi-Fi. Prefira cabo Ethernet: despertar por Wi-Fi depende do hardware e nem sempre funciona.',
+        ),
       );
     } else {
       steps.add(
-        tr('Confira se o PC está conectado via cabo Ethernet e na mesma rede local conhecida.'),
+        tr(
+          'Confira se o PC está conectado via cabo Ethernet e na mesma rede local conhecida.',
+        ),
       );
     }
     steps.add(
-      tr('Confira na BIOS/UEFI se Wake-on-LAN / PME está habilitado (e se ErP não corta energia da placa de rede).'),
+      tr(
+        'Confira na BIOS/UEFI se Wake-on-LAN / PME está habilitado (e se ErP não corta energia da placa de rede).',
+      ),
     );
     steps.add(
-      tr('Confira a placa de rede e o driver no Windows (Gerenciamento de Energia > permitir Magic Packet).'),
+      tr(
+        'Confira a placa de rede e o driver no Windows (Gerenciamento de Energia > permitir Magic Packet).',
+      ),
     );
     steps.add(
-      tr('Confira o estado de energia suportado: teste primeiro em repouso (S3) na tomada. Despertar por Wi-Fi, notebook fora da tomada, hibernação ou PC desligado depende do hardware e configuração.'),
+      tr(
+        'Confira o estado de energia suportado: teste primeiro em repouso (S3) na tomada. Despertar por Wi-Fi, notebook fora da tomada, hibernação ou PC desligado depende do hardware e configuração.',
+      ),
     );
     return steps;
   }
@@ -284,7 +296,8 @@ class WakeOnLanService {
     final effectiveInterfaceType =
         (interfaceType ?? wakeInfo?.interfaceType ?? '').toLowerCase();
 
-    final isTailscale = (wakeInfo?.isTailscaleOrVpn == true) ||
+    final isTailscale =
+        (wakeInfo?.isTailscaleOrVpn == true) ||
         isTailscaleOrCgnatIp(effectiveTargetIp) ||
         isTailscaleOrCgnatIp(broadcastIp) ||
         isTailscaleOrCgnatIp(currentClientIp);
@@ -302,7 +315,8 @@ class WakeOnLanService {
       );
     }
 
-    final wifiChanged = currentClientIp != null &&
+    final wifiChanged =
+        currentClientIp != null &&
         currentClientIp.isNotEmpty &&
         effectiveTargetIp.isNotEmpty &&
         !isSameLanSubnet(currentClientIp, effectiveTargetIp);
@@ -324,8 +338,11 @@ class WakeOnLanService {
       );
     }
 
-    final isWifiInterface = effectiveInterfaceType == 'wifi' ||
-        (wakeInfo != null && !wakeInfo.isEthernet && wakeInfo.interfaceType == 'wifi');
+    final isWifiInterface =
+        effectiveInterfaceType == 'wifi' ||
+        (wakeInfo != null &&
+            !wakeInfo.isEthernet &&
+            wakeInfo.interfaceType == 'wifi');
 
     if (isWifiInterface) {
       return WakeDiagnosticResult(
@@ -343,13 +360,10 @@ class WakeOnLanService {
     return WakeDiagnosticResult(
       readiness: 'ready',
       title: tr('Pronto na LAN conhecida'),
-      message: tr(
-        'MAC {mac} validado para "{targetName}" na rede local.',
-        {
-          'mac': normalizeMacAddress(effectiveMac),
-          'targetName': targetName,
-        },
-      ),
+      message: tr('MAC {mac} validado para "{targetName}" na rede local.', {
+        'mac': normalizeMacAddress(effectiveMac),
+        'targetName': targetName,
+      }),
       steps: defaultTroubleshootingSteps(),
     );
   }
@@ -431,7 +445,8 @@ class WakeOnLanService {
       int attempt,
       int maxAttempts,
       String message,
-    )? onStatusChanged,
+    )?
+    onStatusChanged,
   }) async {
     final diagnostic = diagnoseTarget(
       targetName: targetName,
@@ -483,10 +498,10 @@ class WakeOnLanService {
         sender: sender,
       );
     } catch (e) {
-      final msg = tr('Falha ao enviar Magic Packet para {targetName}: {error}', {
-        'targetName': targetName,
-        'error': e,
-      });
+      final msg = tr(
+        'Falha ao enviar Magic Packet para {targetName}: {error}',
+        {'targetName': targetName, 'error': e},
+      );
       onStatusChanged?.call(WakeVerificationStatus.error, 0, maxAttempts, msg);
       return WakeVerificationResult(
         status: WakeVerificationStatus.error,
@@ -639,9 +654,10 @@ class WakeOnLanService {
       }
 
       if (responded) {
-        final okMsg = tr('{targetName} voltou a responder na conexão pareada.', {
-          'targetName': targetName,
-        });
+        final okMsg = tr(
+          '{targetName} voltou a responder na conexão pareada.',
+          {'targetName': targetName},
+        );
         onStatusChanged?.call(
           WakeVerificationStatus.confirmed,
           attempt,

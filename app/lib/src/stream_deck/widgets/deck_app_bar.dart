@@ -107,9 +107,9 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget _buildConnectionStatusButton() {
     return Builder(
       builder: (context) {
-        final status = Injector.get<SignalRService>()
-            .connectionStatus
-            .watch(context);
+        final status = Injector.get<SignalRService>().connectionStatus.watch(
+          context,
+        );
         final info = _connectionIndicatorInfo(context, status);
         return AccessibleIconButton(
           key: const ValueKey('deck_connection_status_button'),
@@ -142,11 +142,7 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
               onPressed: onBack,
             )
           : null,
-      title: Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: isCompact
           ? [
               _buildConnectionStatusButton(),
