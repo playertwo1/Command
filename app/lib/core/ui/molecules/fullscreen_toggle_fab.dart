@@ -15,9 +15,6 @@ class FullscreenToggleFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FullscreenFab(
-      isFullscreen: isFullscreen,
-      onToggle: onPressed,
-    );
+    return FullscreenFab(isFullscreen: isFullscreen, onToggle: onPressed);
   }
 }

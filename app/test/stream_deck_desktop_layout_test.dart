@@ -145,7 +145,9 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(
-        find.text('QR expirado. Clique em Atualizar QR para gerar um novo código.'),
+        find.text(
+          'QR expirado. Clique em Atualizar QR para gerar um novo código.',
+        ),
         findsOneWidget,
       );
 
@@ -175,24 +177,20 @@ void main() {
       final handle = tester.ensureSemantics();
 
       final announcements = <Map<String, dynamic>>[];
-      tester.binding.defaultBinaryMessenger
-          .setMockDecodedMessageHandler<dynamic>(
-        SystemChannels.accessibility,
-        (dynamic message) async {
-          if (message is Map && message['type'] == 'announce') {
-            announcements.add(
-              Map<String, dynamic>.from(message['data'] as Map),
-            );
-          }
-          return null;
-        },
-      );
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<
+        dynamic
+      >(SystemChannels.accessibility, (dynamic message) async {
+        if (message is Map && message['type'] == 'announce') {
+          announcements.add(Map<String, dynamic>.from(message['data'] as Map));
+        }
+        return null;
+      });
       addTearDown(() {
         tester.binding.defaultBinaryMessenger
             .setMockDecodedMessageHandler<dynamic>(
-          SystemChannels.accessibility,
-          null,
-        );
+              SystemChannels.accessibility,
+              null,
+            );
       });
 
       final createCompleter = Completer<PairingSession>();
@@ -213,9 +211,7 @@ void main() {
                   onPressed: () {},
                   child: const Text('Keep Focus'),
                 ),
-                Expanded(
-                  child: PairingQrDialog(client: client),
-                ),
+                Expanded(child: PairingQrDialog(client: client)),
               ],
             ),
           ),
@@ -232,10 +228,7 @@ void main() {
         matchesSemantics(isLiveRegion: true),
       );
       expect(announcements, hasLength(1));
-      expect(
-        announcements.last['message'],
-        'Gerando código QR de pareamento…',
-      );
+      expect(announcements.last['message'], 'Gerando código QR de pareamento…');
       expect(announcements.last['assertiveness'], isNull);
 
       // Resolve into pending state.
@@ -275,10 +268,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(announcements, hasLength(3));
-      expect(
-        announcements.last['message'],
-        'Dispositivo pareado com sucesso!',
-      );
+      expect(announcements.last['message'], 'Dispositivo pareado com sucesso!');
       expect(announcements.last['assertiveness'], isNull);
       expect(focusNode.hasFocus, isTrue);
 
@@ -390,8 +380,9 @@ void main() {
         );
 
         // 2. Move button (swaps b1 and b2)
-        final b1Edited = controller.currentProfile.value!.buttons
-            .firstWhere((b) => b.id == 'b1');
+        final b1Edited = controller.currentProfile.value!.buttons.firstWhere(
+          (b) => b.id == 'b1',
+        );
         await controller.moveButton(b1Edited, 0, 1);
         expect(
           controller.currentProfile.value!.buttons
@@ -492,47 +483,50 @@ void main() {
       },
     );
 
-    test('bounds history to maxHistoryEntries and clears history on 409 conflict', () async {
-      final client = _FakeDeckCommandClient(
-        initialProfiles: [
-          DeckProfile(
-            id: 'p1',
-            revision: 'rev-1',
-            name: 'Principal',
-            buttons: [DeckButton(id: 'b1', row: 0, column: 0, label: 'L0')],
-          ),
-        ],
-      );
-      final controller = StreamDeckController(client: client);
-      await controller.loadProfiles();
-      controller.switchProfile('p1');
-
-      for (var i = 1; i <= StreamDeckController.maxHistoryEntries + 5; i++) {
-        await controller.updateButton(
-          DeckButton(id: 'b1', row: 0, column: 0, label: 'L$i'),
+    test(
+      'bounds history to maxHistoryEntries and clears history on 409 conflict',
+      () async {
+        final client = _FakeDeckCommandClient(
+          initialProfiles: [
+            DeckProfile(
+              id: 'p1',
+              revision: 'rev-1',
+              name: 'Principal',
+              buttons: [DeckButton(id: 'b1', row: 0, column: 0, label: 'L0')],
+            ),
+          ],
         );
-      }
+        final controller = StreamDeckController(client: client);
+        await controller.loadProfiles();
+        controller.switchProfile('p1');
 
-      var undoCount = 0;
-      while (await controller.undo()) {
-        undoCount++;
-      }
-      expect(undoCount, StreamDeckController.maxHistoryEntries);
+        for (var i = 1; i <= StreamDeckController.maxHistoryEntries + 5; i++) {
+          await controller.updateButton(
+            DeckButton(id: 'b1', row: 0, column: 0, label: 'L$i'),
+          );
+        }
 
-      // Re-apply one step and simulate a 409 conflict on the server
-      expect(await controller.redo(), isTrue);
-      expect(controller.canUndo.value, isTrue);
-      client.forceConflictOnNextSave = true;
+        var undoCount = 0;
+        while (await controller.undo()) {
+          undoCount++;
+        }
+        expect(undoCount, StreamDeckController.maxHistoryEntries);
 
-      expect(await controller.undo(), isFalse);
-      expect(controller.canUndo.value, isFalse);
-      expect(controller.canRedo.value, isFalse);
-    });
+        // Re-apply one step and simulate a 409 conflict on the server
+        expect(await controller.redo(), isTrue);
+        expect(controller.canUndo.value, isTrue);
+        client.forceConflictOnNextSave = true;
+
+        expect(await controller.undo(), isFalse);
+        expect(controller.canUndo.value, isFalse);
+        expect(controller.canRedo.value, isFalse);
+      },
+    );
   });
 
   group('SteamDeckDesktopLayout shortcuts, clipboard, and toolbar undo/redo', () {
     Future<({StreamDeckController controller, _FakeDeckCommandClient client})>
-        pumpDesktopEditor(
+    pumpDesktopEditor(
       WidgetTester tester, {
       List<DeckProfile>? profiles,
     }) async {
@@ -544,7 +538,8 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       final client = _FakeDeckCommandClient(
-        initialProfiles: profiles ??
+        initialProfiles:
+            profiles ??
             [
               DeckProfile(
                 id: 'main',
@@ -588,7 +583,10 @@ void main() {
       return (controller: controller, client: client);
     }
 
-    Future<void> sendCtrlKey(WidgetTester tester, LogicalKeyboardKey key) async {
+    Future<void> sendCtrlKey(
+      WidgetTester tester,
+      LogicalKeyboardKey key,
+    ) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(key);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
@@ -625,7 +623,9 @@ void main() {
 
         final afterPaste = controller.currentProfile.value!.buttons;
         expect(afterPaste, hasLength(2));
-        final pasted = afterPaste.firstWhere((b) => b.row == 0 && b.column == 1);
+        final pasted = afterPaste.firstWhere(
+          (b) => b.row == 0 && b.column == 1,
+        );
         expect(pasted.label, 'Mutar');
         expect(pasted.id, isNot('btn-1'));
         expect(pasted.id, isNotEmpty);
@@ -659,8 +659,9 @@ void main() {
         await tester.pumpAndSettle();
         await sendCtrlKey(tester, LogicalKeyboardKey.keyV);
         expect(
-          controller.currentProfile.value!.buttons
-              .any((b) => b.row == 0 && b.column == 2 && b.label == 'Mutar'),
+          controller.currentProfile.value!.buttons.any(
+            (b) => b.row == 0 && b.column == 2 && b.label == 'Mutar',
+          ),
           isTrue,
         );
 
@@ -757,8 +758,8 @@ class _FakeDeckCommandClient extends CommandClient {
   int _revSeq = 100;
 
   _FakeDeckCommandClient({required List<DeckProfile> initialProfiles})
-      : _store = List<DeckProfile>.from(initialProfiles),
-        super(baseUrl: 'http://localhost:4787');
+    : _store = List<DeckProfile>.from(initialProfiles),
+      super(baseUrl: 'http://localhost:4787');
 
   @override
   Future<List<DeckProfile>> getProfiles() async =>
@@ -814,12 +815,8 @@ class _FakePairingCommandClient extends CommandClient {
 
   @override
   Future<List<DeckProfile>> getProfiles() async => [
-        DeckProfile(
-          id: 'main',
-          name: 'Principal',
-          buttons: const [],
-        ),
-      ];
+    DeckProfile(id: 'main', name: 'Principal', buttons: const []),
+  ];
 
   @override
   Future<PairingSession> createPairingSession() async {

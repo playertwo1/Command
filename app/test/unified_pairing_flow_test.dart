@@ -1,5 +1,6 @@
 import 'package:command/core/command_client/models/power_models.dart';
-import 'package:command/core/core.dart' show Dio, HttpClientAdapter, RequestOptions, ResponseBody;
+import 'package:command/core/core.dart'
+    show Dio, HttpClientAdapter, RequestOptions, ResponseBody;
 import 'package:command/src/config/config_page.dart';
 import 'package:command/src/config/control_pairing_credential.dart';
 import 'package:command/src/config/pairing_flow.dart';
@@ -80,7 +81,10 @@ void main() {
       expect(pcs.single.ip, '192.168.10.20');
       expect(pcs.single.port, '4787');
       expect(pcs.single.apiKey, 'pc-api-key-unified');
-      expect(pcs.single.controlDeviceId, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+      expect(
+        pcs.single.controlDeviceId,
+        'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      );
       expect(pcs.single.controlCertificatePin, pin);
       expect(
         pcs.single.controlCredential,
@@ -145,7 +149,8 @@ void main() {
             '/': (_) => ConfigPage(
               scanQr: (_, {hintOverride}) async => unifiedQr,
               pairingFlow: PairingFlow(
-                exchangeTicket: (_) async => throw Exception('401 Unauthorized'),
+                exchangeTicket: (_) async =>
+                    throw Exception('401 Unauthorized'),
                 fetchName: (_) async {},
                 applyConnection: (_, __, {certificatePin}) async {},
               ),
@@ -233,48 +238,47 @@ void main() {
     },
   );
 
-  testWidgets(
-    'unified QR scan with tsIp saves both lanIp and tailscaleIp',
-    (tester) async {
-      final pin = List.filled(64, 'a').join();
-      final unifiedQr =
-          'command://control-pair?ip=192.168.10.25&httpPort=4787&port=4788&ticket=OneTimeTicket_1234567890123&pin=$pin&tsIp=100.88.44.22';
+  testWidgets('unified QR scan with tsIp saves both lanIp and tailscaleIp', (
+    tester,
+  ) async {
+    final pin = List.filled(64, 'a').join();
+    final unifiedQr =
+        'command://control-pair?ip=192.168.10.25&httpPort=4787&port=4788&ticket=OneTimeTicket_1234567890123&pin=$pin&tsIp=100.88.44.22';
 
-      await tester.pumpWidget(
-        MaterialApp(
-          routes: {
-            '/': (_) => ConfigPage(
-              scanQr: (_, {hintOverride}) async => unifiedQr,
-              pairingFlow: PairingFlow(
-                exchangeTicket: (qr) async {
-                  expect(qr.ip, '192.168.10.25');
-                  expect(qr.tailscaleIp, '100.88.44.22');
-                  return const ControlPairingCredential(
-                    deviceId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-                    credential: 'CREDENTIAL_TOKEN_TS',
-                    apiKey: 'pc-api-key-ts',
-                  );
-                },
-                fetchName: (_) async {},
-                applyConnection: (_, __, {certificatePin}) async {},
-              ),
+    await tester.pumpWidget(
+      MaterialApp(
+        routes: {
+          '/': (_) => ConfigPage(
+            scanQr: (_, {hintOverride}) async => unifiedQr,
+            pairingFlow: PairingFlow(
+              exchangeTicket: (qr) async {
+                expect(qr.ip, '192.168.10.25');
+                expect(qr.tailscaleIp, '100.88.44.22');
+                return const ControlPairingCredential(
+                  deviceId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                  credential: 'CREDENTIAL_TOKEN_TS',
+                  apiKey: 'pc-api-key-ts',
+                );
+              },
+              fetchName: (_) async {},
+              applyConnection: (_, __, {certificatePin}) async {},
             ),
-            '/home': (_) => const Scaffold(body: Text('home-route')),
-          },
-        ),
-      );
-      await tester.pumpAndSettle();
+          ),
+          '/home': (_) => const Scaffold(body: Text('home-route')),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Parear (QR)'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Parear (QR)'));
+    await tester.pumpAndSettle();
 
-      final pcs = await PcStore.load();
-      expect(pcs, hasLength(1));
-      expect(pcs.single.ip, '192.168.10.25');
-      expect(pcs.single.lanIp, '192.168.10.25');
-      expect(pcs.single.tailscaleIp, '100.88.44.22');
-    },
-  );
+    final pcs = await PcStore.load();
+    expect(pcs, hasLength(1));
+    expect(pcs.single.ip, '192.168.10.25');
+    expect(pcs.single.lanIp, '192.168.10.25');
+    expect(pcs.single.tailscaleIp, '100.88.44.22');
+  });
 
   test(
     'fetchPcName refreshes tailscaleIp and lanIp from /api/system/info without overwriting custom name',
@@ -316,9 +320,7 @@ void main() {
   testWidgets(
     'mobile ConfigPage hides manual IP field and Salvar button, promotes Parear (QR) to FilledButton, and shows QR-only helper caption',
     (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(home: ConfigPage()),
-      );
+      await tester.pumpWidget(const MaterialApp(home: ConfigPage()));
       await tester.pumpAndSettle();
 
       expect(find.text('IP do Servidor'), findsNothing);
@@ -339,9 +341,7 @@ void main() {
   testWidgets(
     'mobile _saveAndGoBack blocks unpinned IP before PcStore.upsert and does not trigger legacy_repair_banner',
     (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(home: ConfigPage()),
-      );
+      await tester.pumpWidget(const MaterialApp(home: ConfigPage()));
       await tester.pumpAndSettle();
 
       final state = tester.state<ConfigPageState>(find.byType(ConfigPage));

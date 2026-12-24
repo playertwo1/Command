@@ -15,7 +15,12 @@ class IntegrationField {
   final String? hint;
   final bool secret;
 
-  const IntegrationField(this.key, this.label, {this.hint, this.secret = false});
+  const IntegrationField(
+    this.key,
+    this.label, {
+    this.hint,
+    this.secret = false,
+  });
 }
 
 /// Descrição de uma integração com conta (Home Assistant, Spotify, Twitch, YouTube).
@@ -55,8 +60,8 @@ class AccountIntegrationSpec {
 
 String? _liveSummary(Map<String, dynamic> s) => s['live'] == true
     ? s['viewers'] != null
-        ? tr('ao vivo, {count} assistindo', {'count': s['viewers']})
-        : tr('ao vivo')
+          ? tr('ao vivo, {count} assistindo', {'count': s['viewers']})
+          : tr('ao vivo')
     : tr('fora do ar');
 
 String? _spotifySummary(Map<String, dynamic> s) => s['track'] != null
@@ -69,7 +74,11 @@ const homeAssistantSpec = AccountIntegrationSpec(
   icon: Icons.home_outlined,
   stateEvent: 'ReceiveHomeAssistantState',
   fields: [
-    IntegrationField('url', 'Endereço', hint: 'http://homeassistant.local:8123'),
+    IntegrationField(
+      'url',
+      'Endereço',
+      hint: 'http://homeassistant.local:8123',
+    ),
     IntegrationField('token', 'Token de acesso de longa duração', secret: true),
   ],
   steps: [
@@ -121,7 +130,11 @@ const youTubeSpec = AccountIntegrationSpec(
   summary: _liveSummary,
   browserLogin: true,
   fields: [
-    IntegrationField('clientId', 'Client ID', hint: '….apps.googleusercontent.com'),
+    IntegrationField(
+      'clientId',
+      'Client ID',
+      hint: '….apps.googleusercontent.com',
+    ),
     IntegrationField('clientSecret', 'Client Secret', secret: true),
   ],
   steps: [
@@ -225,9 +238,13 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
     try {
       final body = <String, String>{
         for (final f in spec.fields)
-          if (_ctrls[f.key]!.text.trim().isNotEmpty) f.key: _ctrls[f.key]!.text.trim(),
+          if (_ctrls[f.key]!.text.trim().isNotEmpty)
+            f.key: _ctrls[f.key]!.text.trim(),
       };
-      final s = await _client.integrations.configureAccountIntegration(spec.name, body);
+      final s = await _client.integrations.configureAccountIntegration(
+        spec.name,
+        body,
+      );
       if (!mounted) return;
       setState(() => _status = s);
       _watchLogin();
@@ -258,7 +275,9 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
   @override
   Widget build(BuildContext context) {
     final muted = TextStyle(
-        fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+      fontSize: 12,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     final connected = _status.connected;
     final redirect = _status.redirectUri;
     return IntegrationSettingsScaffold(
@@ -282,22 +301,24 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
           const SizedBox(height: 12),
           Text(tr('Endereço de retorno (Redirect URI)'), style: muted),
           const SizedBox(height: 4),
-          Row(children: [
-            Expanded(
-              child: SelectableText(
-                redirect,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+          Row(
+            children: [
+              Expanded(
+                child: SelectableText(
+                  redirect,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: tr('Copiar'),
-              icon: const Icon(Icons.copy, size: 18),
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: redirect));
-                _snack(tr('Copiado.'));
-              },
-            ),
-          ]),
+              IconButton(
+                tooltip: tr('Copiar'),
+                icon: const Icon(Icons.copy, size: 18),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: redirect));
+                  _snack(tr('Copiado.'));
+                },
+              ),
+            ],
+          ),
         ],
         const SizedBox(height: 16),
         for (final f in spec.fields) ...[
@@ -314,9 +335,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
               controller: _ctrls[f.key]!,
               labelText: tr(f.label),
               hintText: f.hint == null ? null : tr(f.hint!),
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(border: OutlineInputBorder()),
             ),
           const SizedBox(height: 12),
         ],
@@ -325,10 +344,12 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
           secondaryLabel: (connected || _status.configured)
               ? (connected ? tr('Desconectar') : tr('Esquecer'))
               : null,
-          secondaryIcon:
-              (connected || _status.configured) ? Icons.logout : null,
-          onSecondaryPressed:
-              (connected || _status.configured) ? _logout : null,
+          secondaryIcon: (connected || _status.configured)
+              ? Icons.logout
+              : null,
+          onSecondaryPressed: (connected || _status.configured)
+              ? _logout
+              : null,
           primaryLabel: connected
               ? tr('Conectar de novo')
               : tr(spec.connectLabel),
@@ -338,7 +359,9 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
         if (spec.browserLogin) ...[
           const SizedBox(height: 8),
           Text(
-            tr('O login abre no navegador do PC, mesmo quando você toca aqui no celular.'),
+            tr(
+              'O login abre no navegador do PC, mesmo quando você toca aqui no celular.',
+            ),
             style: muted,
           ),
         ],
@@ -359,8 +382,8 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
       final text = connected
           ? '${tr('Conectado')}${account != null ? ' — $account' : ''}${extra != null ? ' · $extra' : ''}'
           : pending
-              ? tr('Aguardando o login…')
-              : (_status.message ?? tr('Desconectado.'));
+          ? tr('Aguardando o login…')
+          : (_status.message ?? tr('Desconectado.'));
       return IntegrationStatusCard(
         tone: tone,
         icon: connected
@@ -376,18 +399,28 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          Text(tr('Confirme este código na página que abriu no PC:')),
-          const SizedBox(height: 8),
-          SelectableText(code,
+        child: Column(
+          children: [
+            Text(tr('Confirme este código na página que abriu no PC:')),
+            const SizedBox(height: 8),
+            SelectableText(
+              code,
               style: const TextStyle(
-                  fontSize: 32, fontWeight: FontWeight.bold, letterSpacing: 4)),
-          const SizedBox(height: 4),
-          Text(_status.verificationUri ?? '',
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 4,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _status.verificationUri ?? '',
               style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]),
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

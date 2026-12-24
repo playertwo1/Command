@@ -27,8 +27,7 @@ class RoutineShortcutBinding {
       other.requiresConfirmation == requiresConfirmation;
 
   @override
-  int get hashCode =>
-      Object.hash(routineId, routineName, requiresConfirmation);
+  int get hashCode => Object.hash(routineId, routineName, requiresConfirmation);
 }
 
 /// Persiste qual rotina está vinculada ao atalho Android / widget por PC pareado
@@ -38,8 +37,9 @@ class RoutineShortcutStore {
   static const String _routineNameKey = 'android_shortcut_routine_name';
   static const String _routineConfirmKey =
       'android_shortcut_routine_requires_confirmation';
-  static const MethodChannel _channel =
-      MethodChannel('command/android_shortcuts');
+  static const MethodChannel _channel = MethodChannel(
+    'command/android_shortcuts',
+  );
 
   static String routineIdPrefKey([String? pcId]) =>
       PcStore.scoped(_routineIdKey, pcId);
@@ -143,7 +143,8 @@ class RoutineShortcutStore {
       final store = prefs ?? await SharedPreferences.getInstance();
       final effectivePcId = pcId ?? PcStore.currentId;
       final binding = await getBinding(pcId: effectivePcId, prefs: store);
-      final pinActive = pinGuardEnabled ??
+      final pinActive =
+          pinGuardEnabled ??
           (BiometricGuardService.instance.isGuardEnabled ||
               (store.getBool(BiometricGuardService.enabledPrefKey) ?? false));
 

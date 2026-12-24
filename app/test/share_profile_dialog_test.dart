@@ -14,11 +14,8 @@ class _FakeShareCommandClient extends CommandClient {
   Future<SharedProfilePreview> Function(String code)? onPreview;
   Future<DeckProfile> Function(String code, {String? name})? onImport;
 
-  _FakeShareCommandClient({
-    this.onEncode,
-    this.onPreview,
-    this.onImport,
-  }) : super(baseUrl: 'http://127.0.0.1:4787');
+  _FakeShareCommandClient({this.onEncode, this.onPreview, this.onImport})
+    : super(baseUrl: 'http://127.0.0.1:4787');
 
   @override
   Future<SharedProfileCode> encodeSharedProfile(String profileId) async {
@@ -94,6 +91,7 @@ void main() {
         },
       );
       final controller = StreamDeckController(client: client);
+      addTearDown(controller.dispose);
       DeckProfile? result;
 
       await tester.pumpWidget(
@@ -108,7 +106,7 @@ void main() {
                     builder: (_) => ImportSharedProfileDialog(
                       controller: controller,
                       canScanQr: true,
-                      onScanQr: (_) async => 'CMD1:eJw1j0sTestCode',
+                      onScanQr: () async => 'CMD1:eJw1j0sTestCode',
                     ),
                   );
                 },
@@ -122,7 +120,10 @@ void main() {
       await tester.tap(find.text('open-import'));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('import_scan_qr_button')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('import_scan_qr_button')),
+        findsOneWidget,
+      );
       expect(find.text('Scan QR code'), findsOneWidget);
       expect(find.text('or paste code'), findsOneWidget);
 
@@ -130,7 +131,10 @@ void main() {
       await tester.pump();
 
       expect(previewedCode, 'CMD1:eJw1j0sTestCode');
-      expect(find.byKey(const ValueKey('import_busy_indicator')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('import_busy_indicator')),
+        findsOneWidget,
+      );
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
       previewCompleter.complete(
@@ -149,7 +153,9 @@ void main() {
       expect(find.text('OBS Streaming Deck'), findsOneWidget);
       expect(find.text('12 button(s) · 3×4'), findsOneWidget);
       expect(
-        find.text('This profile contains privileged actions that require PC approval.'),
+        find.text(
+          'This profile contains privileged actions that require PC approval.',
+        ),
         findsOneWidget,
       );
 
@@ -163,9 +169,79 @@ void main() {
   );
 
   testWidgets(
+    'ImportSharedProfileDialog shows error and retries preview on failure',
+    (tester) async {
+      final previewCompleter = Completer<SharedProfilePreview>();
+      var previewCalls = 0;
+
+      final client = _FakeShareCommandClient(
+        onPreview: (code) {
+          previewCalls++;
+          if (previewCalls == 1) {
+            return previewCompleter.future;
+          }
+          return Future.value(
+            const SharedProfilePreview(
+              name: 'Stream Deck Pro',
+              buttonCount: 8,
+              rows: 2,
+              columns: 4,
+              actionTypes: ['hotkey'],
+              containsPrivilegedActions: false,
+            ),
+          );
+        },
+      );
+      final controller = StreamDeckController(client: client);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: Scaffold(
+            body: ImportSharedProfileDialog(
+              controller: controller,
+              onScanQr: () async => 'CMD1:VALID',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('import_scan_qr_button')));
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('import_busy_indicator')),
+        findsOneWidget,
+      );
+
+      previewCompleter.completeError(Exception('temporary failure'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('import_profile_retry_button')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('import_profile_retry_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(previewCalls, 2);
+      expect(find.text('Stream Deck Pro'), findsOneWidget);
+      expect(find.text('Import'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'ImportSharedProfileDialog on desktop hides Scan QR code button',
     (tester) async {
-      final controller = StreamDeckController(client: _FakeShareCommandClient());
+      final controller = StreamDeckController(
+        client: _FakeShareCommandClient(),
+      );
+      addTearDown(controller.dispose);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -205,11 +281,20 @@ void main() {
         ),
       );
 
-      expect(find.byKey(const ValueKey('qr_camera_error_card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('qr_camera_error_card')),
+        findsOneWidget,
+      );
       expect(find.textContaining('paste the share code'), findsOneWidget);
       expect(find.textContaining('6-digit PIN'), findsNothing);
-      expect(find.byKey(const ValueKey('qr_error_pair_pin_button')), findsNothing);
-      expect(find.byKey(const ValueKey('qr_bottom_pair_pin_button')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('qr_error_pair_pin_button')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('qr_bottom_pair_pin_button')),
+        findsNothing,
+      );
     },
   );
 
@@ -233,6 +318,7 @@ void main() {
         },
       );
       final controller = StreamDeckController(client: client);
+      addTearDown(controller.dispose);
       final profile = DeckProfile(
         id: 'p1',
         name: 'Big Deck',
@@ -259,7 +345,10 @@ void main() {
 
       expect(attempts, 2);
       expect(find.byKey(const ValueKey('share_retry_button')), findsNothing);
-      expect(find.byKey(const ValueKey('share_qr_size_notice')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('share_qr_size_notice')),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('too large to generate a QR code'),
         findsOneWidget,
@@ -281,6 +370,7 @@ void main() {
         ),
       );
       final controller = StreamDeckController(client: client);
+      addTearDown(controller.dispose);
       final profile = DeckProfile(
         id: 'p2',
         name: 'Corrupt QR Deck',

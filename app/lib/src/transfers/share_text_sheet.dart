@@ -55,7 +55,9 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
     });
 
     try {
-      final payloadText = openUrl ? (_validUrl ?? widget.text.trim()) : widget.text;
+      final payloadText = openUrl
+          ? (_validUrl ?? widget.text.trim())
+          : widget.text;
       final result = await widget.client.setClipboardText(
         payloadText,
         openUrl: openUrl,
@@ -74,17 +76,23 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
     } on ClipboardInvalidUrlException {
       if (!mounted) return;
       setState(() {
-        _errorMessage = tr('Apenas links http e https podem ser abertos no PC.');
+        _errorMessage = tr(
+          'Apenas links http e https podem ser abertos no PC.',
+        );
       });
     } on ClipboardUnauthorizedException {
       if (!mounted) return;
       setState(() {
-        _errorMessage = tr('Permissão expirada. Confira o pareamento com o PC.');
+        _errorMessage = tr(
+          'Permissão expirada. Confira o pareamento com o PC.',
+        );
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = tr('Não foi possível enviar o texto para o PC. Confira a conexão.');
+        _errorMessage = tr(
+          'Não foi possível enviar o texto para o PC. Confira a conexão.',
+        );
       });
     } finally {
       if (mounted) {
@@ -142,7 +150,9 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
-                    _validUrl != null ? Icons.link_rounded : Icons.content_paste_go_rounded,
+                    _validUrl != null
+                        ? Icons.link_rounded
+                        : Icons.content_paste_go_rounded,
                     color: accentOnTint,
                     size: 24,
                   ),
@@ -185,10 +195,14 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.3,
+                ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+                  color: theme.colorScheme.outlineVariant.withValues(
+                    alpha: 0.3,
+                  ),
                 ),
               ),
               child: Column(
@@ -223,7 +237,9 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        tr('{chars} caracteres', {'chars': '${widget.text.length}'}),
+                        tr('{chars} caracteres', {
+                          'chars': '${widget.text.length}',
+                        }),
                         style: TextStyle(
                           fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
@@ -306,8 +322,12 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                     Expanded(
                       child: Text(
                         _openedUrl
-                            ? tr('Link aberto no navegador do PC e copiado para a área de transferência!')
-                            : tr('Texto copiado para a área de transferência do PC!'),
+                            ? tr(
+                                'Link aberto no navegador do PC e copiado para a área de transferência!',
+                              )
+                            : tr(
+                                'Texto copiado para a área de transferência do PC!',
+                              ),
                         style: TextStyle(
                           color: successOnTint,
                           fontSize: 12,
@@ -338,14 +358,19 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                       ? SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: openCtaFg),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: openCtaFg,
+                          ),
                         )
                       : const Icon(Icons.open_in_browser_rounded),
                   label: Text(
                     tr('Abrir no PC'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  onPressed: _isSending || _isTooLarge ? null : () => _send(openUrl: true),
+                  onPressed: _isSending || _isTooLarge
+                      ? null
+                      : () => _send(openUrl: true),
                 ),
               ),
               const SizedBox(height: 10),
@@ -367,9 +392,14 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                     ? SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: ctaFg),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: ctaFg,
+                        ),
                       )
-                    : Icon(_isSuccess ? Icons.check : Icons.content_copy_rounded),
+                    : Icon(
+                        _isSuccess ? Icons.check : Icons.content_copy_rounded,
+                      ),
                 label: Text(
                   _isSuccess
                       ? tr('Concluído')
@@ -379,8 +409,8 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                 onPressed: _isSending || (_isTooLarge && !_isSuccess)
                     ? null
                     : _isSuccess
-                        ? () => Navigator.of(context).pop()
-                        : () => _send(openUrl: false),
+                    ? () => Navigator.of(context).pop()
+                    : () => _send(openUrl: false),
               ),
             ),
           ],

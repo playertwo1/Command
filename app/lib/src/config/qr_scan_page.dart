@@ -12,11 +12,14 @@ class QrScanPage extends StatefulWidget {
 
   /// Prefixos aceitos (case-insensitive). Padrão: QR de pareamento.
   final List<String> acceptPrefixes;
+
   /// Título e dica em português; a tela traduz com [tr].
   final String title;
   final String hint;
+
   /// Quando informado, substitui [hint] já traduzido (ex.: nome de um PC descoberto).
   final String? hintOverride;
+
   /// Exibe botão de fallback para pareamento por PIN (padrão: ativo para `command://`).
   final bool? showPinFallback;
 
@@ -25,7 +28,8 @@ class QrScanPage extends StatefulWidget {
     BuildContext context,
     void Function(BarcodeCapture) onDetect,
     Widget Function(BuildContext, MobileScannerException) errorBuilder,
-  )? scannerBuilder;
+  )?
+  scannerBuilder;
 
   const QrScanPage({
     super.key,
@@ -54,7 +58,9 @@ class _QrScanPageState extends State<QrScanPage> {
       final value = barcode.rawValue;
       if (value == null) continue;
       final lower = value.toLowerCase();
-      final ok = widget.acceptPrefixes.any((p) => lower.startsWith(p.toLowerCase()));
+      final ok = widget.acceptPrefixes.any(
+        (p) => lower.startsWith(p.toLowerCase()),
+      );
       if (ok) {
         _handled = true;
         Navigator.of(context).pop(value);
@@ -69,10 +75,7 @@ class _QrScanPageState extends State<QrScanPage> {
     Navigator.of(context).pop(QrScanPage.pinFallbackResult);
   }
 
-  Widget _buildCameraError(
-    BuildContext context,
-    MobileScannerException error,
-  ) {
+  Widget _buildCameraError(BuildContext context, MobileScannerException error) {
     final theme = Theme.of(context);
     final isPermissionDenied =
         error.errorCode == MobileScannerErrorCode.permissionDenied;
@@ -155,10 +158,7 @@ class _QrScanPageState extends State<QrScanPage> {
           if (widget.scannerBuilder != null)
             widget.scannerBuilder!(context, _onDetect, _buildCameraError)
           else
-            MobileScanner(
-              onDetect: _onDetect,
-              errorBuilder: _buildCameraError,
-            ),
+            MobileScanner(onDetect: _onDetect, errorBuilder: _buildCameraError),
           // Moldura simples de mira
           IgnorePointer(
             child: Container(

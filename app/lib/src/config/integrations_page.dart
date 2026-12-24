@@ -18,26 +18,66 @@ class IntegrationsPage extends StatelessWidget {
 
   /// Tela de configuração pela chave usada no schema (`settings`).
   static Widget? pageFor(String? key) => switch (key) {
-        'obs' => const ObsSettingsPage(),
-        'discord' => const DiscordSettingsPage(),
-        'tuya' => const TuyaSettingsPage(),
-        'soundboard' => const SoundboardSettingsPage(),
-        'homeassistant' => const AccountIntegrationPage(spec: homeAssistantSpec),
-        'spotify' => const AccountIntegrationPage(spec: spotifySpec),
-        'twitch' => const AccountIntegrationPage(spec: twitchSpec),
-        'youtube' => const AccountIntegrationPage(spec: youTubeSpec),
-        _ => null,
-      };
+    'obs' => const ObsSettingsPage(),
+    'discord' => const DiscordSettingsPage(),
+    'tuya' => const TuyaSettingsPage(),
+    'soundboard' => const SoundboardSettingsPage(),
+    'homeassistant' => const AccountIntegrationPage(spec: homeAssistantSpec),
+    'spotify' => const AccountIntegrationPage(spec: spotifySpec),
+    'twitch' => const AccountIntegrationPage(spec: twitchSpec),
+    'youtube' => const AccountIntegrationPage(spec: youTubeSpec),
+    _ => null,
+  };
 
   static const _entries = [
-    ('discord', Icons.headset_mic, 'Discord', 'Mudo, canais de voz, volume por usuário'),
-    ('obs', Icons.videocam, 'OBS Studio', 'Cenas, gravação, transmissão, fontes'),
-    ('twitch', Icons.sensors, 'Twitch', 'Marcador, clipe, anúncio, chat e enquete'),
-    ('youtube', Icons.smart_display_outlined, 'YouTube', 'Chat da live e espectadores'),
-    ('spotify', Icons.music_note, 'Spotify', 'Player, curtir, playlists e capa no botão'),
-    ('soundboard', Icons.library_music, 'Soundboard', 'Sons do MyInstants: saída e volume'),
-    ('homeassistant', Icons.home_outlined, 'Home Assistant', 'Luzes, cenas, scripts e sensores'),
-    ('tuya', Icons.lightbulb_outline, 'Casa inteligente (Tuya)', 'Smart Life, Nova Digital e outras marcas'),
+    (
+      'discord',
+      Icons.headset_mic,
+      'Discord',
+      'Mudo, canais de voz, volume por usuário',
+    ),
+    (
+      'obs',
+      Icons.videocam,
+      'OBS Studio',
+      'Cenas, gravação, transmissão, fontes',
+    ),
+    (
+      'twitch',
+      Icons.sensors,
+      'Twitch',
+      'Marcador, clipe, anúncio, chat e enquete',
+    ),
+    (
+      'youtube',
+      Icons.smart_display_outlined,
+      'YouTube',
+      'Chat da live e espectadores',
+    ),
+    (
+      'spotify',
+      Icons.music_note,
+      'Spotify',
+      'Player, curtir, playlists e capa no botão',
+    ),
+    (
+      'soundboard',
+      Icons.library_music,
+      'Soundboard',
+      'Sons do MyInstants: saída e volume',
+    ),
+    (
+      'homeassistant',
+      Icons.home_outlined,
+      'Home Assistant',
+      'Luzes, cenas, scripts e sensores',
+    ),
+    (
+      'tuya',
+      Icons.lightbulb_outline,
+      'Casa inteligente (Tuya)',
+      'Smart Life, Nova Digital e outras marcas',
+    ),
   ];
 
   @override
@@ -78,9 +118,7 @@ class _IntegrationListState extends State<_IntegrationList> {
       final list = await _client.integrations.getIntegrations();
       if (!mounted) return;
       setState(() {
-        _connected = {
-          for (final i in list) i.name: i.connected,
-        };
+        _connected = {for (final i in list) i.name: i.connected};
         _isLoading = false;
         _errorMessage = null;
       });
@@ -122,6 +160,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                 LinearProgressIndicator(
                   key: const Key('integrations_loading_indicator'),
                   color: scheme.primary,
+                  semanticsLabel: tr('Carregando...'),
                 ),
               if (_errorMessage != null)
                 Container(
@@ -142,11 +181,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.wifi_off,
-                            color: colors.danger,
-                            size: 20,
-                          ),
+                          Icon(Icons.wifi_off, color: colors.danger, size: 20),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -184,7 +219,8 @@ class _IntegrationListState extends State<_IntegrationList> {
               Expanded(
                 child: ListView(
                   children: [
-                    for (final (key, icon, title, subtitle) in IntegrationsPage._entries)
+                    for (final (key, icon, title, subtitle)
+                        in IntegrationsPage._entries)
                       ListTile(
                         leading: Icon(icon),
                         title: Text(tr(title)),
@@ -193,14 +229,25 @@ class _IntegrationListState extends State<_IntegrationList> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (_connected[key] == true && key != 'soundboard')
-                              Text(tr('Conectado'),
-                                  style: TextStyle(fontSize: 12, color: colors.success)),
-                            Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                              Text(
+                                tr('Conectado'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.success,
+                                ),
+                              ),
+                            Icon(
+                              Icons.chevron_right,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ],
                         ),
                         onTap: () async {
                           await Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => IntegrationsPage.pageFor(key)!));
+                            MaterialPageRoute(
+                              builder: (_) => IntegrationsPage.pageFor(key)!,
+                            ),
+                          );
                           unawaited(_load());
                         },
                       ),

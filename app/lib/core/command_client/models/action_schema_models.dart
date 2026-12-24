@@ -1,5 +1,5 @@
-/// Item do catálogo de ações retornado por `GET /api/actions/schema`.
-class ActionSchemaItem {
+/// Descrição de um tipo de ação retornado por `GET /api/actions/schema`.
+class ActionSchema {
   final String type;
   final String title;
   final String icon;
@@ -10,10 +10,9 @@ class ActionSchemaItem {
   final String? editor;
   final String? settings;
   final String? stateEvent;
-  final List<Map<String, dynamic>> fields;
-  final Map<String, dynamic> raw;
+  final List<ActionField> fields;
 
-  const ActionSchemaItem({
+  const ActionSchema({
     required this.type,
     required this.title,
     this.icon = 'extension',
@@ -25,49 +24,110 @@ class ActionSchemaItem {
     this.settings,
     this.stateEvent,
     this.fields = const [],
-    this.raw = const {},
   });
 
-  factory ActionSchemaItem.fromJson(Map<String, dynamic> json) {
-    final type = json['type']?.toString() ?? '';
-    final rawFields = json['fields'];
-    final fields = rawFields is List
-        ? rawFields
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
-        : const <Map<String, dynamic>>[];
-    return ActionSchemaItem(
-      type: type,
-      title: json['title']?.toString() ?? type,
-      icon: json['icon']?.toString() ?? 'extension',
-      category: json['category']?.toString() ?? 'Utilidades',
-      description: json['description']?.toString(),
-      privileged: json['privileged'] == true,
-      stateful: json['stateful'] == true,
-      editor: json['editor']?.toString(),
-      settings: json['settings']?.toString(),
-      stateEvent: json['stateEvent']?.toString(),
-      fields: fields,
-      raw: Map<String, dynamic>.unmodifiable(json),
-    );
-  }
+  factory ActionSchema.fromJson(Map<String, dynamic> j) => ActionSchema(
+    type: j['type'] as String? ?? '',
+    title: j['title'] as String? ?? (j['type'] as String? ?? ''),
+    icon: j['icon'] as String? ?? 'extension',
+    category: j['category'] as String? ?? 'Utilidades',
+    description: j['description'] as String?,
+    privileged: j['privileged'] == true,
+    stateful: j['stateful'] == true,
+    editor: j['editor'] as String?,
+    settings: j['settings'] as String?,
+    stateEvent: j['stateEvent'] as String?,
+    fields: (j['fields'] as List? ?? const [])
+        .whereType<Map>()
+        .map((f) => ActionField.fromJson(Map<String, dynamic>.from(f)))
+        .toList(),
+  );
 
-  Map<String, dynamic> toJson() {
-    if (raw.isNotEmpty) return Map<String, dynamic>.from(raw);
-    return <String, dynamic>{
-      'type': type,
-      'title': title,
-      'icon': icon,
-      'category': category,
-      if (description != null) 'description': description,
-      'privileged': privileged,
-      'stateful': stateful,
-      if (editor != null) 'editor': editor,
-      if (settings != null) 'settings': settings,
-      if (stateEvent != null) 'stateEvent': stateEvent,
-      'fields': fields,
-    };
+  /// Valores iniciais de um botão novo deste tipo.
+  Map<String, String> defaults() => {
+    for (final f in fields)
+      if (f.defaultValue != null) f.key: f.defaultValue!,
+  };
+}
+
+class ActionField {
+  final String key;
+  final String label;
+  final String kind;
+  final String? defaultValue;
+  final String? help;
+  final String? hint;
+  final bool required;
+  final List<FieldOption> options;
+  final String? optionsSource;
+  final bool allowCustom;
+  final double? min;
+  final double? max;
+  final String? unit;
+  final Map<String, List<String>> visibleWhen;
+
+  const ActionField({
+    required this.key,
+    required this.label,
+    this.kind = 'text',
+    this.defaultValue,
+    this.help,
+    this.hint,
+    this.required = false,
+    this.options = const [],
+    this.optionsSource,
+    this.allowCustom = false,
+    this.min,
+    this.max,
+    this.unit,
+    this.visibleWhen = const {},
+  });
+
+  factory ActionField.fromJson(Map<String, dynamic> j) => ActionField(
+    key: j['key'] as String? ?? '',
+    label: j['label'] as String? ?? '',
+    kind: j['kind'] as String? ?? 'text',
+    defaultValue: j['default'] as String?,
+    help: j['help'] as String?,
+    hint: j['hint'] as String?,
+    required: j['required'] == true,
+    options: (j['options'] as List? ?? const [])
+        .map((o) => FieldOption.fromJson(o))
+        .toList(),
+    optionsSource: j['optionsSource'] as String?,
+    allowCustom: j['allowCustom'] == true,
+    min: (j['min'] as num?)?.toDouble(),
+    max: (j['max'] as num?)?.toDouble(),
+    unit: j['unit'] as String?,
+    visibleWhen: (j['visibleWhen'] as Map? ?? const {}).map(
+      (k, v) => MapEntry(k as String, (v as List).map((e) => '$e').toList()),
+    ),
+  );
+
+  /// O campo aparece com os valores atuais do formulário?
+  bool isVisible(Map<String, String> values) =>
+      visibleWhen.entries.every((e) => e.value.contains(values[e.key] ?? ''));
+}
+
+class FieldOption {
+  final String value;
+  final String label;
+  final String? iconBase64;
+
+  const FieldOption(this.value, this.label, {this.iconBase64});
+
+  /// Aceita string, {value, label} ou {name} (o formato das listas do OBS).
+  factory FieldOption.fromJson(dynamic o) {
+    if (o is Map) {
+      final value = '${o['value'] ?? o['id'] ?? o['name'] ?? ''}';
+      final icon = o['iconBase64'];
+      return FieldOption(
+        value,
+        '${o['label'] ?? o['name'] ?? value}',
+        iconBase64: icon is String && icon.isNotEmpty ? icon : null,
+      );
+    }
+    return FieldOption('$o', '$o');
   }
 }
 
@@ -112,11 +172,11 @@ class MacroStatus {
   }
 
   Map<String, dynamic> toJson() => {
-        'recording': recording,
-        'keys': keys,
-        'seconds': seconds,
-        'maxSeconds': maxSeconds,
-      };
+    'recording': recording,
+    'keys': keys,
+    'seconds': seconds,
+    'maxSeconds': maxSeconds,
+  };
 }
 
 /// Resultado de `POST /api/macro/stop`.
@@ -124,10 +184,7 @@ class MacroStopResult {
   final String? steps;
   final int count;
 
-  const MacroStopResult({
-    this.steps,
-    this.count = 0,
-  });
+  const MacroStopResult({this.steps, this.count = 0});
 
   factory MacroStopResult.fromJson(Map<String, dynamic> json) {
     return MacroStopResult(
@@ -137,7 +194,7 @@ class MacroStopResult {
   }
 
   Map<String, dynamic> toJson() => {
-        if (steps != null) 'steps': steps,
-        'count': count,
-      };
+    if (steps != null) 'steps': steps,
+    'count': count,
+  };
 }

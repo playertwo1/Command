@@ -44,10 +44,7 @@ class _DualIpEditDialogState extends State<DualIpEditDialog> {
   }
 
   String _sanitizeIpInput(String raw) {
-    var value = raw
-        .trim()
-        .replaceAll('http://', '')
-        .replaceAll('https://', '');
+    var value = raw.trim().replaceAll('http://', '').replaceAll('https://', '');
     if (value.endsWith('/')) {
       value = value.substring(0, value.length - 1);
     }

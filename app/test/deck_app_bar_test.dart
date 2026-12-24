@@ -121,7 +121,10 @@ void main() {
         expect(appBar.actions, isNotNull);
         expect(appBar.actions!.length, lessThanOrEqualTo(3));
         expect(
-          tester.widget<DeckAppBar>(find.byType(DeckAppBar)).preferredSize.height,
+          tester
+              .widget<DeckAppBar>(find.byType(DeckAppBar))
+              .preferredSize
+              .height,
           kToolbarHeight,
         );
 
@@ -157,7 +160,9 @@ void main() {
         }
 
         // Open overflow menu and verify every secondary item
-        await tester.tap(find.byKey(const ValueKey('deck_app_bar_more_actions')));
+        await tester.tap(
+          find.byKey(const ValueKey('deck_app_bar_more_actions')),
+        );
         await tester.pumpAndSettle();
 
         expect(find.text('Gerenciar perfis'), findsOneWidget);
@@ -171,32 +176,42 @@ void main() {
         await tester.pumpAndSettle();
         expect(manageCalls, 1);
 
-        await tester.tap(find.byKey(const ValueKey('deck_app_bar_more_actions')));
+        await tester.tap(
+          find.byKey(const ValueKey('deck_app_bar_more_actions')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Configurar perfil'));
         await tester.pumpAndSettle();
         expect(profileSettingsCalls, 1);
 
-        await tester.tap(find.byKey(const ValueKey('deck_app_bar_more_actions')));
+        await tester.tap(
+          find.byKey(const ValueKey('deck_app_bar_more_actions')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Modelos prontos'));
         await tester.pumpAndSettle();
         expect(templatesCalls, 1);
 
-        await tester.tap(find.byKey(const ValueKey('deck_app_bar_more_actions')));
+        await tester.tap(
+          find.byKey(const ValueKey('deck_app_bar_more_actions')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Importar perfil'));
         await tester.pumpAndSettle();
         expect(importCalls, 1);
 
-        await tester.tap(find.byKey(const ValueKey('deck_app_bar_more_actions')));
+        await tester.tap(
+          find.byKey(const ValueKey('deck_app_bar_more_actions')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Configurações'));
         await tester.pumpAndSettle();
         expect(settingsCalls, 1);
 
         // Tapping Trocar de PC opens the PC switcher sheet with both PCs
-        await tester.tap(find.byKey(const ValueKey('deck_app_bar_more_actions')));
+        await tester.tap(
+          find.byKey(const ValueKey('deck_app_bar_more_actions')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Trocar de PC'));
         await tester.pumpAndSettle();
@@ -221,10 +236,7 @@ void main() {
       });
 
       await tester.pumpWidget(
-        buildHarness(
-          hasActiveProfile: false,
-          canImportBackup: false,
-        ),
+        buildHarness(hasActiveProfile: false, canImportBackup: false),
       );
       await tester.pumpAndSettle();
 

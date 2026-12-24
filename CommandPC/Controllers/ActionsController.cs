@@ -79,6 +79,11 @@ namespace Command.Controllers
         public IActionResult AudioDevices([FromQuery] string? kind, [FromQuery] bool optional = false) =>
             Ok(Actions.Providers.WindowsProvider.AudioDevices(kind == "input", optional));
 
+        /// <summary>Monitores disponíveis (acao windows/setBrightness).</summary>
+        [HttpGet("windows/displays")]
+        public IActionResult DisplayTargets([FromServices] IDisplayControlService? displayService) =>
+            Ok(Actions.Providers.WindowsProvider.DisplayTargets(displayService));
+
         [HttpGet("/api/installed-apps")]
         public IActionResult InstalledApps([FromServices] IInstalledAppDiscoveryService apps)
         {

@@ -34,15 +34,13 @@ Future<bool?> showBackupRestorePreviewDialog(
               _PreviewCountRow(
                 icon: Icons.dashboard_customize_outlined,
                 color: scheme.primary,
-                text: tr(
-                  'Perfis: {added} novo(s), {replaced} substituído(s)',
-                  {
-                    'added': preview.profilesAdded,
-                    'replaced': preview.profilesReplaced,
-                  },
-                ),
+                text: tr('Perfis: {added} novo(s), {replaced} substituído(s)', {
+                  'added': preview.profilesAdded,
+                  'replaced': preview.profilesReplaced,
+                }),
               ),
-              if (preview.routinesAdded > 0 || preview.routinesReplaced > 0) ...[
+              if (preview.routinesAdded > 0 ||
+                  preview.routinesReplaced > 0) ...[
                 const SizedBox(height: 6),
                 _PreviewCountRow(
                   icon: Icons.auto_fix_high_outlined,

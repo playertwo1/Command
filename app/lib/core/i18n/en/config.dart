@@ -338,8 +338,7 @@ const Map<String, String> enConfig = {
   'Desvincular': 'Unlink',
   'Desvincular conta': 'Unlink account',
   'Conta desvinculada.': 'Account unlinked.',
-  'Baixe o Command para Windows: {url}':
-      'Download Command for Windows: {url}',
+  'Baixe o Command para Windows: {url}': 'Download Command for Windows: {url}',
   'Não foi possível abrir o navegador.': 'Could not open the browser.',
   'Link copiado.': 'Link copied.',
   'Bem-vindo ao Command': 'Welcome to Command',
@@ -377,7 +376,8 @@ const Map<String, String> enConfig = {
       'The PC didn\'t respond. Check that Command is open on it and both are on the same network.',
   'Este aparelho não tem permissão para isso neste PC.':
       'This device isn\'t allowed to do that on this PC.',
-  'O PC recusou o pedido (HTTP {status}).': 'The PC refused the request (HTTP {status}).',
+  'O PC recusou o pedido (HTTP {status}).':
+      'The PC refused the request (HTTP {status}).',
   'Tentar novamente': 'Try again',
   'Refazer pareamento': 'Pair again',
   'O PC não respondeu. Confira se o Command está aberto nele.':
@@ -405,8 +405,7 @@ const Map<String, String> enConfig = {
   'Atualizando status…': 'Refreshing status…',
   'Status e lista de aplicativos atualizados.':
       'Status and app list refreshed.',
-  'Carregando espelhamento de notificações…':
-      'Loading notification mirroring…',
+  'Carregando espelhamento de notificações…': 'Loading notification mirroring…',
   'Verificando permissão e aplicativos instalados.':
       'Checking permission and installed apps.',
   'Não foi possível carregar os aplicativos': 'Could not load apps',
@@ -513,7 +512,8 @@ const Map<String, String> enConfig = {
   'O Command lê apenas o estado da ligação (tocando, atendida ou encerrada) para pausar ou mutar o áudio do PC. Números de telefone, contatos, registros de chamadas e áudio nunca são lidos nem enviados.':
       'Command reads only call state (ringing, answered, or ended) to pause or mute PC audio. Phone numbers, contacts, call logs, and call audio are never read or transmitted.',
   'Permissão de estado do telefone concedida': 'Phone state permission granted',
-  'Permissão de estado do telefone necessária': 'Phone state permission required',
+  'Permissão de estado do telefone necessária':
+      'Phone state permission required',
   'O Android permite que o Command detecte quando uma ligação começa ou termina.':
       'Android allows Command to detect when a phone call starts or ends.',
   'Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.':

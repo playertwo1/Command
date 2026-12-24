@@ -5,10 +5,7 @@ import 'package:flutter/services.dart';
 
 /// Snapshot imutável da bateria do celular Android.
 class PhoneBatteryState {
-  const PhoneBatteryState({
-    required this.percent,
-    required this.isCharging,
-  });
+  const PhoneBatteryState({required this.percent, required this.isCharging});
 
   final int percent;
   final bool isCharging;
@@ -51,8 +48,7 @@ class PhoneCompanionService {
   PhoneCompanionService({
     MethodChannel? methodChannel,
     EventChannel? batteryEventChannel,
-  }) : _methodChannel =
-           methodChannel ?? const MethodChannel(methodChannelName),
+  }) : _methodChannel = methodChannel ?? const MethodChannel(methodChannelName),
        _batteryEventChannel =
            batteryEventChannel ?? const EventChannel(batteryEventChannelName);
 

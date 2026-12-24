@@ -22,6 +22,20 @@ class DesktopStreamVideoSurface extends StatelessWidget {
       child: ValueListenableBuilder<DesktopStreamFrame>(
         valueListenable: controller.frameListenable,
         builder: (context, frame, _) {
+          final textureId = frame.textureId;
+          if (textureId != null) {
+            return Semantics(
+              image: true,
+              label: semanticLabel,
+              child: AspectRatio(
+                aspectRatio: controller.aspectRatio > 0
+                    ? controller.aspectRatio
+                    : 16.0 / 9.0,
+                child: Texture(textureId: textureId),
+              ),
+            );
+          }
+
           final preview = frame.previewImage;
           if (preview != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {

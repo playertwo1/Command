@@ -17,10 +17,7 @@ enum RemoteInputStatus {
   error,
 }
 
-enum TrackpadFeedbackSeverity {
-  error,
-  warning,
-}
+enum TrackpadFeedbackSeverity { error, warning }
 
 class TrackpadFeedbackMessage {
   final String message;
@@ -79,18 +76,22 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     Future<SavedPc?> Function()? loadCurrentPc,
     bool initialStreamEnabled = true,
     this.rateLimitFeedbackCooldown = defaultRateLimitFeedbackCooldown,
-    Duration pointerQueueMinDispatchInterval = PointerInputQueue.defaultMinDispatchInterval,
-    Duration keyboardQueueMinDispatchInterval = KeyboardInputQueue.defaultMinDispatchInterval,
-  })  : _client = client,
-        _activePc = initialPc,
-        _availablePcs = availablePcs != null ? List<SavedPc>.from(availablePcs) : <SavedPc>[],
-        _clientForPc = clientForPc,
-        _streamController = streamController,
-        _onFeedback = onFeedback,
-        _onInputBlocked = onInputBlocked,
-        _loadPcs = loadPcs ?? PcStore.load,
-        _loadCurrentPc = loadCurrentPc ?? PcStore.current,
-        _streamEnabled = initialStreamEnabled {
+    Duration pointerQueueMinDispatchInterval =
+        PointerInputQueue.defaultMinDispatchInterval,
+    Duration keyboardQueueMinDispatchInterval =
+        KeyboardInputQueue.defaultMinDispatchInterval,
+  }) : _client = client,
+       _activePc = initialPc,
+       _availablePcs = availablePcs != null
+           ? List<SavedPc>.from(availablePcs)
+           : <SavedPc>[],
+       _clientForPc = clientForPc,
+       _streamController = streamController,
+       _onFeedback = onFeedback,
+       _onInputBlocked = onInputBlocked,
+       _loadPcs = loadPcs ?? PcStore.load,
+       _loadCurrentPc = loadCurrentPc ?? PcStore.current,
+       _streamEnabled = initialStreamEnabled {
     _pointerQueue = PointerInputQueue(
       onSendMove: _dispatchMouseMove,
       onSendScroll: _dispatchMouseScroll,
@@ -406,8 +407,11 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   }
 
   String _formatExpiredMessage(String rawMessage) {
-    if (rawMessage.trim().isEmpty || rawMessage.toUpperCase() == 'NO_ACTIVE_SESSION') {
-      return tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
+    if (rawMessage.trim().isEmpty ||
+        rawMessage.toUpperCase() == 'NO_ACTIVE_SESSION') {
+      return tr(
+        'Sessão expirada por inatividade (60s). Toque para reconectar.',
+      );
     }
     return rawMessage;
   }
@@ -512,7 +516,9 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     if (text.length > 500) {
       _onFeedback?.call(
         TrackpadFeedbackMessage(
-          message: tr('Texto excede o limite máximo permitido de 500 caracteres.'),
+          message: tr(
+            'Texto excede o limite máximo permitido de 500 caracteres.',
+          ),
           severity: TrackpadFeedbackSeverity.error,
         ),
       );

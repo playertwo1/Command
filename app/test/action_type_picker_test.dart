@@ -5,31 +5,34 @@ import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/action_type_picker_dialog.dart';
-import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: child,
-        ),
-      ),
-    );
+  home: Scaffold(
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: child,
+    ),
+  ),
+);
 
 void main() {
-  final savedSchemas =
-      List<ActionSchema>.from(ActionCatalog.instance.schemas.value);
+  final savedSchemas = List<ActionSchema>.from(
+    ActionCatalog.instance.schemas.value,
+  );
 
   setUp(() {
     ActionCatalog.instance.schemas.value = fallbackActionCatalog;
   });
 
   tearDown(() {
-    ActionCatalog.instance.schemas.value =
-        List<ActionSchema>.from(savedSchemas);
+    ActionCatalog.instance.schemas.value = List<ActionSchema>.from(
+      savedSchemas,
+    );
   });
 
   group('ActionTypePickerLogic', () {
@@ -41,57 +44,64 @@ void main() {
       );
 
       expect(grouped['']?.map((e) => e.type), ['none']);
-      expect(
-        grouped.keys.where((k) => k.isNotEmpty).toList(),
-        ['Sistema', 'Mídia', 'Utilidades', 'Streaming', 'Casa', 'Navegação'],
-      );
-      expect(
-        grouped['Navegação']?.map((e) => e.type),
-        ['open_profile', 'back'],
-      );
+      expect(grouped.keys.where((k) => k.isNotEmpty).toList(), [
+        'Sistema',
+        'Mídia',
+        'Utilidades',
+        'Streaming',
+        'Casa',
+        'Navegação',
+      ]);
+      expect(grouped['Navegação']?.map((e) => e.type), [
+        'open_profile',
+        'back',
+      ]);
     });
 
-    test('accent-insensitive search matches title, category, type, and description', () {
-      // Accent-insensitive title match ('midia' -> 'Mídia')
-      final byTitle = ActionTypePickerLogic.groupedOptions(
-        fallbackActionCatalog,
-        'midia',
-        noneLabel: 'Nenhuma',
-      );
-      expect(byTitle.containsKey(''), isFalse);
-      expect(byTitle.keys, ['Mídia']);
-      expect(byTitle['Mídia']?.map((e) => e.type), ['media', 'mixer']);
+    test(
+      'accent-insensitive search matches title, category, type, and description',
+      () {
+        // Accent-insensitive title match ('midia' -> 'Mídia')
+        final byTitle = ActionTypePickerLogic.groupedOptions(
+          fallbackActionCatalog,
+          'midia',
+          noneLabel: 'Nenhuma',
+        );
+        expect(byTitle.containsKey(''), isFalse);
+        expect(byTitle.keys, ['Mídia']);
+        expect(byTitle['Mídia']?.map((e) => e.type), ['media', 'mixer']);
 
-      // Accent-insensitive category match ('navegacao' -> 'Navegação')
-      final byCategory = ActionTypePickerLogic.groupedOptions(
-        fallbackActionCatalog,
-        'navegacao',
-        noneLabel: 'Nenhuma',
-      );
-      expect(byCategory.keys, ['Navegação']);
-      expect(
-        byCategory['Navegação']?.map((e) => e.type),
-        ['open_profile', 'back'],
-      );
+        // Accent-insensitive category match ('navegacao' -> 'Navegação')
+        final byCategory = ActionTypePickerLogic.groupedOptions(
+          fallbackActionCatalog,
+          'navegacao',
+          noneLabel: 'Nenhuma',
+        );
+        expect(byCategory.keys, ['Navegação']);
+        expect(byCategory['Navegação']?.map((e) => e.type), [
+          'open_profile',
+          'back',
+        ]);
 
-      // Type match ('type_text')
-      final byType = ActionTypePickerLogic.groupedOptions(
-        fallbackActionCatalog,
-        'type_text',
-        noneLabel: 'Nenhuma',
-      );
-      expect(byType.keys, ['Sistema']);
-      expect(byType['Sistema']?.map((e) => e.type), ['type_text']);
+        // Type match ('type_text')
+        final byType = ActionTypePickerLogic.groupedOptions(
+          fallbackActionCatalog,
+          'type_text',
+          noneLabel: 'Nenhuma',
+        );
+        expect(byType.keys, ['Sistema']);
+        expect(byType['Sistema']?.map((e) => e.type), ['type_text']);
 
-      // Description match ('perfil anterior' -> 'back')
-      final byDescription = ActionTypePickerLogic.groupedOptions(
-        fallbackActionCatalog,
-        'perfil anterior',
-        noneLabel: 'Nenhuma',
-      );
-      expect(byDescription.keys, ['Navegação']);
-      expect(byDescription['Navegação']?.map((e) => e.type), ['back']);
-    });
+        // Description match ('perfil anterior' -> 'back')
+        final byDescription = ActionTypePickerLogic.groupedOptions(
+          fallbackActionCatalog,
+          'perfil anterior',
+          noneLabel: 'Nenhuma',
+        );
+        expect(byDescription.keys, ['Navegação']);
+        expect(byDescription['Navegação']?.map((e) => e.type), ['back']);
+      },
+    );
 
     test('preserves category grouping across multiple matching categories', () {
       // 'abrir' matches 'Abrir app autorizado', 'Abrir programa' (Sistema)
@@ -102,10 +112,10 @@ void main() {
         noneLabel: 'Nenhuma',
       );
       expect(grouped.keys.toList(), ['Sistema', 'Navegação']);
-      expect(
-        grouped['Sistema']?.map((e) => e.type),
-        ['catalog_app', 'launch_app'],
-      );
+      expect(grouped['Sistema']?.map((e) => e.type), [
+        'catalog_app',
+        'launch_app',
+      ]);
       expect(grouped['Navegação']?.map((e) => e.type), ['open_profile']);
     });
 
@@ -303,69 +313,71 @@ void main() {
       expect(find.text(tr('Nenhuma')), findsOneWidget);
     });
 
-    testWidgets('locked remote ActionPicker disables trigger and does not open dialog', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          ActionPicker(
-            initial: DeckAction(
-              type: 'launch_app',
-              parameters: const {'path': r'C:\Windows\notepad.exe'},
+    testWidgets(
+      'locked remote ActionPicker disables trigger and does not open dialog',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            ActionPicker(
+              initial: DeckAction(
+                type: 'launch_app',
+                parameters: const {'path': r'C:\Windows\notepad.exe'},
+              ),
+              onChanged: (_) {},
+              remote: true,
+              suggestLabel: (_) {},
+              suggestIcon: (_) {},
             ),
-            onChanged: (_) {},
-            remote: true,
-            suggestLabel: (_) {},
-            suggestIcon: (_) {},
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(ActionPicker.typePickerKey));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ActionPicker.typePickerKey));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(ActionTypePickerDialog), findsNothing);
-    });
+        expect(find.byType(ActionTypePickerDialog), findsNothing);
+      },
+    );
 
-    testWidgets('unknown action type renders safely and is preserved on dismiss', (
-      tester,
-    ) async {
-      var changed = false;
-      await tester.pumpWidget(
-        _wrap(
-          ActionPicker(
-            initial: DeckAction(
-              type: 'future_plugin',
-              parameters: const {'k': 'v'},
+    testWidgets(
+      'unknown action type renders safely and is preserved on dismiss',
+      (tester) async {
+        var changed = false;
+        await tester.pumpWidget(
+          _wrap(
+            ActionPicker(
+              initial: DeckAction(
+                type: 'future_plugin',
+                parameters: const {'k': 'v'},
+              ),
+              onChanged: (_) => changed = true,
+              remote: false,
+              suggestLabel: (_) {},
+              suggestIcon: (_) {},
             ),
-            onChanged: (_) => changed = true,
-            remote: false,
-            suggestLabel: (_) {},
-            suggestIcon: (_) {},
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text(tr('{type} (desconhecido)', {'type': 'future_plugin'})),
-        findsOneWidget,
-      );
+        expect(
+          find.text(tr('{type} (desconhecido)', {'type': 'future_plugin'})),
+          findsOneWidget,
+        );
 
-      await tester.tap(find.byKey(ActionPicker.typePickerKey));
-      await tester.pumpAndSettle();
-      expect(find.byType(ActionTypePickerDialog), findsOneWidget);
+        await tester.tap(find.byKey(ActionPicker.typePickerKey));
+        await tester.pumpAndSettle();
+        expect(find.byType(ActionTypePickerDialog), findsOneWidget);
 
-      await tester.tap(find.text(tr('Fechar')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text(tr('Fechar')));
+        await tester.pumpAndSettle();
 
-      expect(changed, isFalse);
-      expect(
-        find.text(tr('{type} (desconhecido)', {'type': 'future_plugin'})),
-        findsOneWidget,
-      );
-    });
+        expect(changed, isFalse);
+        expect(
+          find.text(tr('{type} (desconhecido)', {'type': 'future_plugin'})),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'mobile viewports with soft keyboard insets render without overflow and disable search autofocus on Android',

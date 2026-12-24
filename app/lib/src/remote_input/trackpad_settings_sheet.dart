@@ -120,9 +120,8 @@ class _TrackpadSettingsSheetState extends State<TrackpadSettingsSheet> {
                   min: TrackpadSettings.minPointerSensitivity,
                   max: TrackpadSettings.maxPointerSensitivity,
                   divisions: _sliderDivisions,
-                  onChanged: (value) => _apply(
-                    _settings.copyWith(pointerSensitivity: value),
-                  ),
+                  onChanged: (value) =>
+                      _apply(_settings.copyWith(pointerSensitivity: value)),
                 ),
                 const SizedBox(height: 12),
                 _MultiplierSliderSection(
@@ -133,9 +132,8 @@ class _TrackpadSettingsSheetState extends State<TrackpadSettingsSheet> {
                   min: TrackpadSettings.minScrollSpeed,
                   max: TrackpadSettings.maxScrollSpeed,
                   divisions: _sliderDivisions,
-                  onChanged: (value) => _apply(
-                    _settings.copyWith(scrollSpeed: value),
-                  ),
+                  onChanged: (value) =>
+                      _apply(_settings.copyWith(scrollSpeed: value)),
                 ),
                 const SizedBox(height: 8),
                 Material(
@@ -160,16 +158,14 @@ class _TrackpadSettingsSheetState extends State<TrackpadSettingsSheet> {
                       ),
                     ),
                     subtitle: Text(
-                      tr('Inverte o sentido da rolagem com dois dedos (rolagem natural)'),
-                      style: TextStyle(
-                        color: cmd.muted,
-                        fontSize: 12,
+                      tr(
+                        'Inverte o sentido da rolagem com dois dedos (rolagem natural)',
                       ),
+                      style: TextStyle(color: cmd.muted, fontSize: 12),
                     ),
                     value: _settings.invertScroll,
-                    onChanged: (value) => _apply(
-                      _settings.copyWith(invertScroll: value),
-                    ),
+                    onChanged: (value) =>
+                        _apply(_settings.copyWith(invertScroll: value)),
                   ),
                 ),
                 const SizedBox(height: 16),

@@ -35,15 +35,16 @@ class PresenterGyroController extends ChangeNotifier {
     bool initialMotionEnabled = true,
     this.deadbandRadPerSec = defaultDeadbandRadPerSec,
     this.sensitivity = defaultSensitivity,
-  })  : _onMove = onMove,
-        _isInputBlocked = isInputBlocked,
-        _gyroStreamFactory = gyroStreamFactory ??
-            (() => gyroscopeEventStream(
-                  samplingPeriod: SensorInterval.gameInterval,
-                )),
-        _checkHardwareGyroscope = checkHardwareGyroscope,
-        _isAvailable = initialAvailability ?? _defaultPlatformHasGyroSupport(),
-        _motionEnabled = initialMotionEnabled;
+  }) : _onMove = onMove,
+       _isInputBlocked = isInputBlocked,
+       _gyroStreamFactory =
+           gyroStreamFactory ??
+           (() => gyroscopeEventStream(
+             samplingPeriod: SensorInterval.gameInterval,
+           )),
+       _checkHardwareGyroscope = checkHardwareGyroscope,
+       _isAvailable = initialAvailability ?? _defaultPlatformHasGyroSupport(),
+       _motionEnabled = initialMotionEnabled;
 
   static bool _defaultPlatformHasGyroSupport() {
     if (kIsWeb) return false;

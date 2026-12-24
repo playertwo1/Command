@@ -19,8 +19,8 @@ class InstalledAppPickerLogic {
     final matches = q.isEmpty
         ? unique.values.toList()
         : unique.values
-            .where((app) => normalize(app.label).contains(q))
-            .toList();
+              .where((app) => normalize(app.label).contains(q))
+              .toList();
     int rank(FieldOption app) {
       if (q.isEmpty) return 0;
       final primary = normalize(displayName(app.label));

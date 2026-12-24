@@ -25,6 +25,7 @@ namespace Command
         private ToolStripMenuItem _phoneBatteryItem = null!;
         private ToolStripMenuItem _ringPhoneItem = null!;
         private ToolStripMenuItem _pauseNotificationsItem = null!;
+        private ToolStripMenuItem _allowScriptsItem = null!;
         private ToolStripMenuItem _usbToggleItem = null!;
         private ToolStripMenuItem _usbStatusItem = null!;
         private Services.IUsbBridgeService? _usbBridgeSubscribed;
@@ -416,6 +417,13 @@ namespace Command
             };
             Services.NotificationMirrorService.Shared.PauseChanged += OnNotificationMirrorPauseChanged;
 
+            _allowScriptsItem = new ToolStripMenuItem(L.Ui("Permitir execução de scripts"))
+            {
+                Checked = Services.SecurityPolicyService.Shared.ScriptsEnabled,
+            };
+            _allowScriptsItem.Click += (_, _) => OnToggleAllowScripts();
+            Services.SecurityPolicyService.Shared.ScriptsPolicyChanged += OnScriptsPolicyChanged;
+
             _autoStartItem = new ToolStripMenuItem(L.Ui("Iniciar com o Windows"))
             {
                 CheckOnClick = true,
@@ -449,6 +457,25 @@ namespace Command
             usbMenu.DropDownItems.Add(new ToolStripSeparator());
             usbMenu.DropDownItems.Add(selectAdbItem);
             usbMenu.DropDownOpening += (_, _) => AttachUsbBridgeService();
+
+            var sendToItem = new ToolStripMenuItem(L.Ui("Atalho \"Enviar para\" do Windows"))
+            {
+                CheckOnClick = true,
+                Checked = Lib.SendToShortcutHelper.IsInstalled(),
+            };
+            sendToItem.Click += (_, _) =>
+            {
+                var ok = sendToItem.Checked
+                    ? Lib.SendToShortcutHelper.Install()
+                    : Lib.SendToShortcutHelper.Remove();
+                sendToItem.Checked = Lib.SendToShortcutHelper.IsInstalled();
+                if (!ok)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("Não foi possível atualizar o atalho Enviar para."),
+                        ToolTipIcon.Warning);
+                }
+            };
 
             var diagnosticsItem = new ToolStripMenuItem(L.Ui("Diagnóstico de rede…"));
             diagnosticsItem.Click += (_, _) => ShowNetworkDiagnosticsDialog();
@@ -492,9 +519,11 @@ namespace Command
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(_endRemoteControlItem);
             menu.Items.Add(_pauseNotificationsItem);
+            menu.Items.Add(_allowScriptsItem);
             menu.Items.Add(_autoStartItem);
             menu.Items.Add(_firewallItem);
             menu.Items.Add(usbMenu);
+            menu.Items.Add(sendToItem);
             menu.Items.Add(diagnosticsItem);
             menu.Items.Add(logsItem);
             menu.Items.Add(migrateItem);
@@ -637,12 +666,12 @@ namespace Command
         {
             using var dialog = new OpenFileDialog
             {
-                Title = L.Ui("Enviar arquivo para o celular"),
+                Title = L.Ui("Enviar arquivos para o celular"),
                 CheckFileExists = true,
-                Multiselect = false,
+                Multiselect = true,
             };
 
-            if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+            if (dialog.ShowDialog() != DialogResult.OK || dialog.FileNames.Length == 0)
                 return;
 
             var sharePush = Program.HostServices?.GetService(typeof(Services.ISharePushService)) as Services.ISharePushService;
@@ -655,17 +684,42 @@ namespace Command
 
             try
             {
-                var result = await sharePush.PushFileAsync(dialog.FileName);
-                if (result.Success && result.Payload is not null)
+                var files = dialog.FileNames.Where(f => !string.IsNullOrWhiteSpace(f)).Take(32).ToList();
+                int succeeded = 0;
+                string? lastFileName = null;
+                string? firstError = null;
+
+                foreach (var file in files)
+                {
+                    var result = await sharePush.PushFileAsync(file);
+                    if (result.Success && result.Payload is not null)
+                    {
+                        succeeded++;
+                        lastFileName = result.Payload.FileName;
+                    }
+                    else
+                    {
+                        firstError ??= result.ErrorMessage;
+                    }
+                }
+
+                if (succeeded == 1 && files.Count == 1 && lastFileName is not null)
                 {
                     ntiTray.ShowBalloonTip(4000, "Command",
-                        L.Ui("Arquivo \"{file}\" enviado para o celular.", ("file", result.Payload.FileName)),
+                        L.Ui("Arquivo \"{file}\" enviado para o celular.", ("file", lastFileName)),
+                        ToolTipIcon.Info);
+                }
+                else if (succeeded > 0)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("{count} arquivos enviados para o celular.", ("count", succeeded)),
                         ToolTipIcon.Info);
                 }
                 else
                 {
                     ntiTray.ShowBalloonTip(5000, "Command",
-                        result.ErrorMessage, ToolTipIcon.Warning);
+                        firstError ?? L.Ui("Não foi possível enviar os arquivos para o celular."),
+                        ToolTipIcon.Warning);
                 }
             }
 #pragma warning disable CA1031 // WinForms tray UI boundary
@@ -846,10 +900,65 @@ namespace Command
 #pragma warning restore CA1031
         }
 
+        private void OnToggleAllowScripts()
+        {
+            var currentlyEnabled = Services.SecurityPolicyService.Shared.ScriptsEnabled;
+            if (!currentlyEnabled)
+            {
+                var answer = MessageBox.Show(
+                    L.Ui("Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."),
+                    "Command",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (answer != DialogResult.Yes)
+                {
+                    _allowScriptsItem.Checked = false;
+                    return;
+                }
+            }
+
+            var next = !currentlyEnabled;
+            Services.SecurityPolicyService.Shared.SetScriptsEnabled(next, actor: "tray");
+            _allowScriptsItem.Checked = next;
+            ntiTray.ShowBalloonTip(
+                3500,
+                "Command",
+                next
+                    ? L.Ui("Execução de scripts ativada neste PC.")
+                    : L.Ui("Execução de scripts desativada neste PC."),
+                ToolTipIcon.Info);
+        }
+
+        private void OnScriptsPolicyChanged(bool enabled)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            try
+            {
+                BeginInvoke(() =>
+                {
+                    if (!IsDisposed && _allowScriptsItem != null)
+                    {
+                        _allowScriptsItem.Checked = enabled;
+                    }
+                });
+            }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+            catch (Exception ex)
+            {
+                Lib.Log.Debug($"Tray: falha ao sincronizar estado de permissão de scripts ({ex.GetType().Name})");
+            }
+#pragma warning restore CA1031
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             Services.ConnectedDeviceRegistry.Shared.StateChanged -= OnConnectedDevicesChanged;
             Services.NotificationMirrorService.Shared.PauseChanged -= OnNotificationMirrorPauseChanged;
+            Services.SecurityPolicyService.Shared.ScriptsPolicyChanged -= OnScriptsPolicyChanged;
             if (_usbBridgeSubscribed != null)
             {
                 _usbBridgeSubscribed.StateChanged -= OnUsbBridgeStateChanged;

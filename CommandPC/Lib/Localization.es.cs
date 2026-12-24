@@ -175,7 +175,19 @@ namespace Command.Lib
             ["Este perfil compartilhado é grande demais para ser importado."] = "Este perfil compartido es demasiado grande para importarlo.",
             ["Este código de compartilhamento não contém um perfil válido."] = "Este código para compartir no contiene un perfil válido.",
 
-            // ---- Ponte USB (ADB) ----
+            // ---- Scripts no host ----
+            ["Permitir execução de scripts"] = "Permitir ejecución de scripts",
+            ["Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."] =
+                "¿Permitir que los botones de Command ejecuten scripts (.ps1, .py, .bat, .cmd) en este PC?\n\nActívalo solo si confías en tus perfiles y dispositivos emparejados.",
+            ["Execução de scripts ativada neste PC."] = "Ejecución de scripts activada en este PC.",
+            ["Execução de scripts desativada neste PC."] = "Ejecución de scripts desactivada en este PC.",
+
+            // ---- Ponte USB e Enviar para ----
+            ["Atalho \"Enviar para\" do Windows"] = "Acceso directo \"Enviar a\" de Windows",
+            ["Não foi possível atualizar o atalho Enviar para."] = "No se pudo actualizar el acceso directo Enviar a.",
+            ["Enviar arquivos para o celular"] = "Enviar archivos al teléfono",
+            ["{count} arquivos enviados para o celular."] = "{count} archivos enviados al teléfono.",
+            ["Não foi possível enviar os arquivos para o celular."] = "No se pudieron enviar los archivos al teléfono.",
             ["Modo USB (ADB)"] = "Modo USB (ADB)",
             ["Ativar ponte USB (porta {port})"] = "Activar puente USB (puerto {port})",
             ["Selecionar adb.exe…"] = "Seleccionar adb.exe…",
