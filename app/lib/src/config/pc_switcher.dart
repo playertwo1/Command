@@ -106,6 +106,178 @@ Future<void> fetchPcName(SavedPc pc, {Dio? dioClient}) async {
   }
 }
 
+Widget _buildPcSwitcherTile({
+  required BuildContext context,
+  required SavedPc pc,
+  required PcReachabilityController? reachability,
+  required VoidCallback onWake,
+  required VoidCallback onConfigureWol,
+  VoidCallback? onTap,
+}) {
+  return Watch((itemContext) {
+    final isLegacy = !kIsWeb && !pc.hasPinnedControl;
+    final status = reachability?.statusFor(pc);
+    final isWaking = status == PcReachabilityStatus.waking;
+    final canWakeOrConfigure =
+        !isLegacy && status == PcReachabilityStatus.offline;
+    final theme = Theme.of(itemContext);
+    final isCurrent = pc.id == PcStore.currentId;
+
+    Widget? trailing;
+    if (isWaking) {
+      trailing = Semantics(
+        label: tr('Acordando...'),
+        child: SizedBox(
+          key: ValueKey('pc-menu-waking-${pc.id}'),
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+      );
+    } else if (canWakeOrConfigure && pc.hasWakeOnLan) {
+      trailing = AccessibleIconButton(
+        key: ValueKey('pc-menu-wake-${pc.id}'),
+        icon: Icon(
+          Icons.power_settings_new,
+          size: 18,
+          color: theme.colorScheme.primary,
+        ),
+        tooltip: tr('Acordar'),
+        onPressed: onWake,
+      );
+    } else if (canWakeOrConfigure && !pc.hasWakeOnLan) {
+      trailing = AccessibleIconButton(
+        key: ValueKey('pc-menu-config-wol-${pc.id}'),
+        icon: Icon(
+          Icons.settings_power,
+          size: 18,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        tooltip: tr('Configurar WoL'),
+        onPressed: onConfigureWol,
+      );
+    }
+
+    return Semantics(
+      selected: isCurrent,
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        onTap: onTap,
+        leading: Icon(
+          isCurrent
+              ? Icons.radio_button_checked
+              : Icons.radio_button_unchecked,
+          color: isCurrent ? theme.colorScheme.primary : null,
+        ),
+        title: Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              pc.name,
+              style: isCurrent
+                  ? const TextStyle(fontWeight: FontWeight.w600)
+                  : null,
+            ),
+            if (status != null)
+              PcReachabilityBadge(
+                key: ValueKey('pc-menu-status-${pc.id}'),
+                status: status,
+                compact: true,
+              ),
+          ],
+        ),
+        subtitle: Text(pc.ip),
+        trailing: trailing,
+      ),
+    );
+  });
+}
+
+/// Abre o seletor de PCs pareados em uma bottom sheet (usado no menu compacto do deck).
+Future<void> showPcSwitcherSheet(
+  BuildContext context, {
+  PcReachabilityController? reachabilityController,
+  Future<void> Function(SavedPc pc)? onSelectPc,
+}) async {
+  var pcs = await PcStore.load();
+  if (pcs.length < 2 || !context.mounted) return;
+  final reachability =
+      reachabilityController ?? tryResolvePcReachabilityController();
+  unawaited(reachability?.refresh(pcs));
+
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      return StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('Trocar de PC'),
+                    style: Theme.of(sheetContext).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  for (final pc in pcs)
+                    _buildPcSwitcherTile(
+                      context: sheetContext,
+                      pc: pc,
+                      reachability: reachability,
+                      onWake: () {
+                        unawaited(
+                          wakePcWithFeedback(
+                            context: context,
+                            pc: pc,
+                            reachabilityController: reachability,
+                          ),
+                        );
+                      },
+                      onConfigureWol: () async {
+                        Navigator.of(sheetContext).pop();
+                        if (!context.mounted) return;
+                        await configureAndOptionallyWakePc(
+                          context: context,
+                          pc: pc,
+                          reachabilityController: reachability,
+                          onPcUpdated: (_) async {
+                            pcs = await PcStore.load();
+                            if (sheetContext.mounted) {
+                              setSheetState(() {});
+                            }
+                          },
+                        );
+                      },
+                      onTap: () async {
+                        Navigator.of(sheetContext).pop();
+                        if (pc.id == PcStore.currentId) return;
+                        if (onSelectPc != null) {
+                          await onSelectPc(pc);
+                        } else if (context.mounted) {
+                          await switchToPc(context, pc);
+                        }
+                      },
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
 /// Botão da barra do deck para trocar de PC. Só aparece com mais de um PC pareado.
 class PcMenuButton extends StatefulWidget {
   const PcMenuButton({
@@ -181,78 +353,13 @@ class _PcMenuButtonState extends State<PcMenuButton> {
         for (final pc in _pcs)
           PopupMenuItem<SavedPc>(
             value: pc,
-            child: Watch((itemContext) {
-              final isLegacy = !kIsWeb && !pc.hasPinnedControl;
-              final status = reachability?.statusFor(pc);
-              final isWaking = status == PcReachabilityStatus.waking;
-              final canWakeOrConfigure =
-                  !isLegacy && status == PcReachabilityStatus.offline;
-              final theme = Theme.of(itemContext);
-
-              Widget? trailing;
-              if (isWaking) {
-                trailing = Semantics(
-                  label: tr('Acordando...'),
-                  child: SizedBox(
-                    key: ValueKey('pc-menu-waking-${pc.id}'),
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                );
-              } else if (canWakeOrConfigure && pc.hasWakeOnLan) {
-                trailing = AccessibleIconButton(
-                  key: ValueKey('pc-menu-wake-${pc.id}'),
-                  icon: Icon(
-                    Icons.power_settings_new,
-                    size: 18,
-                    color: theme.colorScheme.primary,
-                  ),
-                  tooltip: tr('Acordar'),
-                  onPressed: () => _handleWake(pc),
-                );
-              } else if (canWakeOrConfigure && !pc.hasWakeOnLan) {
-                trailing = AccessibleIconButton(
-                  key: ValueKey('pc-menu-config-wol-${pc.id}'),
-                  icon: Icon(
-                    Icons.settings_power,
-                    size: 18,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  tooltip: tr('Configurar WoL'),
-                  onPressed: () => _handleConfigureWol(menuContext, pc),
-                );
-              }
-
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: Icon(
-                  pc.id == PcStore.currentId
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                ),
-                title: Wrap(
-                  spacing: 6,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(pc.name),
-                    if (status != null)
-                      PcReachabilityBadge(
-                        key: ValueKey('pc-menu-status-${pc.id}'),
-                        status: status,
-                        compact: true,
-                      ),
-                  ],
-                ),
-                subtitle: Text(pc.ip),
-                trailing: trailing,
-              );
-            }),
+            child: _buildPcSwitcherTile(
+              context: menuContext,
+              pc: pc,
+              reachability: reachability,
+              onWake: () => _handleWake(pc),
+              onConfigureWol: () => _handleConfigureWol(menuContext, pc),
+            ),
           ),
       ],
     );
