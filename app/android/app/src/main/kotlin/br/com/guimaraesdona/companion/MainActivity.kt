@@ -7,7 +7,6 @@ import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -332,12 +331,10 @@ class MainActivity : FlutterFragmentActivity() {
                     val payload = call.arguments as? Map<*, *>
                     DeckCatalogStore.saveCatalogFromMethodCall(this, payload)
                     DeckWidgetProvider.updateAllWidgets(this)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        TileService.requestListeningState(
-                            applicationContext,
-                            ComponentName(applicationContext, CommandQuickTileService::class.java),
-                        )
-                    }
+                    TileService.requestListeningState(
+                        applicationContext,
+                        ComponentName(applicationContext, CommandQuickTileService::class.java),
+                    )
                     result.success(null)
                 }
                 else -> result.notImplemented()
