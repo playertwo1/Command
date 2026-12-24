@@ -14,7 +14,6 @@ namespace Command.Tests
     public class LegacyDataMigrationTests : IDisposable
     {
         private static readonly byte[] LegacyEntropy = Encoding.UTF8.GetBytes("DroidDeck.SecretFile.v1");
-        private static readonly byte[] CommandEntropy = Encoding.UTF8.GetBytes("Command.SecretFile.v1");
 
         private readonly string _testRoot;
         private readonly string _legacyRoaming;

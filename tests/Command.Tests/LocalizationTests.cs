@@ -189,6 +189,35 @@ namespace Command.Tests
             }
         }
 
+        [Fact]
+        public void SchemasDisplayEVariable_TraduzemTitulosCategoriasDescricoesECamposEmIngles()
+        {
+            var schemas = new[]
+            {
+                new Command.Actions.Providers.DisplayProvider(new Command.Services.DisplayControlService()).Describe(),
+                new Command.Actions.Providers.VariableProvider(new Command.Services.VariableService(storagePath: Path.Combine(Path.GetTempPath(), $"vars-l10n-{Guid.NewGuid():N}.json"))).Describe(),
+            };
+
+            InEnglish(() =>
+            {
+                foreach (var s in schemas)
+                {
+                    Assert.NotEqual(s.Title, L.T(s.Title));
+                    Assert.NotEqual(s.Category, L.T(s.Category));
+                    Assert.NotNull(s.Description);
+                    Assert.NotEqual(s.Description, L.T(s.Description!));
+                    foreach (var f in s.Fields)
+                    {
+                        Assert.NotEqual(f.Label, L.T(f.Label));
+                        if (f.Hint != null) Assert.NotEqual(f.Hint, L.T(f.Hint));
+                        foreach (var o in f.Options ?? new List<FieldOption>())
+                            Assert.NotEqual(o.Label, L.T(o.Label));
+                    }
+                }
+                return true;
+            });
+        }
+
         private static string FindCommandPcDirectory()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);

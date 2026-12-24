@@ -36,7 +36,10 @@ class AccessibleIconButton extends StatelessWidget {
     this.alignment,
     this.focusNode,
     this.autofocus = false,
-  }) : assert(tooltip != '', 'AccessibleIconButton requires a non-empty tooltip.');
+  }) : assert(
+         tooltip != '',
+         'AccessibleIconButton requires a non-empty tooltip.',
+       );
 
   const AccessibleIconButton.filled({
     super.key,
@@ -54,17 +57,22 @@ class AccessibleIconButton extends StatelessWidget {
     this.alignment,
     this.focusNode,
     this.autofocus = false,
-  })  : filled = true,
-        assert(tooltip != '', 'AccessibleIconButton requires a non-empty tooltip.');
+  }) : filled = true,
+       assert(
+         tooltip != '',
+         'AccessibleIconButton requires a non-empty tooltip.',
+       );
 
   static const double minTargetSize = 24.0;
 
   static BoxConstraints? _normalizeConstraints(BoxConstraints? raw) {
     if (raw == null) return null;
-    final minWidth =
-        raw.minWidth < minTargetSize ? minTargetSize : raw.minWidth;
-    final minHeight =
-        raw.minHeight < minTargetSize ? minTargetSize : raw.minHeight;
+    final minWidth = raw.minWidth < minTargetSize
+        ? minTargetSize
+        : raw.minWidth;
+    final minHeight = raw.minHeight < minTargetSize
+        ? minTargetSize
+        : raw.minHeight;
     final maxWidth = raw.maxWidth < minWidth ? minWidth : raw.maxWidth;
     final maxHeight = raw.maxHeight < minHeight ? minHeight : raw.maxHeight;
     return BoxConstraints(
@@ -116,11 +124,7 @@ class AccessibleIconButton extends StatelessWidget {
           );
 
     return MergeSemantics(
-      child: Semantics(
-        label: tooltip,
-        toggled: toggled,
-        child: button,
-      ),
+      child: Semantics(label: tooltip, toggled: toggled, child: button),
     );
   }
 }

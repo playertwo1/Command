@@ -13,10 +13,12 @@ class StreamDeckController {
   StreamDeckController({
     CommandClient? client,
     this.failureHighlightDuration = const Duration(milliseconds: 1400),
+    this.holdRenewInterval = const Duration(milliseconds: 1500),
   }) : _clientOverride = client;
 
   final CommandClient? _clientOverride;
   final Duration failureHighlightDuration;
+  final Duration holdRenewInterval;
   CommandClient get _client => _clientOverride ?? Injector.get<CommandClient>();
 
   // Signals state
@@ -31,11 +33,171 @@ class StreamDeckController {
 
   /// Botão que acabou de falhar na execução (para destaque breve de erro no bloco).
   final failedButtonId = signal<String?>(null);
+  final clipboardButton = signal<DeckButton?>(null);
+
   Timer? _failedButtonTimer;
+  final Map<String, Timer> _holdRenewTimers = {};
+
+  @visibleForTesting
+  int get activeHoldTimerCount => _holdRenewTimers.length;
+
+  @visibleForTesting
+  int get undoStackLength => _undoStack.length;
+
+  @visibleForTesting
+  int get redoStackLength => _redoStack.length;
+
+  static DeckButton _cloneButton(DeckButton b) => DeckButton.fromJson(
+    jsonDecode(jsonEncode(b.toJson())) as Map<String, dynamic>,
+  );
+
+  void copyButton(DeckButton button) {
+    clipboardButton.value = _cloneButton(button);
+  }
+
+  Future<String?> pasteButtonAt(int row, int column) async {
+    final source = clipboardButton.value;
+    if (source == null) return null;
+    final pasted = _cloneButton(source).copyWith(
+      id: 'btn_${DateTime.now().microsecondsSinceEpoch}',
+      row: row,
+      column: column,
+    );
+    return updateButton(pasted);
+  }
+
+  static const int maxHistoryEntries = 50;
+  final List<_DeckHistoryEntry> _undoStack = [];
+  final List<_DeckHistoryEntry> _redoStack = [];
+  String? _historyPcScope;
+
+  final canUndo = signal(false);
+  final canRedo = signal(false);
+
+  void clearHistory() {
+    _undoStack.clear();
+    _redoStack.clear();
+    _syncHistorySignals();
+  }
+
+  void _syncHistorySignals() {
+    canUndo.value = _undoStack.isNotEmpty;
+    canRedo.value = _redoStack.isNotEmpty;
+  }
+
+  static DeckProfile _cloneProfile(DeckProfile profile) => DeckProfile.fromJson(
+    jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>,
+  );
+
+  static DeckProfile _withRevision(DeckProfile profile, String? revision) {
+    final json =
+        jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>;
+    json['revision'] = revision;
+    return DeckProfile.fromJson(json);
+  }
+
+  void _recordHistory({
+    required String profileId,
+    required DeckProfile? before,
+    required DeckProfile? after,
+  }) {
+    _historyPcScope ??= _cacheKey;
+    _undoStack.add(
+      _DeckHistoryEntry(
+        profileId: profileId,
+        before: before == null ? null : _cloneProfile(before),
+        after: after == null ? null : _cloneProfile(after),
+      ),
+    );
+    if (_undoStack.length > maxHistoryEntries) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+    _syncHistorySignals();
+  }
+
+  Future<bool> undo() => _applyHistoryStep(isUndo: true);
+
+  Future<bool> redo() => _applyHistoryStep(isUndo: false);
+
+  Future<bool> _applyHistoryStep({required bool isUndo}) async {
+    final source = isUndo ? _undoStack : _redoStack;
+    final destination = isUndo ? _redoStack : _undoStack;
+    if (source.isEmpty || isLoading.value) return false;
+
+    final entry = source.last;
+    final target = isUndo ? entry.before : entry.after;
+
+    try {
+      isLoading.value = true;
+      actionFailure.value = null;
+
+      if (target == null) {
+        final existing = profiles.value
+            .where((p) => p.id == entry.profileId)
+            .firstOrNull;
+        if (existing != null && !canDeleteProfile(existing)) {
+          actionFailure.value = tr('Mantenha pelo menos um perfil principal.');
+          return false;
+        }
+        await _client.deleteProfile(entry.profileId);
+        profiles.value = profiles.value
+            .where((p) => p.id != entry.profileId)
+            .toList();
+        if (currentProfile.value?.id == entry.profileId) {
+          final topLevel = profiles.value.where((p) => !p.isFolder).toList();
+          if (topLevel.isNotEmpty) {
+            currentProfile.value = topLevel.first;
+          } else if (profiles.value.isNotEmpty) {
+            currentProfile.value = profiles.value.first;
+          } else {
+            currentProfile.value = null;
+          }
+        }
+      } else {
+        final existing = profiles.value
+            .where((p) => p.id == entry.profileId)
+            .firstOrNull;
+        final payload = _withRevision(target, existing?.revision);
+        final saved = await _client.saveProfile(payload);
+        final index = profiles.value.indexWhere((p) => p.id == saved.id);
+        if (index != -1) {
+          final next = List<DeckProfile>.from(profiles.value);
+          next[index] = saved;
+          profiles.value = next;
+        } else {
+          profiles.value = [...profiles.value, saved];
+        }
+        currentProfile.value = saved;
+      }
+
+      source.removeLast();
+      destination.add(entry);
+      if (destination.length > maxHistoryEntries) {
+        destination.removeAt(0);
+      }
+      _syncHistorySignals();
+      unawaited(_saveCache(profiles.value));
+      return true;
+    } catch (e) {
+      if (e is DioException && e.response?.statusCode == 409) {
+        clearHistory();
+        await loadProfiles();
+      }
+      actionFailure.value = deckEditError(e);
+      return false;
+    } finally {
+      isLoading.value = false;
+    }
+  }
 
   void dispose() {
     _failedButtonTimer?.cancel();
     _failedButtonTimer = null;
+    for (final timer in _holdRenewTimers.values) {
+      timer.cancel();
+    }
+    _holdRenewTimers.clear();
   }
 
   void _markButtonFailed(String buttonId) {
@@ -54,12 +216,16 @@ class StreamDeckController {
     if (error is! DioException || error.response?.data is! Map) return null;
     final payload = error.response!.data as Map;
     return payload['errorCode'] == 'APP_NOT_FOUND'
-        ? tr('App não encontrado. Edite o botão para escolher outro aplicativo.')
+        ? tr(
+            'App não encontrado. Edite o botão para escolher outro aplicativo.',
+          )
         : null;
   }
 
   /// Extrai `{ errorCode, error }` de uma resposta HTTP de falha do PC.
-  static ({String? errorCode, String? message})? parseActionError(Object error) {
+  static ({String? errorCode, String? message})? parseActionError(
+    Object error,
+  ) {
     if (error is! DioException || error.response == null) return null;
     final raw = error.response!.data;
     Map<dynamic, dynamic>? payload;
@@ -72,14 +238,18 @@ class StreamDeckController {
       } catch (_) {}
     }
     if (payload == null) return null;
-    final errorCode =
-        payload['errorCode'] is String ? payload['errorCode'] as String : null;
-    final rawMessage =
-        payload['error'] is String ? (payload['error'] as String).trim() : null;
+    final errorCode = payload['errorCode'] is String
+        ? payload['errorCode'] as String
+        : null;
+    final rawMessage = payload['error'] is String
+        ? (payload['error'] as String).trim()
+        : null;
     if (errorCode == 'APP_NOT_FOUND') {
       return (
         errorCode: errorCode,
-        message: tr('App não encontrado. Edite o botão para escolher outro aplicativo.'),
+        message: tr(
+          'App não encontrado. Edite o botão para escolher outro aplicativo.',
+        ),
       );
     }
     if (rawMessage != null && rawMessage.isNotEmpty) {
@@ -99,6 +269,12 @@ class StreamDeckController {
   static String get _lastProfileKey => PcStore.scoped('deck_last_profile');
 
   Future<void> loadProfiles() async {
+    final scope = _cacheKey;
+    if (_historyPcScope != null && _historyPcScope != scope) {
+      clearHistory();
+    }
+    _historyPcScope = scope;
+
     // Primeira carga: mostra na hora o último deck salvo; o do PC substitui quando chegar.
     // Com o PC desligado (sem "connection refused"), a espera pode passar de 20 s.
     if (profiles.value.isEmpty) {
@@ -139,22 +315,29 @@ class StreamDeckController {
     final current = currentProfile.value;
     if (current != null) {
       // Recarga: pega a versão nova do mesmo perfil.
-      currentProfile.value =
-          list.firstWhere((p) => p.id == current.id, orElse: () => fallback);
+      currentProfile.value = list.firstWhere(
+        (p) => p.id == current.id,
+        orElse: () => fallback,
+      );
       return;
     }
     String? last;
     try {
       last = (await SharedPreferences.getInstance()).getString(_lastProfileKey);
     } catch (_) {}
-    currentProfile.value =
-        topLevel.firstWhere((p) => p.id == last, orElse: () => fallback);
+    currentProfile.value = topLevel.firstWhere(
+      (p) => p.id == last,
+      orElse: () => fallback,
+    );
   }
 
   /// Lembra o perfil visível para abrir nele da próxima vez.
   Future<void> rememberProfile(String id) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(_lastProfileKey, id);
+      await (await SharedPreferences.getInstance()).setString(
+        _lastProfileKey,
+        id,
+      );
     } catch (_) {}
   }
 
@@ -182,8 +365,11 @@ class StreamDeckController {
 
   /// Executa a ação de um gesto ('tap', 'longPress', 'doubleTap'). Devolve false se o
   /// PC não respondeu, para a tela avisar.
-  Future<bool> executeButtonAction(DeckButton button,
-      {String gesture = 'tap', bool confirmed = false}) async {
+  Future<bool> executeButtonAction(
+    DeckButton button, {
+    String gesture = 'tap',
+    bool confirmed = false,
+  }) async {
     // Botão de dois estados vai ao PC mesmo sem ação: o toque alterna o estado lá.
     final toggles = gesture == 'tap' && button.toggle;
     if (button.actionFor(gesture) == null && !toggles) return true;
@@ -191,11 +377,12 @@ class StreamDeckController {
     // O PC executa a ação salva no perfil, pelo id do botão: o celular não escolhe o
     // que roda. Procura o perfil dono do botão (a página atual, ou uma pasta aberta).
     final current = currentProfile.value;
-    final owner = current != null && current.buttons.any((b) => b.id == button.id)
+    final owner =
+        current != null && current.buttons.any((b) => b.id == button.id)
         ? current
         : profiles.value
-            .where((p) => p.buttons.any((b) => b.id == button.id))
-            .firstOrNull;
+              .where((p) => p.buttons.any((b) => b.id == button.id))
+              .firstOrNull;
     if (owner == null) return true;
 
     try {
@@ -204,7 +391,12 @@ class StreamDeckController {
         _failedButtonTimer?.cancel();
         failedButtonId.value = null;
       }
-      await _client.pressButton(owner.id, button.id, gesture: gesture, confirmed: confirmed);
+      await _client.pressButton(
+        owner.id,
+        button.id,
+        gesture: gesture,
+        confirmed: confirmed,
+      );
       return true;
     } catch (e) {
       debugPrint('Error executing action: $e');
@@ -216,7 +408,9 @@ class StreamDeckController {
         }
         final parsed = parseActionError(e);
         actionFailure.value =
-            parsed?.message ?? notFoundAppFeedback(e) ?? tr('Não foi possível executar a ação.');
+            parsed?.message ??
+            notFoundAppFeedback(e) ??
+            tr('Não foi possível executar a ação.');
         _markButtonFailed(button.id);
         return false;
       }
@@ -241,11 +435,13 @@ class StreamDeckController {
 
     try {
       isLoading.value = true;
+      final previous = _cloneProfile(profile);
 
       // Update local state first (optimistic)
       final updatedButtons = List<DeckButton>.from(profile.buttons);
       final index = updatedButtons.indexWhere(
-          (b) => b.row == newButton.row && b.column == newButton.column);
+        (b) => b.row == newButton.row && b.column == newButton.column,
+      );
 
       if (index != -1) {
         // If button is "empty/cleared" (id empty), we could remove it or just update it
@@ -275,9 +471,15 @@ class StreamDeckController {
         profiles.value[profileIndex] = updatedProfile;
         profiles.value = List.from(profiles.value); // Trigger notify
       }
+      _recordHistory(
+        profileId: profile.id,
+        before: previous,
+        after: updatedProfile,
+      );
       unawaited(_saveCache(profiles.value));
     } catch (e) {
       if (e is DioException && e.response?.statusCode == 409) {
+        clearHistory();
         await loadProfiles();
         return deckEditError(e);
       }
@@ -293,6 +495,10 @@ class StreamDeckController {
   Future<void> updateProfileFull(DeckProfile updatedProfile) async {
     try {
       isLoading.value = true;
+      final existing = profiles.value
+          .where((p) => p.id == updatedProfile.id)
+          .firstOrNull;
+      final previous = existing == null ? null : _cloneProfile(existing);
       final saved = await _client.saveProfile(updatedProfile);
       currentProfile.value = saved;
 
@@ -304,8 +510,12 @@ class StreamDeckController {
       } else {
         profiles.value = [...profiles.value, saved];
       }
+      _recordHistory(profileId: saved.id, before: previous, after: saved);
       unawaited(_saveCache(profiles.value));
     } catch (e) {
+      if (e is DioException && e.response?.statusCode == 409) {
+        clearHistory();
+      }
       await loadProfiles();
       actionFailure.value = deckEditError(e);
     } finally {
@@ -376,7 +586,9 @@ class StreamDeckController {
     final response = error is DioException ? error.response : null;
     final data = response?.data;
     if (data is Map && data['error'] is String) return data['error'] as String;
-    return tr('Não foi possível confirmar a alteração. Confira o Deck antes de tentar novamente.');
+    return tr(
+      'Não foi possível confirmar a alteração. Confira o Deck antes de tentar novamente.',
+    );
   }
 
   Future<void> transferButton({
@@ -389,8 +601,12 @@ class StreamDeckController {
   }) async {
     try {
       await _client.transferDeckButton(
-        duplicate: duplicate, source: source, target: target,
-        buttonId: buttonId, row: row, column: column,
+        duplicate: duplicate,
+        source: source,
+        target: target,
+        buttonId: buttonId,
+        row: row,
+        column: column,
       );
     } finally {
       await loadProfiles();
@@ -420,10 +636,14 @@ class StreamDeckController {
     try {
       isLoading.value = true;
       actionFailure.value = null;
+      final previous = target == null ? null : _cloneProfile(target);
       await _client.deleteProfile(id);
 
       // Remove from list
       profiles.value = profiles.value.where((p) => p.id != id).toList();
+      if (previous != null) {
+        _recordHistory(profileId: id, before: previous, after: null);
+      }
       unawaited(_saveCache(profiles.value));
 
       // If current profile was deleted, switch to a top-level profile when available
@@ -454,16 +674,21 @@ class StreamDeckController {
     if (button.row == newRow && button.column == newCol) return;
 
     final buttons = List<DeckButton>.from(profile.buttons);
-    final srcIdx = buttons
-        .indexWhere((b) => b.row == button.row && b.column == button.column);
+    final srcIdx = buttons.indexWhere(
+      (b) => b.row == button.row && b.column == button.column,
+    );
     if (srcIdx == -1) return;
-    final targetIdx =
-        buttons.indexWhere((b) => b.row == newRow && b.column == newCol);
+    final targetIdx = buttons.indexWhere(
+      (b) => b.row == newRow && b.column == newCol,
+    );
 
     if (targetIdx != -1 && targetIdx != srcIdx) {
       // Troca: o botão que estava no destino vai para a posição de origem.
-      buttons[targetIdx] =
-          _copyWithPos(buttons[targetIdx], button.row, button.column);
+      buttons[targetIdx] = _copyWithPos(
+        buttons[targetIdx],
+        button.row,
+        button.column,
+      );
     }
     buttons[srcIdx] = _copyWithPos(buttons[srcIdx], newRow, newCol);
 
@@ -474,10 +699,9 @@ class StreamDeckController {
   Future<void> setGridSize(int rows, int columns) async {
     final profile = currentProfile.value;
     if (profile == null) return;
-    await updateProfileFull(profile.copyWith(
-      rows: rows.clamp(1, 10),
-      columns: columns.clamp(1, 10),
-    ));
+    await updateProfileFull(
+      profile.copyWith(rows: rows.clamp(1, 10), columns: columns.clamp(1, 10)),
+    );
   }
 
   Future<DeckProfile?> duplicateProfile(String id) async {
@@ -542,9 +766,35 @@ class StreamDeckController {
         .firstOrNull;
   }
 
+  void _cancelHoldTimer(String key) {
+    _holdRenewTimers.remove(key)?.cancel();
+  }
+
+  void _startHoldTimer(String profileId, String buttonId) {
+    final key = '$profileId:$buttonId';
+    _cancelHoldTimer(key);
+    if (holdRenewInterval <= Duration.zero) return;
+    _holdRenewTimers[key] = Timer.periodic(holdRenewInterval, (_) {
+      unawaited(_renewHoldKey(profileId, buttonId));
+    });
+  }
+
+  Future<void> _renewHoldKey(String profileId, String buttonId) async {
+    try {
+      final sr = Injector.get<SignalRService>();
+      if (await sr.renewHoldKey(profileId, buttonId)) return;
+    } catch (_) {}
+    try {
+      await _client.sendKeyEvent(profileId, buttonId, 'renew');
+    } catch (e) {
+      debugPrint('Error renewing holdKey: $e');
+    }
+  }
+
   Future<void> holdKey(DeckButton button) async {
     final owner = _ownerOfButton(button.id);
     if (owner == null) return;
+    _startHoldTimer(owner.id, button.id);
     try {
       final sr = Injector.get<SignalRService>();
       if (await sr.holdKey(owner.id, button.id)) return;
@@ -558,7 +808,17 @@ class StreamDeckController {
 
   Future<void> releaseKey(DeckButton button) async {
     final owner = _ownerOfButton(button.id);
-    if (owner == null) return;
+    if (owner == null) {
+      final suffix = ':${button.id}';
+      final matchingKeys = _holdRenewTimers.keys
+          .where((k) => k.endsWith(suffix))
+          .toList();
+      for (final key in matchingKeys) {
+        _cancelHoldTimer(key);
+      }
+      return;
+    }
+    _cancelHoldTimer('${owner.id}:${button.id}');
     try {
       final sr = Injector.get<SignalRService>();
       if (await sr.releaseKey(owner.id, button.id)) return;
@@ -572,4 +832,16 @@ class StreamDeckController {
 
   DeckButton _copyWithPos(DeckButton b, int row, int col) =>
       b.copyWith(row: row, column: col);
+}
+
+class _DeckHistoryEntry {
+  final String profileId;
+  final DeckProfile? before;
+  final DeckProfile? after;
+
+  const _DeckHistoryEntry({
+    required this.profileId,
+    required this.before,
+    required this.after,
+  });
 }

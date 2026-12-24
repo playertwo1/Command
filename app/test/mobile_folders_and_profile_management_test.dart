@@ -2,7 +2,9 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
+import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/stream_deck_page.dart';
+import 'package:command/src/stream_deck/widgets/profile_manager_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -12,7 +14,7 @@ class _FakeDeckClient extends CommandClient {
   _FakeDeckClient(this.profiles) : super(baseUrl: 'http://example.invalid');
 
   List<DeckProfile> profiles;
-  List<Map<String, dynamic>> schema = [];
+  List<ActionSchema> schema = [];
   final List<DeckProfile> savedProfiles = [];
   final List<String> deletedProfileIds = [];
   final List<List<String>> reorderCalls = [];
@@ -21,10 +23,14 @@ class _FakeDeckClient extends CommandClient {
   Future<List<DeckProfile>> getProfiles() async => List.of(profiles);
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => schema;
+  Future<List<ActionSchema>> getActionSchema() async => schema;
 
   @override
-  Future<dynamic> getJson(String path) async => const [];
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async =>
+      const [];
+
+  @override
+  Future<List<FieldOption>> getSystemApps() async => const [];
 
   @override
   Future<void> saveLayout(int rows, int columns) async {}
@@ -127,60 +133,63 @@ void main() {
       );
     });
 
-    test('rejects self swap, out-of-bounds, self-overlap, and neighbor collision', () {
-      final wide = btn('wide', 0, 0, cs: 2);
-      final rightEdge = btn('edge', 0, 2);
-      expect(
-        canSwapButtons(
-          buttons: [wide, rightEdge],
-          dragged: wide,
-          target: rightEdge,
-          maxRows: 3,
-          maxColumns: 3,
-        ),
-        isFalse,
-      );
+    test(
+      'rejects self swap, out-of-bounds, self-overlap, and neighbor collision',
+      () {
+        final wide = btn('wide', 0, 0, cs: 2);
+        final rightEdge = btn('edge', 0, 2);
+        expect(
+          canSwapButtons(
+            buttons: [wide, rightEdge],
+            dragged: wide,
+            target: rightEdge,
+            maxRows: 3,
+            maxColumns: 3,
+          ),
+          isFalse,
+        );
 
-      // Self-overlap: 1x1 at (0,0) swapped with 2x1 at (0,1)
-      final small = btn('s', 0, 0);
-      final adjacentWide = btn('w', 0, 1, cs: 2);
-      expect(
-        canSwapButtons(
-          buttons: [small, adjacentWide],
-          dragged: small,
-          target: adjacentWide,
-          maxRows: 3,
-          maxColumns: 4,
-        ),
-        isFalse,
-      );
+        // Self-overlap: 1x1 at (0,0) swapped with 2x1 at (0,1)
+        final small = btn('s', 0, 0);
+        final adjacentWide = btn('w', 0, 1, cs: 2);
+        expect(
+          canSwapButtons(
+            buttons: [small, adjacentWide],
+            dragged: small,
+            target: adjacentWide,
+            maxRows: 3,
+            maxColumns: 4,
+          ),
+          isFalse,
+        );
 
-      // Neighbor collision: wide (2x1) at (0,0) swapped with (1,0) when blocker is at (1,1)
-      final target = btn('t', 1, 0);
-      final blocker = btn('blk', 1, 1);
-      expect(
-        canSwapButtons(
-          buttons: [wide, target, blocker],
-          dragged: wide,
-          target: target,
-          maxRows: 3,
-          maxColumns: 3,
-        ),
-        isFalse,
-      );
+        // Neighbor collision: wide (2x1) at (0,0) swapped with (1,0) when blocker is at (1,1)
+        final target = btn('t', 1, 0);
+        final blocker = btn('blk', 1, 1);
+        expect(
+          canSwapButtons(
+            buttons: [wide, target, blocker],
+            dragged: wide,
+            target: target,
+            maxRows: 3,
+            maxColumns: 3,
+          ),
+          isFalse,
+        );
 
-      // Self swap
-      expect(
-        canSwapButtons(
-          buttons: [small],
-          dragged: small,
-          target: small,
-          maxRows: 3,
-          maxColumns: 3,
-        ),
-        isFalse,
-      );
-    });
+        // Self swap
+        expect(
+          canSwapButtons(
+            buttons: [small],
+            dragged: small,
+            target: small,
+            maxRows: 3,
+            maxColumns: 3,
+          ),
+          isFalse,
+        );
+      },
+    );
   });
 
   testWidgets(
@@ -192,43 +201,46 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 0.8;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      final client = _FakeDeckClient([
-        DeckProfile(
-          id: 'main',
-          revision: 'r1',
-          name: 'Principal',
-          rows: 2,
-          columns: 2,
-          useCustomGrid: true,
-          buttons: [DeckButton(id: 'b1', row: 0, column: 0, label: 'Abrir')],
-        ),
-        DeckProfile(
-          id: 'media',
-          revision: 'r2',
-          name: 'Mídia',
-          isFolder: true,
-          rows: 2,
-          columns: 2,
-          useCustomGrid: true,
-        ),
-        DeckProfile(
-          id: 'games',
-          revision: 'r3',
-          name: 'Jogos',
-          rows: 2,
-          columns: 2,
-          useCustomGrid: true,
-        ),
-      ])
-        ..schema = [
-          {
-            'type': 'open_profile',
-            'title': 'Abrir pasta',
-            'category': 'Deck',
-            'editor': 'open_profile',
-            'fields': const [],
-          },
-        ];
+      final client =
+          _FakeDeckClient([
+              DeckProfile(
+                id: 'main',
+                revision: 'r1',
+                name: 'Principal',
+                rows: 2,
+                columns: 2,
+                useCustomGrid: true,
+                buttons: [
+                  DeckButton(id: 'b1', row: 0, column: 0, label: 'Abrir'),
+                ],
+              ),
+              DeckProfile(
+                id: 'media',
+                revision: 'r2',
+                name: 'Mídia',
+                isFolder: true,
+                rows: 2,
+                columns: 2,
+                useCustomGrid: true,
+              ),
+              DeckProfile(
+                id: 'games',
+                revision: 'r3',
+                name: 'Jogos',
+                rows: 2,
+                columns: 2,
+                useCustomGrid: true,
+              ),
+            ])
+            ..schema = const [
+              ActionSchema(
+                type: 'open_profile',
+                title: 'Abrir pasta',
+                category: 'Deck',
+                editor: 'open_profile',
+                fields: [],
+              ),
+            ];
       _setupServices(client);
       addTearDown(GetIt.I.reset);
 
@@ -310,9 +322,7 @@ void main() {
           rows: 2,
           columns: 2,
           useCustomGrid: true,
-          buttons: [
-            DeckButton(id: 'play', row: 0, column: 0, label: 'Play'),
-          ],
+          buttons: [DeckButton(id: 'play', row: 0, column: 0, label: 'Play')],
         ),
         DeckProfile(
           id: 'games',
@@ -321,9 +331,7 @@ void main() {
           rows: 2,
           columns: 2,
           useCustomGrid: true,
-          buttons: [
-            DeckButton(id: 'steam', row: 0, column: 0, label: 'Steam'),
-          ],
+          buttons: [DeckButton(id: 'steam', row: 0, column: 0, label: 'Steam')],
         ),
       ]);
       _setupServices(client);
@@ -365,9 +373,31 @@ void main() {
     'mobile profile manager creates folders, deletes with confirmation, protects last profile, and reorders',
     (tester) async {
       final client = _FakeDeckClient([
-        DeckProfile(id: 'p1', revision: 'r1', name: 'Principal', rows: 2, columns: 2, useCustomGrid: true),
-        DeckProfile(id: 'p2', revision: 'r2', name: 'Jogos', rows: 2, columns: 2, useCustomGrid: true),
-        DeckProfile(id: 'f1', revision: 'r3', name: 'Mídia', isFolder: true, rows: 2, columns: 2, useCustomGrid: true),
+        DeckProfile(
+          id: 'p1',
+          revision: 'r1',
+          name: 'Principal',
+          rows: 2,
+          columns: 2,
+          useCustomGrid: true,
+        ),
+        DeckProfile(
+          id: 'p2',
+          revision: 'r2',
+          name: 'Jogos',
+          rows: 2,
+          columns: 2,
+          useCustomGrid: true,
+        ),
+        DeckProfile(
+          id: 'f1',
+          revision: 'r3',
+          name: 'Mídia',
+          isFolder: true,
+          rows: 2,
+          columns: 2,
+          useCustomGrid: true,
+        ),
       ]);
       _setupServices(client);
       addTearDown(GetIt.I.reset);
@@ -413,7 +443,10 @@ void main() {
         matching: find.byType(ListTile),
       );
       await tester.tap(
-        find.descendant(of: jogosTile, matching: find.byIcon(Icons.delete_outline)),
+        find.descendant(
+          of: jogosTile,
+          matching: find.byIcon(Icons.delete_outline),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Excluir perfil?'), findsOneWidget);
@@ -448,7 +481,13 @@ void main() {
           buttons: [
             DeckButton(id: 'a', row: 0, column: 0, label: 'BtnA'),
             DeckButton(id: 'b', row: 0, column: 1, label: 'BtnB'),
-            DeckButton(id: 'wide', row: 1, column: 0, columnSpan: 2, label: 'Wide'),
+            DeckButton(
+              id: 'wide',
+              row: 1,
+              column: 0,
+              columnSpan: 2,
+              label: 'Wide',
+            ),
             DeckButton(id: 'edge', row: 1, column: 2, label: 'Edge'),
           ],
         ),
@@ -468,7 +507,9 @@ void main() {
 
       // 1. Incompatible swap: drag 'Wide' (2x1 at 1,0) over 'Edge' (1x1 at 1,2) in 3-col grid
       final wideHandle = find.descendant(
-        of: find.ancestor(of: find.text('Wide'), matching: find.byType(Stack)).first,
+        of: find
+            .ancestor(of: find.text('Wide'), matching: find.byType(Stack))
+            .first,
         matching: find.byIcon(Icons.drag_indicator),
       );
       final edgeCenter = tester.getCenter(find.text('Edge'));
@@ -483,7 +524,9 @@ void main() {
 
       // 2. Compatible swap: drag 'BtnA' (1x1 at 0,0) onto 'BtnB' (1x1 at 0,1)
       final aHandle = find.descendant(
-        of: find.ancestor(of: find.text('BtnA'), matching: find.byType(Stack)).first,
+        of: find
+            .ancestor(of: find.text('BtnA'), matching: find.byType(Stack))
+            .first,
         matching: find.byIcon(Icons.drag_indicator),
       );
       final bCenter = tester.getCenter(find.text('BtnB'));
@@ -502,6 +545,126 @@ void main() {
       expect((newA.row, newA.column), (0, 1));
       expect((newB.row, newB.column), (0, 0));
       expect(find.text('Botões trocados.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ProfileManagerSheet provides keyboard move-up/down buttons, boundary/loading disablement, and heading semantics',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final client = _FakeDeckClient([
+          DeckProfile(
+            id: 'p1',
+            revision: 'r1',
+            name: 'Primeiro',
+            rows: 2,
+            columns: 2,
+          ),
+          DeckProfile(
+            id: 'p2',
+            revision: 'r2',
+            name: 'Segundo',
+            rows: 2,
+            columns: 2,
+          ),
+          DeckProfile(
+            id: 'f1',
+            revision: 'r3',
+            name: 'Pasta Extra',
+            isFolder: true,
+            rows: 2,
+            columns: 2,
+          ),
+        ]);
+        _setupServices(client);
+        addTearDown(GetIt.I.reset);
+
+        final controller = StreamDeckController(client: client);
+        addTearDown(controller.dispose);
+        await controller.loadProfiles();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ProfileManagerSheet(
+                controller: controller,
+                onSelectProfile: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Headings expose header semantics via AccessibleSectionHeader.
+        expect(
+          tester
+              .getSemantics(find.text('Perfis e pastas'))
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        expect(
+          tester
+              .getSemantics(find.text('Perfis principais'))
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        expect(
+          tester.getSemantics(find.text('Pastas')).flagsCollection.isHeader,
+          isTrue,
+        );
+
+        // Boundary states: p1 move-up disabled, p1 move-down enabled; p2 move-up enabled, p2 move-down disabled.
+        final p1Up = tester.widget<AccessibleIconButton>(
+          find.byKey(const ValueKey('move_up_p1')),
+        );
+        final p1Down = tester.widget<AccessibleIconButton>(
+          find.byKey(const ValueKey('move_down_p1')),
+        );
+        final p2Up = tester.widget<AccessibleIconButton>(
+          find.byKey(const ValueKey('move_up_p2')),
+        );
+        final p2Down = tester.widget<AccessibleIconButton>(
+          find.byKey(const ValueKey('move_down_p2')),
+        );
+        expect(p1Up.onPressed, isNull);
+        expect(p1Down.onPressed, isNotNull);
+        expect(p2Up.onPressed, isNotNull);
+        expect(p2Down.onPressed, isNull);
+
+        // Loading state disables all move controls.
+        controller.isLoading.value = true;
+        await tester.pump();
+        expect(
+          tester
+              .widget<AccessibleIconButton>(
+                find.byKey(const ValueKey('move_down_p1')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<AccessibleIconButton>(
+                find.byKey(const ValueKey('move_up_p2')),
+              )
+              .onPressed,
+          isNull,
+        );
+        controller.isLoading.value = false;
+        await tester.pump();
+
+        // Tapping move-down on p1 reorders top-level profiles while keeping folders at the end.
+        await tester.tap(find.byKey(const ValueKey('move_down_p1')));
+        await tester.pumpAndSettle();
+        expect(client.reorderCalls, [
+          ['p2', 'p1', 'f1'],
+        ]);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }

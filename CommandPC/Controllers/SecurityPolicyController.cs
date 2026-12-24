@@ -63,7 +63,7 @@ namespace Command.Controllers
         public ActionResult SetScriptsPolicy([FromBody] UpdateScriptsPolicyRequest? request)
         {
             if (request == null) return BadRequest("Payload cannot be null.");
-            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
+            if (!ActionPolicy.IsLocal(HttpContext))
             {
                 return StatusCode(403, new { error = "A permissão de scripts só pode ser alterada localmente no PC." });
             }

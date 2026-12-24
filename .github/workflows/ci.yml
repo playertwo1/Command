@@ -34,6 +34,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
+      - name: Formatação C#
+        run: dotnet format Command.sln --verify-no-changes
+
       # Os testes de teclado (SendInput + hook) precisam de desktop interativo, que o runner
       # pode não ter: rodam só localmente.
       - name: Testes
@@ -65,6 +68,9 @@ jobs:
 
       - run: flutter pub get
 
+      - name: Formatação Dart
+        run: dart format --output=none --set-exit-if-changed lib test
+
       # Erros, warnings e infos derrubam o build.
       - name: Analyzer
         run: flutter analyze
@@ -90,6 +96,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+
+      - name: Instalar Ruff
+        run: pip install ruff==0.17.6
+
+      - name: Lint e formatação Python (Ruff)
+        run: |
+          ruff check scripts/
+          ruff format --check scripts/
 
       - name: Testes de versionCode Android
         run: python3 scripts/test_android_version_code.py -v

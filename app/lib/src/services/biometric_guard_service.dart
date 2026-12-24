@@ -31,8 +31,8 @@ class BiometricGuardService extends ChangeNotifier {
   BiometricGuardService({
     FlutterSecureStorage? secureStorage,
     Future<SharedPreferences> Function()? prefsProvider,
-  })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
-        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
+  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+       _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
 
   bool _isGuardEnabled = false;
   String? _pinHash;
@@ -63,9 +63,9 @@ class BiometricGuardService extends ChangeNotifier {
   static String generateRecoveryCode() {
     final random = Random.secure();
     String chunk() => List<String>.generate(
-          4,
-          (_) => _recoveryAlphabet[random.nextInt(_recoveryAlphabet.length)],
-        ).join();
+      4,
+      (_) => _recoveryAlphabet[random.nextInt(_recoveryAlphabet.length)],
+    ).join();
     return '${chunk()}-${chunk()}';
   }
 

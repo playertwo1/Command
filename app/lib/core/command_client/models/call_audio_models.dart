@@ -48,13 +48,13 @@ class CallStateEventPayload {
   final DateTime? timestamp;
 
   Map<String, dynamic> toJson() => {
-        'state': state,
-        'trigger': trigger.wireValue,
-        'pauseMedia': pauseMedia,
-        'muteSystemAudio': muteSystemAudio,
-        'autoResume': autoResume,
-        if (timestamp != null) 'timestamp': timestamp!.toUtc().toIso8601String(),
-      };
+    'state': state,
+    'trigger': trigger.wireValue,
+    'pauseMedia': pauseMedia,
+    'muteSystemAudio': muteSystemAudio,
+    'autoResume': autoResume,
+    if (timestamp != null) 'timestamp': timestamp!.toUtc().toIso8601String(),
+  };
 }
 
 class CallAudioPolicyState {
@@ -114,11 +114,16 @@ class CallAudioPolicyState {
     return CallAudioPolicyState(
       active: (json['active'] ?? json['Active']) == true,
       callState: (json['callState'] ?? json['CallState'] ?? 'idle').toString(),
-      sourceDeviceId: (json['sourceDeviceId'] ?? json['SourceDeviceId'])?.toString(),
+      sourceDeviceId: (json['sourceDeviceId'] ?? json['SourceDeviceId'])
+          ?.toString(),
       pausedMediaSessionIds: pausedSessions,
       mutedOutputDeviceIds: mutedOutputs,
-      pausedMediaCount: rawPausedCount is num ? rawPausedCount.toInt() : pausedSessions.length,
-      mutedOutputCount: rawMutedCount is num ? rawMutedCount.toInt() : mutedOutputs.length,
+      pausedMediaCount: rawPausedCount is num
+          ? rawPausedCount.toInt()
+          : pausedSessions.length,
+      mutedOutputCount: rawMutedCount is num
+          ? rawMutedCount.toInt()
+          : mutedOutputs.length,
       startedAtUtc: parseDate(json['startedAtUtc'] ?? json['StartedAtUtc']),
       updatedAtUtc: parseDate(json['updatedAtUtc'] ?? json['UpdatedAtUtc']),
       expiresAtUtc: parseDate(json['expiresAtUtc'] ?? json['ExpiresAtUtc']),

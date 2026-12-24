@@ -117,12 +117,10 @@ class QuickTilePreferencesActivity : Activity() {
                         )
                     }
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    TileService.requestListeningState(
-                        applicationContext,
-                        ComponentName(applicationContext, CommandQuickTileService::class.java),
-                    )
-                }
+                TileService.requestListeningState(
+                    applicationContext,
+                    ComponentName(applicationContext, CommandQuickTileService::class.java),
+                )
                 dialog.dismiss()
                 finish()
             }

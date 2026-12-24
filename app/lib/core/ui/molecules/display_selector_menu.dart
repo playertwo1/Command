@@ -54,7 +54,7 @@ class DisplaySelectorMenu extends StatelessWidget {
   final bool useCommandColors;
   final double maxLabelWidth;
   final Widget Function(BuildContext context, DisplayInfo activeDisplay)?
-      triggerBuilder;
+  triggerBuilder;
   final Color? menuColor;
   final ShapeBorder? menuShape;
   final bool showLeadingMonitorIcon;
@@ -64,8 +64,7 @@ class DisplaySelectorMenu extends StatelessWidget {
   static DisplayInfo? resolveActiveDisplay(
     List<DisplayInfo> displays, {
     String? selectedDisplayId,
-  }) =>
-      DisplayInfo.resolveActive(displays, selectedDisplayId);
+  }) => DisplayInfo.resolveActive(displays, selectedDisplayId);
 
   /// Formats a single display row/announcement label with localized primary
   /// status and resolution.
@@ -74,7 +73,10 @@ class DisplaySelectorMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeDisplay = DisplayInfo.resolveActive(displays, selectedDisplayId);
+    final activeDisplay = DisplayInfo.resolveActive(
+      displays,
+      selectedDisplayId,
+    );
     if (displays.length <= 1 || activeDisplay == null) {
       return const SizedBox.shrink();
     }
@@ -88,7 +90,8 @@ class DisplaySelectorMenu extends StatelessWidget {
 
     final resolvedMenuColor =
         menuColor ?? (useCommandColors ? colors.surface : null);
-    final resolvedMenuShape = menuShape ??
+    final resolvedMenuShape =
+        menuShape ??
         (useCommandColors
             ? RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -171,14 +174,12 @@ class DisplaySelectorMenu extends StatelessWidget {
                 maxLines: 1,
                 style: TextStyle(
                   color: isSelected ? scheme.primary : scheme.onSurface,
-                  fontWeight:
-                      isSelected ? FontWeight.bold : FontWeight.normal,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                   fontSize: 13,
                 ),
               ),
             ),
-            if (isSelected)
-              Icon(Icons.check, size: 16, color: scheme.primary),
+            if (isSelected) Icon(Icons.check, size: 16, color: scheme.primary),
           ],
         ),
       );
@@ -201,8 +202,9 @@ class DisplaySelectorMenu extends StatelessWidget {
               style: useCommandColors
                   ? TextStyle(
                       color: isSelected ? scheme.primary : colors.foreground,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                       fontSize: 13,
                     )
                   : null,
@@ -281,11 +283,7 @@ class DisplaySelectorMenu extends StatelessWidget {
 
 /// Reusable compact chip trigger for [DisplaySelectorMenu] inside cards.
 class DisplaySelectorChip extends StatelessWidget {
-  const DisplaySelectorChip({
-    super.key,
-    required this.label,
-    this.maxWidth,
-  });
+  const DisplaySelectorChip({super.key, required this.label, this.maxWidth});
 
   final String label;
   final double? maxWidth;
@@ -296,8 +294,7 @@ class DisplaySelectorChip extends StatelessWidget {
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color:
-            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
@@ -306,11 +303,7 @@ class DisplaySelectorChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.monitor,
-            size: 14,
-            color: theme.colorScheme.primary,
-          ),
+          Icon(Icons.monitor, size: 14, color: theme.colorScheme.primary),
           const SizedBox(width: 4),
           Flexible(
             child: Text(

@@ -40,14 +40,8 @@ class MyApp extends StatelessWidget {
       title: 'Command',
       bindings: AppBinding(),
       pageBuilders: [
-        FlutterGetItPageBuilder(
-          page: (_) => const SplashPage(),
-          path: '/',
-        ),
-        FlutterGetItPageBuilder(
-          page: (_) => const HomePage(),
-          path: '/home',
-        ),
+        FlutterGetItPageBuilder(page: (_) => const SplashPage(), path: '/'),
+        FlutterGetItPageBuilder(page: (_) => const HomePage(), path: '/home'),
         FlutterGetItPageBuilder(
           page: (_) => const ConfigPage(),
           path: '/config',

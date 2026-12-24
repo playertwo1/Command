@@ -16,6 +16,7 @@ class SignalRHubEventBinder {
     required Signal<Map<String, dynamic>> volumeUpdates,
     required Signal<Map<String, dynamic>?> mediaStateUpdates,
     required Signal<CallAudioPolicyState?> callAudioState,
+    Signal<DisplayControlState?>? displayState,
     required Signal<int> deckUpdated,
     required Signal<Map<String, bool>> muteStates,
     required Signal<Map<String, dynamic>> discordState,
@@ -29,7 +30,8 @@ class SignalRHubEventBinder {
     required void Function(List<Object?>? arguments) onReceiveSharePush,
     required Future<bool> Function(List<Object?>? arguments)
     onReceiveClipboardUpdate,
-    Future<void> Function(List<Object?>? arguments)? onReceiveNotificationAction,
+    Future<void> Function(List<Object?>? arguments)?
+    onReceiveNotificationAction,
     int Function()? nowMs,
     Logger? logger,
   }) : _onReceiveSystemStats = onReceiveSystemStats,
@@ -37,6 +39,7 @@ class SignalRHubEventBinder {
        _volumeUpdates = volumeUpdates,
        _mediaStateUpdates = mediaStateUpdates,
        _callAudioState = callAudioState,
+       _displayState = displayState,
        _deckUpdated = deckUpdated,
        _muteStates = muteStates,
        _discordState = discordState,
@@ -60,6 +63,7 @@ class SignalRHubEventBinder {
   final Signal<Map<String, dynamic>> _volumeUpdates;
   final Signal<Map<String, dynamic>?> _mediaStateUpdates;
   final Signal<CallAudioPolicyState?> _callAudioState;
+  final Signal<DisplayControlState?>? _displayState;
   final Signal<int> _deckUpdated;
   final Signal<Map<String, bool>> _muteStates;
   final Signal<Map<String, dynamic>> _discordState;
@@ -102,8 +106,7 @@ class SignalRHubEventBinder {
           final now = _nowMs();
           final prevEntry = current[deviceId];
           final prevTs = prevEntry is Map ? prevEntry['timestamp'] : null;
-          final timestamp =
-              (prevTs is int && now <= prevTs) ? prevTs + 1 : now;
+          final timestamp = (prevTs is int && now <= prevTs) ? prevTs + 1 : now;
           current[deviceId] = {
             'type': type,
             'data': data,
@@ -139,6 +142,22 @@ class SignalRHubEventBinder {
           _callAudioState.value = CallAudioPolicyState.fromJson(map);
         } catch (e) {
           _logger.warning('Error parsing ReceiveCallAudioState: $e');
+        }
+      }
+    });
+
+    // Estado de brilho e modo de projeção dos monitores.
+    onEvent('ReceiveDisplayState', (arguments) {
+      final target = _displayState;
+      if (target != null &&
+          arguments != null &&
+          arguments.isNotEmpty &&
+          arguments[0] is Map) {
+        try {
+          final map = Map<String, dynamic>.from(arguments[0] as Map);
+          target.value = DisplayControlState.fromJson(map);
+        } catch (e) {
+          _logger.warning('Error parsing ReceiveDisplayState: $e');
         }
       }
     });

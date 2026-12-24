@@ -10,7 +10,9 @@ import 'control_pairing_credential.dart';
 import 'control_pairing_qr.dart';
 
 String resolveControlPairingPlatform([String? operatingSystem]) {
-  final raw = (operatingSystem ?? Platform.operatingSystem).trim().toLowerCase();
+  final raw = (operatingSystem ?? Platform.operatingSystem)
+      .trim()
+      .toLowerCase();
   switch (raw) {
     case 'android':
       return 'Android';
@@ -68,11 +70,7 @@ Future<ControlPairingCredential> exchangeControlPairingTicket(
     path: '/api/v1/pairing/exchange',
   );
   final dio = createPinnedDio(
-    PinnedTlsConfig(
-      host: qr.ip,
-      port: qr.port,
-      certificatePin: qr.pin,
-    ),
+    PinnedTlsConfig(host: qr.ip, port: qr.port, certificatePin: qr.pin),
     options: BaseOptions(
       connectTimeout: const Duration(seconds: 5),
       receiveTimeout: const Duration(seconds: 5),
@@ -162,27 +160,26 @@ Future<ControlPairingCredential> exchangeControlPairingPin(
       );
       client.badCertificateCallback =
           (X509Certificate cert, String host, int port) {
-        if (host.toLowerCase() != expectedHost || port != expectedPort) {
-          return false;
-        }
-        final pin = sha256.convert(cert.der).toString().toLowerCase();
-        if (expectedCheckCode.isNotEmpty) {
-          final actualCode =
-              normalizeControlCertificateCheckCode(
+            if (host.toLowerCase() != expectedHost || port != expectedPort) {
+              return false;
+            }
+            final pin = sha256.convert(cert.der).toString().toLowerCase();
+            if (expectedCheckCode.isNotEmpty) {
+              final actualCode = normalizeControlCertificateCheckCode(
                 formatControlCertificateCheckCode(pin),
               );
-          if (actualCode != expectedCheckCode) {
-            checkCodeMismatch = true;
-            return false;
-          }
-        }
-        if (capturedPin != null && capturedPin != pin) {
-          checkCodeMismatch = true;
-          return false;
-        }
-        capturedPin = pin;
-        return true;
-      };
+              if (actualCode != expectedCheckCode) {
+                checkCodeMismatch = true;
+                return false;
+              }
+            }
+            if (capturedPin != null && capturedPin != pin) {
+              checkCodeMismatch = true;
+              return false;
+            }
+            capturedPin = pin;
+            return true;
+          };
       return client;
     },
   );

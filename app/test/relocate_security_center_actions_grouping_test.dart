@@ -106,11 +106,15 @@ void main() {
 
       expect(find.byType(SecurityCenterCard), findsNothing);
 
-      final quickHeader = find.byKey(const Key('actions_section_quick_controls'));
-      final screenHeader =
-          find.byKey(const Key('actions_section_screen_and_files'));
-      final automationHeader =
-          find.byKey(const Key('actions_section_automation'));
+      final quickHeader = find.byKey(
+        const Key('actions_section_quick_controls'),
+      );
+      final screenHeader = find.byKey(
+        const Key('actions_section_screen_and_files'),
+      );
+      final automationHeader = find.byKey(
+        const Key('actions_section_automation'),
+      );
 
       expect(quickHeader, findsOneWidget);
       expect(screenHeader, findsOneWidget);
@@ -212,14 +216,19 @@ void main() {
       final securityCardFinder = find.byType(SecurityCenterCard);
       expect(securityCardFinder, findsOneWidget);
 
-      final securityCard = tester.widget<SecurityCenterCard>(securityCardFinder);
+      final securityCard = tester.widget<SecurityCenterCard>(
+        securityCardFinder,
+      );
       expect(securityCard.client, same(fakeClient));
       expect(securityCard.guardService, same(guard));
       expect(securityCard.currentDeviceId, 'dev-active-1');
       expect(securityCard.showEncryptedBackupButton, isFalse);
 
       // Encrypted backup appears once (in Backup section) and not duplicated in SecurityCenterCard.
-      expect(find.byKey(const Key('config_encrypted_backup_tile')), findsOneWidget);
+      expect(
+        find.byKey(const Key('config_encrypted_backup_tile')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('btn_open_encrypted_backup')), findsNothing);
       expect(find.text('Backup Protegido por Senha'), findsOneWidget);
 

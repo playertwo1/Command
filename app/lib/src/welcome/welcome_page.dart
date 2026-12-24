@@ -28,9 +28,9 @@ class WelcomePage extends StatelessWidget {
   Future<void> _goToPairing(BuildContext context) async {
     final result = scanQr != null
         ? await scanQr!(context)
-        : await Navigator.of(context).push<String>(
-            MaterialPageRoute(builder: (_) => const QrScanPage()),
-          );
+        : await Navigator.of(
+            context,
+          ).push<String>(MaterialPageRoute(builder: (_) => const QrScanPage()));
     if (result == null || !context.mounted) return;
     if (result == QrScanPage.pinFallbackResult) {
       await _openPinPairing(context);
@@ -40,10 +40,7 @@ class WelcomePage extends StatelessWidget {
   }
 
   Future<void> _openPinPairing(BuildContext context) async {
-    await showPinPairingSheet(
-      context,
-      pairingFlow: pairingFlow,
-    );
+    await showPinPairingSheet(context, pairingFlow: pairingFlow);
   }
 
   void _goToManualConfig(BuildContext context) {
@@ -57,8 +54,10 @@ class WelcomePage extends StatelessWidget {
   }
 
   Future<void> _openSite(BuildContext context) async {
-    final ok = await launchUrl(Uri.parse(Constants.siteUrl),
-        mode: LaunchMode.externalApplication);
+    final ok = await launchUrl(
+      Uri.parse(Constants.siteUrl),
+      mode: LaunchMode.externalApplication,
+    );
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('Não foi possível abrir o navegador.'))),
@@ -69,9 +68,9 @@ class WelcomePage extends StatelessWidget {
   Future<void> _copyLink(BuildContext context) async {
     await Clipboard.setData(const ClipboardData(text: Constants.siteUrl));
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Link copiado.'))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(tr('Link copiado.'))));
     }
   }
 
@@ -106,14 +105,17 @@ class WelcomePage extends StatelessWidget {
               Text(
                 tr('Bem-vindo ao Command'),
                 textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.bold),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 12),
               Text(
-                tr('Este celular vira um painel de controle e telemetria para o seu PC. Para '
-                    'funcionar, ele precisa do Command rodando no '
-                    'computador (Windows 10 ou 11).'),
+                tr(
+                  'Este celular vira um painel de controle e telemetria para o seu PC. Para '
+                  'funcionar, ele precisa do Command rodando no '
+                  'computador (Windows 10 ou 11).',
+                ),
                 textAlign: TextAlign.center,
                 style: muted,
               ),
@@ -124,8 +126,10 @@ class WelcomePage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(tr('Abra este endereço no navegador do computador:'),
-                        style: muted),
+                    Text(
+                      tr('Abra este endereço no navegador do computador:'),
+                      style: muted,
+                    ),
                     const SizedBox(height: 10),
                     _SiteBox(onTap: () => _copyLink(context)),
                     const SizedBox(height: 10),
@@ -133,8 +137,9 @@ class WelcomePage extends StatelessWidget {
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () => SharePlus.instance
-                                .share(ShareParams(text: _shareText)),
+                            onPressed: () => SharePlus.instance.share(
+                              ShareParams(text: _shareText),
+                            ),
                             icon: const Icon(Icons.share, size: 18),
                             label: Text(tr('Enviar link')),
                           ),
@@ -151,8 +156,10 @@ class WelcomePage extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      tr('Dica: "Enviar link" manda pelo WhatsApp ou e-mail para '
-                          'você abrir no PC.'),
+                      tr(
+                        'Dica: "Enviar link" manda pelo WhatsApp ou e-mail para '
+                        'você abrir no PC.',
+                      ),
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
@@ -162,8 +169,10 @@ class WelcomePage extends StatelessWidget {
                 number: 2,
                 title: tr('Abra o Command'),
                 child: Text(
-                  tr('Execute o Command-Setup.exe ou abra o Command. Ele não abre '
-                      'janela: fica como um ícone na bandeja, perto do relógio.'),
+                  tr(
+                    'Execute o Command-Setup.exe ou abra o Command. Ele não abre '
+                    'janela: fica como um ícone na bandeja, perto do relógio.',
+                  ),
                   style: muted,
                 ),
               ),
@@ -171,9 +180,11 @@ class WelcomePage extends StatelessWidget {
                 number: 3,
                 title: tr('Pareie este celular'),
                 child: Text(
-                  tr('Clique com o botão direito no ícone do Command → '
-                      '"Parear dispositivo (QR)" e escaneie o código aqui no app. '
-                      'Celular e PC precisam estar na mesma rede Wi-Fi.'),
+                  tr(
+                    'Clique com o botão direito no ícone do Command → '
+                    '"Parear dispositivo (QR)" e escaneie o código aqui no app. '
+                    'Celular e PC precisam estar na mesma rede Wi-Fi.',
+                  ),
                   style: muted,
                 ),
               ),
@@ -238,10 +249,13 @@ class _Step extends StatelessWidget {
           CircleAvatar(
             radius: 14,
             backgroundColor: theme.colorScheme.primary,
-            child: Text('$number',
-                style: TextStyle(
-                    color: theme.colorScheme.onPrimary,
-                    fontWeight: FontWeight.bold)),
+            child: Text(
+              '$number',
+              style: TextStyle(
+                color: theme.colorScheme.onPrimary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -250,9 +264,12 @@ class _Step extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 3, bottom: 6),
-                  child: Text(title,
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w600)),
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
                 child,
               ],
@@ -276,7 +293,9 @@ class _SiteBox extends StatelessWidget {
       color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6)),
+        side: BorderSide(
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6),
+        ),
       ),
       child: AccessibleSurface(
         enableInkSplash: true,

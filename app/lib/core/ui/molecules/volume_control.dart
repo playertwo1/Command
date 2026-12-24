@@ -136,7 +136,9 @@ class _VolumeControlState extends State<VolumeControl> {
                 AccessibleIconButton(
                   icon: Icon(
                     _currentMute ? Icons.volume_off : Icons.volume_up,
-                    color: _currentMute ? CommandColors.of(context).danger : null,
+                    color: _currentMute
+                        ? CommandColors.of(context).danger
+                        : null,
                   ),
                   tooltip: _currentMute
                       ? tr('Desmutar {name}', {'name': widget.label})

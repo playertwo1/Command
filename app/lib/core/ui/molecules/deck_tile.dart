@@ -35,6 +35,7 @@ class DeckTile extends StatefulWidget {
     this.semanticLabel,
     this.onLongPressHint,
     this.onDoubleTapHint,
+    this.onHoldHint,
   });
 
   final Widget child;
@@ -66,6 +67,7 @@ class DeckTile extends StatefulWidget {
   final String? semanticLabel;
   final String? onLongPressHint;
   final String? onDoubleTapHint;
+  final String? onHoldHint;
 
   static const pressedOverlayKey = ValueKey('deck_tile_pressed_overlay');
   static const errorIndicatorKey = ValueKey('deck_tile_error_indicator');
@@ -153,7 +155,8 @@ class _DeckTileState extends State<DeckTile> {
   }
 
   void _onScrollChanged() {
-    if ((_scrollPosition?.isScrollingNotifier.value ?? false) && (_pressed || _holding)) {
+    if ((_scrollPosition?.isScrollingNotifier.value ?? false) &&
+        (_pressed || _holding)) {
       _endHoldIfNeeded();
       setState(() => _pressed = false);
     }
@@ -167,28 +170,44 @@ class _DeckTileState extends State<DeckTile> {
 
   void _setPressed(bool value) {
     if (_pressed == value) return;
+    if (!mounted) {
+      _pressed = value;
+      return;
+    }
     setState(() => _pressed = value);
   }
 
+  void _handleHoldStart() {
+    if (_holding) return;
+    _holding = true;
+    playButtonHaptic(widget.haptic);
+    _setPressed(true);
+    widget.onHoldStart?.call();
+  }
+
+  void _handleHoldEnd() {
+    if (!_holding) return;
+    _holding = false;
+    _setPressed(false);
+    widget.onHoldEnd?.call();
+  }
+
   void _handleTapDown(TapDownDetails _) {
+    if (widget.onHoldStart != null) return;
     // Vibra ao encostar, não ao soltar: é o que dá a sensação de botão físico.
-    if (widget.onTap != null || widget.onHoldStart != null) {
+    if (widget.onTap != null) {
       playButtonHaptic(widget.haptic);
     }
     _setPressed(true);
-    if (widget.onHoldStart != null && !_holding) {
-      _holding = true;
-      widget.onHoldStart?.call();
-    }
   }
 
   void _handleTapUp(TapUpDetails _) {
-    _endHoldIfNeeded();
+    if (widget.onHoldStart != null) return;
     _setPressed(false);
   }
 
   void _handleTapCancel() {
-    _endHoldIfNeeded();
+    if (widget.onHoldStart != null) return;
     _setPressed(false);
   }
 
@@ -205,12 +224,14 @@ class _DeckTileState extends State<DeckTile> {
     // Nos estilos de traço, cor neutra (o cinza padrão do editor) não tem o que
     // destacar: fica como "sem cor" e usa o branco/traço do tema.
     final accent =
-        widget.color != null && HSLColor.fromColor(widget.color!).saturation >= 0.15
+        widget.color != null &&
+            HSLColor.fromColor(widget.color!).saturation >= 0.15
         ? widget.color
         : null;
 
     final customChrome =
-        widget.radius != null || (widget.borderWidth != null && widget.borderWidth! > 0);
+        widget.radius != null ||
+        (widget.borderWidth != null && widget.borderWidth! > 0);
     final Widget tile;
     final Color fg;
     if (customChrome) {
@@ -222,7 +243,10 @@ class _DeckTileState extends State<DeckTile> {
           color: fill,
           borderRadius: borderRadius,
           border: widget.borderWidth != null && widget.borderWidth! > 0
-              ? Border.all(color: widget.borderColor ?? fg, width: widget.borderWidth!)
+              ? Border.all(
+                  color: widget.borderColor ?? fg,
+                  width: widget.borderWidth!,
+                )
               : null,
         ),
         clipBehavior: Clip.antiAlias,
@@ -235,104 +259,106 @@ class _DeckTileState extends State<DeckTile> {
       );
     } else {
       switch (deck.tileStyle) {
-      case DeckTileStyle.solid:
-        final fill = widget.active ? on : (widget.color ?? deck.tileColor);
-        fg = bestForegroundColor(fill);
-        final borderRadius = BorderRadius.circular(8);
-        tile = Container(
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: borderRadius,
-            boxShadow: [
-              BoxShadow(
-                color: Theme.of(context).shadowColor.withValues(
-                  alpha: _pressed ? 0.15 : 0.3,
+        case DeckTileStyle.solid:
+          final fill = widget.active ? on : (widget.color ?? deck.tileColor);
+          fg = bestForegroundColor(fill);
+          final borderRadius = BorderRadius.circular(8);
+          tile = Container(
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: borderRadius,
+              boxShadow: [
+                BoxShadow(
+                  color: Theme.of(
+                    context,
+                  ).shadowColor.withValues(alpha: _pressed ? 0.15 : 0.3),
+                  blurRadius: _pressed ? 2 : 4,
+                  offset: Offset(0, _pressed ? 1 : 2),
                 ),
-                blurRadius: _pressed ? 2 : 4,
-                offset: Offset(0, _pressed ? 1 : 2),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: _withFeedbackOverlays(
-            child: _content(fg, const EdgeInsets.all(4)),
-            fg: fg,
-            errorColor: errorColor,
-            borderRadius: borderRadius,
-          ),
-        );
-      case DeckTileStyle.outline:
-        final tint = DeckTile.legibleOn(
-          widget.active ? on : (accent ?? deck.outline),
-          deck.background,
-        );
-        fg = widget.active
-            ? deck.foreground
-            : (accent != null ? tint : deck.foreground);
-        final borderRadius = BorderRadius.circular(10);
-        tile = Container(
-          decoration: BoxDecoration(
-            color: Color.alphaBlend(
-              tint.withValues(alpha: widget.active ? 0.35 : (_pressed ? 0.22 : 0.08)),
-              deck.tileColor,
+              ],
             ),
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: widget.failed ? errorColor : tint,
-              width: 2,
+            clipBehavior: Clip.antiAlias,
+            child: _withFeedbackOverlays(
+              child: _content(fg, const EdgeInsets.all(4)),
+              fg: fg,
+              errorColor: errorColor,
+              borderRadius: borderRadius,
             ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: _withFeedbackOverlays(
-            child: _content(fg, const EdgeInsets.all(4)),
-            fg: fg,
-            errorColor: errorColor,
-            borderRadius: borderRadius,
-          ),
-        );
-      case DeckTileStyle.frame:
-        final tint = accent != null
-            ? DeckTile.legibleOn(accent, deck.background)
-            : deck.outline;
-        final activeTint = DeckTile.legibleOn(on, deck.background);
-        fg = accent != null ? tint : deck.foreground;
-        tile = LayoutBuilder(
-          builder: (context, c) {
-            final side = math.min(c.maxWidth, c.maxHeight);
-            final outerRadius = _FramePainter.outerRadius(side);
-            final borderRadius = BorderRadius.circular(outerRadius);
-            return CustomPaint(
-              painter: _FramePainter(
-                outline: widget.failed ? errorColor : deck.outline,
-                fill: widget.active
-                    ? Color.alphaBlend(
-                        activeTint.withValues(alpha: 0.30),
-                        deck.tileColor,
-                      )
-                    : _pressed
-                    ? Color.alphaBlend(
-                        tint.withValues(alpha: 0.18),
-                        deck.tileColor,
-                      )
-                    : deck.tileColor,
-                innerStroke: widget.failed
-                    ? errorColor
-                    : (widget.active ? activeTint : deck.outline),
-                corner: widget.failed
-                    ? errorColor
-                    : (widget.active ? activeTint : tint),
-                radius: outerRadius,
+          );
+        case DeckTileStyle.outline:
+          final tint = DeckTile.legibleOn(
+            widget.active ? on : (accent ?? deck.outline),
+            deck.background,
+          );
+          fg = widget.active
+              ? deck.foreground
+              : (accent != null ? tint : deck.foreground);
+          final borderRadius = BorderRadius.circular(10);
+          tile = Container(
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(
+                tint.withValues(
+                  alpha: widget.active ? 0.35 : (_pressed ? 0.22 : 0.08),
+                ),
+                deck.tileColor,
               ),
-              child: _withFeedbackOverlays(
-                child: _content(fg, EdgeInsets.all(side * 0.12)),
-                fg: fg,
-                errorColor: errorColor,
-                borderRadius: borderRadius,
+              borderRadius: borderRadius,
+              border: Border.all(
+                color: widget.failed ? errorColor : tint,
+                width: 2,
               ),
-            );
-          },
-        );
-    }
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: _withFeedbackOverlays(
+              child: _content(fg, const EdgeInsets.all(4)),
+              fg: fg,
+              errorColor: errorColor,
+              borderRadius: borderRadius,
+            ),
+          );
+        case DeckTileStyle.frame:
+          final tint = accent != null
+              ? DeckTile.legibleOn(accent, deck.background)
+              : deck.outline;
+          final activeTint = DeckTile.legibleOn(on, deck.background);
+          fg = accent != null ? tint : deck.foreground;
+          tile = LayoutBuilder(
+            builder: (context, c) {
+              final side = math.min(c.maxWidth, c.maxHeight);
+              final outerRadius = _FramePainter.outerRadius(side);
+              final borderRadius = BorderRadius.circular(outerRadius);
+              return CustomPaint(
+                painter: _FramePainter(
+                  outline: widget.failed ? errorColor : deck.outline,
+                  fill: widget.active
+                      ? Color.alphaBlend(
+                          activeTint.withValues(alpha: 0.30),
+                          deck.tileColor,
+                        )
+                      : _pressed
+                      ? Color.alphaBlend(
+                          tint.withValues(alpha: 0.18),
+                          deck.tileColor,
+                        )
+                      : deck.tileColor,
+                  innerStroke: widget.failed
+                      ? errorColor
+                      : (widget.active ? activeTint : deck.outline),
+                  corner: widget.failed
+                      ? errorColor
+                      : (widget.active ? activeTint : tint),
+                  radius: outerRadius,
+                ),
+                child: _withFeedbackOverlays(
+                  child: _content(fg, EdgeInsets.all(side * 0.12)),
+                  fg: fg,
+                  errorColor: errorColor,
+                  borderRadius: borderRadius,
+                ),
+              );
+            },
+          );
+      }
     }
 
     final animatedTile = AnimatedScale(
@@ -354,8 +380,8 @@ class _DeckTileState extends State<DeckTile> {
     final baseLabel = widget.semanticLabel?.trim();
     final effectiveSemanticLabel = widget.failed
         ? (baseLabel != null && baseLabel.isNotEmpty
-            ? '$baseLabel, ${tr('Erro na execução')}'
-            : tr('Erro na execução'))
+              ? '$baseLabel, ${tr('Erro na execução')}'
+              : tr('Erro na execução'))
         : widget.semanticLabel;
     return AccessibleSurface(
       onTapDown: _handleTapDown,
@@ -366,13 +392,19 @@ class _DeckTileState extends State<DeckTile> {
           ? null
           : _handleLongPress,
       onDoubleTap: widget.onHoldStart != null ? null : widget.onDoubleTap,
+      onHoldStart: widget.onHoldStart != null ? _handleHoldStart : null,
+      onHoldEnd: widget.onHoldStart != null ? _handleHoldEnd : null,
       toggled: widget.active,
       semanticLabel: effectiveSemanticLabel,
-      onLongPressHint: widget.onLongPress != null
+      onLongPressHint: widget.onHoldStart == null && widget.onLongPress != null
           ? (widget.onLongPressHint ?? tr('Editar botão'))
           : null,
-      onDoubleTapHint: widget.onDoubleTap != null
+      onDoubleTapHint: widget.onHoldStart == null && widget.onDoubleTap != null
           ? (widget.onDoubleTapHint ?? tr('Executar ação de toque duplo'))
+          : null,
+      onHoldHint: widget.onHoldStart != null
+          ? (widget.onHoldHint ??
+                tr('Segure para manter pressionado ou toque para alternar'))
           : null,
       borderRadius: focusRadius,
       focusBackgroundColor: deck.background,

@@ -47,7 +47,7 @@ namespace Command.Controllers
         [HttpPut("out/{id}")]
         public async Task<IActionResult> SetOutput(string id, [FromBody] MixerData data)
         {
-            _logger.LogDebug("SetOutput called for {id}", id);
+            _logger.LogDebug("SetOutput called for {Id}", id);
 
             MixerMaster? result;
             try
@@ -65,7 +65,7 @@ namespace Command.Controllers
             catch (Exception ex)
             {
                 // Ex.: COMException se o device sumiu durante a aplicação.
-                _logger.LogWarning(ex, "SetOutput falhou para {id}", id);
+                _logger.LogWarning(ex, "SetOutput falhou para {Id}", id);
                 return BadRequest();
             }
 #pragma warning restore CA1031
@@ -106,7 +106,7 @@ namespace Command.Controllers
         [HttpPut("in/{id}")]
         public async Task<IActionResult> SetInput(string id, [FromBody] MixerData data)
         {
-            _logger.LogDebug("SetInput called for {id}", id);
+            _logger.LogDebug("SetInput called for {Id}", id);
 
             MixerMaster? result;
             try
@@ -121,7 +121,7 @@ namespace Command.Controllers
 #pragma warning disable CA1031 // Fronteira HTTP do mixer traduz falhas COM/audio em BadRequest com log
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "SetInput falhou para {id}", id);
+                _logger.LogWarning(ex, "SetInput falhou para {Id}", id);
                 return BadRequest();
             }
 #pragma warning restore CA1031
@@ -152,7 +152,7 @@ namespace Command.Controllers
         [HttpPut("default/{id}")]
         public async Task<IActionResult> SetDefaultDevice(string id)
         {
-            _logger.LogDebug("SetDefaultDevice called for {id}", id);
+            _logger.LogDebug("SetDefaultDevice called for {Id}", id);
             if (!_mixerService.DeviceExists(id)) return NotFound();
 
             try
@@ -162,7 +162,7 @@ namespace Command.Controllers
 #pragma warning disable CA1031 // Fronteira HTTP do mixer traduz falhas COM/audio em BadRequest com log
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "SetDefaultDevice falhou para {id}", id);
+                _logger.LogWarning(ex, "SetDefaultDevice falhou para {Id}", id);
                 return BadRequest();
             }
 #pragma warning restore CA1031

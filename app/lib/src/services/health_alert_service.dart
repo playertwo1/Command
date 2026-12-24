@@ -47,8 +47,8 @@ class HealthAlertService extends ChangeNotifier {
   static final HealthAlertService instance = HealthAlertService();
 
   HealthAlertService({MobileNotificationService? notificationService})
-      : _notificationService =
-            notificationService ?? MobileNotificationService.instance;
+    : _notificationService =
+          notificationService ?? MobileNotificationService.instance;
 
   final MobileNotificationService _notificationService;
 
@@ -65,7 +65,8 @@ class HealthAlertService extends ChangeNotifier {
       thresholds.ramPercent = prefs.getDouble('alert_ram_threshold') ?? 90.0;
       thresholds.tempC = prefs.getDouble('alert_temp_threshold') ?? 85.0;
       thresholds.diskPercent = prefs.getDouble('alert_disk_threshold') ?? 95.0;
-      thresholds.batteryLowPercent = prefs.getInt('alert_battery_low_threshold') ?? 15;
+      thresholds.batteryLowPercent =
+          prefs.getInt('alert_battery_low_threshold') ?? 15;
       thresholds.cooldownSeconds = prefs.getInt('alert_cooldown_seconds') ?? 60;
       notifyListeners();
     } catch (_) {}
@@ -79,7 +80,10 @@ class HealthAlertService extends ChangeNotifier {
       await prefs.setDouble('alert_ram_threshold', thresholds.ramPercent);
       await prefs.setDouble('alert_temp_threshold', thresholds.tempC);
       await prefs.setDouble('alert_disk_threshold', thresholds.diskPercent);
-      await prefs.setInt('alert_battery_low_threshold', thresholds.batteryLowPercent);
+      await prefs.setInt(
+        'alert_battery_low_threshold',
+        thresholds.batteryLowPercent,
+      );
       await prefs.setInt('alert_cooldown_seconds', thresholds.cooldownSeconds);
     } catch (_) {}
     notifyListeners();
@@ -96,11 +100,18 @@ class HealthAlertService extends ChangeNotifier {
       return now.difference(last).inSeconds < thresholds.cooldownSeconds;
     }
 
-    void trigger(String id, String title, String message, AlertSeverity severity) {
+    void trigger(
+      String id,
+      String title,
+      String message,
+      AlertSeverity severity,
+    ) {
       if (isCoolingDown(id)) return;
       _cooldowns[id] = now;
       _activeAlerts.removeWhere((a) => a.id == id);
-      _activeAlerts.add(HealthAlert(id: id, title: title, message: message, severity: severity));
+      _activeAlerts.add(
+        HealthAlert(id: id, title: title, message: message, severity: severity),
+      );
       _notificationService.notifyCriticalAlert(title: title, message: message);
       changed = true;
     }
@@ -146,15 +157,20 @@ class HealthAlertService extends ChangeNotifier {
       if (stats.cpuTempC != null) stats.cpuTempC!,
       if (stats.gpuTempC != null) stats.gpuTempC!,
     ];
-    final double maxTemp = temps.isNotEmpty ? temps.reduce((a, b) => a > b ? a : b) : 0.0;
+    final double maxTemp = temps.isNotEmpty
+        ? temps.reduce((a, b) => a > b ? a : b)
+        : 0.0;
     if (maxTemp >= thresholds.tempC) {
       trigger(
         'temp',
         tr('Superaquecimento'),
-        tr('Temperatura de hardware atingiu {value}°C (limiar: {threshold}°C)', {
-          'value': maxTemp.toStringAsFixed(0),
-          'threshold': thresholds.tempC.toStringAsFixed(0),
-        }),
+        tr(
+          'Temperatura de hardware atingiu {value}°C (limiar: {threshold}°C)',
+          {
+            'value': maxTemp.toStringAsFixed(0),
+            'threshold': thresholds.tempC.toStringAsFixed(0),
+          },
+        ),
         AlertSeverity.critical,
       );
     } else {
@@ -181,7 +197,9 @@ class HealthAlertService extends ChangeNotifier {
     }
 
     // 5. Bateria do PC
-    if (stats.hasBattery && stats.isCharging != true && stats.batteryPercent != null) {
+    if (stats.hasBattery &&
+        stats.isCharging != true &&
+        stats.batteryPercent != null) {
       if (stats.batteryPercent! <= thresholds.batteryLowPercent) {
         trigger(
           'battery',

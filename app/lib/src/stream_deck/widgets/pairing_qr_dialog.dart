@@ -27,16 +27,15 @@ class PairingQrDialog extends StatefulWidget {
     Duration pollInterval = const Duration(seconds: 2),
     Duration countdownInterval = const Duration(seconds: 1),
     DateTime Function()? nowProvider,
-  }) =>
-      showDialog<void>(
-        context: context,
-        builder: (_) => PairingQrDialog(
-          client: client,
-          pollInterval: pollInterval,
-          countdownInterval: countdownInterval,
-          nowProvider: nowProvider,
-        ),
-      );
+  }) => showDialog<void>(
+    context: context,
+    builder: (_) => PairingQrDialog(
+      client: client,
+      pollInterval: pollInterval,
+      countdownInterval: countdownInterval,
+      nowProvider: nowProvider,
+    ),
+  );
 
   @override
   State<PairingQrDialog> createState() => _PairingQrDialogState();
@@ -112,7 +111,9 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
       setState(() {
         _uiState = _PairingUiState.error;
         _errorMessage = isForbidden
-            ? tr('O pareamento por QR só está disponível no navegador aberto no próprio PC.')
+            ? tr(
+                'O pareamento por QR só está disponível no navegador aberto no próprio PC.',
+              )
             : tr('Não foi possível gerar o QR de pareamento.');
       });
     }
@@ -182,7 +183,10 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
   }
 
   String _formatRemaining(Duration remaining) {
-    final totalSeconds = (remaining.inMilliseconds / 1000).ceil().clamp(0, 3600);
+    final totalSeconds = (remaining.inMilliseconds / 1000).ceil().clamp(
+      0,
+      3600,
+    );
     final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
     final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
@@ -208,7 +212,9 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                tr('Escaneie este QR no app Command para parear deck, telemetria e controle remoto.'),
+                tr(
+                  'Escaneie este QR no app Command para parear deck, telemetria e controle remoto.',
+                ),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
@@ -243,7 +249,9 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
           )
         else
           OutlinedButton.icon(
-            onPressed: _uiState == _PairingUiState.loading ? null : _startSession,
+            onPressed: _uiState == _PairingUiState.loading
+                ? null
+                : _startSession,
             icon: const Icon(Icons.refresh, size: 18),
             label: Text(tr('Atualizar QR')),
           ),
@@ -290,8 +298,9 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
               Text(
                 errorText,
                 textAlign: TextAlign.center,
-                style:
-                    theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.error,
+                ),
               ),
             ],
           ),
@@ -342,7 +351,8 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
             tone: StatusBannerTone.success,
             icon: Icons.check_circle_outline,
             surfaceColor:
-                theme.dialogTheme.backgroundColor ?? colors.surfaceContainerHigh,
+                theme.dialogTheme.backgroundColor ??
+                colors.surfaceContainerHigh,
             centerContent: true,
             child: Text(
               pairedText,

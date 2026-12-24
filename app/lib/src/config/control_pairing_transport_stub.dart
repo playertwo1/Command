@@ -8,4 +8,3 @@ Future<ControlPairingCredential> exchangeControlPairingTicket(
 Future<ControlPairingCredential> exchangeControlPairingPin(
   ControlPairingPinRequest request,
 ) => throw UnsupportedError('Secure PIN pairing requires dart:io.');
-

@@ -22,7 +22,7 @@ class PcConnections {
   final _secondaryState = signal<({SavedPc pc, SignalRService service})?>(null);
   bool _backgrounded = false;
   final List<({void Function()? onSuspend, void Function()? onResume})>
-      _lifecycleListeners = [];
+  _lifecycleListeners = [];
 
   bool get isSuspended => _backgrounded;
 
