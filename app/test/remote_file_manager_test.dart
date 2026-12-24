@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -239,6 +240,13 @@ void main() {
     expect(savedName, 'Relatório (1).pdf');
     expect(savedBytes, fileBytes);
     expect(find.text('Relatório (1).pdf baixado com sucesso!'), findsOneWidget);
+    expect(find.text('Baixado'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    // In a writable root, Share is consolidated into the single PopupMenuButton.
+    expect(find.byIcon(Icons.share_outlined), findsNothing);
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(find.text('Compartilhar'), findsOneWidget);
     expect(find.byIcon(Icons.share_outlined), findsOneWidget);
     verify(() => mockClient.downloadNestedFile(
           'Relatório (1).pdf',
@@ -410,4 +418,392 @@ void main() {
     expect(find.text(folders.last), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Upload banner stays hidden while file picker is pending or cancelled and appears only after files are returned',
+    (tester) async {
+      final uploadBytes = Uint8List.fromList(utf8.encode('hello world'));
+      final uploadSha = sha256.convert(uploadBytes).toString();
+      var pickCalls = 0;
+      late Completer<List<PlatformFile>> pickCompleter;
+      final uploadCompleter = Completer<UploadTransferResult>();
+
+      when(() => mockClient.listDestinations()).thenAnswer((_) async => const []);
+      when(() => mockClient.browseDirectory('inbound', subPath: null, deviceId: any(named: 'deviceId')))
+          .thenAnswer((_) async => const DirectoryBrowseResult(
+                rootId: 'inbound',
+                currentPath: '',
+                items: [],
+              ));
+      when(() => mockClient.uploadInboundFile(
+            fileName: 'doc.txt',
+            bytes: any(named: 'bytes'),
+            expectedSha256: uploadSha,
+            rootId: 'inbound',
+            deviceId: any(named: 'deviceId'),
+            subPath: any(named: 'subPath'),
+            onSendProgress: any(named: 'onSendProgress'),
+            cancelToken: any(named: 'cancelToken'),
+          )).thenAnswer((_) => uploadCompleter.future);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(
+            client: mockClient,
+            initialRootId: 'inbound',
+            pickFiles: () {
+              pickCalls++;
+              pickCompleter = Completer<List<PlatformFile>>();
+              return pickCompleter.future;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final uploadButtonFinder = find.byKey(const ValueKey('upload_files_button'));
+      expect(find.byKey(const ValueKey('active_upload_banner')), findsNothing);
+
+      // Tap upload: picker is open, banner must NOT appear, button is disabled.
+      await tester.tap(uploadButtonFinder);
+      await tester.pump();
+
+      expect(pickCalls, 1);
+      expect(find.byKey(const ValueKey('active_upload_banner')), findsNothing);
+      expect(tester.widget<IconButton>(uploadButtonFinder).onPressed, isNull);
+
+      // Double-tap while picker is pending must be ignored.
+      await tester.tap(uploadButtonFinder, warnIfMissed: false);
+      await tester.pump();
+      expect(pickCalls, 1);
+
+      // User cancels picker (returns empty list): banner stays hidden and button re-enables.
+      pickCompleter.complete(const []);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('active_upload_banner')), findsNothing);
+      expect(tester.widget<IconButton>(uploadButtonFinder).onPressed, isNotNull);
+
+      // Second attempt: user selects a file -> banner appears while uploading.
+      await tester.tap(uploadButtonFinder);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('active_upload_banner')), findsNothing);
+
+      pickCompleter.complete([
+        PlatformFile(name: 'doc.txt', size: uploadBytes.length, bytes: uploadBytes),
+      ]);
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey('active_upload_banner')), findsOneWidget);
+      expect(find.text('doc.txt'), findsOneWidget);
+
+      // Complete upload -> banner disappears.
+      uploadCompleter.complete(
+        UploadTransferResult(
+          success: true,
+          item: TransferItem(
+            name: 'doc.txt',
+            sizeBytes: uploadBytes.length,
+            sha256: uploadSha,
+            modifiedAtUtc: DateTime.utc(2026, 12, 23, 10, 0),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('active_upload_banner')), findsNothing);
+      expect(tester.widget<IconButton>(uploadButtonFinder).onPressed, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'Create folder displays busy spinner, blocks duplicates, and clears on success and error',
+    (tester) async {
+      var createCalls = 0;
+      late Completer<DirectoryBrowseItem> createCompleter;
+
+      when(() => mockClient.listDestinations()).thenAnswer((_) async => const []);
+      when(() => mockClient.browseDirectory('inbound', subPath: null, deviceId: any(named: 'deviceId')))
+          .thenAnswer((_) async => const DirectoryBrowseResult(
+                rootId: 'inbound',
+                currentPath: '',
+                items: [],
+              ));
+      when(() => mockClient.createDirectory(
+            'inbound',
+            subPath: null,
+            name: any(named: 'name'),
+            deviceId: any(named: 'deviceId'),
+          )).thenAnswer((_) {
+        createCalls++;
+        createCompleter = Completer<DirectoryBrowseItem>();
+        return createCompleter.future;
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(
+            client: mockClient,
+            initialRootId: 'inbound',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final createButtonFinder = find.byKey(const ValueKey('create_folder_button'));
+      await tester.tap(createButtonFinder);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Projetos');
+      await tester.tap(find.text('Criar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // While awaiting createDirectory: button disabled and shows spinner.
+      expect(createCalls, 1);
+      expect(tester.widget<IconButton>(createButtonFinder).onPressed, isNull);
+      expect(
+        find.descendant(
+          of: createButtonFinder,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      // Tapping again while busy does not open another dialog.
+      await tester.tap(createButtonFinder, warnIfMissed: false);
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing);
+
+      // Complete with success -> busy state clears.
+      createCompleter.complete(
+        DirectoryBrowseItem(
+          name: 'Projetos',
+          relativePath: 'Projetos',
+          sizeBytes: 0,
+          modifiedAtUtc: DateTime.utc(2026, 12, 23, 12, 0),
+          extension: '',
+          isDirectory: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(createButtonFinder).onPressed, isNotNull);
+      expect(find.text('Pasta "Projetos" criada.'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold))).clearSnackBars();
+      await tester.pumpAndSettle();
+
+      // Second attempt fails -> error snackbar shown and busy state still clears.
+      await tester.tap(createButtonFinder);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Falha');
+      await tester.tap(find.text('Criar'));
+      await tester.pump();
+
+      expect(createCalls, 2);
+      expect(tester.widget<IconButton>(createButtonFinder).onPressed, isNull);
+
+      createCompleter.completeError(Exception('disk full'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<IconButton>(createButtonFinder).onPressed, isNotNull);
+      expect(find.textContaining('Erro ao criar pasta:'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Rename and delete show busy state, apply danger colors, block duplicates, and clear on error and success',
+    (tester) async {
+      final theme = buildAppTheme(const ThemeSettings(), Brightness.dark);
+      final colors = theme.extension<CommandColors>()!;
+      final fileItem = DirectoryBrowseItem(
+        name: 'notas.md',
+        relativePath: 'notas.md',
+        sizeBytes: 512,
+        modifiedAtUtc: DateTime.utc(2026, 12, 23, 12, 0),
+        extension: '.md',
+        isDirectory: false,
+      );
+
+      late Completer<DirectoryBrowseItem> renameCompleter;
+      late Completer<void> deleteCompleter;
+
+      when(() => mockClient.listDestinations()).thenAnswer((_) async => const []);
+      when(() => mockClient.browseDirectory('inbound', subPath: null, deviceId: any(named: 'deviceId')))
+          .thenAnswer((_) async => DirectoryBrowseResult(
+                rootId: 'inbound',
+                currentPath: '',
+                items: [fileItem],
+              ));
+      when(() => mockClient.renameItem(
+            'inbound',
+            relativePath: 'notas.md',
+            newName: 'notas_v2.md',
+            deviceId: any(named: 'deviceId'),
+          )).thenAnswer((_) {
+        renameCompleter = Completer<DirectoryBrowseItem>();
+        return renameCompleter.future;
+      });
+      when(() => mockClient.deleteItem(
+            'inbound',
+            relativePath: 'notas.md',
+            deviceId: any(named: 'deviceId'),
+          )).thenAnswer((_) {
+        deleteCompleter = Completer<void>();
+        return deleteCompleter.future;
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: RemoteFileManagerPage(
+            client: mockClient,
+            initialRootId: 'inbound',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open popup menu and verify Excluir uses colors.danger.
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+
+      final deleteMenuText = tester.widget<Text>(find.text('Excluir'));
+      expect(deleteMenuText.style?.color, colors.danger);
+      final deleteMenuIcon = tester.widget<Icon>(find.byIcon(Icons.delete_outline));
+      expect(deleteMenuIcon.color, colors.danger);
+
+      // Start Rename -> row enters busy state with Executando... and spinner.
+      await tester.tap(find.text('Renomear'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'notas_v2.md');
+      await tester.tap(find.text('Salvar'));
+      await tester.pump();
+
+      expect(find.text('Executando...'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(tester.widget<ListTile>(find.byType(ListTile)).enabled, isFalse);
+
+      // Complete rename with error -> busy state clears and menu returns.
+      renameCompleter.completeError(Exception('locked'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Executando...'), findsNothing);
+      expect(find.byIcon(Icons.more_vert), findsOneWidget);
+      expect(find.textContaining('Erro ao renomear:'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold))).clearSnackBars();
+      await tester.pumpAndSettle();
+
+      // Open menu -> Delete -> verify confirmation FilledButton uses colors.danger & colors.onDanger.
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+
+      final confirmButtonFinder = find.byKey(const ValueKey('confirm_delete_item_button'));
+      final confirmButton = tester.widget<FilledButton>(confirmButtonFinder);
+      expect(confirmButton.style?.backgroundColor?.resolve({}), colors.danger);
+      expect(confirmButton.style?.foregroundColor?.resolve({}), colors.onDanger);
+
+      // Confirm delete -> row enters busy state and hides menu.
+      await tester.tap(confirmButtonFinder);
+      await tester.pump();
+
+      expect(find.text('Executando...'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+
+      // Complete delete -> busy state clears and snackbar shown.
+      deleteCompleter.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Executando...'), findsNothing);
+      expect(find.text('"notas.md" movido para a Lixeira.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Downloaded row in writable root renders single trailing PopupMenuButton with Share/Rename/Delete and no overflow at 320dp',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final fileBytes = Uint8List.fromList(utf8.encode('pdf bytes'));
+      final expectedSha = sha256.convert(fileBytes).toString();
+      const longFileName = 'relatorio_financeiro_2026_final_aprovado.pdf';
+
+      when(() => mockClient.listDestinations()).thenAnswer((_) async => const []);
+      when(() => mockClient.browseDirectory('inbound', subPath: null, deviceId: any(named: 'deviceId')))
+          .thenAnswer((_) async => DirectoryBrowseResult(
+                rootId: 'inbound',
+                currentPath: '',
+                items: [
+                  DirectoryBrowseItem(
+                    name: longFileName,
+                    relativePath: longFileName,
+                    sizeBytes: 2457600,
+                    modifiedAtUtc: DateTime.utc(2026, 12, 23, 14, 0),
+                    extension: '.pdf',
+                    isDirectory: false,
+                  ),
+                ],
+              ));
+      when(() => mockClient.downloadNestedFile(
+            longFileName,
+            rootId: 'inbound',
+            deviceId: any(named: 'deviceId'),
+            onReceiveProgress: any(named: 'onReceiveProgress'),
+            cancelToken: any(named: 'cancelToken'),
+          )).thenAnswer((_) async => FileDownloadData(
+            fileName: longFileName,
+            bytes: fileBytes,
+            checksumSha256: expectedSha,
+          ));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(
+            client: mockClient,
+            initialRootId: 'inbound',
+            saveFile: (name, bytes) async => '/tmp/$name',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.download_outlined));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Baixado'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+
+      // Trailing slot has only a single 48dp PopupMenuButton (no standalone Share/Download button).
+      final listTile = tester.widget<ListTile>(find.byType(ListTile));
+      expect(listTile.trailing, isA<PopupMenuButton<String>>());
+      final trailingFinder = find.descendant(
+        of: find.byType(ListTile),
+        matching: find.byType(PopupMenuButton<String>),
+      );
+      expect(trailingFinder, findsOneWidget);
+      expect(tester.getSize(trailingFinder).width, lessThanOrEqualTo(48.0));
+      expect(find.byIcon(Icons.share_outlined), findsNothing);
+      expect(find.byIcon(Icons.download_outlined), findsNothing);
+
+      // Opening menu exposes Compartilhar, Renomear, and Excluir.
+      await tester.tap(trailingFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Compartilhar'), findsOneWidget);
+      expect(find.text('Renomear'), findsOneWidget);
+      expect(find.text('Excluir'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

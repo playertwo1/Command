@@ -196,7 +196,44 @@ class StatusTransferCard extends StatelessWidget {
                   final pct = progress?.percent;
                   final speed = _formatSpeed(progress?.bytesPerSecond);
 
-                  return ListTile(
+                  final isLargeText =
+                      MediaQuery.textScalerOf(context).scale(1.0) >= 1.5;
+                  final trailingControl = isDownloading && onCancelDownload != null
+                      ? IconButton(
+                          icon: const Icon(Icons.close, size: 18),
+                          tooltip: tr('Cancelar download'),
+                          onPressed: () => onCancelDownload!(file.fileName),
+                        )
+                      : OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          icon: isDownloading
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.download, size: 16),
+                          label: Text(
+                            isDownloading ? tr('Baixando...') : tr('Baixar'),
+                          ),
+                          onPressed: isDownloading
+                              ? null
+                              : () => onDownloadFile(file),
+                        );
+
+                  final tile = ListTile(
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     leading: Container(
@@ -251,39 +288,21 @@ class StatusTransferCard extends StatelessWidget {
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                    trailing: isDownloading && onCancelDownload != null
-                        ? IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                            tooltip: tr('Cancelar download'),
-                            onPressed: () => onCancelDownload!(file.fileName),
-                          )
-                        : SizedBox(
-                            height: 32,
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              icon: isDownloading
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.download, size: 16),
-                              label: Text(
-                                isDownloading ? tr('Baixando...') : tr('Baixar'),
-                              ),
-                              onPressed: isDownloading
-                                  ? null
-                                  : () => onDownloadFile(file),
-                            ),
-                          ),
+                    trailing: isLargeText ? null : trailingControl,
+                  );
+
+                  if (!isLargeText) return tile;
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      tile,
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: trailingControl,
+                      ),
+                    ],
                   );
                 },
               ),

@@ -196,6 +196,7 @@ const Map<String, String> enScreens = {
   'Pastas restritas: outbound (PC ➔ Celular) & inbound (Celular ➔ PC)': 'Restricted folders: outbound (PC ➔ Phone) & inbound (Phone ➔ PC)',
   'Disponíveis para Download (PC Outbound)': 'Available for Download (PC Outbound)',
   'Nenhum arquivo disponível na pasta outbound do PC.': 'No files available in the outbound folder of the PC.',
+  'Baixado': 'Downloaded',
   'Baixando...': 'Downloading...',
   'Baixar': 'Download',
   'Enviando para o PC...': 'Sending to the PC...',

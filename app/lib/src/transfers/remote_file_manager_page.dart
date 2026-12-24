@@ -87,13 +87,16 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   List<DirectoryBrowseItem> _items = [];
   List<DestinationFolder> _destinations = [];
   bool _isLoading = false;
+  bool _isPickingFiles = false;
   bool _isUploading = false;
+  bool _isCreatingFolder = false;
   String? _uploadingFileName;
   _TransferProgressState? _uploadProgress;
   CancelToken? _uploadCancelToken;
   String? _activeStreamSessionId;
   bool _uploadCancelled = false;
   String? _errorMessage;
+  final Set<String> _busyPaths = {};
   final Set<String> _downloadingPaths = {};
   final Map<String, _TransferProgressState> _downloadProgress = {};
   final Map<String, CancelToken> _downloadCancelTokens = {};
@@ -423,18 +426,13 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   }
 
   Future<void> _uploadFiles() async {
-    if (!_canUpload || _isUploading) return;
+    if (!_canUpload || _isUploading || _isPickingFiles) return;
 
-    final cancelToken = CancelToken();
-    _uploadCancelled = false;
     setState(() {
-      _isUploading = true;
-      _uploadCancelToken = cancelToken;
-      _uploadingFileName = null;
-      _uploadProgress = null;
-      _activeStreamSessionId = null;
+      _isPickingFiles = true;
     });
 
+    CancelToken? cancelToken;
     final subPath = _currentPath.isEmpty ? null : _currentPath;
     int uploadedCount = 0;
     int unreadableCount = 0;
@@ -443,9 +441,20 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     try {
       final pickFn = widget.pickFiles ?? _defaultPickFiles;
       final pickedFiles = await pickFn();
-      if (pickedFiles.isEmpty) {
+      if (!mounted || pickedFiles.isEmpty) {
         return;
       }
+
+      cancelToken = CancelToken();
+      _uploadCancelled = false;
+      setState(() {
+        _isPickingFiles = false;
+        _isUploading = true;
+        _uploadCancelToken = cancelToken;
+        _uploadingFileName = null;
+        _uploadProgress = null;
+        _activeStreamSessionId = null;
+      });
 
       for (final picked in pickedFiles) {
         if (_uploadCancelled || cancelToken.isCancelled) break;
@@ -579,7 +588,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         }
       }
     } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel || _uploadCancelled || cancelToken.isCancelled) {
+      if (e.type == DioExceptionType.cancel ||
+          _uploadCancelled ||
+          (cancelToken?.isCancelled ?? false)) {
         if (mounted && uploadedCount > 0) {
           await _fetchDirectory();
         }
@@ -598,7 +609,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         );
       }
     } catch (e) {
-      if (_uploadCancelled || cancelToken.isCancelled) {
+      if (_uploadCancelled || (cancelToken?.isCancelled ?? false)) {
         return;
       }
       if (mounted) {
@@ -616,6 +627,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     } finally {
       if (mounted) {
         setState(() {
+          _isPickingFiles = false;
           _isUploading = false;
           _uploadingFileName = null;
           _uploadProgress = null;
@@ -627,34 +639,26 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   }
 
   Future<void> _promptCreateFolder() async {
-    if (!_canUpload) return;
-    final controller = TextEditingController();
+    if (!_canUpload || _isCreatingFolder) return;
     final createdName = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Nova pasta')),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: tr('Nome da pasta'),
-          ),
-          onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Cancelar')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text(tr('Criar')),
-          ),
-        ],
+      builder: (ctx) => _TextPromptDialog(
+        title: tr('Nova pasta'),
+        labelText: tr('Nome da pasta'),
+        confirmLabel: tr('Criar'),
+        cancelLabel: tr('Cancelar'),
       ),
     );
-    controller.dispose();
-    if (createdName == null || createdName.isEmpty || !mounted) return;
+    if (createdName == null ||
+        createdName.isEmpty ||
+        !mounted ||
+        _isCreatingFolder) {
+      return;
+    }
+
+    setState(() {
+      _isCreatingFolder = true;
+    });
 
     try {
       await widget.client.createDirectory(
@@ -687,40 +691,39 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           backgroundColor: colors.danger,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCreatingFolder = false;
+        });
+      }
     }
   }
 
   Future<void> _promptRenameItem(DirectoryBrowseItem item) async {
-    if (!_canUpload) return;
-    final controller = TextEditingController(text: item.name);
+    final key = _fileKey(item);
+    if (!_canUpload || _busyPaths.contains(key)) return;
     final newName = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Renomear')),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: tr('Novo nome'),
-          ),
-          onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Cancelar')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text(tr('Salvar')),
-          ),
-        ],
+      builder: (ctx) => _TextPromptDialog(
+        title: tr('Renomear'),
+        labelText: tr('Novo nome'),
+        initialValue: item.name,
+        confirmLabel: tr('Salvar'),
+        cancelLabel: tr('Cancelar'),
       ),
     );
-    controller.dispose();
-    if (newName == null || newName.isEmpty || newName == item.name || !mounted) {
+    if (newName == null ||
+        newName.isEmpty ||
+        newName == item.name ||
+        !mounted ||
+        _busyPaths.contains(key)) {
       return;
     }
+
+    setState(() {
+      _busyPaths.add(key);
+    });
 
     try {
       await widget.client.renameItem(
@@ -753,31 +756,50 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           backgroundColor: colors.danger,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyPaths.remove(key);
+        });
+      }
     }
   }
 
   Future<void> _confirmDeleteItem(DirectoryBrowseItem item) async {
-    if (!_canUpload) return;
+    final key = _fileKey(item);
+    if (!_canUpload || _busyPaths.contains(key)) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Mover para a Lixeira')),
-        content: Text(
-          tr('Mover "{name}" para a Lixeira do PC?', {'name': item.name}),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('Cancelar')),
+      builder: (ctx) {
+        final colors = CommandColors.of(ctx);
+        return AlertDialog(
+          title: Text(tr('Mover para a Lixeira')),
+          content: Text(
+            tr('Mover "{name}" para a Lixeira do PC?', {'name': item.name}),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tr('Excluir')),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('Cancelar')),
+            ),
+            FilledButton(
+              key: const ValueKey('confirm_delete_item_button'),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.danger,
+                foregroundColor: colors.onDanger,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(tr('Excluir')),
+            ),
+          ],
+        );
+      },
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _busyPaths.contains(key)) return;
+
+    setState(() {
+      _busyPaths.add(key);
+    });
 
     try {
       await widget.client.deleteItem(
@@ -809,21 +831,45 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           backgroundColor: colors.danger,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyPaths.remove(key);
+        });
+      }
     }
   }
 
-  Widget _buildItemActionsMenu(DirectoryBrowseItem item) {
+  Widget _buildItemActionsMenu(
+    DirectoryBrowseItem item,
+    CommandColors colors,
+    ColorScheme scheme, {
+    bool includeShare = false,
+  }) {
     return PopupMenuButton<String>(
       tooltip: tr('Mais ações'),
       icon: const Icon(Icons.more_vert, size: 20),
       onSelected: (action) {
-        if (action == 'rename') {
+        if (action == 'share') {
+          _shareFile(item);
+        } else if (action == 'rename') {
           _promptRenameItem(item);
         } else if (action == 'delete') {
           _confirmDeleteItem(item);
         }
       },
       itemBuilder: (_) => [
+        if (includeShare)
+          PopupMenuItem<String>(
+            value: 'share',
+            child: Row(
+              children: [
+                Icon(Icons.share_outlined, size: 18, color: scheme.primary),
+                const SizedBox(width: 8),
+                Text(tr('Compartilhar')),
+              ],
+            ),
+          ),
         PopupMenuItem<String>(
           value: 'rename',
           child: Row(
@@ -838,9 +884,12 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           value: 'delete',
           child: Row(
             children: [
-              const Icon(Icons.delete_outline, size: 18),
+              Icon(Icons.delete_outline, size: 18, color: colors.danger),
               const SizedBox(width: 8),
-              Text(tr('Excluir')),
+              Text(
+                tr('Excluir'),
+                style: TextStyle(color: colors.danger),
+              ),
             ],
           ),
         ),
@@ -973,14 +1022,21 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           if (_canUpload) ...[
             IconButton(
               key: const ValueKey('create_folder_button'),
-              icon: const Icon(Icons.create_new_folder_outlined),
+              icon: _isCreatingFolder
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.create_new_folder_outlined),
               tooltip: tr('Nova pasta'),
-              onPressed: _promptCreateFolder,
+              onPressed: _isCreatingFolder ? null : _promptCreateFolder,
             ),
             IconButton(
+              key: const ValueKey('upload_files_button'),
               icon: const Icon(Icons.upload_file_outlined),
               tooltip: tr('Enviar arquivos'),
-              onPressed: _isUploading ? null : _uploadFiles,
+              onPressed: (_isUploading || _isPickingFiles) ? null : _uploadFiles,
             ),
           ],
           PopupMenuButton<String>(
@@ -1163,32 +1219,64 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                             itemBuilder: (context, index) {
                               final item = _items[index];
                               final fileKey = _fileKey(item);
+                              final isBusy = _busyPaths.contains(fileKey);
                               final isDownloaded = _savedFilePaths.containsKey(fileKey);
                               final isDownloading = _downloadingPaths.contains(fileKey);
                               final dlProgress = _downloadProgress[fileKey];
 
                               if (item.isDirectory) {
                                 return ListTile(
+                                  enabled: !isBusy,
                                   leading: CircleAvatar(
                                     backgroundColor: scheme.primary.withValues(alpha: 0.14),
                                     child: Icon(Icons.folder, color: scheme.primary),
                                   ),
                                   title: Text(
                                     item.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
                                   subtitle: Text(
-                                    tr('Pasta de arquivos'),
-                                    style: TextStyle(fontSize: 12, color: colors.muted),
+                                    isBusy
+                                        ? tr('Executando...')
+                                        : tr('Pasta de arquivos'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: isBusy ? scheme.primary : colors.muted,
+                                    ),
                                   ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (_canUpload) _buildItemActionsMenu(item),
-                                      Icon(Icons.chevron_right, color: colors.muted),
-                                    ],
-                                  ),
-                                  onTap: () => _navigateToSubfolder(item.relativePath),
+                                  trailing: isBusy
+                                      ? const SizedBox(
+                                          width: 48,
+                                          height: 48,
+                                          child: Center(
+                                            child: SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                      : Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (_canUpload)
+                                              _buildItemActionsMenu(
+                                                item,
+                                                colors,
+                                                scheme,
+                                              ),
+                                            Icon(Icons.chevron_right, color: colors.muted),
+                                          ],
+                                        ),
+                                  onTap: isBusy
+                                      ? null
+                                      : () => _navigateToSubfolder(item.relativePath),
                                 );
                               }
 
@@ -1198,74 +1286,214 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                               final dlSpeed = _TransferProgressState.formatSpeed(
                                 dlProgress?.bytesPerSecond,
                               );
+                              final metadataText =
+                                  '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}';
 
                               return ListTile(
+                                enabled: !isBusy,
                                 leading: CircleAvatar(
                                   backgroundColor: iconColor.withValues(alpha: 0.15),
                                   child: Icon(iconData, color: iconColor),
                                 ),
                                 title: Text(
                                   item.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontWeight: FontWeight.w500),
                                 ),
-                                subtitle: isDownloading
-                                    ? Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          const SizedBox(height: 4),
-                                          LinearProgressIndicator(
-                                            value: dlProgress?.fraction,
-                                            minHeight: 4,
-                                            borderRadius: BorderRadius.circular(4),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            [
-                                              if (dlPct != null) '$dlPct%',
-                                              if (dlSpeed.isNotEmpty) dlSpeed,
-                                              if (dlPct == null && dlSpeed.isEmpty)
-                                                tr('Baixando...'),
-                                            ].join(' · '),
-                                            style: TextStyle(fontSize: 12, color: colors.muted),
-                                          ),
-                                        ],
+                                subtitle: isBusy
+                                    ? Text(
+                                        tr('Executando...'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: scheme.primary,
+                                        ),
                                       )
-                                    : Text(
-                                        '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
-                                        style: TextStyle(fontSize: 12, color: colors.muted),
-                                      ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (isDownloading)
-                                      IconButton(
-                                        icon: const Icon(Icons.close, size: 20),
-                                        tooltip: tr('Cancelar download'),
-                                        onPressed: () => _cancelDownload(fileKey),
+                                    : isDownloading
+                                        ? Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              const SizedBox(height: 4),
+                                              LinearProgressIndicator(
+                                                value: dlProgress?.fraction,
+                                                minHeight: 4,
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                [
+                                                  if (dlPct != null) '$dlPct%',
+                                                  if (dlSpeed.isNotEmpty) dlSpeed,
+                                                  if (dlPct == null && dlSpeed.isEmpty)
+                                                    tr('Baixando...'),
+                                                ].join(' · '),
+                                                style: TextStyle(fontSize: 12, color: colors.muted),
+                                              ),
+                                            ],
+                                          )
+                                        : isDownloaded
+                                            ? Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      metadataText,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: colors.muted,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    ' · ',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      color: colors.muted,
+                                                    ),
+                                                  ),
+                                                  Icon(
+                                                    Icons.check_circle,
+                                                    color: colors.success,
+                                                    size: 14,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    tr('Baixado'),
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w500,
+                                                      color: colors.success,
+                                                    ),
+                                                  ),
+                                                ],
+                                              )
+                                            : Text(
+                                                metadataText,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 12, color: colors.muted),
+                                              ),
+                                trailing: isBusy
+                                    ? const SizedBox(
+                                        width: 48,
+                                        height: 48,
+                                        child: Center(
+                                          child: SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                        ),
                                       )
-                                    else if (isDownloaded) ...[
-                                      IconButton(
-                                        icon: Icon(Icons.share_outlined, color: scheme.primary),
-                                        tooltip: tr('Compartilhar'),
-                                        onPressed: () => _shareFile(item),
-                                      ),
-                                      Icon(Icons.check_circle, color: colors.success, size: 20),
-                                    ] else
-                                      IconButton(
-                                        icon: const Icon(Icons.download_outlined),
-                                        tooltip: tr('Baixar'),
-                                        onPressed: () => _downloadFile(item),
-                                      ),
-                                    if (_canUpload && !isDownloading)
-                                      _buildItemActionsMenu(item),
-                                  ],
-                                ),
+                                    : isDownloading
+                                        ? IconButton(
+                                            icon: const Icon(Icons.close, size: 20),
+                                            tooltip: tr('Cancelar download'),
+                                            onPressed: () => _cancelDownload(fileKey),
+                                          )
+                                        : isDownloaded
+                                            ? (_canUpload
+                                                ? _buildItemActionsMenu(
+                                                    item,
+                                                    colors,
+                                                    scheme,
+                                                    includeShare: true,
+                                                  )
+                                                : IconButton(
+                                                    icon: Icon(
+                                                      Icons.share_outlined,
+                                                      color: scheme.primary,
+                                                    ),
+                                                    tooltip: tr('Compartilhar'),
+                                                    onPressed: () => _shareFile(item),
+                                                  ))
+                                            : Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  IconButton(
+                                                    icon: const Icon(Icons.download_outlined),
+                                                    tooltip: tr('Baixar'),
+                                                    onPressed: () => _downloadFile(item),
+                                                  ),
+                                                  if (_canUpload)
+                                                    _buildItemActionsMenu(
+                                                      item,
+                                                      colors,
+                                                      scheme,
+                                                    ),
+                                                ],
+                                              ),
                               );
                             },
                           ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TextPromptDialog extends StatefulWidget {
+  final String title;
+  final String labelText;
+  final String initialValue;
+  final String confirmLabel;
+  final String cancelLabel;
+
+  const _TextPromptDialog({
+    required this.title,
+    required this.labelText,
+    required this.confirmLabel,
+    required this.cancelLabel,
+    this.initialValue = '',
+  });
+
+  @override
+  State<_TextPromptDialog> createState() => _TextPromptDialogState();
+}
+
+class _TextPromptDialogState extends State<_TextPromptDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: InputDecoration(
+          labelText: widget.labelText,
+        ),
+        onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
     );
   }
 }
