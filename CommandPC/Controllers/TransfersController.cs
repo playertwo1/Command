@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Command.Auth;
 using Command.Models;
@@ -164,8 +165,17 @@ namespace Command.Controllers
                 };
             }
 
-            Program.FrmPrincipal?.NotifyExternalSharePushBatch(result);
+            if (OperatingSystem.IsWindows())
+            {
+                NotifyTrayOfBatchPush(result);
+            }
             return Ok(result);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void NotifyTrayOfBatchPush(SharePushBatchResult result)
+        {
+            Program.FrmPrincipal?.NotifyExternalSharePushBatch(result);
         }
 
         /// <summary>
