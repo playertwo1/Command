@@ -17,6 +17,9 @@ enum DesktopFullScreenInteractionMode {
   view,
 }
 
+/// Host system actions exposed in the fullscreen remote session top bar.
+enum DesktopSystemMenuAction { taskManager, showDesktop, lockPc, displayOff }
+
 class DesktopFullScreenTopBar extends StatelessWidget {
   const DesktopFullScreenTopBar({
     super.key,
@@ -34,6 +37,8 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     required this.onSelectDisplay,
     required this.onSelectPreset,
     required this.onTogglePlayback,
+    this.onOpenWindowSwitcher,
+    this.onSelectSystemAction,
   });
 
   final DesktopStreamController controller;
@@ -50,12 +55,13 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final ValueChanged<DisplayInfo> onSelectDisplay;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onTogglePlayback;
+  final VoidCallback? onOpenWindowSwitcher;
+  final ValueChanged<DesktopSystemMenuAction>? onSelectSystemAction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = CommandColors.of(context);
-    final cmd = CommandTheme.of(context);
     final primary = theme.colorScheme.primary;
 
     final bool modeActive =
@@ -130,14 +136,14 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: colors.scrim,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: colors.success),
+                          border: Border.all(color: colors.onScrimSuccess),
                         ),
                         child: ValueListenableBuilder<int>(
                           valueListenable: controller.fpsListenable,
                           builder: (context, fps, _) => Text(
                             '$fps FPS',
                             style: TextStyle(
-                              color: colors.success,
+                              color: colors.onScrimSuccess,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                             ),
@@ -151,7 +157,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                   // Alternador do painel de teclado virtual
                   CircleAvatar(
                     backgroundColor: showKeyboardPanel
-                        ? primary.withValues(alpha: 0.3)
+                        ? colors.onScrimPrimary.withValues(alpha: 0.3)
                         : colors.scrim,
                     child: AccessibleIconButton(
                       key: const ValueKey('desktop_keyboard_toggle_button'),
@@ -159,7 +165,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       icon: Icon(
                         Icons.keyboard,
                         color: showKeyboardPanel
-                            ? primary
+                            ? colors.onScrimPrimary
                             : colors.onScrimMuted,
                         size: 20,
                       ),
@@ -172,14 +178,16 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                   // Alternador de Modo: Toque -> Zoom/Navegação -> Mouse Relativo
                   CircleAvatar(
                     backgroundColor: modeActive
-                        ? primary.withValues(alpha: 0.3)
+                        ? colors.onScrimPrimary.withValues(alpha: 0.3)
                         : colors.scrim,
                     child: AccessibleIconButton(
                       key: const ValueKey('desktop_mode_toggle_button'),
                       toggled: modeActive,
                       icon: Icon(
                         modeIcon,
-                        color: modeActive ? primary : colors.onScrimMuted,
+                        color: modeActive
+                            ? colors.onScrimPrimary
+                            : colors.onScrimMuted,
                         size: 20,
                       ),
                       tooltip: modeTooltip,
@@ -193,7 +201,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       DesktopFullScreenInteractionMode.mouse) ...[
                     CircleAvatar(
                       backgroundColor: isDragLocked
-                          ? cmd.warning.withValues(alpha: 0.3)
+                          ? colors.onScrimWarning.withValues(alpha: 0.3)
                           : colors.scrim,
                       child: AccessibleIconButton(
                         key: const ValueKey('desktop_drag_lock_toggle_button'),
@@ -201,7 +209,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                         icon: Icon(
                           isDragLocked ? Icons.lock : Icons.lock_open_outlined,
                           color: isDragLocked
-                              ? cmd.warning
+                              ? colors.onScrimWarning
                               : colors.onScrimMuted,
                           size: 20,
                         ),
@@ -238,6 +246,123 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       );
                     },
                   ),
+
+                  // Alternador de janelas abertas
+                  if (onOpenWindowSwitcher != null) ...[
+                    CircleAvatar(
+                      backgroundColor: colors.scrim,
+                      child: AccessibleIconButton(
+                        key: const ValueKey('desktop_window_switcher_button'),
+                        icon: Icon(
+                          Icons.view_carousel_outlined,
+                          color: colors.onScrim,
+                          size: 20,
+                        ),
+                        tooltip: tr('Alternar janelas'),
+                        onPressed: onOpenWindowSwitcher,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+
+                  // Menu de ações do sistema
+                  if (onSelectSystemAction != null) ...[
+                    CircleAvatar(
+                      backgroundColor: colors.scrim,
+                      child: PopupMenuButton<DesktopSystemMenuAction>(
+                        key: const ValueKey('desktop_system_menu_button'),
+                        tooltip: tr('Ações do sistema'),
+                        icon: Icon(
+                          Icons.computer_outlined,
+                          color: colors.onScrim,
+                          size: 20,
+                        ),
+                        onSelected: onSelectSystemAction,
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_task_manager',
+                            ),
+                            value: DesktopSystemMenuAction.taskManager,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.monitor_heart_outlined,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr(
+                                      'Gerenciador de Tarefas (Ctrl+Shift+Esc)',
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_show_desktop',
+                            ),
+                            value: DesktopSystemMenuAction.showDesktop,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.desktop_windows_outlined,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Mostrar área de trabalho (Win+D)'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          PopupMenuItem(
+                            key: const ValueKey('desktop_system_action_lock'),
+                            value: DesktopSystemMenuAction.lockPc,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.lock_outline, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Bloquear PC'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_display_off',
+                            ),
+                            value: DesktopSystemMenuAction.displayOff,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.tv_off_outlined, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Desligar tela'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
 
                   // Menu de qualidade
                   ValueListenableBuilder<DesktopStreamControlState>(
@@ -321,7 +446,7 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
-    final bannerColor = isError ? colors.danger : colors.success;
+    final bannerColor = isError ? colors.onScrimDanger : colors.onScrimSuccess;
 
     return Positioned(
       top: 68,
@@ -376,7 +501,6 @@ class DesktopFullScreenModeHint extends StatelessWidget {
     }
 
     final colors = CommandColors.of(context);
-    final primary = Theme.of(context).colorScheme.primary;
     final isMouse = interactionMode == DesktopFullScreenInteractionMode.mouse;
 
     return Positioned(
@@ -405,7 +529,7 @@ class DesktopFullScreenModeHint extends StatelessWidget {
                   Icon(
                     isMouse ? Icons.mouse_outlined : Icons.touch_app,
                     size: 16,
-                    color: primary,
+                    color: colors.onScrimPrimary,
                   ),
                   const SizedBox(width: 8),
                   Flexible(

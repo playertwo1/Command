@@ -48,7 +48,17 @@ class StatusTransferCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final colors = CommandColors.of(context);
+    final cardSurface = Color.alphaBlend(
+      scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+      scheme.surface,
+    );
+    final uploadForeground = CommandColors.onTintedPrimary(
+      scheme,
+      surfaceColor: cardSurface,
+      tintAlpha: 0.2,
+    );
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -293,16 +303,11 @@ class StatusTransferCard extends StatelessWidget {
               width: double.infinity,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: theme.colorScheme.primary.withValues(
-                    alpha: 0.2,
-                  ),
-                  foregroundColor: theme.colorScheme.primary,
+                  backgroundColor: scheme.primary.withValues(alpha: 0.2),
+                  foregroundColor: uploadForeground,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(
-                      color: theme.colorScheme.primary,
-                      width: 1,
-                    ),
+                    side: BorderSide(color: scheme.primary, width: 1),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
@@ -312,7 +317,7 @@ class StatusTransferCard extends StatelessWidget {
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: theme.colorScheme.primary,
+                          color: uploadForeground,
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),
