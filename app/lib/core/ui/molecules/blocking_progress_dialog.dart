@@ -48,19 +48,17 @@ Future<T> runWithBlockingProgress<T>(
               SizedBox(
                 width: 24,
                 height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5, color: accent),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: accent,
+                ),
               ),
               const SizedBox(width: 16),
               if (title == null || title.isEmpty) ...[
                 Icon(icon, size: 18, color: accent),
                 const SizedBox(width: 8),
               ],
-              Expanded(
-                child: Text(
-                  message,
-                  style: theme.textTheme.bodyMedium,
-                ),
-              ),
+              Expanded(child: Text(message, style: theme.textTheme.bodyMedium)),
             ],
           ),
         ),

@@ -16,6 +16,7 @@ import 'package:command/src/stream_deck/widgets/share_profile_dialog.dart';
 import 'package:command/src/stream_deck/widgets/share_push_dialog.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
+import 'package:command/src/stream_deck/triggers/triggers_page.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,8 +50,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   }
 
   static DeckButton _cloneButton(DeckButton button) => DeckButton.fromJson(
-        jsonDecode(jsonEncode(button.toJson())) as Map<String, dynamic>,
-      );
+    jsonDecode(jsonEncode(button.toJson())) as Map<String, dynamic>,
+  );
 
   String _nextButtonId() {
     _clipboardPasteSeq++;
@@ -129,9 +130,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     final selected = _selectedButton;
     if (selected == null || selected.id.isEmpty) return;
     _clipboardButton = _cloneButton(selected);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(tr('Botão copiado.'))),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr('Botão copiado.'))));
   }
 
   Future<void> _handleCut() async {
@@ -139,27 +140,30 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     if (selected == null || selected.id.isEmpty) return;
     await _guardDirty(() async {
       _clipboardButton = _cloneButton(selected);
-      final err = await widget.controller.updateButton(DeckButton(
-        id: '',
-        row: selected.row,
-        column: selected.column,
-        label: '',
-        backgroundColor: '',
-      ));
+      final err = await widget.controller.updateButton(
+        DeckButton(
+          id: '',
+          row: selected.row,
+          column: selected.column,
+          label: '',
+          backgroundColor: '',
+        ),
+      );
       if (!mounted) return;
       if (err != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(err)));
         return;
       }
       _reconcileSelection();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('Botão recortado.')),
-        duration: const Duration(seconds: 6),
-        action: SnackBarAction(
-          label: tr('Desfazer'),
-          onPressed: _handleUndo,
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('Botão recortado.')),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(label: tr('Desfazer'), onPressed: _handleUndo),
         ),
-      ));
+      );
     });
   }
 
@@ -177,7 +181,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       final err = await widget.controller.updateButton(pasted);
       if (!mounted) return;
       if (err != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(err)));
         return;
       }
       _reconcileSelection(
@@ -185,9 +191,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         preferredRow: pasted.row,
         preferredCol: pasted.column,
       );
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Botão colado.'))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(tr('Botão colado.'))));
     });
   }
 
@@ -220,14 +226,18 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       );
     }
 
+    final compactDesktop = MediaQuery.sizeOf(context).width < 1200;
+    final leftSidebarWidth = compactDesktop ? 210.0 : 250.0;
+    final rightSidebarWidth = compactDesktop ? 290.0 : 350.0;
+
     return Shortcuts(
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.keyZ, control: true):
             _UndoDeckIntent(),
-        SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
-            _UndoDeckIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _UndoDeckIntent(),
         SingleActivator(LogicalKeyboardKey.keyY, control: true):
             _RedoDeckIntent(),
+        SingleActivator(LogicalKeyboardKey.keyY, meta: true): _RedoDeckIntent(),
         SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true):
             _RedoDeckIntent(),
         SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
@@ -278,279 +288,385 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           focusNode: _editorFocusNode,
           autofocus: true,
           child: Scaffold(
-      body: Row(
-        children: [
-          // Left Sidebar: Profiles
-          SizedBox(
-            width: 250,
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                border: Border(right: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-              ),
-              child: Material(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                child: Column(
+            body: Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Text(tr('PERFIS'),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold)),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: profiles.length,
-                    itemBuilder: (context, index) {
-                      final profile = profiles[index];
-                      final isSelected = profile.id == currentProfile?.id;
-                      final canDelete = widget.controller.canDeleteProfile(profile);
-                      final scheme = Theme.of(context).colorScheme;
-                      return ListTile(
-                        selected: isSelected,
-                        selectedColor: CommandColors.onTintedPrimary(
-                          scheme,
-                          surfaceColor: scheme.surfaceContainer,
-                          tintAlpha: 0.2,
+                // Left Sidebar: Profiles
+                SizedBox(
+                  width: leftSidebarWidth,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        right: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
                         ),
-                        selectedTileColor:
-                            scheme.primary.withValues(alpha: 0.2),
-                        leading: profile.isFolder
-                            ? const Icon(Icons.folder_outlined, size: 18)
-                            : null,
-                        title: Text(profile.name),
-                        trailing: PopupMenuButton<String>(
-                          tooltip: tr('Opções do perfil'),
-                          icon: Icon(
-                            Icons.more_vert,
-                            size: 20,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surfaceContainer,
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Text(
+                              tr('PERFIS'),
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
                           ),
-                          onSelected: (action) async {
-                            if (action == 'duplicate') {
-                              final copy = await widget.controller
-                                  .duplicateProfile(profile.id);
-                              if (!context.mounted) return;
-                              final msg = copy != null
-                                  ? tr('Perfil duplicado.')
-                                  : (widget.controller.actionFailure.value ??
-                                      tr('Não foi possível duplicar o perfil.'));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(msg)),
-                              );
-                            } else if (action == 'share') {
-                              await ShareProfileDialog.show(
-                                context,
-                                controller: widget.controller,
-                                profile: profile,
-                              );
-                            } else if (action == 'delete' && canDelete) {
-                              _deleteProfile(profile);
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'duplicate',
-                              child: Text(tr('Duplicar perfil')),
+                          Expanded(
+                            child: ListView.builder(
+                              itemCount: profiles.length,
+                              itemBuilder: (context, index) {
+                                final profile = profiles[index];
+                                final isSelected =
+                                    profile.id == currentProfile?.id;
+                                final canDelete = widget.controller
+                                    .canDeleteProfile(profile);
+                                final scheme = Theme.of(context).colorScheme;
+                                return ListTile(
+                                  selected: isSelected,
+                                  selectedColor: CommandColors.onTintedPrimary(
+                                    scheme,
+                                    surfaceColor: scheme.surfaceContainer,
+                                    tintAlpha: 0.2,
+                                  ),
+                                  selectedTileColor: scheme.primary.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                  leading: profile.isFolder
+                                      ? const Icon(
+                                          Icons.folder_outlined,
+                                          size: 18,
+                                        )
+                                      : null,
+                                  title: Text(profile.name),
+                                  trailing: PopupMenuButton<String>(
+                                    tooltip: tr('Opções do perfil'),
+                                    icon: Icon(
+                                      Icons.more_vert,
+                                      size: 20,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                                    onSelected: (action) async {
+                                      if (action == 'duplicate') {
+                                        final copy = await widget.controller
+                                            .duplicateProfile(profile.id);
+                                        if (!context.mounted) return;
+                                        final msg = copy != null
+                                            ? tr('Perfil duplicado.')
+                                            : (widget
+                                                      .controller
+                                                      .actionFailure
+                                                      .value ??
+                                                  tr(
+                                                    'Não foi possível duplicar o perfil.',
+                                                  ));
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(content: Text(msg)),
+                                        );
+                                      } else if (action == 'share') {
+                                        await ShareProfileDialog.show(
+                                          context,
+                                          controller: widget.controller,
+                                          profile: profile,
+                                        );
+                                      } else if (action == 'delete' &&
+                                          canDelete) {
+                                        _deleteProfile(profile);
+                                      }
+                                    },
+                                    itemBuilder: (_) => [
+                                      PopupMenuItem(
+                                        value: 'duplicate',
+                                        child: Text(tr('Duplicar perfil')),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'share',
+                                        child: Text(tr('Compartilhar perfil')),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        enabled: canDelete,
+                                        child: Text(tr('Excluir perfil')),
+                                      ),
+                                    ],
+                                  ),
+                                  onTap: () => _guardDirty(() {
+                                    widget.controller.switchProfile(profile.id);
+                                    setState(() {
+                                      _selectedButton = null;
+                                    });
+                                  }),
+                                );
+                              },
                             ),
-                            PopupMenuItem(
-                              value: 'share',
-                              child: Text(tr('Compartilhar perfil')),
+                          ),
+                          Divider(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: ElevatedButton.icon(
+                              onPressed: _createNewProfile,
+                              icon: const Icon(Icons.add),
+                              label: Text(tr('Novo perfil')),
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(double.infinity, 40),
+                              ),
                             ),
-                            PopupMenuItem(
-                              value: 'delete',
-                              enabled: canDelete,
-                              child: Text(tr('Excluir perfil')),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final imported =
+                                    await ImportSharedProfileDialog.show(
+                                      context,
+                                      controller: widget.controller,
+                                    );
+                                if (!context.mounted || imported == null) {
+                                  return;
+                                }
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(tr('Perfil importado.')),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.qr_code_scanner, size: 18),
+                              label: Text(tr('Importar por código')),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(double.infinity, 38),
+                              ),
                             ),
-                          ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                            child: OutlinedButton.icon(
+                              onPressed: _openStarterTemplates,
+                              icon: const Icon(Icons.auto_awesome, size: 18),
+                              label: Text(tr('Modelos prontos')),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(double.infinity, 38),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                            child: TextButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const IntegrationsPage(),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.extension_outlined,
+                                size: 18,
+                              ),
+                              label: Text(tr('Integrações')),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(double.infinity, 36),
+                                foregroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          Divider(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                          BackupButtons(
+                            dense: true,
+                            onImported: widget.controller.loadProfiles,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Center: Docked Top Bar + Grid
+                Expanded(
+                  child: Container(
+                    color: DeckTheme.of(context).background,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildTopBar(
+                          context,
+                          currentProfile,
+                          profiles: profiles,
+                          canUndo: canUndo,
+                          canRedo: canRedo,
                         ),
-                        onTap: () => _guardDirty(() {
-                          widget.controller.switchProfile(profile.id);
-                          setState(() {
-                            _selectedButton = null;
-                          });
-                        }),
-                      );
-                    },
-                  ),
-                ),
-                Divider(color: Theme.of(context).colorScheme.outlineVariant),
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: ElevatedButton.icon(
-                    onPressed: _createNewProfile,
-                    icon: const Icon(Icons.add),
-                    label: Text(tr('Novo perfil')),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 40),
+                        Expanded(
+                          child: Center(
+                            child: currentProfile == null
+                                ? Text(tr('Nenhum perfil selecionado'))
+                                : _buildDeckGrid(currentProfile),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final imported = await ImportSharedProfileDialog.show(
-                        context,
-                        controller: widget.controller,
-                      );
-                      if (!context.mounted || imported == null) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(tr('Perfil importado.'))),
-                      );
-                    },
-                    icon: const Icon(Icons.qr_code_scanner, size: 18),
-                    label: Text(tr('Importar por código')),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 38),
+
+                // Right Sidebar: Properties
+                SizedBox(
+                  width: rightSidebarWidth,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                    ),
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surfaceContainer,
+                      child: _selectedButton == null
+                          ? _buildEditorGuide()
+                          : Column(
+                              children: [
+                                if (currentProfile != null &&
+                                    currentProfile.revision != null &&
+                                    currentProfile.buttons.any(
+                                      (b) => b.id == _selectedButton!.id,
+                                    ))
+                                  OverflowBar(
+                                    children: [
+                                      for (final duplicate in [true, false])
+                                        TextButton.icon(
+                                          icon: Icon(
+                                            duplicate
+                                                ? Icons.copy_outlined
+                                                : Icons.open_with,
+                                          ),
+                                          label: Text(
+                                            duplicate
+                                                ? tr('Duplicar')
+                                                : tr('Mover'),
+                                          ),
+                                          onPressed: () =>
+                                              _guardDirty(() async {
+                                                final source = widget
+                                                    .controller
+                                                    .currentProfile
+                                                    .value;
+                                                final selectedId =
+                                                    _selectedButton?.id;
+                                                if (source == null ||
+                                                    selectedId == null) {
+                                                  return;
+                                                }
+                                                final matches = source.buttons
+                                                    .where(
+                                                      (b) => b.id == selectedId,
+                                                    );
+                                                if (matches.isEmpty) return;
+                                                await showButtonTransfer(
+                                                  context,
+                                                  controller: widget.controller,
+                                                  source: source,
+                                                  button: matches.first,
+                                                  duplicate: duplicate,
+                                                );
+                                                if (!mounted ||
+                                                    _selectedButton?.id !=
+                                                        selectedId) {
+                                                  return;
+                                                }
+                                                final updated = widget
+                                                    .controller
+                                                    .currentProfile
+                                                    .value;
+                                                if (updated?.id != source.id) {
+                                                  return;
+                                                }
+                                                final selection = updated!
+                                                    .buttons
+                                                    .where(
+                                                      (b) => b.id == selectedId,
+                                                    );
+                                                setState(
+                                                  () => _selectedButton =
+                                                      selection.firstOrNull,
+                                                );
+                                              }),
+                                        ),
+                                    ],
+                                  ),
+                                Expanded(
+                                  child: ButtonPropertyPanel(
+                                    key: _panelKey,
+                                    button: _selectedButton!,
+                                    profiles: profiles,
+                                    activeProfileId: currentProfile?.id,
+                                    gridRows: gridRows,
+                                    gridColumns: gridCols,
+                                    onMove: (newRow, newCol) async {
+                                      final selected = _selectedButton;
+                                      if (selected == null ||
+                                          selected.id.isEmpty) {
+                                        return;
+                                      }
+                                      await widget.controller.moveButton(
+                                        selected,
+                                        newRow,
+                                        newCol,
+                                      );
+                                      if (!mounted) return;
+                                      final updated = widget
+                                          .controller
+                                          .currentProfile
+                                          .value;
+                                      final moved = updated?.buttons
+                                          .where((b) => b.id == selected.id)
+                                          .firstOrNull;
+                                      setState(() {
+                                        _selectedButton =
+                                            moved ??
+                                            selected.copyWith(
+                                              row: newRow,
+                                              column: newCol,
+                                            );
+                                      });
+                                    },
+                                    onSave: (btn) {
+                                      if (btn.id.isEmpty) {
+                                        _clearWithUndo(_selectedButton!);
+                                        setState(() => _selectedButton = null);
+                                      } else {
+                                        widget.controller.updateButton(btn);
+                                        setState(() => _selectedButton = btn);
+                                      }
+                                    },
+                                    onCancel: () => _guardDirty(
+                                      () => setState(
+                                        () => _selectedButton = null,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  child: OutlinedButton.icon(
-                    onPressed: _openStarterTemplates,
-                    icon: const Icon(Icons.auto_awesome, size: 18),
-                    label: Text(tr('Modelos prontos')),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 38),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  child: TextButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const IntegrationsPage()),
-                    ),
-                    icon: const Icon(Icons.extension_outlined, size: 18),
-                    label: Text(tr('Integrações')),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 36),
-                      foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Divider(color: Theme.of(context).colorScheme.outlineVariant),
-                BackupButtons(
-                  dense: true,
-                  onImported: widget.controller.loadProfiles,
                 ),
               ],
             ),
-              ),
-            ),
           ),
-
-          // Center: Grid
-          Expanded(
-            child: Container(
-              color: DeckTheme.of(context).background,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildTopBar(
-                    context,
-                    currentProfile,
-                    canUndo: canUndo,
-                    canRedo: canRedo,
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: currentProfile == null
-                          ? Text(tr('Nenhum perfil selecionado'))
-                          : _buildDeckGrid(currentProfile),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Right Sidebar: Properties
-          SizedBox(
-            width: 350,
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-              ),
-              child: Material(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                child: _selectedButton == null
-                ? _buildEditorGuide()
-                : Column(
-                  children: [
-                    if (currentProfile != null &&
-                        currentProfile.revision != null &&
-                        currentProfile.buttons.any((b) => b.id == _selectedButton!.id))
-                      OverflowBar(
-                        children: [
-                          for (final duplicate in [true, false])
-                            TextButton.icon(
-                              icon: Icon(duplicate ? Icons.copy_outlined : Icons.open_with),
-                              label: Text(duplicate ? tr('Duplicar') : tr('Mover')),
-                              onPressed: () => _guardDirty(() async {
-                                final source = widget.controller.currentProfile.value;
-                                final selectedId = _selectedButton?.id;
-                                if (source == null || selectedId == null) return;
-                                final matches = source.buttons.where((b) => b.id == selectedId);
-                                if (matches.isEmpty) return;
-                                await showButtonTransfer(
-                                  context, controller: widget.controller, source: source,
-                                  button: matches.first, duplicate: duplicate,
-                                );
-                                if (!mounted || _selectedButton?.id != selectedId) return;
-                                final updated = widget.controller.currentProfile.value;
-                                if (updated?.id != source.id) return;
-                                final selection = updated!.buttons.where((b) => b.id == selectedId);
-                                setState(() => _selectedButton = selection.firstOrNull);
-                              }),
-                            ),
-                        ],
-                      ),
-                    Expanded(child: ButtonPropertyPanel(
-                    key: _panelKey,
-                    button: _selectedButton!,
-                    profiles: profiles,
-                    activeProfileId: currentProfile?.id,
-                    gridRows: gridRows,
-                    gridColumns: gridCols,
-                    onMove: (newRow, newCol) async {
-                      final selected = _selectedButton;
-                      if (selected == null || selected.id.isEmpty) return;
-                      await widget.controller.moveButton(selected, newRow, newCol);
-                      if (!mounted) return;
-                      final updated = widget.controller.currentProfile.value;
-                      final moved = updated?.buttons
-                          .where((b) => b.id == selected.id)
-                          .firstOrNull;
-                      setState(() {
-                        _selectedButton =
-                            moved ?? selected.copyWith(row: newRow, column: newCol);
-                      });
-                    },
-                    onSave: (btn) {
-                      if (btn.id.isEmpty) {
-                        _clearWithUndo(_selectedButton!);
-                        setState(() => _selectedButton = null);
-                      } else {
-                        widget.controller.updateButton(btn);
-                        setState(() => _selectedButton = btn);
-                      }
-                    },
-                    onCancel: () => _guardDirty(
-                      () => setState(() => _selectedButton = null),
-                    ),
-                  )),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
         ),
       ),
     );
@@ -559,11 +675,12 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   Widget _buildTopBar(
     BuildContext context,
     DeckProfile? currentProfile, {
+    required List<DeckProfile> profiles,
     required bool canUndo,
     required bool canRedo,
   }) {
     return DecoratedBox(
-      key: const ValueKey('desktop-top-bar'),
+      key: const ValueKey('desktop_deck_top_bar'),
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         border: Border(
@@ -573,6 +690,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         ),
       ),
       child: Material(
+        key: const ValueKey('desktop-top-bar'),
         color: Theme.of(context).colorScheme.surfaceContainer,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -587,6 +705,29 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                   runSpacing: 8,
                   children: [
                     ConnectionChip(compact: constraints.maxWidth < 600),
+                    IconButton(
+                      key: const ValueKey('deck-undo-button'),
+                      icon: const Icon(Icons.undo),
+                      tooltip: tr('Desfazer'),
+                      onPressed: canUndo ? _handleUndo : null,
+                    ),
+                    IconButton(
+                      key: const ValueKey('deck-redo-button'),
+                      icon: const Icon(Icons.redo),
+                      tooltip: tr('Refazer'),
+                      onPressed: canRedo ? _handleRedo : null,
+                    ),
+                    AccessibleIconButton(
+                      key: const ValueKey('deck-triggers-button'),
+                      icon: const Icon(Icons.bolt_outlined),
+                      tooltip: tr('Gatilhos do Deck'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              TriggersPage(initialProfiles: profiles),
+                        ),
+                      ),
+                    ),
                     OutlinedButton.icon(
                       key: const ValueKey('send-to-phone-button'),
                       onPressed: () => SharePushDialog.show(context),
@@ -612,18 +753,6 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                           vertical: 8,
                         ),
                       ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('deck-undo-button'),
-                      icon: const Icon(Icons.undo),
-                      tooltip: tr('Desfazer'),
-                      onPressed: canUndo ? _handleUndo : null,
-                    ),
-                    IconButton(
-                      key: const ValueKey('deck-redo-button'),
-                      icon: const Icon(Icons.redo),
-                      tooltip: tr('Refazer'),
-                      onPressed: canRedo ? _handleRedo : null,
                     ),
                     IconButton(
                       icon: const Icon(Icons.palette_outlined),
@@ -663,16 +792,18 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   Widget _buildEditorGuide() {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     Widget step(IconData icon, String text) => Padding(
-          padding: const EdgeInsets.only(top: 18),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(child: Text(text, style: TextStyle(color: muted, height: 1.35))),
-            ],
+      padding: const EdgeInsets.only(top: 18),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(text, style: TextStyle(color: muted, height: 1.35)),
           ),
-        );
+        ],
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.all(20),
@@ -682,14 +813,26 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         children: [
           Text(
             tr('Como configurar o deck'),
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          step(Icons.add_box_outlined, tr('Selecione uma célula vazia para criar um botão.')),
-          step(Icons.touch_app_outlined, tr('Selecione um botão para editar rótulo, ação e aparência.')),
-          step(Icons.open_with, tr('Arraste um botão para mover ou trocar de posição.')),
-          step(Icons.phone_android, tr('As alterações salvas aparecem no celular.')),
+          step(
+            Icons.add_box_outlined,
+            tr('Selecione uma célula vazia para criar um botão.'),
+          ),
+          step(
+            Icons.touch_app_outlined,
+            tr('Selecione um botão para editar rótulo, ação e aparência.'),
+          ),
+          step(
+            Icons.open_with,
+            tr('Arraste um botão para mover ou trocar de posição.'),
+          ),
+          step(
+            Icons.phone_android,
+            tr('As alterações salvas aparecem no celular.'),
+          ),
         ],
       ),
     );
@@ -697,26 +840,27 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
 
   /// Limpa imediatamente e permite restaurar o conteúdo anterior pelo histórico.
   Future<void> _clearWithUndo(DeckButton previous) async {
-    final err = await widget.controller.updateButton(DeckButton(
-      id: '',
-      row: previous.row,
-      column: previous.column,
-      label: '',
-      backgroundColor: '',
-    ));
+    final err = await widget.controller.updateButton(
+      DeckButton(
+        id: '',
+        row: previous.row,
+        column: previous.column,
+        label: '',
+        backgroundColor: '',
+      ),
+    );
     if (!mounted) return;
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(tr('Botão removido.')),
-      duration: const Duration(seconds: 6),
-      action: SnackBarAction(
-        label: tr('Desfazer'),
-        onPressed: _handleUndo,
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(tr('Botão removido.')),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(label: tr('Desfazer'), onPressed: _handleUndo),
       ),
-    ));
+    );
   }
 
   /// Protege o rascunho quando a seleção ou o perfil vai mudar.
@@ -756,53 +900,66 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       child: Column(
         children: [
           Text(
-            tr('Grade do celular: {cols} × {rows} (definida pelo aparelho)  ·  arraste para mover/trocar',
-                {'cols': cols, 'rows': rows}),
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+            tr(
+              'Grade do celular: {cols} × {rows} (definida pelo aparelho)  ·  arraste para mover/trocar',
+              {'cols': cols, 'rows': rows},
+            ),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12,
+            ),
           ),
           const SizedBox(height: 16),
           Center(
-            child: SizedBox(
-              width: 800, // Constrain width for desktop
-              child: LayoutBuilder(builder: (context, constraints) {
-                const spacing = 16.0;
-                final safeRows = rows.clamp(1, 10);
-                final safeCols = cols.clamp(1, 10);
-                final cell = (constraints.maxWidth - spacing * (safeCols - 1)) / safeCols;
-                final step = cell + spacing;
-                double extent(int span) => span * cell + (span - 1) * spacing;
-                final layout = GridLayout.of(profile.buttons, safeRows, safeCols);
-                return SizedBox(
-                  width: constraints.maxWidth,
-                  height: extent(safeRows),
-                  child: Stack(
-                    children: [
-                      for (var row = 0; row < safeRows; row++)
-                        for (var col = 0; col < safeCols; col++)
-                          if (layout.isFree(row, col))
-                            Positioned(
-                              left: col * step,
-                              top: row * step,
-                              width: cell,
-                              height: cell,
-                              child: _buildSlot(row, col, null),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const spacing = 16.0;
+                  final safeRows = rows.clamp(1, 10);
+                  final safeCols = cols.clamp(1, 10);
+                  final cell =
+                      (constraints.maxWidth - spacing * (safeCols - 1)) /
+                      safeCols;
+                  final step = cell + spacing;
+                  double extent(int span) => span * cell + (span - 1) * spacing;
+                  final layout = GridLayout.of(
+                    profile.buttons,
+                    safeRows,
+                    safeCols,
+                  );
+                  return SizedBox(
+                    width: constraints.maxWidth,
+                    height: extent(safeRows),
+                    child: Stack(
+                      children: [
+                        for (var row = 0; row < safeRows; row++)
+                          for (var col = 0; col < safeCols; col++)
+                            if (layout.isFree(row, col))
+                              Positioned(
+                                left: col * step,
+                                top: row * step,
+                                width: cell,
+                                height: cell,
+                                child: _buildSlot(row, col, null),
+                              ),
+                        for (final placement in layout.placements)
+                          Positioned(
+                            left: placement.column * step,
+                            top: placement.row * step,
+                            width: extent(placement.columnSpan),
+                            height: extent(placement.rowSpan),
+                            child: _buildSlot(
+                              placement.row,
+                              placement.column,
+                              placement.button,
                             ),
-                      for (final placement in layout.placements)
-                        Positioned(
-                          left: placement.column * step,
-                          top: placement.row * step,
-                          width: extent(placement.columnSpan),
-                          height: extent(placement.rowSpan),
-                          child: _buildSlot(
-                            placement.row,
-                            placement.column,
-                            placement.button,
                           ),
-                        ),
-                    ],
-                  ),
-                );
-              }),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -843,7 +1000,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           border: Border.all(
             color: highlight
                 ? CommandColors.of(context).success
-                : (isSelectedPos ? Theme.of(context).colorScheme.primary : Colors.transparent),
+                : (isSelectedPos
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.transparent),
             width: 3,
           ),
           borderRadius: BorderRadius.circular(12),
@@ -851,13 +1010,19 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
 
         // Slot vazio: a própria célula seleciona/cria um botão novo.
         if (existing == null) {
-          final emptySlotLabel = tr(
-            'Espaço vazio linha {row}, coluna {col}',
-            {'row': row + 1, 'col': col + 1},
-          );
+          final emptySlotLabel = tr('Espaço vazio linha {row}, coluna {col}', {
+            'row': row + 1,
+            'col': col + 1,
+          });
           return AccessibleSurface(
             onTap: () => select(
-              DeckButton(id: '', row: row, column: col, label: '', action: null),
+              DeckButton(
+                id: '',
+                row: row,
+                column: col,
+                label: '',
+                action: null,
+              ),
             ),
             semanticLabel: emptySlotLabel,
             tooltip: emptySlotLabel,
@@ -890,7 +1055,10 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
             child: Opacity(
               opacity: 0.85,
               child: DynamicDeckButton(
-                  button: existing, onTap: () {}, onLongPress: () {}),
+                button: existing,
+                onTap: () {},
+                onLongPress: () {},
+              ),
             ),
           ),
           childWhenDragging: Opacity(opacity: 0.3, child: buttonWidget),
@@ -918,37 +1086,44 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Excluir perfil?')),
-        content: Text(tr(
-          'Excluir "{name}"? Você poderá desfazer esta ação.',
-          {'name': profile.name},
-        )),
+        content: Text(
+          tr('Excluir "{name}"? Você poderá desfazer esta ação.', {
+            'name': profile.name,
+          }),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancelar'))),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Cancelar')),
+          ),
           TextButton(
             onPressed: () async {
               Navigator.pop(ctx);
               final err = await widget.controller.deleteProfile(profile.id);
               if (!mounted) return;
               if (err != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(err)),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(err)));
                 return;
               }
               _reconcileSelection();
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(
-                  tr('Perfil "{name}" excluído.', {'name': profile.name}),
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    tr('Perfil "{name}" excluído.', {'name': profile.name}),
+                  ),
+                  duration: const Duration(seconds: 6),
+                  action: SnackBarAction(
+                    label: tr('Desfazer'),
+                    onPressed: _handleUndo,
+                  ),
                 ),
-                duration: const Duration(seconds: 6),
-                action: SnackBarAction(
-                  label: tr('Desfazer'),
-                  onPressed: _handleUndo,
-                ),
-              ));
+              );
             },
-            style: TextButton.styleFrom(foregroundColor: CommandColors.of(ctx).danger),
+            style: TextButton.styleFrom(
+              foregroundColor: CommandColors.of(ctx).danger,
+            ),
             child: Text(tr('Excluir')),
           ),
         ],
@@ -958,7 +1133,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
 
   void _renameProfile(DeckProfile? profile) {
     if (profile == null) return;
-    final canToggleFolder = profile.isFolder ||
+    final canToggleFolder =
+        profile.isFolder ||
         widget.controller.profiles.value.where((p) => !p.isFolder).length > 1;
     ProfileSettingsDialog.show(
       context,
@@ -1012,10 +1188,7 @@ class _GuardedDeckAction<T extends Intent> extends Action<T> {
   final bool Function() shouldIgnore;
   final VoidCallback onInvoke;
 
-  _GuardedDeckAction({
-    required this.shouldIgnore,
-    required this.onInvoke,
-  });
+  _GuardedDeckAction({required this.shouldIgnore, required this.onInvoke});
 
   @override
   bool isEnabled(T intent) => !shouldIgnore();

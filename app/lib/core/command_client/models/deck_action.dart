@@ -10,10 +10,7 @@ class DeckAction {
   @JsonKey(name: 'parameters')
   final Map<String, String> parameters;
 
-  DeckAction({
-    this.type = 'none',
-    this.parameters = const {},
-  });
+  DeckAction({this.type = 'none', this.parameters = const {}});
 
   factory DeckAction.fromJson(Map<String, dynamic> json) =>
       _$DeckActionFromJson(json);

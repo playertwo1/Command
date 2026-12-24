@@ -35,6 +35,16 @@ namespace Command.Services
         private int _gpuTick = 0;
         private const int GpuRescanEveryTicks = 30;
 
+        // Snapshot de discos cacheado e atualizado em background a cada 30s para não travar o loop de 1 Hz.
+        internal static readonly TimeSpan DiskRefreshInterval = TimeSpan.FromSeconds(30);
+        private readonly Func<List<DiskVolumeDto>> _diskSampler;
+        private readonly Func<DateTime> _utcNow;
+        private volatile List<DiskVolumeDto> _cachedDisks = new();
+        private long _lastDiskRefreshTicks = long.MinValue;
+        private int _diskRefreshInFlight;
+        private Task? _activeDiskRefreshTask;
+        private CancellationToken _hostStoppingToken;
+
         public const string StatsEvent = "ReceiveSystemStats";
         public const string HistoryEvent = "ReceiveSystemStatsHistory";
 
@@ -70,15 +80,31 @@ namespace Command.Services
             IHubContext<DeckHub> hubContext,
             MediaControlService media,
             IHardwareSensorProvider? sensorProvider = null)
+            : this(logger, hubContext, media, sensorProvider, diskSampler: null, utcNow: null)
+        {
+        }
+
+        internal SystemMonitorService(
+            ILogger<SystemMonitorService> logger,
+            IHubContext<DeckHub> hubContext,
+            MediaControlService media,
+            IHardwareSensorProvider? sensorProvider,
+            Func<List<DiskVolumeDto>>? diskSampler,
+            Func<DateTime>? utcNow)
         {
             _logger = logger;
             _hubContext = hubContext;
             _media = media;
             _sensorProvider = sensorProvider;
+            _diskSampler = diskSampler ?? (() => SampleDisks(_logger));
+            _utcNow = utcNow ?? (() => DateTime.UtcNow);
         }
+
+        internal Task? ActiveDiskRefreshTask => Volatile.Read(ref _activeDiskRefreshTask);
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            _hostStoppingToken = stoppingToken;
             if (!OperatingSystem.IsWindows())
             {
                 _logger.LogWarning("SystemMonitorService is only supported on Windows.");
@@ -249,7 +275,7 @@ namespace Command.Services
             }
 
             var (netUp, netDown) = SampleNetwork();
-            var disks = SampleDisks(_logger);
+            var disks = GetCachedDisksAndTriggerRefresh();
             var (diskUsage, diskTotal, diskFree) = SampleDisk(disks, _logger);
             long uptime = Environment.TickCount64 / 1000;
 
@@ -337,6 +363,44 @@ namespace Command.Services
             return (up, down);
         }
 
+        internal List<DiskVolumeDto> GetCachedDisksAndTriggerRefresh()
+        {
+            var now = _utcNow();
+            var lastTicks = Interlocked.Read(ref _lastDiskRefreshTicks);
+            var isExpired = lastTicks == long.MinValue || (now - new DateTime(lastTicks, DateTimeKind.Utc)) >= DiskRefreshInterval;
+
+            if (isExpired &&
+                !_hostStoppingToken.IsCancellationRequested &&
+                Interlocked.CompareExchange(ref _diskRefreshInFlight, 1, 0) == 0)
+            {
+                var refreshTask = Task.Run(() =>
+                {
+                    try
+                    {
+                        var sampled = _diskSampler();
+                        if (sampled != null)
+                        {
+                            _cachedDisks = sampled;
+                        }
+                    }
+#pragma warning disable CA1031 // Sonda de discos em background e best-effort; mantem ultimo snapshot em caso de falha
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Falha ao atualizar snapshot de discos em background");
+                    }
+#pragma warning restore CA1031
+                    finally
+                    {
+                        Interlocked.Exchange(ref _lastDiskRefreshTicks, _utcNow().Ticks);
+                        Interlocked.Exchange(ref _diskRefreshInFlight, 0);
+                    }
+                });
+                Volatile.Write(ref _activeDiskRefreshTask, refreshTask);
+            }
+
+            return _cachedDisks;
+        }
+
         public static List<DiskVolumeDto> SampleDisks(ILogger? logger = null)
         {
             var disks = new List<DiskVolumeDto>();
@@ -421,7 +485,7 @@ namespace Command.Services
                 {
                     var cat = new PerformanceCounterCategory("GPU Engine");
                     var names = cat.GetInstanceNames()
-                        .Where(n => n.EndsWith("engtype_3D"))
+                        .Where(n => n.EndsWith("engtype_3D", StringComparison.Ordinal))
                         .ToHashSet();
 
                     foreach (var n in names)

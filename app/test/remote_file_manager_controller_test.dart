@@ -1,0 +1,638 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:command/core/core.dart';
+import 'package:command/src/transfers/async_sha256.dart';
+import 'package:command/src/transfers/remote_file_manager_controller.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeFileManagerClient extends CommandClient {
+  _FakeFileManagerClient() : super(baseUrl: 'http://127.0.0.1:4787');
+
+  final List<String> browseCalls = [];
+  final List<String> uploadStreamFiles = [];
+  final List<String> uploadStreamSessions = [];
+  final List<String> uploadStreamDeviceIds = [];
+  final List<String> uploadResumableFiles = [];
+  final List<String> uploadInboundFiles = [];
+  final List<String> cancelledStreamSessions = [];
+  final List<String> cancelledStreamDeviceIds = [];
+  final List<String> createdFolders = [];
+  final List<String> renamedItems = [];
+  final List<String> deletedItems = [];
+
+  List<DirectoryBrowseItem> nextItems = const [];
+  FileDownloadData Function(
+    String relativePath,
+    CancelToken? cancelToken,
+    void Function(int, int)? onProgress,
+  )?
+  onDownload;
+  Future<void> Function(
+    String sessionId,
+    CancelToken? cancelToken,
+    void Function(int)? onProgress,
+  )?
+  onUploadStream;
+  Future<void> Function(
+    String sessionId,
+    String deviceId,
+    CancelToken? cancelToken,
+    void Function(int)? onProgress,
+    void Function(UploadPhase)? onPhase,
+  )?
+  onUploadStreamDetailed;
+  Future<void> Function()? onCreateFolderDelay;
+  Future<void> Function()? onRenameDelay;
+  Future<void> Function()? onDeleteDelay;
+
+  @override
+  Future<List<DestinationFolder>> listDestinations() async => const [
+    DestinationFolder(id: 'movies', name: 'Filmes', icon: 'movie'),
+  ];
+
+  @override
+  Future<DirectoryBrowseResult> browseDirectory(
+    String rootId, {
+    String? subPath,
+    String? deviceId,
+  }) async {
+    browseCalls.add('$rootId::${subPath ?? ''}');
+    return DirectoryBrowseResult(
+      rootId: rootId,
+      currentPath: subPath ?? '',
+      items: nextItems,
+    );
+  }
+
+  @override
+  Future<FileDownloadData> downloadNestedFile(
+    String relativePath, {
+    String rootId = 'outbound',
+    String? deviceId,
+    int? offset,
+    int? length,
+    CancelToken? cancelToken,
+    void Function(int, int)? onReceiveProgress,
+  }) async {
+    if (onDownload != null) {
+      return onDownload!(relativePath, cancelToken, onReceiveProgress);
+    }
+    final bytes = Uint8List.fromList([1, 2, 3, 4]);
+    final sha = await computeSha256Hex(bytes);
+    onReceiveProgress?.call(bytes.length, bytes.length);
+    return FileDownloadData(
+      fileName: relativePath.split('/').last,
+      bytes: bytes,
+      checksumSha256: sha,
+    );
+  }
+
+  @override
+  Future<ChunkUploadResponse> uploadStream({
+    required String sessionId,
+    required String deviceId,
+    required String fileName,
+    required int length,
+    required Stream<List<int>> Function(int start, int end) openRead,
+    required String rootId,
+    String? subPath,
+    String? conflictPolicy,
+    int confirmedOffset = 0,
+    required CancelToken cancelToken,
+    void Function(int confirmedBytes)? onProgress,
+    void Function(UploadPhase phase)? onPhase,
+  }) async {
+    uploadStreamFiles.add(fileName);
+    uploadStreamSessions.add(sessionId);
+    uploadStreamDeviceIds.add(deviceId);
+    if (onUploadStreamDetailed != null) {
+      await onUploadStreamDetailed!(
+        sessionId,
+        deviceId,
+        cancelToken,
+        onProgress,
+        onPhase,
+      );
+    } else if (onUploadStream != null) {
+      await onUploadStream!(sessionId, cancelToken, onProgress);
+    } else {
+      onProgress?.call(length);
+    }
+    return ChunkUploadResponse(
+      success: true,
+      uploadId: sessionId,
+      fileName: fileName,
+      bytesReceived: length,
+      isComplete: true,
+    );
+  }
+
+  @override
+  Future<void> cancelStreamUpload(String sessionId, String deviceId) async {
+    cancelledStreamSessions.add(sessionId);
+    cancelledStreamDeviceIds.add(deviceId);
+  }
+
+  @override
+  Future<ChunkUploadResponse> uploadFileResumable({
+    required String fileName,
+    required Uint8List bytes,
+    String? expectedSha256,
+    String? rootId,
+    String? deviceId,
+    String? subPath,
+    String? requestId,
+    String? uploadId,
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onProgress,
+    int chunkSize = 2 * 1024 * 1024,
+  }) async {
+    uploadResumableFiles.add(fileName);
+    onProgress?.call(bytes.length, bytes.length);
+    return ChunkUploadResponse(
+      success: true,
+      uploadId: uploadId ?? 'resumable-1',
+      fileName: fileName,
+      bytesReceived: bytes.length,
+      isComplete: true,
+    );
+  }
+
+  @override
+  Future<UploadTransferResult> uploadInboundFile({
+    required String fileName,
+    required Uint8List bytes,
+    String? expectedSha256,
+    String rootId = 'inbound',
+    String? deviceId,
+    String? subPath,
+    String? conflictPolicy,
+    String? requestId,
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    uploadInboundFiles.add(fileName);
+    onSendProgress?.call(bytes.length, bytes.length);
+    return const UploadTransferResult(success: true);
+  }
+
+  @override
+  Future<DirectoryBrowseItem> createDirectory(
+    String rootId, {
+    String? subPath,
+    required String name,
+    String? deviceId,
+  }) async {
+    if (onCreateFolderDelay != null) {
+      await onCreateFolderDelay!();
+    }
+    createdFolders.add('$rootId/${subPath ?? ''}/$name');
+    return DirectoryBrowseItem(
+      name: name,
+      relativePath: subPath == null ? name : '$subPath/$name',
+      isDirectory: true,
+      sizeBytes: 0,
+      extension: '',
+      modifiedAtUtc: DateTime.utc(2026, 1, 1),
+    );
+  }
+
+  @override
+  Future<DirectoryBrowseItem> renameItem(
+    String rootId, {
+    required String relativePath,
+    required String newName,
+    String? deviceId,
+  }) async {
+    if (onRenameDelay != null) {
+      await onRenameDelay!();
+    }
+    renamedItems.add('$relativePath->$newName');
+    return DirectoryBrowseItem(
+      name: newName,
+      relativePath: newName,
+      isDirectory: false,
+      sizeBytes: 12,
+      extension: '.txt',
+      modifiedAtUtc: DateTime.utc(2026, 1, 1),
+    );
+  }
+
+  @override
+  Future<void> deleteItem(
+    String rootId, {
+    required String relativePath,
+    String? deviceId,
+  }) async {
+    deletedItems.add(relativePath);
+  }
+}
+
+void main() {
+  group('TransferProgressState', () {
+    test(
+      'throttles UI notifications to 100 ms, emits completion immediately, and computes 250 ms EWMA speed',
+      () {
+        var now = DateTime.utc(2026, 12, 20, 12, 0, 0);
+        final state = TransferProgressState(totalBytes: 1000, clock: () => now);
+
+        // 20 ms elapsed -> throttled (false)
+        now = now.add(const Duration(milliseconds: 20));
+        expect(state.update(100, 1000), isFalse);
+        expect(state.transferredBytes, 100);
+        expect(state.bytesPerSecond, isNull);
+
+        // 100 ms total elapsed -> emits (true)
+        now = now.add(const Duration(milliseconds: 80));
+        expect(state.update(200, 1000), isTrue);
+
+        // 150 ms after last notify -> throttled at +50 ms
+        now = now.add(const Duration(milliseconds: 50));
+        expect(state.update(300, 1000), isFalse);
+
+        // 250 ms total elapsed -> speed sampled + UI notified
+        now = now.add(const Duration(milliseconds: 100));
+        expect(state.update(500, 1000), isTrue);
+        expect(state.bytesPerSecond, closeTo(2000.0, 0.1));
+
+        // Completion within 10 ms still bypasses 100 ms throttle
+        now = now.add(const Duration(milliseconds: 10));
+        expect(state.update(1000, 1000), isTrue);
+        expect(state.percent, 100);
+      },
+    );
+
+    test('handles unknown total length (total <= 0) every 100 ms', () {
+      var now = DateTime.utc(2026, 12, 20, 12, 0, 0);
+      final state = TransferProgressState(totalBytes: 0, clock: () => now);
+
+      now = now.add(const Duration(milliseconds: 40));
+      expect(state.update(512, 0), isFalse);
+      expect(state.fraction, isNull);
+
+      now = now.add(const Duration(milliseconds: 60));
+      expect(state.update(1024, 0), isTrue);
+      expect(state.fraction, isNull);
+    });
+  });
+
+  group('RemoteFileManagerController', () {
+    test('navigates roots, subfolders, crumbs, and up cleanly', () async {
+      final client = _FakeFileManagerClient();
+      final controller = RemoteFileManagerController(client: client);
+      addTearDown(controller.dispose);
+
+      await controller.initialize();
+      expect(controller.rootId, 'outbound');
+      expect(controller.canUpload, isFalse);
+
+      await controller.selectRoot('inbound');
+      expect(controller.canUpload, isTrue);
+
+      await controller.navigateToSubfolder('a/b/c');
+      expect(controller.currentPath, 'a/b/c');
+
+      await controller.navigateUp();
+      expect(controller.currentPath, 'a/b');
+
+      await controller.navigateToCrumbIndex(0);
+      expect(controller.currentPath, 'a');
+
+      await controller.navigateToCrumbIndex(-1);
+      expect(controller.currentPath, '');
+    });
+
+    test(
+      'verifies async SHA-256 on download, rejects mismatch, and throttles high-frequency progress',
+      () async {
+        var now = DateTime.utc(2026, 12, 20, 12, 0, 0);
+        final client = _FakeFileManagerClient();
+        final payload = Uint8List.fromList(
+          List<int>.generate(1024, (i) => i % 256),
+        );
+        final validSha = await computeSha256Hex(payload);
+
+        client.onDownload = (path, token, onProgress) {
+          // Fire 200 callbacks across 400 ms (2 ms apart)
+          for (var i = 1; i <= 200; i++) {
+            now = now.add(const Duration(milliseconds: 2));
+            onProgress?.call((payload.length * i) ~/ 200, payload.length);
+          }
+          return FileDownloadData(
+            fileName: 'sample.bin',
+            bytes: payload,
+            checksumSha256: validSha,
+          );
+        };
+
+        final controller = RemoteFileManagerController(
+          client: client,
+          clock: () => now,
+          saveFile: (name, bytes) async => '/tmp/$name',
+        );
+        addTearDown(controller.dispose);
+
+        var notifications = 0;
+        controller.addListener(() => notifications++);
+
+        final item = DirectoryBrowseItem(
+          name: 'sample.bin',
+          relativePath: 'sample.bin',
+          isDirectory: false,
+          sizeBytes: payload.length,
+          extension: '.bin',
+          modifiedAtUtc: DateTime.utc(2026, 1, 1),
+        );
+
+        final outcome = await controller.downloadFile(item);
+        expect(outcome?.succeeded, isTrue);
+        expect(outcome?.savedPath, '/tmp/sample.bin');
+        // 200 progress callbacks over 400 ms must notify far fewer than 200 times
+        expect(notifications, lessThan(15));
+
+        // Mismatch SHA-256 fails download
+        client.onDownload = (path, token, onProgress) => FileDownloadData(
+          fileName: 'bad.bin',
+          bytes: payload,
+          checksumSha256: '0' * 64,
+        );
+        final badOutcome = await controller.downloadFile(item);
+        expect(badOutcome?.succeeded, isFalse);
+        expect(badOutcome?.errorMessage, contains('SHA-256'));
+      },
+    );
+
+    test(
+      'routes disk-path uploads to uploadStream, >4 MiB buffers to uploadFileResumable, and small buffers to uploadInboundFile',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('rfm_stream_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final diskFile = File('${tempDir.path}/video.mp4');
+        await diskFile.writeAsBytes(Uint8List.fromList([10, 20, 30, 40]));
+
+        final largeBytes = Uint8List(
+          RemoteFileManagerController.resumableThresholdBytes + 1,
+        );
+        final smallBytes = Uint8List.fromList([1, 2, 3]);
+
+        final client = _FakeFileManagerClient();
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+          pickFiles: () async => [
+            PlatformFile(
+              name: 'video.mp4',
+              size: 4,
+              path: diskFile.path,
+              bytes: null,
+            ),
+            PlatformFile(
+              name: 'archive.zip',
+              size: largeBytes.length,
+              bytes: largeBytes,
+            ),
+            PlatformFile(
+              name: 'notes.txt',
+              size: smallBytes.length,
+              bytes: smallBytes,
+            ),
+            PlatformFile(name: 'missing.bin', size: 10),
+          ],
+        );
+        addTearDown(controller.dispose);
+
+        final outcome = await controller.uploadFiles();
+        expect(outcome?.uploadedCount, 3);
+        expect(outcome?.unreadableCount, 1);
+        expect(client.uploadStreamFiles, ['video.mp4']);
+        expect(client.uploadResumableFiles, ['archive.zip']);
+        expect(client.uploadInboundFiles, ['notes.txt']);
+      },
+    );
+
+    test(
+      'cancels active stream upload and guards notifications after dispose',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('rfm_cancel_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final diskFile = File('${tempDir.path}/movie.mkv');
+        await diskFile.writeAsBytes(Uint8List.fromList([1, 2, 3, 4]));
+
+        final started = Completer<void>();
+        final finish = Completer<void>();
+        void Function(int)? capturedProgress;
+
+        final client = _FakeFileManagerClient()
+          ..onUploadStream = (sessionId, cancelToken, onProgress) async {
+            capturedProgress = onProgress;
+            started.complete();
+            await finish.future;
+          };
+
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+          deviceId: 'dev-1',
+          pickFiles: () async => [
+            PlatformFile(name: 'movie.mkv', size: 4, path: diskFile.path),
+          ],
+        );
+
+        final uploadFuture = controller.uploadFiles();
+        await started.future;
+
+        controller.cancelUpload();
+        expect(client.cancelledStreamSessions, hasLength(1));
+
+        // Disposing while in-flight must not throw if a late progress fires
+        controller.dispose();
+        expect(() => capturedProgress?.call(4), returnsNormally);
+        finish.complete();
+        await uploadFuture;
+      },
+    );
+
+    test(
+      'executes createFolder, renameItem, and deleteItem CRUD RPCs',
+      () async {
+        final client = _FakeFileManagerClient();
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+        );
+        addTearDown(controller.dispose);
+
+        final item = DirectoryBrowseItem(
+          name: 'old.txt',
+          relativePath: 'old.txt',
+          isDirectory: false,
+          sizeBytes: 12,
+          extension: '.txt',
+          modifiedAtUtc: DateTime.utc(2026, 1, 1),
+        );
+
+        final createRes = await controller.createFolder('Docs');
+        expect(createRes.success, isTrue);
+        expect(client.createdFolders, ['inbound//Docs']);
+
+        final renameRes = await controller.renameItem(item, 'new.txt');
+        expect(renameRes.success, isTrue);
+        expect(client.renamedItems, ['old.txt->new.txt']);
+
+        final deleteRes = await controller.deleteItem(item);
+        expect(deleteRes.success, isTrue);
+        expect(client.deletedItems, ['old.txt']);
+      },
+    );
+
+    test(
+      'defers isUploading until after file picker resolves with non-empty files',
+      () async {
+        final pickerCompleter = Completer<List<PlatformFile>>();
+        final client = _FakeFileManagerClient();
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+          pickFiles: () => pickerCompleter.future,
+        );
+        addTearDown(controller.dispose);
+
+        final uploadFuture = controller.uploadFiles();
+        // While OS file picker is open, upload banner MUST NOT activate
+        expect(controller.isUploading, isFalse);
+
+        // Concurrent uploadFiles call while picker is open is ignored
+        final duplicate = await controller.uploadFiles();
+        expect(duplicate, isNull);
+
+        // Cancelling picker (empty list) never activates isUploading
+        pickerCompleter.complete(const []);
+        final outcome = await uploadFuture;
+        expect(outcome?.uploadedCount, 0);
+        expect(controller.isUploading, isFalse);
+      },
+    );
+
+    test(
+      'blocks duplicate createFolder, renameItem, and deleteItem while busy',
+      () async {
+        final createGate = Completer<void>();
+        final renameGate = Completer<void>();
+        final client = _FakeFileManagerClient();
+        client.onCreateFolderDelay = () => createGate.future;
+        client.onRenameDelay = () => renameGate.future;
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+        );
+        addTearDown(controller.dispose);
+
+        final item = DirectoryBrowseItem(
+          name: 'doc.txt',
+          relativePath: 'doc.txt',
+          isDirectory: false,
+          sizeBytes: 10,
+          extension: '.txt',
+          modifiedAtUtc: DateTime.utc(2026, 1, 1),
+        );
+
+        final firstCreate = controller.createFolder('NewDir');
+        expect(controller.isCreatingFolder, isTrue);
+        final secondCreate = await controller.createFolder('NewDir2');
+        expect(secondCreate.success, isFalse);
+        createGate.complete();
+        expect((await firstCreate).success, isTrue);
+        expect(controller.isCreatingFolder, isFalse);
+        expect(client.createdFolders, ['inbound//NewDir']);
+
+        final firstRename = controller.renameItem(item, 'doc2.txt');
+        expect(controller.isItemBusy(controller.fileKey(item)), isTrue);
+        final duplicateDelete = await controller.deleteItem(item);
+        expect(duplicateDelete.success, isFalse);
+        renameGate.complete();
+        expect((await firstRename).success, isTrue);
+        expect(controller.isItemBusy(controller.fileKey(item)), isFalse);
+        expect(client.renamedItems, ['doc.txt->doc2.txt']);
+        expect(client.deletedItems, isEmpty);
+      },
+    );
+
+    test(
+      'sends hyphenated UUID v4 X-Upload-Session, persisted X-Device-Id, and tracks UploadPhase',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final tempDir = await Directory.systemTemp.createTemp('rfm_uuid_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final diskFile = File('${tempDir.path}/clip.mp4');
+        await diskFile.writeAsBytes(
+          Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]),
+        );
+
+        final observedPhases = <UploadPhase?>[];
+        final client = _FakeFileManagerClient()
+          ..onUploadStreamDetailed =
+              (sessionId, deviceId, cancelToken, onProgress, onPhase) async {
+                onPhase?.call(UploadPhase.connecting);
+                onPhase?.call(UploadPhase.sending);
+                onProgress?.call(4);
+                onPhase?.call(UploadPhase.validating);
+                onProgress?.call(8);
+                onPhase?.call(UploadPhase.done);
+              };
+
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+          pickFiles: () async => [
+            PlatformFile(
+              name: 'clip.mp4',
+              size: 8,
+              path: diskFile.path,
+              bytes: null,
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        controller.addListener(() {
+          observedPhases.add(controller.uploadPhase);
+        });
+
+        await controller.uploadFiles();
+        await controller.uploadFiles();
+
+        final uuidV4Pattern = RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          caseSensitive: false,
+        );
+        expect(client.uploadStreamSessions, hasLength(2));
+        expect(
+          uuidV4Pattern.hasMatch(client.uploadStreamSessions[0]),
+          isTrue,
+          reason: 'X-Upload-Session must be a valid hyphenated UUID v4',
+        );
+        expect(
+          client.uploadStreamSessions[0],
+          isNot(client.uploadStreamSessions[1]),
+        );
+
+        // X-Device-Id is a persisted UUID v4 reused across uploads
+        expect(client.uploadStreamDeviceIds, hasLength(2));
+        expect(uuidV4Pattern.hasMatch(client.uploadStreamDeviceIds[0]), isTrue);
+        expect(
+          client.uploadStreamDeviceIds[0],
+          client.uploadStreamDeviceIds[1],
+        );
+
+        // UploadPhase transitions were observed
+        expect(observedPhases, contains(UploadPhase.connecting));
+        expect(observedPhases, contains(UploadPhase.sending));
+        expect(observedPhases, contains(UploadPhase.validating));
+        expect(observedPhases, contains(UploadPhase.done));
+      },
+    );
+  });
+}

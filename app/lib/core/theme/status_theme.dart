@@ -82,11 +82,8 @@ class StatusTheme extends ThemeExtension<StatusTheme> {
       minRatio: kWcagMinNormalTextContrast,
     );
 
-    Color ensureNonText(Color seed) => ensureMinContrast(
-      seed,
-      refSurface,
-      minRatio: kWcagMinNonTextContrast,
-    );
+    Color ensureNonText(Color seed) =>
+        ensureMinContrast(seed, refSurface, minRatio: kWcagMinNonTextContrast);
 
     if (dark) {
       return StatusTheme(

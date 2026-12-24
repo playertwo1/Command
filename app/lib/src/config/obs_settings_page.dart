@@ -38,8 +38,9 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
       });
     }
     try {
-      final s = await Injector.get<CommandClient>()
-          .getObsState(throwOnError: true);
+      final s = await Injector.get<CommandClient>().getObsState(
+        throwOnError: true,
+      );
       if (!mounted) return;
       if (s != null) {
         Injector.get<SignalRService>().obsState.value =
@@ -76,9 +77,14 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
     setState(() => _busy = true);
     try {
       final port = int.tryParse(_portCtrl.text.trim()) ?? 4455;
-      final host = _hostCtrl.text.trim().isEmpty ? 'localhost' : _hostCtrl.text.trim();
-      await Injector.get<CommandClient>()
-          .setObsConfig(host, port, _passCtrl.text.isEmpty ? null : _passCtrl.text);
+      final host = _hostCtrl.text.trim().isEmpty
+          ? 'localhost'
+          : _hostCtrl.text.trim();
+      await Injector.get<CommandClient>().setObsConfig(
+        host,
+        port,
+        _passCtrl.text.isEmpty ? null : _passCtrl.text,
+      );
       _snack(tr('Config salva. Agora toque em "Conectar".'));
     } catch (e) {
       _snack(friendlyPcError(e));
@@ -91,8 +97,9 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
     setState(() => _busy = true);
     try {
       final st = await Injector.get<CommandClient>().connectObs();
-      Injector.get<SignalRService>().obsState.value =
-          Map<String, dynamic>.from(st);
+      Injector.get<SignalRService>().obsState.value = Map<String, dynamic>.from(
+        st,
+      );
       _snack(tr('OBS conectado!'));
     } catch (e) {
       _snack(friendlyPcError(e));
@@ -128,11 +135,15 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
     // O OBS roda na mesma máquina do backend → host fica localhost; do QR
     // aproveitamos porta e senha. Salva e conecta de uma vez.
     try {
-      await Injector.get<CommandClient>()
-          .setObsConfig(parsed.host, parsed.port, parsed.password);
+      await Injector.get<CommandClient>().setObsConfig(
+        parsed.host,
+        parsed.port,
+        parsed.password,
+      );
       final st = await Injector.get<CommandClient>().connectObs();
-      Injector.get<SignalRService>().obsState.value =
-          Map<String, dynamic>.from(st);
+      Injector.get<SignalRService>().obsState.value = Map<String, dynamic>.from(
+        st,
+      );
       _snack(tr('OBS conectado pelo QR!'));
     } catch (e) {
       _snack(friendlyPcError(e));
@@ -164,27 +175,31 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            tr('Jeito mais fácil: no OBS, "Mostrar Informações de Conexão" e aponte a câmera.'),
+            tr(
+              'Jeito mais fácil: no OBS, "Mostrar Informações de Conexão" e aponte a câmera.',
+            ),
             style: TextStyle(
               fontSize: 12,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 12),
-          Row(children: [
-            const Expanded(child: Divider()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                tr('ou manualmente'),
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 12,
+          Row(
+            children: [
+              const Expanded(child: Divider()),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  tr('ou manualmente'),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
                 ),
               ),
-            ),
-            const Expanded(child: Divider()),
-          ]),
+              const Expanded(child: Divider()),
+            ],
+          ),
           const SizedBox(height: 12),
         ],
         Row(
@@ -193,9 +208,7 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
               child: LabeledTextField(
                 controller: _hostCtrl,
                 labelText: 'Host',
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(border: OutlineInputBorder()),
               ),
             ),
             const SizedBox(width: 12),
@@ -205,9 +218,7 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
                 controller: _portCtrl,
                 labelText: tr('Porta'),
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(border: OutlineInputBorder()),
               ),
             ),
           ],
@@ -231,7 +242,9 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          tr('O OBS precisa estar aberto. A conexão é local (ws://host:porta).'),
+          tr(
+            'O OBS precisa estar aberto. A conexão é local (ws://host:porta).',
+          ),
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -245,19 +258,23 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
     return Watch((context) {
       final s = Injector.get<SignalRService>().obsState.value;
       final connected = s['connected'] == true;
-      final tone =
-          connected ? StatusBannerTone.success : StatusBannerTone.neutral;
+      final tone = connected
+          ? StatusBannerTone.success
+          : StatusBannerTone.neutral;
       final scene = s['currentScene'];
       final rec = s['recording'] == true;
       final live = s['streaming'] == true;
       final text = connected
           ? [
-              tr('Conectado'),
-              if (scene != null && '$scene'.isNotEmpty) tr('cena "{scene}"', {'scene': scene}),
-            ].join(' — ') +
-              (rec ? ' · ${tr('GRAVANDO')}' : '') +
-              (live ? ' · ${tr('AO VIVO')}' : '')
-          : tr('Desconectado. Abra o OBS, ative o obs-websocket e toque em Conectar.');
+                  tr('Conectado'),
+                  if (scene != null && '$scene'.isNotEmpty)
+                    tr('cena "{scene}"', {'scene': scene}),
+                ].join(' — ') +
+                (rec ? ' · ${tr('GRAVANDO')}' : '') +
+                (live ? ' · ${tr('AO VIVO')}' : '')
+          : tr(
+              'Desconectado. Abra o OBS, ative o obs-websocket e toque em Conectar.',
+            );
       return IntegrationStatusCard(
         tone: tone,
         icon: connected ? Icons.check_circle : Icons.link_off,
@@ -270,17 +287,22 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
     return IntegrationGuideCard(
       title: tr('Como ativar o obs-websocket'),
       steps: [
-        tr('No OBS (28+): menu Ferramentas → Configurações do Servidor WebSocket.'),
+        tr(
+          'No OBS (28+): menu Ferramentas → Configurações do Servidor WebSocket.',
+        ),
         tr('Marque "Ativar Servidor WebSocket". Anote a Porta (padrão 4455).'),
-        tr('Se "Ativar Autenticação" estiver ligado, clique em "Mostrar Informações de Conexão" e copie a Senha.'),
+        tr(
+          'Se "Ativar Autenticação" estiver ligado, clique em "Mostrar Informações de Conexão" e copie a Senha.',
+        ),
       ],
       trailing: [
         const SizedBox(height: 8),
         Text(
           tr('Sem senha? Deixe o campo vazio.'),
           style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );

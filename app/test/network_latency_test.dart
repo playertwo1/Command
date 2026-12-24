@@ -40,13 +40,16 @@ class FakeLatencyClient extends CommandClient {
   Future<List<AllowedApp>> getApps() async => [];
 
   @override
-  Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async => [];
+  Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async =>
+      [];
 
   @override
-  Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) async => [];
+  Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) async =>
+      [];
 
   @override
-  Future<List<WindowsServiceItem>> getServices({List<String>? names}) async => [];
+  Future<List<WindowsServiceItem>> getServices({List<String>? names}) async =>
+      [];
 
   @override
   Future<TopProcessesData> getTopProcesses({int count = 5}) async =>
@@ -73,8 +76,10 @@ void main() {
       expect(result.status, 'ok');
       expect(result.hostName, 'GAMING-RIG');
       expect(result.latencyMs, 32);
-      expect(result.serverTimeUtc.millisecondsSinceEpoch,
-          now.millisecondsSinceEpoch);
+      expect(
+        result.serverTimeUtc.millisecondsSinceEpoch,
+        now.millisecondsSinceEpoch,
+      );
     });
 
     test('PingResult aceita chaves PascalCase do backend ASP.NET', () {
@@ -93,8 +98,9 @@ void main() {
   });
 
   group('StatusPage Latency Badge Widget Tests (Fase S8)', () {
-    testWidgets('exibe badge de latência verde para RTT <= 50ms',
-        (tester) async {
+    testWidgets('exibe badge de latência verde para RTT <= 50ms', (
+      tester,
+    ) async {
       final fakeClient = FakeLatencyClient()..nextLatencyMs = 28;
       final fakeSignalR = FakeSignalRService();
       fakeSignalR.connectionStatus.value = 'Connected';
@@ -119,7 +125,9 @@ void main() {
       final container = tester.widget<Container>(latencyFinder);
       final decoration = container.decoration as BoxDecoration;
       final status = StatusTheme.of(tester.element(latencyFinder));
-      final surface = Theme.of(tester.element(latencyFinder)).colorScheme.surface;
+      final surface = Theme.of(
+        tester.element(latencyFinder),
+      ).colorScheme.surface;
       expect(decoration.color, status.success.withValues(alpha: 0.15));
       final border = decoration.border as Border;
       expect(
@@ -128,8 +136,9 @@ void main() {
       );
     });
 
-    testWidgets('calcula jitter e exibe cor âmbar para RTT entre 51ms e 150ms',
-        (tester) async {
+    testWidgets('calcula jitter e exibe cor âmbar para RTT entre 51ms e 150ms', (
+      tester,
+    ) async {
       final fakeClient = FakeLatencyClient()..nextLatencyMs = 40;
       final fakeSignalR = FakeSignalRService();
       fakeSignalR.connectionStatus.value = 'Connected';
@@ -159,7 +168,9 @@ void main() {
       final container = tester.widget<Container>(latencyFinder);
       final decoration = container.decoration as BoxDecoration;
       final status = StatusTheme.of(tester.element(latencyFinder));
-      final surface = Theme.of(tester.element(latencyFinder)).colorScheme.surface;
+      final surface = Theme.of(
+        tester.element(latencyFinder),
+      ).colorScheme.surface;
       expect(decoration.color, status.warning.withValues(alpha: 0.15));
       final border = decoration.border as Border;
       expect(
@@ -193,7 +204,9 @@ void main() {
       final container = tester.widget<Container>(latencyFinder);
       final decoration = decorationOf(container);
       final status = StatusTheme.of(tester.element(latencyFinder));
-      final surface = Theme.of(tester.element(latencyFinder)).colorScheme.surface;
+      final surface = Theme.of(
+        tester.element(latencyFinder),
+      ).colorScheme.surface;
       expect(decoration.color, status.error.withValues(alpha: 0.15));
       final border = decoration.border as Border;
       expect(
@@ -202,8 +215,9 @@ void main() {
       );
     });
 
-    testWidgets('não exibe badge de latência quando desconectado (Offline)',
-        (tester) async {
+    testWidgets('não exibe badge de latência quando desconectado (Offline)', (
+      tester,
+    ) async {
       final fakeClient = FakeLatencyClient()..nextLatencyMs = 25;
       final fakeSignalR = FakeSignalRService();
       fakeSignalR.connectionStatus.value = 'Disconnected';

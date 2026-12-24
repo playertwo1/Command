@@ -17,7 +17,8 @@ class WindowsServiceItem {
   factory WindowsServiceItem.fromJson(Map<String, dynamic> json) {
     return WindowsServiceItem(
       name: (json['name'] ?? json['Name'] ?? '').toString(),
-      displayName: (json['displayName'] ?? json['DisplayName'] ?? '').toString(),
+      displayName: (json['displayName'] ?? json['DisplayName'] ?? '')
+          .toString(),
       status: (json['status'] ?? json['Status'] ?? 'Unknown').toString(),
       isRunning: json['isRunning'] == true || json['IsRunning'] == true,
     );
@@ -55,10 +56,7 @@ class TopProcessesData {
   final List<TopProcessItem> byMemory;
   final List<TopProcessItem> byCpu;
 
-  const TopProcessesData({
-    this.byMemory = const [],
-    this.byCpu = const [],
-  });
+  const TopProcessesData({this.byMemory = const [], this.byCpu = const []});
 
   factory TopProcessesData.fromJson(Map<String, dynamic> json) {
     List<TopProcessItem> parseList(dynamic raw) {
@@ -96,7 +94,8 @@ class PingResult {
     return PingResult(
       hostName: (json['hostName'] ?? json['HostName'] ?? '').toString(),
       status: (json['status'] ?? json['Status'] ?? 'ok').toString(),
-      serverTimeUtc: DateTime.tryParse(
+      serverTimeUtc:
+          DateTime.tryParse(
             (json['serverTimeUtc'] ?? json['ServerTimeUtc'] ?? '').toString(),
           ) ??
           DateTime.now().toUtc(),
@@ -132,12 +131,12 @@ class PcListenerDiagnostic {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'protocol': protocol,
-        'port': port,
-        'listening': listening,
-        'detail': detail,
-      };
+    'id': id,
+    'protocol': protocol,
+    'port': port,
+    'listening': listening,
+    'detail': detail,
+  };
 }
 
 /// Adaptador de rede ativo retornado por `/api/v1/diagnostics/network`.
@@ -167,12 +166,12 @@ class PcAdapterDiagnostic {
   }
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'category': category,
-        'hasGateway': hasGateway,
-        'maskedIp': maskedIp,
-        'isPrivate': isPrivate,
-      };
+    'name': name,
+    'category': category,
+    'hasGateway': hasGateway,
+    'maskedIp': maskedIp,
+    'isPrivate': isPrivate,
+  };
 }
 
 /// Regra do Firewall do Windows retornada por `/api/v1/diagnostics/network`.
@@ -199,11 +198,11 @@ class PcFirewallRuleDiagnostic {
   }
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'protocol': protocol,
-        'port': port,
-        'present': present,
-      };
+    'name': name,
+    'protocol': protocol,
+    'port': port,
+    'present': present,
+  };
 }
 
 /// Resumo de regras do Firewall do Windows em `/api/v1/diagnostics/network`.
@@ -220,9 +219,9 @@ class PcFirewallDiagnostic {
     final rawRules = json['rules'] ?? json['Rules'];
     final rules = rawRules is List
         ? rawRules
-            .whereType<Map<String, dynamic>>()
-            .map(PcFirewallRuleDiagnostic.fromJson)
-            .toList()
+              .whereType<Map<String, dynamic>>()
+              .map(PcFirewallRuleDiagnostic.fromJson)
+              .toList()
         : const <PcFirewallRuleDiagnostic>[];
     return PcFirewallDiagnostic(
       allRulesPresent:
@@ -232,9 +231,9 @@ class PcFirewallDiagnostic {
   }
 
   Map<String, dynamic> toJson() => {
-        'allRulesPresent': allRulesPresent,
-        'rules': rules.map((r) => r.toJson()).toList(),
-      };
+    'allRulesPresent': allRulesPresent,
+    'rules': rules.map((r) => r.toJson()).toList(),
+  };
 }
 
 /// Verificação individual de rede executada na Bridge Windows.
@@ -265,12 +264,12 @@ class PcNetworkCheckDiagnostic {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'status': status,
-        'summary': summary,
-        if (remediation != null) 'remediation': remediation,
-      };
+    'id': id,
+    'title': title,
+    'status': status,
+    'summary': summary,
+    if (remediation != null) 'remediation': remediation,
+  };
 }
 
 /// Relatório estruturado retornado por `GET /api/v1/diagnostics/network`.
@@ -306,7 +305,8 @@ class PcNetworkDiagnosticsReport {
 
     final rawFirewall = json['firewall'] ?? json['Firewall'];
     return PcNetworkDiagnosticsReport(
-      generatedAtUtc: DateTime.tryParse(
+      generatedAtUtc:
+          DateTime.tryParse(
             (json['generatedAtUtc'] ?? json['GeneratedAtUtc'] ?? '').toString(),
           ) ??
           DateTime.now().toUtc(),
@@ -333,14 +333,14 @@ class PcNetworkDiagnosticsReport {
   }
 
   Map<String, dynamic> toJson() => {
-        'generatedAtUtc': generatedAtUtc.toIso8601String(),
-        'hostName': hostName,
-        'overallStatus': overallStatus,
-        'listeners': listeners.map((l) => l.toJson()).toList(),
-        'adapters': adapters.map((a) => a.toJson()).toList(),
-        'firewall': firewall.toJson(),
-        'checks': checks.map((c) => c.toJson()).toList(),
-      };
+    'generatedAtUtc': generatedAtUtc.toIso8601String(),
+    'hostName': hostName,
+    'overallStatus': overallStatus,
+    'listeners': listeners.map((l) => l.toJson()).toList(),
+    'adapters': adapters.map((a) => a.toJson()).toList(),
+    'firewall': firewall.toJson(),
+    'checks': checks.map((c) => c.toJson()).toList(),
+  };
 }
 
 /// Entrada individual de log do servidor retornada por `GET /api/v1/diagnostics/logs`.
@@ -373,12 +373,12 @@ class PcServerLogEntry {
   }
 
   Map<String, dynamic> toJson() => {
-        if (timestamp != null) 'timestamp': timestamp,
-        'level': level,
-        if (logger != null) 'logger': logger,
-        'message': message,
-        if (exception != null) 'exception': exception,
-      };
+    if (timestamp != null) 'timestamp': timestamp,
+    'level': level,
+    if (logger != null) 'logger': logger,
+    'message': message,
+    if (exception != null) 'exception': exception,
+  };
 }
 
 /// Resposta de tail de logs do servidor retornada por `GET /api/v1/diagnostics/logs`.
@@ -403,12 +403,13 @@ class PcServerLogsResponse {
     final rawEntries = json['entries'] ?? json['Entries'];
     final entries = rawEntries is List
         ? rawEntries
-            .whereType<Map<String, dynamic>>()
-            .map(PcServerLogEntry.fromJson)
-            .toList()
+              .whereType<Map<String, dynamic>>()
+              .map(PcServerLogEntry.fromJson)
+              .toList()
         : const <PcServerLogEntry>[];
     return PcServerLogsResponse(
-      generatedAtUtc: DateTime.tryParse(
+      generatedAtUtc:
+          DateTime.tryParse(
             (json['generatedAtUtc'] ?? json['GeneratedAtUtc'] ?? '').toString(),
           ) ??
           DateTime.now().toUtc(),
@@ -421,12 +422,11 @@ class PcServerLogsResponse {
   }
 
   Map<String, dynamic> toJson() => {
-        'generatedAtUtc': generatedAtUtc.toIso8601String(),
-        'source': source,
-        'sanitized': sanitized,
-        'truncated': truncated,
-        'totalMatched': totalMatched,
-        'entries': entries.map((e) => e.toJson()).toList(),
-      };
+    'generatedAtUtc': generatedAtUtc.toIso8601String(),
+    'source': source,
+    'sanitized': sanitized,
+    'truncated': truncated,
+    'totalMatched': totalMatched,
+    'entries': entries.map((e) => e.toJson()).toList(),
+  };
 }
-

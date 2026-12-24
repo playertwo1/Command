@@ -26,10 +26,7 @@ class WindowsClient {
     try {
       final response = await _transport.dio.post(
         '/api/v1/windows/$handle/action',
-        data: {
-          'action': action,
-          'confirmed': confirmed,
-        },
+        data: {'action': action, 'confirmed': confirmed},
       );
       return WindowActionResult.fromJson(
         Map<String, dynamic>.from(response.data as Map),

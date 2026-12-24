@@ -10,46 +10,68 @@ class HomeAssistantButtonRenderer extends ButtonRenderer {
   const HomeAssistantButtonRenderer();
 
   static const _onStates = {
-    'on', 'open', 'opening', 'playing', 'unlocked', 'home', 'heat', 'cool',
-    'heat_cool', 'auto', 'dry', 'fan_only', 'cleaning', 'active',
+    'on',
+    'open',
+    'opening',
+    'playing',
+    'unlocked',
+    'home',
+    'heat',
+    'cool',
+    'heat_cool',
+    'auto',
+    'dry',
+    'fan_only',
+    'cleaning',
+    'active',
   };
 
   static IconData _icon(String domain, bool on) => switch (domain) {
-        'light' => on ? Icons.lightbulb : Icons.lightbulb_outline,
-        'switch' || 'input_boolean' => on ? Icons.toggle_on : Icons.toggle_off,
-        'fan' => Icons.mode_fan_off_outlined,
-        'cover' => on ? Icons.blinds : Icons.blinds_closed,
-        'lock' => on ? Icons.lock_open : Icons.lock,
-        'media_player' => on ? Icons.play_circle : Icons.speaker,
-        'climate' => Icons.thermostat,
-        'scene' => Icons.palette_outlined,
-        'script' => Icons.play_arrow,
-        'automation' => Icons.smart_toy_outlined,
-        'sensor' || 'binary_sensor' => Icons.sensors,
-        'person' || 'device_tracker' => Icons.person,
-        'vacuum' => Icons.cleaning_services,
-        _ => Icons.home,
-      };
+    'light' => on ? Icons.lightbulb : Icons.lightbulb_outline,
+    'switch' || 'input_boolean' => on ? Icons.toggle_on : Icons.toggle_off,
+    'fan' => Icons.mode_fan_off_outlined,
+    'cover' => on ? Icons.blinds : Icons.blinds_closed,
+    'lock' => on ? Icons.lock_open : Icons.lock,
+    'media_player' => on ? Icons.play_circle : Icons.speaker,
+    'climate' => Icons.thermostat,
+    'scene' => Icons.palette_outlined,
+    'script' => Icons.play_arrow,
+    'automation' => Icons.smart_toy_outlined,
+    'sensor' || 'binary_sensor' => Icons.sensors,
+    'person' || 'device_tracker' => Icons.person,
+    'vacuum' => Icons.cleaning_services,
+    _ => Icons.home,
+  };
 
   @override
   Widget build(ButtonLook look) {
-    final ha = Injector.get<SignalRService>().stateOf('ReceiveHomeAssistantState');
+    final ha = Injector.get<SignalRService>().stateOf(
+      'ReceiveHomeAssistantState',
+    );
     final id = look.params['entityId'] ?? '';
     final domain = id.contains('.') ? id.split('.').first : '';
     final entities = ha['entities'] as Map? ?? const {};
-    final e = entities[id] is Map ? Map<String, dynamic>.from(entities[id] as Map) : null;
+    final e = entities[id] is Map
+        ? Map<String, dynamic>.from(entities[id] as Map)
+        : null;
     final state = '${e?['state'] ?? ''}';
-    final name = (e?['name'] as String?) ??
+    final name =
+        (e?['name'] as String?) ??
         (id.contains('.') ? id.split('.').last : 'Home Assistant');
 
     if (look.op('toggle') == 'display') {
       final unit = e?['unit'] as String?;
-      final value = state.isEmpty ? '—' : (unit != null ? '$state $unit' : state);
+      final value = state.isEmpty
+          ? '—'
+          : (unit != null ? '$state $unit' : state);
       return look.tile(
         active: false,
         icon: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
         ),
         label: look.ownLabel ?? name,
       );
@@ -83,30 +105,38 @@ class SpotifyButtonRenderer extends ButtonRenderer {
         icon: cover != null && cover.isNotEmpty
             ? ButtonLook.cover(cover, fraction: 0.6, fallback: Icons.music_note)
             : const Icon(Icons.music_note, size: 30),
-        label: look.ownLabel ?? (track == null ? 'Spotify' : '$track\n${sp['artist'] ?? ''}'),
+        label:
+            look.ownLabel ??
+            (track == null ? 'Spotify' : '$track\n${sp['artist'] ?? ''}'),
       );
     }
     final (IconData icon, bool active, String label) = switch (op) {
       'next' => (Icons.skip_next, false, tr('Próxima')),
       'previous' => (Icons.skip_previous, false, tr('Anterior')),
       'like' => (
-          sp['liked'] == true ? Icons.favorite : Icons.favorite_border,
-          sp['liked'] == true,
-          tr('Curtir'),
-        ),
+        sp['liked'] == true ? Icons.favorite : Icons.favorite_border,
+        sp['liked'] == true,
+        tr('Curtir'),
+      ),
       'shuffle' => (Icons.shuffle, sp['shuffle'] == true, tr('Aleatório')),
       'repeat' => (
-          sp['repeat'] == 'track' ? Icons.repeat_one : Icons.repeat,
-          sp['repeat'] != null && sp['repeat'] != 'off',
-          tr('Repetir'),
-        ),
+        sp['repeat'] == 'track' ? Icons.repeat_one : Icons.repeat,
+        sp['repeat'] != null && sp['repeat'] != 'off',
+        tr('Repetir'),
+      ),
       'volume' => (
-          (int.tryParse(look.params['step'] ?? '') ?? 10) < 0 ? Icons.volume_down : Icons.volume_up,
-          false,
-          sp['volume'] != null ? 'Vol ${sp['volume']}%' : 'Volume',
-        ),
+        (int.tryParse(look.params['step'] ?? '') ?? 10) < 0
+            ? Icons.volume_down
+            : Icons.volume_up,
+        false,
+        sp['volume'] != null ? 'Vol ${sp['volume']}%' : 'Volume',
+      ),
       'playlist' => (Icons.queue_music, false, 'Playlist'),
-      _ => (sp['playing'] == true ? Icons.pause : Icons.play_arrow, false, 'Spotify'),
+      _ => (
+        sp['playing'] == true ? Icons.pause : Icons.play_arrow,
+        false,
+        'Spotify',
+      ),
     };
     return look.tile(
       active: active,
@@ -137,11 +167,13 @@ class LiveButtonRenderer extends ButtonRenderer {
       'poll' => (Icons.poll_outlined, tr('Enquete')),
       'title' => (Icons.title, tr('Título')),
       _ => (
-          statusIcon,
-          live
-              ? (viewers != null ? tr('{n} assistindo', {'n': viewers}) : tr('Ao vivo'))
-              : tr('Fora do ar'),
-        ),
+        statusIcon,
+        live
+            ? (viewers != null
+                  ? tr('{n} assistindo', {'n': viewers})
+                  : tr('Ao vivo'))
+            : tr('Fora do ar'),
+      ),
     };
     return look.tile(
       active: op == 'status' && live,

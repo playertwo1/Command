@@ -81,7 +81,9 @@ class ConnectionEventEntry {
     'level': level.name,
     'message': sanitize ? ConnectionEventLog.sanitizeText(message) : message,
     if (targetHost != null && targetHost!.isNotEmpty)
-      'targetHost': sanitize ? ConnectionEventLog.maskIp(targetHost) : targetHost,
+      'targetHost': sanitize
+          ? ConnectionEventLog.maskIp(targetHost)
+          : targetHost,
   };
 }
 
@@ -191,10 +193,7 @@ class ConnectionEventLog {
       _secretQueryPattern,
       (m) => '${m.group(1)}***',
     );
-    out = out.replaceAllMapped(
-      _apiKeyHeaderPattern,
-      (m) => '${m.group(1)}***',
-    );
+    out = out.replaceAllMapped(_apiKeyHeaderPattern, (m) => '${m.group(1)}***');
     out = out.replaceAllMapped(_bearerPattern, (m) => '${m.group(1)}***');
     return out;
   }

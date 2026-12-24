@@ -143,7 +143,9 @@ class _NotificationMirroringSettingsPageState
       if (announceResult) {
         if (errorMessage == null) {
           _statusAssertiveness = Assertiveness.polite;
-          _statusAnnouncement = tr('Status e lista de aplicativos atualizados.');
+          _statusAnnouncement = tr(
+            'Status e lista de aplicativos atualizados.',
+          );
         } else {
           _statusAssertiveness = Assertiveness.assertive;
           _statusAnnouncement = errorMessage;
@@ -420,113 +422,83 @@ class _NotificationMirroringSettingsPageState
     }).toList();
   }
 
-  Widget? _buildUnifiedStatusBanner(
-    ThemeData theme,
-  ) {
+  Widget _buildWarningBanner({
+    required Key key,
+    required ThemeData theme,
+    required IconData icon,
+    required String title,
+    required String body,
+    Widget? action,
+  }) {
+    return StatusBanner(
+      key: key,
+      tone: StatusBannerTone.warning,
+      icon: icon,
+      iconSize: 22,
+      borderRadius: 12,
+      padding: const EdgeInsets.all(14),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AccessibleSectionHeader.card(
+            title: title,
+            titleStyle: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(body, style: theme.textTheme.bodySmall),
+          if (action != null) ...[const SizedBox(height: 10), action],
+        ],
+      ),
+    );
+  }
+
+  Widget? _buildUnifiedStatusBanner(ThemeData theme) {
     // Prioridade: 1) Permissão Android ausente, 2) Pausa na bandeja do Windows,
     // 3) Espelhamento ativo com zero apps permitidos.
     if (!_permissionGranted) {
-      final title = tr('Acesso às notificações desativado');
-      final body = tr(
-        'Conceda permissão de acesso às notificações nas configurações do Android para espelhar alertas no Windows.',
-      );
-      return StatusBanner(
+      return _buildWarningBanner(
         key: const Key('notification_permission_card'),
-        tone: StatusBannerTone.warning,
+        theme: theme,
         icon: Icons.warning_amber_rounded,
-        iconSize: 22,
-        borderRadius: 12,
-        padding: const EdgeInsets.all(14),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AccessibleSectionHeader.card(
-              title: title,
-              titleStyle: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              body,
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.tonalIcon(
-                key: const Key('btn_open_notification_access'),
-                onPressed: _openPermissionSettings,
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: Text(tr('Conceder acesso às notificações')),
-              ),
-            ),
-          ],
+        title: tr('Acesso às notificações desativado'),
+        body: tr(
+          'Conceda permissão de acesso às notificações nas configurações do Android para espelhar alertas no Windows.',
+        ),
+        action: Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton.tonalIcon(
+            key: const Key('btn_open_notification_access'),
+            onPressed: _openPermissionSettings,
+            icon: const Icon(Icons.settings_outlined, size: 18),
+            label: Text(tr('Conceder acesso às notificações')),
+          ),
         ),
       );
     }
 
     if (_windowsPaused == true) {
-      final title = tr('Espelhamento pausado no Windows');
-      final body = tr(
-        'Os alertas do celular não serão exibidos até você retomar o espelhamento na bandeja do Windows.',
-      );
-      return StatusBanner(
+      return _buildWarningBanner(
         key: const Key('windows_paused_banner'),
-        tone: StatusBannerTone.warning,
+        theme: theme,
         icon: Icons.pause_circle_filled_rounded,
-        iconSize: 22,
-        borderRadius: 12,
-        padding: const EdgeInsets.all(14),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AccessibleSectionHeader.card(
-              title: title,
-              titleStyle: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              body,
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+        title: tr('Espelhamento pausado no Windows'),
+        body: tr(
+          'Os alertas do celular não serão exibidos até você retomar o espelhamento na bandeja do Windows.',
         ),
       );
     }
 
     if (_enabled && _allowedPackages.isEmpty) {
-      final title = tr('Nenhum app permitido');
-      final body = tr(
-        'Escolha pelo menos um aplicativo abaixo para começar a espelhar notificações para o Windows.',
-      );
-      return StatusBanner(
+      return _buildWarningBanner(
         key: const Key('empty_allowlist_banner'),
-        tone: StatusBannerTone.warning,
+        theme: theme,
         icon: Icons.warning_amber_rounded,
-        iconSize: 22,
-        borderRadius: 12,
-        padding: const EdgeInsets.all(14),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AccessibleSectionHeader.card(
-              title: title,
-              titleStyle: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              body,
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+        title: tr('Nenhum app permitido'),
+        body: tr(
+          'Escolha pelo menos um aplicativo abaixo para começar a espelhar notificações para o Windows.',
         ),
       );
     }
@@ -633,10 +605,10 @@ class _NotificationMirroringSettingsPageState
     final statusAnnouncement = !_permissionGranted
         ? tr('Acesso às notificações desativado')
         : _windowsPaused == true
-            ? tr('Espelhamento pausado no Windows')
-            : (_enabled && _allowedPackages.isEmpty)
-                ? tr('Nenhum app permitido')
-                : tr('Acesso às notificações concedido');
+        ? tr('Espelhamento pausado no Windows')
+        : (_enabled && _allowedPackages.isEmpty)
+        ? tr('Nenhum app permitido')
+        : tr('Acesso às notificações concedido');
 
     return Scaffold(
       appBar: AppBar(
@@ -674,14 +646,16 @@ class _NotificationMirroringSettingsPageState
                   sliver: SliverList.list(
                     children: [
                       if (_refreshing) ...[
-                        const LinearProgressIndicator(
-                          key: Key('notification_mirror_refresh_progress'),
+                        LinearProgressIndicator(
+                          key: const Key(
+                            'notification_mirror_refresh_progress',
+                          ),
+                          semanticsLabel: tr('Carregando...'),
                         ),
                         const SizedBox(height: 12),
                       ],
                       AccessibleStatusRegion(
-                        announcement:
-                            _statusAnnouncement ?? statusAnnouncement,
+                        announcement: _statusAnnouncement ?? statusAnnouncement,
                         assertiveness: _statusAssertiveness,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -804,31 +778,29 @@ class _NotificationMirroringSettingsPageState
                               ),
                             )
                           : _searchQuery.trim().isNotEmpty
-                              ? SectionStateView(
-                                  key: const Key(
-                                    'notification_mirror_empty_search_state',
-                                  ),
-                                  kind: SectionStateKind.empty,
-                                  icon: Icons.search_off_rounded,
-                                  title: tr(
-                                    'Nenhum aplicativo corresponde à busca.',
-                                  ),
-                                  message: tr(
-                                    'Tente outro nome ou limpe o filtro de busca.',
-                                  ),
-                                  actionLabel: tr('Limpar busca'),
-                                  actionIcon: Icons.clear,
-                                  onAction: _clearSearch,
-                                )
-                              : SectionStateView(
-                                  key: const Key(
-                                    'notification_mirror_empty_allowed_state',
-                                  ),
-                                  kind: SectionStateKind.empty,
-                                  title: tr(
-                                    'Nenhum aplicativo permitido ainda.',
-                                  ),
-                                ),
+                          ? SectionStateView(
+                              key: const Key(
+                                'notification_mirror_empty_search_state',
+                              ),
+                              kind: SectionStateKind.empty,
+                              icon: Icons.search_off_rounded,
+                              title: tr(
+                                'Nenhum aplicativo corresponde à busca.',
+                              ),
+                              message: tr(
+                                'Tente outro nome ou limpe o filtro de busca.',
+                              ),
+                              actionLabel: tr('Limpar busca'),
+                              actionIcon: Icons.clear,
+                              onAction: _clearSearch,
+                            )
+                          : SectionStateView(
+                              key: const Key(
+                                'notification_mirror_empty_allowed_state',
+                              ),
+                              kind: SectionStateKind.empty,
+                              title: tr('Nenhum aplicativo permitido ainda.'),
+                            ),
                     ),
                   )
                 else
@@ -912,9 +884,7 @@ class _NotificationMirroringSettingsPageState
         app.appLabel,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
+        style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
       ),
       subtitle: hasDuplicateLabel
           ? Text(
@@ -969,7 +939,9 @@ class _AppMonogramAvatar extends StatelessWidget {
     final theme = Theme.of(context);
     final statusTheme = StatusTheme.of(context);
     final trimmed = label.trim();
-    final initial = trimmed.isEmpty ? '?' : trimmed.substring(0, 1).toUpperCase();
+    final initial = trimmed.isEmpty
+        ? '?'
+        : trimmed.substring(0, 1).toUpperCase();
 
     final palette = [
       statusTheme.accent,

@@ -20,7 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeRemoteInputClient extends CommandClient {
   _FakeRemoteInputClient({this.directoryItems = const []})
-      : super(baseUrl: 'https://test.deck');
+    : super(baseUrl: 'https://test.deck');
 
   final List<DirectoryBrowseItem> directoryItems;
 
@@ -63,11 +63,7 @@ class _FakeRemoteInputClient extends CommandClient {
       buttons: const [],
       isFolder: true,
     ),
-    DeckProfile(
-      id: 'secondary',
-      name: 'Secundário',
-      buttons: const [],
-    ),
+    DeckProfile(id: 'secondary', name: 'Secundário', buttons: const []),
   ];
 
   // 1x1 transparent PNG base64
@@ -133,136 +129,155 @@ void main() {
       expect(bestForegroundColor(const Color(0xFFFFB300)), Colors.black);
     });
 
-    test('ensureMinContrast raises low-contrast colors while preserving compliant ones', () {
-      const darkSurface = Color(0xFF1E1829);
-      const ametistaOutline = Color(0xFF352B45);
-      final raised = ensureMinContrast(
-        ametistaOutline,
-        darkSurface,
-        minRatio: kWcagMinNonTextContrast,
-      );
-      expect(
-        contrastRatio(raised, darkSurface),
-        greaterThanOrEqualTo(kWcagMinNonTextContrast),
-      );
-
-      // Already compliant color is returned unchanged.
-      const highContrast = Color(0xFFE0E0E0);
-      expect(
-        ensureMinContrast(
-          highContrast,
+    test(
+      'ensureMinContrast raises low-contrast colors while preserving compliant ones',
+      () {
+        const darkSurface = Color(0xFF1E1829);
+        const ametistaOutline = Color(0xFF352B45);
+        final raised = ensureMinContrast(
+          ametistaOutline,
           darkSurface,
           minRatio: kWcagMinNonTextContrast,
-        ),
-        highContrast,
-      );
-    });
+        );
+        expect(
+          contrastRatio(raised, darkSurface),
+          greaterThanOrEqualTo(kWcagMinNonTextContrast),
+        );
+
+        // Already compliant color is returned unchanged.
+        const highContrast = Color(0xFFE0E0E0);
+        expect(
+          ensureMinContrast(
+            highContrast,
+            darkSurface,
+            minRatio: kWcagMinNonTextContrast,
+          ),
+          highContrast,
+        );
+      },
+    );
   });
 
   group('WCAG 2.2 SC 1.4.3 — Theme presets primary/onPrimary contrast', () {
     for (final preset in kThemePresets) {
       for (final brightness in [Brightness.dark, Brightness.light]) {
-        test('${preset.id} (${brightness.name}) meets >= 4.5:1 primary/onPrimary', () {
-          final theme = buildAppTheme(
-            ThemeSettings(presetId: preset.id),
-            brightness,
-          );
-          final scheme = theme.colorScheme;
-          final ratio = contrastRatio(scheme.onPrimary, scheme.primary);
-          expect(
-            ratio,
-            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-            reason:
-                '${preset.id} ${brightness.name}: onPrimary ${scheme.onPrimary} '
-                'on primary ${scheme.primary} had ratio ${ratio.toStringAsFixed(2)}',
-          );
-
-          if (brightness == Brightness.light) {
-            final primaryOnSurface = contrastRatio(
-              scheme.primary,
-              scheme.surface,
+        test(
+          '${preset.id} (${brightness.name}) meets >= 4.5:1 primary/onPrimary',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
             );
+            final scheme = theme.colorScheme;
+            final ratio = contrastRatio(scheme.onPrimary, scheme.primary);
             expect(
-              primaryOnSurface,
+              ratio,
               greaterThanOrEqualTo(kWcagMinNormalTextContrast),
               reason:
-                  '${preset.id} light: primary ${scheme.primary} on surface '
-                  '${scheme.surface} had ratio ${primaryOnSurface.toStringAsFixed(2)}',
+                  '${preset.id} ${brightness.name}: onPrimary ${scheme.onPrimary} '
+                  'on primary ${scheme.primary} had ratio ${ratio.toStringAsFixed(2)}',
             );
-          }
-        });
+
+            if (brightness == Brightness.light) {
+              final primaryOnSurface = contrastRatio(
+                scheme.primary,
+                scheme.surface,
+              );
+              expect(
+                primaryOnSurface,
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} light: primary ${scheme.primary} on surface '
+                    '${scheme.surface} had ratio ${primaryOnSurface.toStringAsFixed(2)}',
+              );
+            }
+          },
+        );
       }
     }
 
     for (final choice in kAccentChoices) {
       final accent = choice.color;
       for (final brightness in [Brightness.dark, Brightness.light]) {
-        test('custom accent #${accent.toARGB32().toRadixString(16)} (${brightness.name}) meets >= 4.5:1', () {
-          final theme = buildAppTheme(
-            ThemeSettings(accent: accent),
-            brightness,
-          );
-          final scheme = theme.colorScheme;
-          expect(
-            contrastRatio(scheme.onPrimary, scheme.primary),
-            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-          );
-        });
+        test(
+          'custom accent #${accent.toARGB32().toRadixString(16)} (${brightness.name}) meets >= 4.5:1',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(accent: accent),
+              brightness,
+            );
+            final scheme = theme.colorScheme;
+            expect(
+              contrastRatio(scheme.onPrimary, scheme.primary),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
+          },
+        );
       }
     }
   });
 
   group('WCAG 2.2 SC 1.4.11 — outlineVariant and CardThemeData borders', () {
     for (final preset in kThemePresets) {
-      test('${preset.id} dark outlineVariant and card border meet >= 3.0:1', () {
-        final theme = buildAppTheme(
-          ThemeSettings(presetId: preset.id),
-          Brightness.dark,
-        );
-        final scheme = theme.colorScheme;
-        final cardShape = theme.cardTheme.shape! as RoundedRectangleBorder;
-        final cardBorder = cardShape.side.color;
+      test(
+        '${preset.id} dark outlineVariant and card border meet >= 3.0:1',
+        () {
+          final theme = buildAppTheme(
+            ThemeSettings(presetId: preset.id),
+            Brightness.dark,
+          );
+          final scheme = theme.colorScheme;
+          final cardShape = theme.cardTheme.shape! as RoundedRectangleBorder;
+          final cardBorder = cardShape.side.color;
 
-        for (final surface in [preset.background, preset.surface, preset.tile]) {
-          expect(
-            contrastRatio(scheme.outlineVariant, surface),
-            greaterThanOrEqualTo(kWcagMinNonTextContrast),
-            reason: '${preset.id} dark outlineVariant vs $surface',
-          );
-          expect(
-            contrastRatio(cardBorder, surface),
-            greaterThanOrEqualTo(kWcagMinNonTextContrast),
-            reason: '${preset.id} dark cardBorder vs $surface',
-          );
-        }
-      });
+          for (final surface in [
+            preset.background,
+            preset.surface,
+            preset.tile,
+          ]) {
+            expect(
+              contrastRatio(scheme.outlineVariant, surface),
+              greaterThanOrEqualTo(kWcagMinNonTextContrast),
+              reason: '${preset.id} dark outlineVariant vs $surface',
+            );
+            expect(
+              contrastRatio(cardBorder, surface),
+              greaterThanOrEqualTo(kWcagMinNonTextContrast),
+              reason: '${preset.id} dark cardBorder vs $surface',
+            );
+          }
+        },
+      );
 
-      test('${preset.id} light outlineVariant and card border meet >= 3.0:1', () {
-        final theme = buildAppTheme(
-          ThemeSettings(presetId: preset.id),
-          Brightness.light,
-        );
-        final scheme = theme.colorScheme;
-        final cardShape = theme.cardTheme.shape! as RoundedRectangleBorder;
-        final cardBorder = cardShape.side.color;
+      test(
+        '${preset.id} light outlineVariant and card border meet >= 3.0:1',
+        () {
+          final theme = buildAppTheme(
+            ThemeSettings(presetId: preset.id),
+            Brightness.light,
+          );
+          final scheme = theme.colorScheme;
+          final cardShape = theme.cardTheme.shape! as RoundedRectangleBorder;
+          final cardBorder = cardShape.side.color;
 
-        for (final surface in [
-          scheme.surface,
-          scheme.surfaceContainerLow,
-          scheme.surfaceContainerHighest,
-        ]) {
-          expect(
-            contrastRatio(scheme.outlineVariant, surface),
-            greaterThanOrEqualTo(kWcagMinNonTextContrast),
-            reason: '${preset.id} light outlineVariant vs $surface',
-          );
-          expect(
-            contrastRatio(cardBorder, surface),
-            greaterThanOrEqualTo(kWcagMinNonTextContrast),
-            reason: '${preset.id} light cardBorder vs $surface',
-          );
-        }
-      });
+          for (final surface in [
+            scheme.surface,
+            scheme.surfaceContainerLow,
+            scheme.surfaceContainerHighest,
+          ]) {
+            expect(
+              contrastRatio(scheme.outlineVariant, surface),
+              greaterThanOrEqualTo(kWcagMinNonTextContrast),
+              reason: '${preset.id} light outlineVariant vs $surface',
+            );
+            expect(
+              contrastRatio(cardBorder, surface),
+              greaterThanOrEqualTo(kWcagMinNonTextContrast),
+              reason: '${preset.id} light cardBorder vs $surface',
+            );
+          }
+        },
+      );
     }
   });
 
@@ -432,7 +447,9 @@ void main() {
           if (kbToggle.evaluate().isNotEmpty) {
             await tester.tap(kbToggle.first);
             await tester.pumpAndSettle();
-            final textFields = tester.widgetList<TextField>(find.byType(TextField));
+            final textFields = tester.widgetList<TextField>(
+              find.byType(TextField),
+            );
             for (final tf in textFields) {
               final hint = tf.decoration?.hintStyle?.color;
               if (hint != null) {
@@ -461,83 +478,87 @@ void main() {
   group('WCAG 2.2 — StatusTheme across all 6 presets (light & dark)', () {
     for (final preset in kThemePresets) {
       for (final brightness in [Brightness.dark, Brightness.light]) {
-        test('${preset.id} (${brightness.name}) StatusTheme tokens meet WCAG AA', () {
-          final theme = buildAppTheme(
-            ThemeSettings(presetId: preset.id),
-            brightness,
-          );
-          final status = theme.extension<StatusTheme>();
-          expect(status, isNotNull);
+        test(
+          '${preset.id} (${brightness.name}) StatusTheme tokens meet WCAG AA',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final status = theme.extension<StatusTheme>();
+            expect(status, isNotNull);
 
-          final scheme = theme.colorScheme;
-          final surfaces = brightness == Brightness.dark
-              ? [preset.background, preset.surface, preset.tile]
-              : [
-                  scheme.surface,
-                  scheme.surfaceContainerLow,
-                  scheme.surfaceContainerHighest,
-                ];
+            final scheme = theme.colorScheme;
+            final surfaces = brightness == Brightness.dark
+                ? [preset.background, preset.surface, preset.tile]
+                : [
+                    scheme.surface,
+                    scheme.surfaceContainerLow,
+                    scheme.surfaceContainerHighest,
+                  ];
 
-          final textTokens = <String, Color>{
-            'success': status!.success,
-            'warning': status.warning,
-            'error': status.error,
-            'info': status.info,
-            'accent': status.accent,
-            'neutral': status.neutral,
-            'mutedText': status.mutedText,
-          };
+            final textTokens = <String, Color>{
+              'success': status!.success,
+              'warning': status.warning,
+              'error': status.error,
+              'info': status.info,
+              'accent': status.accent,
+              'neutral': status.neutral,
+              'mutedText': status.mutedText,
+            };
 
-          for (final surface in surfaces) {
-            for (final entry in textTokens.entries) {
-              final ratio = contrastRatio(entry.value, surface);
+            for (final surface in surfaces) {
+              for (final entry in textTokens.entries) {
+                final ratio = contrastRatio(entry.value, surface);
+                expect(
+                  ratio,
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                  reason:
+                      '${preset.id} ${brightness.name} StatusTheme.${entry.key} '
+                      '(${entry.value}) vs $surface had ratio ${ratio.toStringAsFixed(2)}',
+                );
+              }
+
+              final borderRatio = contrastRatio(status.mutedBorder, surface);
               expect(
-                ratio,
-                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                borderRatio,
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
                 reason:
-                    '${preset.id} ${brightness.name} StatusTheme.${entry.key} '
-                    '(${entry.value}) vs $surface had ratio ${ratio.toStringAsFixed(2)}',
+                    '${preset.id} ${brightness.name} StatusTheme.mutedBorder '
+                    '(${status.mutedBorder}) vs $surface had ratio ${borderRatio.toStringAsFixed(2)}',
               );
             }
-
-            final borderRatio = contrastRatio(status.mutedBorder, surface);
-            expect(
-              borderRatio,
-              greaterThanOrEqualTo(kWcagMinNonTextContrast),
-              reason:
-                  '${preset.id} ${brightness.name} StatusTheme.mutedBorder '
-                  '(${status.mutedBorder}) vs $surface had ratio ${borderRatio.toStringAsFixed(2)}',
-            );
-          }
-        });
+          },
+        );
       }
     }
 
-    testWidgets('StatusTheme.of(context) falls back safely on bare MaterialApp', (
-      tester,
-    ) async {
-      late StatusTheme resolved;
-      late ColorScheme scheme;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) {
-              resolved = StatusTheme.of(context);
-              scheme = Theme.of(context).colorScheme;
-              return const SizedBox.shrink();
-            },
+    testWidgets(
+      'StatusTheme.of(context) falls back safely on bare MaterialApp',
+      (tester) async {
+        late StatusTheme resolved;
+        late ColorScheme scheme;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) {
+                resolved = StatusTheme.of(context);
+                scheme = Theme.of(context).colorScheme;
+                return const SizedBox.shrink();
+              },
+            ),
           ),
-        ),
-      );
-      expect(
-        contrastRatio(resolved.success, scheme.surface),
-        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-      );
-      expect(
-        contrastRatio(resolved.mutedBorder, scheme.surface),
-        greaterThanOrEqualTo(kWcagMinNonTextContrast),
-      );
-    });
+        );
+        expect(
+          contrastRatio(resolved.success, scheme.surface),
+          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+        );
+        expect(
+          contrastRatio(resolved.mutedBorder, scheme.surface),
+          greaterThanOrEqualTo(kWcagMinNonTextContrast),
+        );
+      },
+    );
   });
 
   group('WCAG 2.2 — CommandColors across all 6 presets (light & dark)', () {
@@ -697,31 +718,37 @@ void main() {
     }
   });
 
-  group('WCAG 2.2 — thermalColor & StatusLatencyBadge across all 6 presets', () {
-    for (final preset in kThemePresets) {
-      for (final brightness in [Brightness.dark, Brightness.light]) {
-        test('thermalColor meets >= 4.5:1 in ${preset.id} (${brightness.name})', () {
-          final theme = buildAppTheme(
-            ThemeSettings(presetId: preset.id),
-            brightness,
-          );
-          final status = theme.extension<StatusTheme>()!;
-          final surface = theme.colorScheme.surface;
+  group(
+    'WCAG 2.2 — thermalColor & StatusLatencyBadge across all 6 presets',
+    () {
+      for (final preset in kThemePresets) {
+        for (final brightness in [Brightness.dark, Brightness.light]) {
+          test(
+            'thermalColor meets >= 4.5:1 in ${preset.id} (${brightness.name})',
+            () {
+              final theme = buildAppTheme(
+                ThemeSettings(presetId: preset.id),
+                brightness,
+              );
+              final status = theme.extension<StatusTheme>()!;
+              final surface = theme.colorScheme.surface;
 
-          for (final temp in [null, 55.0, 75.0, 90.0]) {
-            final color = thermalColor(temp, status);
-            expect(
-              contrastRatio(color, surface),
-              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-              reason:
-                  '${preset.id} ${brightness.name} thermalColor($temp) '
-                  'vs $surface',
-            );
-          }
-        });
+              for (final temp in [null, 55.0, 75.0, 90.0]) {
+                final color = thermalColor(temp, status);
+                expect(
+                  contrastRatio(color, surface),
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                  reason:
+                      '${preset.id} ${brightness.name} thermalColor($temp) '
+                      'vs $surface',
+                );
+              }
+            },
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   group('WCAG 2.2 — RemoteFileManagerPage light & dark contrast', () {
     for (final brightness in [Brightness.light, Brightness.dark]) {
@@ -909,8 +936,9 @@ void main() {
               expect(iconWidget.color, resolved.icon);
 
               final textFinder = find.text('Status message');
-              final inheritedColor =
-                  DefaultTextStyle.of(tester.element(textFinder)).style.color;
+              final inheritedColor = DefaultTextStyle.of(
+                tester.element(textFinder),
+              ).style.color;
               expect(inheritedColor, resolved.text);
             }
           },
@@ -1024,128 +1052,178 @@ void main() {
     }
   });
 
-  group('Static regression — no dark-mode pastel hex literals or raw status swatches outside core/theme', () {
-    test('lib/ outside lib/core/theme/ contains 0 forbidden pastel hex literals', () {
-      final libDir = Directory('lib');
-      expect(libDir.existsSync(), isTrue);
+  group(
+    'Static regression — no dark-mode pastel hex literals or raw status swatches outside core/theme',
+    () {
+      test(
+        'lib/ outside lib/core/theme/ contains 0 forbidden pastel hex literals',
+        () {
+          final libDir = Directory('lib');
+          expect(libDir.existsSync(), isTrue);
 
-      final forbidden = RegExp(
-        r'0x[0-9a-fA-F]{2}(34D5A0|F87171|A78BFA|F0B65F|FBBF24|10B981|F59E0B|EF4444|2E9E6B)',
-        caseSensitive: false,
-      );
+          final forbidden = RegExp(
+            r'0x[0-9a-fA-F]{2}(34D5A0|F87171|A78BFA|F0B65F|FBBF24|10B981|F59E0B|EF4444|2E9E6B)',
+            caseSensitive: false,
+          );
 
-      final violations = <String>[];
-      for (final entity in libDir.listSync(recursive: true)) {
-        if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        final normalized = entity.path.replaceAll('\\', '/');
-        if (normalized.contains('lib/core/theme/')) continue;
+          final violations = <String>[];
+          for (final entity in libDir.listSync(recursive: true)) {
+            if (entity is! File || !entity.path.endsWith('.dart')) continue;
+            final normalized = entity.path.replaceAll('\\', '/');
+            if (normalized.contains('lib/core/theme/')) continue;
 
-        final lines = entity.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          if (forbidden.hasMatch(lines[i])) {
-            violations.add('$normalized:${i + 1}: ${lines[i].trim()}');
+            final lines = entity.readAsLinesSync();
+            for (var i = 0; i < lines.length; i++) {
+              if (forbidden.hasMatch(lines[i])) {
+                violations.add('$normalized:${i + 1}: ${lines[i].trim()}');
+              }
+            }
           }
-        }
-      }
 
-      expect(
-        violations,
-        isEmpty,
-        reason:
-            'Found hardcoded status/pastel hex literals outside lib/core/theme/:\n'
-            '${violations.join('\n')}',
-      );
-    });
-
-    test('lib/ outside lib/core/theme/ and color pickers contains 0 raw Material status swatches', () {
-      final libDir = Directory('lib');
-      expect(libDir.existsSync(), isTrue);
-
-      // Bans raw Material status swatches (including .shadeN), while allowing
-      // indexed user-selectable deck tile swatch palettes like Colors.red[900]!.
-      final rawStatusSwatch = RegExp(
-        r'\bColors\.(green|amber|orange|red|blueGrey|grey)\b(?!\[)',
+          expect(
+            violations,
+            isEmpty,
+            reason:
+                'Found hardcoded status/pastel hex literals outside lib/core/theme/:\n'
+                '${violations.join('\n')}',
+          );
+        },
       );
 
-      final violations = <String>[];
-      for (final entity in libDir.listSync(recursive: true)) {
-        if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        final normalized = entity.path.replaceAll('\\', '/');
-        if (normalized.contains('lib/core/theme/')) continue;
+      test(
+        'lib/ outside lib/core/theme/ and color pickers contains 0 raw Material status swatches',
+        () {
+          final libDir = Directory('lib');
+          expect(libDir.existsSync(), isTrue);
 
-        final lines = entity.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          final line = lines[i];
-          if (line.trimLeft().startsWith('//')) continue;
-          if (rawStatusSwatch.hasMatch(line)) {
-            violations.add('$normalized:${i + 1}: ${line.trim()}');
+          // Bans raw Material status swatches (including .shadeN), while allowing
+          // indexed user-selectable deck tile swatch palettes like Colors.red[900]!.
+          final rawStatusSwatch = RegExp(
+            r'\bColors\.(green|amber|orange|red|blueGrey|grey)\b(?!\[)',
+          );
+
+          final violations = <String>[];
+          for (final entity in libDir.listSync(recursive: true)) {
+            if (entity is! File || !entity.path.endsWith('.dart')) continue;
+            final normalized = entity.path.replaceAll('\\', '/');
+            if (normalized.contains('lib/core/theme/')) continue;
+
+            final lines = entity.readAsLinesSync();
+            for (var i = 0; i < lines.length; i++) {
+              final line = lines[i];
+              if (line.trimLeft().startsWith('//')) continue;
+              if (rawStatusSwatch.hasMatch(line)) {
+                violations.add('$normalized:${i + 1}: ${line.trim()}');
+              }
+            }
           }
-        }
-      }
 
-      expect(
-        violations,
-        isEmpty,
-        reason:
-            'Found raw Material status swatches outside lib/core/theme/ '
-            '(use StatusTheme.of(context) or StatusBanner instead):\n'
-            '${violations.join('\n')}',
+          expect(
+            violations,
+            isEmpty,
+            reason:
+                'Found raw Material status swatches outside lib/core/theme/ '
+                '(use StatusTheme.of(context) or StatusBanner instead):\n'
+                '${violations.join('\n')}',
+          );
+        },
       );
-    });
-  });
+    },
+  );
 
   group('WCAG 2.2 SC 1.4.3 — AccessibleBadge & CommandColors.onTintedPrimary', () {
     for (final preset in kThemePresets) {
       for (final brightness in [Brightness.light, Brightness.dark]) {
-        test('${preset.id} (${brightness.name}) primary & status badges >= 4.5:1 on all containers', () {
-          final theme = buildAppTheme(
-            ThemeSettings(presetId: preset.id),
-            brightness,
-          );
-          final scheme = theme.colorScheme;
-          final status = theme.extension<StatusTheme>() ??
-              StatusTheme.fromScheme(scheme);
-          final surfaces = [
-            scheme.surfaceContainerLow,
-            scheme.surfaceContainer,
-            scheme.surfaceContainerHigh,
-            scheme.surfaceContainerHighest,
-          ];
+        test(
+          '${preset.id} (${brightness.name}) primary & status badges >= 4.5:1 on all containers',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final scheme = theme.colorScheme;
+            final status =
+                theme.extension<StatusTheme>() ??
+                StatusTheme.fromScheme(scheme);
+            final surfaces = [
+              scheme.surfaceContainerLow,
+              scheme.surfaceContainer,
+              scheme.surfaceContainerHigh,
+              scheme.surfaceContainerHighest,
+            ];
 
-          for (final tintAlpha in const [0.14, 0.20]) {
-            for (final surface in surfaces) {
-              final primaryBg = Color.alphaBlend(
-                scheme.primary.withValues(alpha: tintAlpha),
-                surface,
-              );
-              final primaryFg = CommandColors.onTintedPrimary(
-                scheme,
-                surfaceColor: surface,
-                tintAlpha: tintAlpha,
-              );
-              final primaryRatio = contrastRatio(primaryFg, primaryBg);
-              expect(
-                primaryRatio,
-                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-                reason:
-                    '${preset.id} ${brightness.name} alpha=$tintAlpha primaryFg '
-                    'had ratio ${primaryRatio.toStringAsFixed(2)}',
-              );
-
-              for (final token in [
-                status.success,
-                status.warning,
-                status.error,
-                status.info,
-                status.neutral,
-              ]) {
-                final bg = Color.alphaBlend(
-                  token.withValues(alpha: tintAlpha),
+            for (final tintAlpha in const [0.14, 0.20]) {
+              for (final surface in surfaces) {
+                final primaryBg = Color.alphaBlend(
+                  scheme.primary.withValues(alpha: tintAlpha),
                   surface,
                 );
-                final fg = StatusTheme.onTintedSurface(
-                  token,
+                final primaryFg = CommandColors.onTintedPrimary(
+                  scheme,
+                  surfaceColor: surface,
+                  tintAlpha: tintAlpha,
+                );
+                final primaryRatio = contrastRatio(primaryFg, primaryBg);
+                expect(
+                  primaryRatio,
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                  reason:
+                      '${preset.id} ${brightness.name} alpha=$tintAlpha primaryFg '
+                      'had ratio ${primaryRatio.toStringAsFixed(2)}',
+                );
+
+                for (final token in [
+                  status.success,
+                  status.warning,
+                  status.error,
+                  status.info,
+                  status.neutral,
+                ]) {
+                  final bg = Color.alphaBlend(
+                    token.withValues(alpha: tintAlpha),
+                    surface,
+                  );
+                  final fg = StatusTheme.onTintedSurface(
+                    token,
+                    surface,
+                    tintAlpha: tintAlpha,
+                  );
+                  expect(
+                    contrastRatio(fg, bg),
+                    greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                  );
+                }
+              }
+            }
+          },
+        );
+      }
+    }
+
+    for (final choice in kAccentChoices) {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        test(
+          'accent #${choice.color.toARGB32().toRadixString(16)} (${brightness.name}) onTintedPrimary >= 4.5:1',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(accent: choice.color),
+              brightness,
+            );
+            final scheme = theme.colorScheme;
+            for (final tintAlpha in const [0.14, 0.20]) {
+              for (final surface in [
+                scheme.surfaceContainerLow,
+                scheme.surfaceContainer,
+                scheme.surfaceContainerHigh,
+                scheme.surfaceContainerHighest,
+              ]) {
+                final bg = Color.alphaBlend(
+                  scheme.primary.withValues(alpha: tintAlpha),
                   surface,
+                );
+                final fg = CommandColors.onTintedPrimary(
+                  scheme,
+                  surfaceColor: surface,
                   tintAlpha: tintAlpha,
                 );
                 expect(
@@ -1154,471 +1232,570 @@ void main() {
                 );
               }
             }
-          }
-        });
+          },
+        );
+      }
+    }
+
+    testWidgets(
+      'AccessibleBadge renders >= 4.5:1 in Light Theme and bare MaterialApp',
+      (tester) async {
+        final lightTheme = buildAppTheme(
+          const ThemeSettings(presetId: 'ametista'),
+          Brightness.light,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AccessibleBadge(
+                  label: 'Ativo',
+                  tintColor: Theme.of(context).colorScheme.primary,
+                  usePrimaryToken: true,
+                  tintAlpha: 0.20,
+                ),
+              ),
+            ),
+          ),
+        );
+        final container = tester.widget<Container>(
+          find
+              .descendant(
+                of: find.byType(AccessibleBadge),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final text = tester.widget<Text>(find.text('Ativo'));
+        final bg = (container.decoration! as BoxDecoration).color!;
+        final fg = text.style!.color!;
+        expect(
+          contrastRatio(fg, bg),
+          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+        );
+
+        // Bare MaterialApp without custom ThemeExtensions must also work safely.
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: AccessibleBadge(
+                label: 'Fallback',
+                tintColor: Color(0xFF6750A4),
+                usePrimaryToken: true,
+              ),
+            ),
+          ),
+        );
+        expect(find.text('Fallback'), findsOneWidget);
+      },
+    );
+  });
+
+  group('WCAG 2.2 — CommandColors dark-scrim tokens across all presets & accents', () {
+    void verifyOnScrimTokens(CommandColors colors, String label) {
+      final worstScrim = Color.alphaBlend(colors.scrim, Colors.white);
+      final tokens = <String, Color>{
+        'onScrimPrimary': colors.onScrimPrimary,
+        'onScrimSuccess': colors.onScrimSuccess,
+        'onScrimWarning': colors.onScrimWarning,
+        'onScrimDanger': colors.onScrimDanger,
+      };
+      for (final entry in tokens.entries) {
+        final token = entry.value;
+        final onMedia = contrastRatio(token, colors.mediaCanvas);
+        final onScrim = contrastRatio(token, worstScrim);
+        final onTinted = contrastRatio(
+          token,
+          Color.alphaBlend(token.withValues(alpha: 0.30), colors.mediaCanvas),
+        );
+        expect(
+          onMedia,
+          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          reason:
+              '$label ${entry.key} vs mediaCanvas: ${onMedia.toStringAsFixed(2)}',
+        );
+        expect(
+          onScrim,
+          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          reason:
+              '$label ${entry.key} vs worstScrim: ${onScrim.toStringAsFixed(2)}',
+        );
+        expect(
+          onTinted,
+          greaterThanOrEqualTo(kWcagMinNonTextContrast),
+          reason:
+              '$label ${entry.key} vs tinted dark pill: ${onTinted.toStringAsFixed(2)}',
+        );
+      }
+    }
+
+    for (final preset in kThemePresets) {
+      for (final brightness in [Brightness.dark, Brightness.light]) {
+        test(
+          '${preset.id} (${brightness.name}) onScrim* tokens meet >= 4.5:1 text & >= 3.0:1 active pill',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final colors = theme.extension<CommandColors>()!;
+            verifyOnScrimTokens(colors, '${preset.id} ${brightness.name}');
+          },
+        );
       }
     }
 
     for (final choice in kAccentChoices) {
-      for (final brightness in [Brightness.light, Brightness.dark]) {
-        test('accent #${choice.color.toARGB32().toRadixString(16)} (${brightness.name}) onTintedPrimary >= 4.5:1', () {
-          final theme = buildAppTheme(
-            ThemeSettings(accent: choice.color),
-            brightness,
-          );
-          final scheme = theme.colorScheme;
-          for (final tintAlpha in const [0.14, 0.20]) {
-            for (final surface in [
-              scheme.surfaceContainerLow,
-              scheme.surfaceContainer,
-              scheme.surfaceContainerHigh,
-              scheme.surfaceContainerHighest,
-            ]) {
-              final bg = Color.alphaBlend(
-                scheme.primary.withValues(alpha: tintAlpha),
-                surface,
-              );
-              final fg = CommandColors.onTintedPrimary(
-                scheme,
-                surfaceColor: surface,
-                tintAlpha: tintAlpha,
-              );
-              expect(
-                contrastRatio(fg, bg),
-                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-              );
-            }
-          }
-        });
+      for (final brightness in [Brightness.dark, Brightness.light]) {
+        test(
+          'accent ${choice.ptName} (${brightness.name}) onScrim* tokens meet WCAG AA',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(accent: choice.color),
+              brightness,
+            );
+            final colors = theme.extension<CommandColors>()!;
+            verifyOnScrimTokens(
+              colors,
+              'accent ${choice.ptName} ${brightness.name}',
+            );
+          },
+        );
       }
     }
-
-    testWidgets('AccessibleBadge renders >= 4.5:1 in Light Theme and bare MaterialApp', (tester) async {
-      final lightTheme = buildAppTheme(
-        const ThemeSettings(presetId: 'ametista'),
-        Brightness.light,
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: lightTheme,
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => AccessibleBadge(
-                label: 'Ativo',
-                tintColor: Theme.of(context).colorScheme.primary,
-                usePrimaryToken: true,
-                tintAlpha: 0.20,
-              ),
-            ),
-          ),
-        ),
-      );
-      final container = tester.widget<Container>(
-        find.descendant(
-          of: find.byType(AccessibleBadge),
-          matching: find.byType(Container),
-        ).first,
-      );
-      final text = tester.widget<Text>(find.text('Ativo'));
-      final bg = (container.decoration! as BoxDecoration).color!;
-      final fg = text.style!.color!;
-      expect(
-        contrastRatio(fg, bg),
-        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-      );
-
-      // Bare MaterialApp without custom ThemeExtensions must also work safely.
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: AccessibleBadge(
-              label: 'Fallback',
-              tintColor: Color(0xFF6750A4),
-              usePrimaryToken: true,
-            ),
-          ),
-        ),
-      );
-      expect(find.text('Fallback'), findsOneWidget);
-    });
   });
 
   group('WCAG 2.2 SC 1.4.3 / 1.4.11 — CommandColors dark-scrim semantic tokens', () {
     for (final preset in kThemePresets) {
       for (final brightness in [Brightness.light, Brightness.dark]) {
-        test('${preset.id} (${brightness.name}) onScrim* tokens >= 4.5:1 over mediaCanvas, scrim, @0.2 and @0.3 fills', () {
-          final theme = buildAppTheme(
-            ThemeSettings(presetId: preset.id),
-            brightness,
-          );
-          final colors = theme.extension<CommandColors>()!;
-          final scrimOnMedia = Color.alphaBlend(colors.scrim, colors.mediaCanvas);
-
-          final tokens = <String, Color>{
-            'onScrimPrimary': colors.onScrimPrimary,
-            'onScrimSuccess': colors.onScrimSuccess,
-            'onScrimWarning': colors.onScrimWarning,
-            'onScrimDanger': colors.onScrimDanger,
-          };
-
-          for (final entry in tokens.entries) {
-            final token = entry.value;
-            final onCanvas = contrastRatio(token, colors.mediaCanvas);
-            expect(
-              onCanvas,
-              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-              reason: '${preset.id} ${brightness.name} ${entry.key} on mediaCanvas '
-                  'had ratio ${onCanvas.toStringAsFixed(2)}',
+        test(
+          '${preset.id} (${brightness.name}) onScrim* tokens >= 4.5:1 over mediaCanvas, scrim, @0.2 and @0.3 fills',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final colors = theme.extension<CommandColors>()!;
+            final scrimOnMedia = Color.alphaBlend(
+              colors.scrim,
+              colors.mediaCanvas,
             );
 
-            final onScrim = contrastRatio(token, scrimOnMedia);
-            expect(
-              onScrim,
-              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-              reason: '${preset.id} ${brightness.name} ${entry.key} on scrim '
-                  'had ratio ${onScrim.toStringAsFixed(2)}',
-            );
+            final tokens = <String, Color>{
+              'onScrimPrimary': colors.onScrimPrimary,
+              'onScrimSuccess': colors.onScrimSuccess,
+              'onScrimWarning': colors.onScrimWarning,
+              'onScrimDanger': colors.onScrimDanger,
+            };
 
-            for (final alpha in const [0.2, 0.3]) {
-              final tintedBg = Color.alphaBlend(
-                token.withValues(alpha: alpha),
-                colors.mediaCanvas,
-              );
-              final ratio = contrastRatio(token, tintedBg);
+            for (final entry in tokens.entries) {
+              final token = entry.value;
+              final onCanvas = contrastRatio(token, colors.mediaCanvas);
               expect(
-                ratio,
+                onCanvas,
                 greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-                reason: '${preset.id} ${brightness.name} ${entry.key}@$alpha '
-                    'had ratio ${ratio.toStringAsFixed(2)}',
+                reason:
+                    '${preset.id} ${brightness.name} ${entry.key} on mediaCanvas '
+                    'had ratio ${onCanvas.toStringAsFixed(2)}',
               );
+
+              final onScrim = contrastRatio(token, scrimOnMedia);
+              expect(
+                onScrim,
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} ${entry.key} on scrim '
+                    'had ratio ${onScrim.toStringAsFixed(2)}',
+              );
+
+              for (final alpha in const [0.2, 0.3]) {
+                final tintedBg = Color.alphaBlend(
+                  token.withValues(alpha: alpha),
+                  colors.mediaCanvas,
+                );
+                final ratio = contrastRatio(token, tintedBg);
+                expect(
+                  ratio,
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                  reason:
+                      '${preset.id} ${brightness.name} ${entry.key}@$alpha '
+                      'had ratio ${ratio.toStringAsFixed(2)}',
+                );
+              }
             }
-          }
-        });
+          },
+        );
       }
     }
 
     for (final choice in kAccentChoices) {
       for (final brightness in [Brightness.light, Brightness.dark]) {
-        test('accent #${choice.color.toARGB32().toRadixString(16)} (${brightness.name}) onScrimPrimary >= 4.5:1 on black scrims', () {
-          final theme = buildAppTheme(
-            ThemeSettings(accent: choice.color),
-            brightness,
-          );
-          final colors = theme.extension<CommandColors>()!;
-          final scrimOnMedia = Color.alphaBlend(colors.scrim, colors.mediaCanvas);
-
-          expect(
-            contrastRatio(colors.onScrimPrimary, colors.mediaCanvas),
-            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-          );
-          expect(
-            contrastRatio(colors.onScrimPrimary, scrimOnMedia),
-            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-          );
-          for (final alpha in const [0.2, 0.3]) {
-            final tintedBg = Color.alphaBlend(
-              colors.onScrimPrimary.withValues(alpha: alpha),
+        test(
+          'accent #${choice.color.toARGB32().toRadixString(16)} (${brightness.name}) onScrimPrimary >= 4.5:1 on black scrims',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(accent: choice.color),
+              brightness,
+            );
+            final colors = theme.extension<CommandColors>()!;
+            final scrimOnMedia = Color.alphaBlend(
+              colors.scrim,
               colors.mediaCanvas,
             );
-            final ratio = contrastRatio(colors.onScrimPrimary, tintedBg);
+
             expect(
-              ratio,
+              contrastRatio(colors.onScrimPrimary, colors.mediaCanvas),
               greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-              reason: 'accent #${choice.color.toARGB32().toRadixString(16)} '
-                  '${brightness.name} onScrimPrimary@$alpha had ratio '
-                  '${ratio.toStringAsFixed(2)}',
             );
-          }
-        });
+            expect(
+              contrastRatio(colors.onScrimPrimary, scrimOnMedia),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
+            for (final alpha in const [0.2, 0.3]) {
+              final tintedBg = Color.alphaBlend(
+                colors.onScrimPrimary.withValues(alpha: alpha),
+                colors.mediaCanvas,
+              );
+              final ratio = contrastRatio(colors.onScrimPrimary, tintedBg);
+              expect(
+                ratio,
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    'accent #${choice.color.toARGB32().toRadixString(16)} '
+                    '${brightness.name} onScrimPrimary@$alpha had ratio '
+                    '${ratio.toStringAsFixed(2)}',
+              );
+            }
+          },
+        );
       }
     }
 
-    test('CommandColors.darkDefault, copyWith, lerp, and fromScheme preserve compliant dark-scrim tokens', () {
-      const def = CommandColors.darkDefault;
-      for (final token in [
-        def.onScrimPrimary,
-        def.onScrimSuccess,
-        def.onScrimWarning,
-        def.onScrimDanger,
-      ]) {
-        final bg = Color.alphaBlend(token.withValues(alpha: 0.3), def.mediaCanvas);
-        expect(
-          contrastRatio(token, bg),
-          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-        );
-      }
-
-      final lightFallback = CommandColors.fromScheme(const ColorScheme.light());
-      final darkFallback = CommandColors.fromScheme(const ColorScheme.dark());
-      for (final fallback in [lightFallback, darkFallback]) {
+    test(
+      'CommandColors.darkDefault, copyWith, lerp, and fromScheme preserve compliant dark-scrim tokens',
+      () {
+        const def = CommandColors.darkDefault;
         for (final token in [
-          fallback.onScrimPrimary,
-          fallback.onScrimSuccess,
-          fallback.onScrimWarning,
-          fallback.onScrimDanger,
+          def.onScrimPrimary,
+          def.onScrimSuccess,
+          def.onScrimWarning,
+          def.onScrimDanger,
         ]) {
           final bg = Color.alphaBlend(
             token.withValues(alpha: 0.3),
-            fallback.mediaCanvas,
+            def.mediaCanvas,
           );
           expect(
             contrastRatio(token, bg),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
         }
-      }
 
-      final copied = def.copyWith(
-        onScrimPrimary: const Color(0xFF93C5FD),
-        onScrimSuccess: const Color(0xFF6EE7B7),
-        onScrimWarning: const Color(0xFFFDE68A),
-        onScrimDanger: const Color(0xFFFCA5A5),
-      );
-      expect(copied.onScrimPrimary, const Color(0xFF93C5FD));
-      expect(copied.onScrimSuccess, const Color(0xFF6EE7B7));
-      expect(copied.onScrimWarning, const Color(0xFFFDE68A));
-      expect(copied.onScrimDanger, const Color(0xFFFCA5A5));
-
-      final mid = def.lerp(copied, 0.5);
-      expect(mid.onScrimPrimary, Color.lerp(def.onScrimPrimary, copied.onScrimPrimary, 0.5));
-      expect(mid.onScrimSuccess, Color.lerp(def.onScrimSuccess, copied.onScrimSuccess, 0.5));
-      expect(mid.onScrimWarning, Color.lerp(def.onScrimWarning, copied.onScrimWarning, 0.5));
-      expect(mid.onScrimDanger, Color.lerp(def.onScrimDanger, copied.onScrimDanger, 0.5));
-    });
-
-    for (final brightness in [Brightness.light, Brightness.dark]) {
-      testWidgets('DesktopFullScreenTopBar and StatusBanner meet WCAG AA on mediaCanvas (${brightness.name})', (tester) async {
-        final theme = buildAppTheme(
-          const ThemeSettings(presetId: 'ametista'),
-          brightness,
+        final lightFallback = CommandColors.fromScheme(
+          const ColorScheme.light(),
         );
-        final colors = theme.extension<CommandColors>()!;
-        final streamController = DesktopStreamController();
-        final viewportController = LiveScreenViewportController();
-        addTearDown(streamController.dispose);
-        addTearDown(viewportController.dispose);
-        streamController.setStreamStateForTesting(isPlaying: true, fps: 60);
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              backgroundColor: colors.mediaCanvas,
-              body: Stack(
-                children: [
-                  DesktopFullScreenTopBar(
-                    controller: streamController,
-                    viewportController: viewportController,
-                    showKeyboardPanel: true,
-                    interactionMode: DesktopFullScreenInteractionMode.mouse,
-                    isDragLocked: true,
-                    displays: const [],
-                    selectedDisplayId: null,
-                    onBack: () {},
-                    onToggleKeyboard: () {},
-                    onCycleMode: () {},
-                    onToggleDragLock: () {},
-                    onSelectDisplay: (_) {},
-                    onSelectPreset: (_) {},
-                    onTogglePlayback: () {},
-                  ),
-                  const DesktopFullScreenStatusBanner(
-                    message: 'Sessão bloqueada',
-                    isError: true,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-        await tester.pump();
-
-        // FPS pill text & border over scrim on mediaCanvas
-        final fpsText = tester.widget<Text>(find.text('60 FPS'));
-        final scrimBg = Color.alphaBlend(colors.scrim, colors.mediaCanvas);
-        expect(fpsText.style?.color, colors.onScrimSuccess);
-        expect(
-          contrastRatio(fpsText.style!.color!, scrimBg),
-          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-        );
-
-        // Active keyboard, mode, and drag-lock toggle icons over their @0.3 tinted fills
-        for (final keyName in const [
-          'desktop_keyboard_toggle_button',
-          'desktop_mode_toggle_button',
-          'desktop_drag_lock_toggle_button',
-        ]) {
-          final buttonFinder = find.byKey(ValueKey(keyName));
-          final avatar = tester.widget<CircleAvatar>(
-            find.ancestor(
-              of: buttonFinder,
-              matching: find.byType(CircleAvatar),
-            ).first,
-          );
-          final icon = tester.widget<Icon>(
-            find.descendant(
-              of: buttonFinder,
-              matching: find.byType(Icon),
-            ).first,
-          );
-          final effectiveBg = Color.alphaBlend(
-            avatar.backgroundColor!,
-            colors.mediaCanvas,
-          );
-          expect(
-            contrastRatio(icon.color!, effectiveBg),
-            greaterThanOrEqualTo(kWcagMinNonTextContrast),
-            reason: '$keyName (${brightness.name}) icon contrast failed',
-          );
+        final darkFallback = CommandColors.fromScheme(const ColorScheme.dark());
+        for (final fallback in [lightFallback, darkFallback]) {
+          for (final token in [
+            fallback.onScrimPrimary,
+            fallback.onScrimSuccess,
+            fallback.onScrimWarning,
+            fallback.onScrimDanger,
+          ]) {
+            final bg = Color.alphaBlend(
+              token.withValues(alpha: 0.3),
+              fallback.mediaCanvas,
+            );
+            expect(
+              contrastRatio(token, bg),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
+          }
         }
 
-        // Error status banner text & icon over @0.2 tinted fill on mediaCanvas
-        final errorBannerText = tester.widget<Text>(find.text('Sessão bloqueada'));
-        final errorBannerContainer = tester.widget<Container>(
-          find.descendant(
-            of: find.byType(DesktopFullScreenStatusBanner),
-            matching: find.byType(Container),
-          ).first,
+        final copied = def.copyWith(
+          onScrimPrimary: const Color(0xFF93C5FD),
+          onScrimSuccess: const Color(0xFF6EE7B7),
+          onScrimWarning: const Color(0xFFFDE68A),
+          onScrimDanger: const Color(0xFFFCA5A5),
         );
-        final errorBg = Color.alphaBlend(
-          (errorBannerContainer.decoration! as BoxDecoration).color!,
-          colors.mediaCanvas,
-        );
-        expect(errorBannerText.style?.color, colors.onScrimDanger);
-        expect(
-          contrastRatio(errorBannerText.style!.color!, errorBg),
-          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-        );
+        expect(copied.onScrimPrimary, const Color(0xFF93C5FD));
+        expect(copied.onScrimSuccess, const Color(0xFF6EE7B7));
+        expect(copied.onScrimWarning, const Color(0xFFFDE68A));
+        expect(copied.onScrimDanger, const Color(0xFFFCA5A5));
 
-        // Success status banner text & icon over @0.2 tinted fill on mediaCanvas
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              backgroundColor: colors.mediaCanvas,
-              body: const Stack(
-                children: [
-                  DesktopFullScreenStatusBanner(
-                    message: 'Conectado',
-                    isError: false,
-                  ),
-                ],
+        final mid = def.lerp(copied, 0.5);
+        expect(
+          mid.onScrimPrimary,
+          Color.lerp(def.onScrimPrimary, copied.onScrimPrimary, 0.5),
+        );
+        expect(
+          mid.onScrimSuccess,
+          Color.lerp(def.onScrimSuccess, copied.onScrimSuccess, 0.5),
+        );
+        expect(
+          mid.onScrimWarning,
+          Color.lerp(def.onScrimWarning, copied.onScrimWarning, 0.5),
+        );
+        expect(
+          mid.onScrimDanger,
+          Color.lerp(def.onScrimDanger, copied.onScrimDanger, 0.5),
+        );
+      },
+    );
+
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      testWidgets(
+        'DesktopFullScreenTopBar and StatusBanner meet WCAG AA on mediaCanvas (${brightness.name})',
+        (tester) async {
+          final theme = buildAppTheme(
+            const ThemeSettings(presetId: 'ametista'),
+            brightness,
+          );
+          final colors = theme.extension<CommandColors>()!;
+          final streamController = DesktopStreamController();
+          final viewportController = LiveScreenViewportController();
+          addTearDown(streamController.dispose);
+          addTearDown(viewportController.dispose);
+          streamController.setStreamStateForTesting(isPlaying: true, fps: 60);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                backgroundColor: colors.mediaCanvas,
+                body: Stack(
+                  children: [
+                    DesktopFullScreenTopBar(
+                      controller: streamController,
+                      viewportController: viewportController,
+                      showKeyboardPanel: true,
+                      interactionMode: DesktopFullScreenInteractionMode.mouse,
+                      isDragLocked: true,
+                      displays: const [],
+                      selectedDisplayId: null,
+                      onBack: () {},
+                      onToggleKeyboard: () {},
+                      onCycleMode: () {},
+                      onToggleDragLock: () {},
+                      onSelectDisplay: (_) {},
+                      onSelectPreset: (_) {},
+                      onTogglePlayback: () {},
+                    ),
+                    const DesktopFullScreenStatusBanner(
+                      message: 'Sessão bloqueada',
+                      isError: true,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-        await tester.pump();
+          );
+          await tester.pump();
 
-        final okBannerText = tester.widget<Text>(find.text('Conectado'));
-        final okBannerContainer = tester.widget<Container>(
-          find.descendant(
-            of: find.byType(DesktopFullScreenStatusBanner),
-            matching: find.byType(Container),
-          ).first,
-        );
-        final okBg = Color.alphaBlend(
-          (okBannerContainer.decoration! as BoxDecoration).color!,
-          colors.mediaCanvas,
-        );
-        expect(okBannerText.style?.color, colors.onScrimSuccess);
-        expect(
-          contrastRatio(okBannerText.style!.color!, okBg),
-          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-        );
-      });
+          // FPS pill text & border over scrim on mediaCanvas
+          final fpsText = tester.widget<Text>(find.text('60 FPS'));
+          final scrimBg = Color.alphaBlend(colors.scrim, colors.mediaCanvas);
+          expect(fpsText.style?.color, colors.onScrimSuccess);
+          expect(
+            contrastRatio(fpsText.style!.color!, scrimBg),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+
+          // Active keyboard, mode, and drag-lock toggle icons over their @0.3 tinted fills
+          for (final keyName in const [
+            'desktop_keyboard_toggle_button',
+            'desktop_mode_toggle_button',
+            'desktop_drag_lock_toggle_button',
+          ]) {
+            final buttonFinder = find.byKey(ValueKey(keyName));
+            final avatar = tester.widget<CircleAvatar>(
+              find
+                  .ancestor(
+                    of: buttonFinder,
+                    matching: find.byType(CircleAvatar),
+                  )
+                  .first,
+            );
+            final icon = tester.widget<Icon>(
+              find
+                  .descendant(of: buttonFinder, matching: find.byType(Icon))
+                  .first,
+            );
+            final effectiveBg = Color.alphaBlend(
+              avatar.backgroundColor!,
+              colors.mediaCanvas,
+            );
+            expect(
+              contrastRatio(icon.color!, effectiveBg),
+              greaterThanOrEqualTo(kWcagMinNonTextContrast),
+              reason: '$keyName (${brightness.name}) icon contrast failed',
+            );
+          }
+
+          // Error status banner text & icon over @0.2 tinted fill on mediaCanvas
+          final errorBannerText = tester.widget<Text>(
+            find.text('Sessão bloqueada'),
+          );
+          final errorBannerContainer = tester.widget<Container>(
+            find
+                .descendant(
+                  of: find.byType(DesktopFullScreenStatusBanner),
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+          final errorBg = Color.alphaBlend(
+            (errorBannerContainer.decoration! as BoxDecoration).color!,
+            colors.mediaCanvas,
+          );
+          expect(errorBannerText.style?.color, colors.onScrimDanger);
+          expect(
+            contrastRatio(errorBannerText.style!.color!, errorBg),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+
+          // Success status banner text & icon over @0.2 tinted fill on mediaCanvas
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                backgroundColor: colors.mediaCanvas,
+                body: const Stack(
+                  children: [
+                    DesktopFullScreenStatusBanner(
+                      message: 'Conectado',
+                      isError: false,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final okBannerText = tester.widget<Text>(find.text('Conectado'));
+          final okBannerContainer = tester.widget<Container>(
+            find
+                .descendant(
+                  of: find.byType(DesktopFullScreenStatusBanner),
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+          final okBg = Color.alphaBlend(
+            (okBannerContainer.decoration! as BoxDecoration).color!,
+            colors.mediaCanvas,
+          );
+          expect(okBannerText.style?.color, colors.onScrimSuccess);
+          expect(
+            contrastRatio(okBannerText.style!.color!, okBg),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+        },
+      );
     }
   });
 
   group('WCAG 2.2 SC 1.4.3 — StatusTransferCard & SteamDeckDesktopLayout regression', () {
     for (final preset in kThemePresets) {
       for (final brightness in [Brightness.light, Brightness.dark]) {
-        test('${preset.id} (${brightness.name}) StatusTransferCard & SteamDeckDesktopLayout primary@0.2 >= 4.5:1', () {
-          final theme = buildAppTheme(
-            ThemeSettings(presetId: preset.id),
-            brightness,
-          );
-          final scheme = theme.colorScheme;
+        test(
+          '${preset.id} (${brightness.name}) StatusTransferCard & SteamDeckDesktopLayout primary@0.2 >= 4.5:1',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final scheme = theme.colorScheme;
 
-          // StatusTransferCard effective card surface + primary@0.2 button fill
-          final cardSurface = Color.alphaBlend(
-            scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-            scheme.surface,
-          );
-          final uploadBg = Color.alphaBlend(
-            scheme.primary.withValues(alpha: 0.2),
-            cardSurface,
-          );
-          final uploadFg = CommandColors.onTintedPrimary(
-            scheme,
-            surfaceColor: cardSurface,
-            tintAlpha: 0.2,
-          );
-          expect(
-            contrastRatio(uploadFg, uploadBg),
-            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-            reason: '${preset.id} ${brightness.name} StatusTransferCard upload button',
-          );
+            // StatusTransferCard effective card surface + primary@0.2 button fill
+            final cardSurface = Color.alphaBlend(
+              scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+              scheme.surface,
+            );
+            final uploadBg = Color.alphaBlend(
+              scheme.primary.withValues(alpha: 0.2),
+              cardSurface,
+            );
+            final uploadFg = CommandColors.onTintedPrimary(
+              scheme,
+              surfaceColor: cardSurface,
+              tintAlpha: 0.2,
+            );
+            expect(
+              contrastRatio(uploadFg, uploadBg),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+              reason:
+                  '${preset.id} ${brightness.name} StatusTransferCard upload button',
+            );
 
-          // SteamDeckDesktopLayout selected profile tile on surfaceContainer
-          final tileBg = Color.alphaBlend(
-            scheme.primary.withValues(alpha: 0.2),
-            scheme.surfaceContainer,
-          );
-          final tileFg = CommandColors.onTintedPrimary(
-            scheme,
-            surfaceColor: scheme.surfaceContainer,
-            tintAlpha: 0.2,
-          );
-          expect(
-            contrastRatio(tileFg, tileBg),
-            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-            reason: '${preset.id} ${brightness.name} SteamDeckDesktopLayout selected tile',
-          );
-        });
+            // SteamDeckDesktopLayout selected profile tile on surfaceContainer
+            final tileBg = Color.alphaBlend(
+              scheme.primary.withValues(alpha: 0.2),
+              scheme.surfaceContainer,
+            );
+            final tileFg = CommandColors.onTintedPrimary(
+              scheme,
+              surfaceColor: scheme.surfaceContainer,
+              tintAlpha: 0.2,
+            );
+            expect(
+              contrastRatio(tileFg, tileBg),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+              reason:
+                  '${preset.id} ${brightness.name} SteamDeckDesktopLayout selected tile',
+            );
+          },
+        );
       }
     }
 
     for (final choice in kAccentChoices) {
       for (final brightness in [Brightness.light, Brightness.dark]) {
-        test('accent #${choice.color.toARGB32().toRadixString(16)} (${brightness.name}) StatusTransferCard & SteamDeckDesktopLayout >= 4.5:1', () {
-          final theme = buildAppTheme(
-            ThemeSettings(accent: choice.color),
-            brightness,
-          );
-          final scheme = theme.colorScheme;
+        test(
+          'accent #${choice.color.toARGB32().toRadixString(16)} (${brightness.name}) StatusTransferCard & SteamDeckDesktopLayout >= 4.5:1',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(accent: choice.color),
+              brightness,
+            );
+            final scheme = theme.colorScheme;
 
-          final cardSurface = Color.alphaBlend(
-            scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-            scheme.surface,
-          );
-          final uploadBg = Color.alphaBlend(
-            scheme.primary.withValues(alpha: 0.2),
-            cardSurface,
-          );
-          final uploadFg = CommandColors.onTintedPrimary(
-            scheme,
-            surfaceColor: cardSurface,
-            tintAlpha: 0.2,
-          );
-          expect(
-            contrastRatio(uploadFg, uploadBg),
-            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-          );
+            final cardSurface = Color.alphaBlend(
+              scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+              scheme.surface,
+            );
+            final uploadBg = Color.alphaBlend(
+              scheme.primary.withValues(alpha: 0.2),
+              cardSurface,
+            );
+            final uploadFg = CommandColors.onTintedPrimary(
+              scheme,
+              surfaceColor: cardSurface,
+              tintAlpha: 0.2,
+            );
+            expect(
+              contrastRatio(uploadFg, uploadBg),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
 
-          final tileBg = Color.alphaBlend(
-            scheme.primary.withValues(alpha: 0.2),
-            scheme.surfaceContainer,
-          );
-          final tileFg = CommandColors.onTintedPrimary(
-            scheme,
-            surfaceColor: scheme.surfaceContainer,
-            tintAlpha: 0.2,
-          );
-          expect(
-            contrastRatio(tileFg, tileBg),
-            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-          );
-        });
+            final tileBg = Color.alphaBlend(
+              scheme.primary.withValues(alpha: 0.2),
+              scheme.surfaceContainer,
+            );
+            final tileFg = CommandColors.onTintedPrimary(
+              scheme,
+              surfaceColor: scheme.surfaceContainer,
+              tintAlpha: 0.2,
+            );
+            expect(
+              contrastRatio(tileFg, tileBg),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
+          },
+        );
       }
     }
 
@@ -1626,126 +1803,132 @@ void main() {
       (presetId: 'ametista', brightness: Brightness.light),
       (presetId: 'synthwave', brightness: Brightness.dark),
     ]) {
-      testWidgets('StatusTransferCard upload button & spinner achieve >= 4.5:1 (${config.presetId} ${config.brightness.name})', (tester) async {
-        final theme = buildAppTheme(
-          ThemeSettings(presetId: config.presetId),
-          config.brightness,
-        );
-        final scheme = theme.colorScheme;
-        final cardSurface = Color.alphaBlend(
-          scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-          scheme.surface,
-        );
+      testWidgets(
+        'StatusTransferCard upload button & spinner achieve >= 4.5:1 (${config.presetId} ${config.brightness.name})',
+        (tester) async {
+          final theme = buildAppTheme(
+            ThemeSettings(presetId: config.presetId),
+            config.brightness,
+          );
+          final scheme = theme.colorScheme;
+          final cardSurface = Color.alphaBlend(
+            scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+            scheme.surface,
+          );
 
-        Future<void> pumpCard({required bool uploading}) async {
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: StatusTransferCard(
-                    targetPcName: 'Meu PC',
-                    outboundFiles: const [],
-                    loading: false,
-                    error: null,
-                    pendingDownloads: const {},
-                    uploadingInbound: uploading,
-                    onOpenRemoteFileManager: () {},
-                    onRefresh: () {},
-                    onDownloadFile: (_) {},
-                    onPickAndSendFile: () {},
+          Future<void> pumpCard({required bool uploading}) async {
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: theme,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: StatusTransferCard(
+                      targetPcName: 'Meu PC',
+                      outboundFiles: const [],
+                      loading: false,
+                      error: null,
+                      pendingDownloads: const {},
+                      uploadingInbound: uploading,
+                      onOpenRemoteFileManager: () {},
+                      onRefresh: () {},
+                      onDownloadFile: (_) {},
+                      onPickAndSendFile: () {},
+                    ),
                   ),
                 ),
               ),
-            ),
+            );
+            await tester.pump();
+          }
+
+          await pumpCard(uploading: false);
+          final button = tester.widget<FilledButton>(find.byType(FilledButton));
+          final bg = Color.alphaBlend(
+            button.style!.backgroundColor!.resolve(const {})!,
+            cardSurface,
           );
-          await tester.pump();
-        }
+          final fg = button.style!.foregroundColor!.resolve(const {})!;
+          expect(
+            contrastRatio(fg, bg),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
 
-        await pumpCard(uploading: false);
-        final button = tester.widget<FilledButton>(find.byType(FilledButton));
-        final bg = Color.alphaBlend(
-          button.style!.backgroundColor!.resolve(const {})!,
-          cardSurface,
-        );
-        final fg = button.style!.foregroundColor!.resolve(const {})!;
-        expect(
-          contrastRatio(fg, bg),
-          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-        );
-
-        await pumpCard(uploading: true);
-        final spinner = tester.widget<CircularProgressIndicator>(
-          find.byType(CircularProgressIndicator),
-        );
-        expect(spinner.color, fg);
-        expect(
-          contrastRatio(spinner.color!, bg),
-          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-        );
-      });
+          await pumpCard(uploading: true);
+          final spinner = tester.widget<CircularProgressIndicator>(
+            find.byType(CircularProgressIndicator),
+          );
+          expect(spinner.color, fg);
+          expect(
+            contrastRatio(spinner.color!, bg),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+        },
+      );
     }
 
     for (final config in const [
       (presetId: 'ametista', brightness: Brightness.light),
       (presetId: 'synthwave', brightness: Brightness.dark),
     ]) {
-      testWidgets('SteamDeckDesktopLayout selected profile tile achieves >= 4.5:1 (${config.presetId} ${config.brightness.name})', (tester) async {
-        tester.view.physicalSize = const Size(1600, 900);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+      testWidgets(
+        'SteamDeckDesktopLayout selected profile tile achieves >= 4.5:1 (${config.presetId} ${config.brightness.name})',
+        (tester) async {
+          tester.view.physicalSize = const Size(1600, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
 
-        await GetIt.I.reset();
-        addTearDown(GetIt.I.reset);
+          await GetIt.I.reset();
+          addTearDown(GetIt.I.reset);
 
-        final client = _FakeRemoteInputClient();
-        GetIt.I.registerSingleton<CommandClient>(client);
-        GetIt.I.registerSingleton<SignalRService>(
-          SignalRService()..connectionStatus.value = 'Connected',
-        );
-        final controller = StreamDeckController(client: client);
-        await controller.loadProfiles();
+          final client = _FakeRemoteInputClient();
+          GetIt.I.registerSingleton<CommandClient>(client);
+          GetIt.I.registerSingleton<SignalRService>(
+            SignalRService()..connectionStatus.value = 'Connected',
+          );
+          final controller = StreamDeckController(client: client);
+          await controller.loadProfiles();
 
-        final theme = buildAppTheme(
-          ThemeSettings(presetId: config.presetId),
-          config.brightness,
-        );
-        final scheme = theme.colorScheme;
+          final theme = buildAppTheme(
+            ThemeSettings(presetId: config.presetId),
+            config.brightness,
+          );
+          final scheme = theme.colorScheme;
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: SteamDeckDesktopLayout(
-              controller: controller,
-              onToggleFullscreen: () {},
-              isFullscreen: false,
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: SteamDeckDesktopLayout(
+                controller: controller,
+                onToggleFullscreen: () {},
+                isFullscreen: false,
+              ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Principal'));
-        await tester.pumpAndSettle();
+          await tester.tap(find.text('Principal'));
+          await tester.pumpAndSettle();
 
-        final selectedTile = tester.widget<ListTile>(
-          find.ancestor(
-            of: find.text('Principal'),
-            matching: find.byType(ListTile),
-          ),
-        );
-        expect(selectedTile.selected, isTrue);
-        expect(selectedTile.selectedTileColor, isNotNull);
-        expect(selectedTile.selectedColor, isNotNull);
+          final selectedTile = tester.widget<ListTile>(
+            find.ancestor(
+              of: find.text('Principal'),
+              matching: find.byType(ListTile),
+            ),
+          );
+          expect(selectedTile.selected, isTrue);
+          expect(selectedTile.selectedTileColor, isNotNull);
+          expect(selectedTile.selectedColor, isNotNull);
 
-        final effectiveBg = Color.alphaBlend(
-          selectedTile.selectedTileColor!,
-          scheme.surfaceContainer,
-        );
-        expect(
-          contrastRatio(selectedTile.selectedColor!, effectiveBg),
-          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-        );
-      });
+          final effectiveBg = Color.alphaBlend(
+            selectedTile.selectedTileColor!,
+            scheme.surfaceContainer,
+          );
+          expect(
+            contrastRatio(selectedTile.selectedColor!, effectiveBg),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+        },
+      );
     }
   });
 }

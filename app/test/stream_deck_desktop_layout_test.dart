@@ -146,7 +146,9 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(
-        find.text('QR expirado. Clique em Atualizar QR para gerar um novo código.'),
+        find.text(
+          'QR expirado. Clique em Atualizar QR para gerar um novo código.',
+        ),
         findsOneWidget,
       );
 
@@ -176,24 +178,20 @@ void main() {
       final handle = tester.ensureSemantics();
 
       final announcements = <Map<String, dynamic>>[];
-      tester.binding.defaultBinaryMessenger
-          .setMockDecodedMessageHandler<dynamic>(
-        SystemChannels.accessibility,
-        (dynamic message) async {
-          if (message is Map && message['type'] == 'announce') {
-            announcements.add(
-              Map<String, dynamic>.from(message['data'] as Map),
-            );
-          }
-          return null;
-        },
-      );
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<
+        dynamic
+      >(SystemChannels.accessibility, (dynamic message) async {
+        if (message is Map && message['type'] == 'announce') {
+          announcements.add(Map<String, dynamic>.from(message['data'] as Map));
+        }
+        return null;
+      });
       addTearDown(() {
         tester.binding.defaultBinaryMessenger
             .setMockDecodedMessageHandler<dynamic>(
-          SystemChannels.accessibility,
-          null,
-        );
+              SystemChannels.accessibility,
+              null,
+            );
       });
 
       final createCompleter = Completer<PairingSession>();
@@ -214,9 +212,7 @@ void main() {
                   onPressed: () {},
                   child: const Text('Keep Focus'),
                 ),
-                Expanded(
-                  child: PairingQrDialog(client: client),
-                ),
+                Expanded(child: PairingQrDialog(client: client)),
               ],
             ),
           ),
@@ -233,10 +229,7 @@ void main() {
         matchesSemantics(isLiveRegion: true),
       );
       expect(announcements, hasLength(1));
-      expect(
-        announcements.last['message'],
-        'Gerando código QR de pareamento…',
-      );
+      expect(announcements.last['message'], 'Gerando código QR de pareamento…');
       expect(announcements.last['assertiveness'], isNull);
 
       // Resolve into pending state.
@@ -276,10 +269,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(announcements, hasLength(3));
-      expect(
-        announcements.last['message'],
-        'Dispositivo pareado com sucesso!',
-      );
+      expect(announcements.last['message'], 'Dispositivo pareado com sucesso!');
       expect(announcements.last['assertiveness'], isNull);
       expect(focusNode.hasFocus, isTrue);
 
@@ -378,22 +368,31 @@ void main() {
 
         expect(tester.takeException(), isNull);
 
+        final compactDesktop = viewport.width < 1200;
+        final expectedLeftWidth = compactDesktop ? 210.0 : 250.0;
+        final expectedRightWidth = compactDesktop ? 290.0 : 350.0;
+
         // Single Integrações button, only in the left sidebar.
         expect(find.byIcon(Icons.extension_outlined), findsOneWidget);
         expect(find.text('Integrações'), findsOneWidget);
-        final integrationsRect =
-            tester.getRect(find.byIcon(Icons.extension_outlined));
-        expect(integrationsRect.right, lessThanOrEqualTo(250));
+        final integrationsRect = tester.getRect(
+          find.byIcon(Icons.extension_outlined),
+        );
+        expect(integrationsRect.right, lessThanOrEqualTo(expectedLeftWidth));
 
         // Top bar sits inside the center pane and above the scrollable grid.
         final topBarFinder = find.byKey(const ValueKey('desktop-top-bar'));
         expect(topBarFinder, findsOneWidget);
         final topBarRect = tester.getRect(topBarFinder);
-        expect(topBarRect.left, closeTo(250, 0.5));
-        expect(topBarRect.right, closeTo(viewport.width - 350, 0.5));
+        expect(topBarRect.left, closeTo(expectedLeftWidth, 0.5));
+        expect(
+          topBarRect.right,
+          closeTo(viewport.width - expectedRightWidth, 0.5),
+        );
 
-        final gridScrollRect =
-            tester.getRect(find.byType(SingleChildScrollView));
+        final gridScrollRect = tester.getRect(
+          find.byType(SingleChildScrollView),
+        );
         expect(topBarRect.bottom, lessThanOrEqualTo(gridScrollRect.top + 0.5));
 
         final captionFinder = find.textContaining('Grade do celular:');
@@ -403,7 +402,9 @@ void main() {
 
         // Compact ConnectionChip when center pane inner width < 600dp.
         final chip = tester.widget<ConnectionChip>(find.byType(ConnectionChip));
-        final expectCompact = (viewport.width - 600 - 32) < 600;
+        final centerInnerWidth =
+            viewport.width - expectedLeftWidth - expectedRightWidth - 32;
+        final expectCompact = centerInnerWidth < 600;
         expect(chip.compact, expectCompact);
         expect(
           find.text(expectCompact ? 'Online' : 'Conectado ao PC'),
@@ -413,10 +414,11 @@ void main() {
         // All toolbar controls stay within the top bar bounds without clipping.
         final toolbarControls = <Finder>[
           find.byType(ConnectionChip),
-          find.byKey(const ValueKey('send-to-phone-button')),
-          find.byKey(const ValueKey('pair-device-qr-button')),
           find.byKey(const ValueKey('deck-undo-button')),
           find.byKey(const ValueKey('deck-redo-button')),
+          find.byKey(const ValueKey('deck-triggers-button')),
+          find.byKey(const ValueKey('send-to-phone-button')),
+          find.byKey(const ValueKey('pair-device-qr-button')),
           find.byTooltip('Aparência'),
           find.byTooltip('Perfil (nome e troca automática)'),
           find.byTooltip('Tela cheia'),
@@ -474,12 +476,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final topBarRect =
-          tester.getRect(find.byKey(const ValueKey('desktop-top-bar')));
-      final gridScrollRect =
-          tester.getRect(find.byType(SingleChildScrollView));
-      final captionRect =
-          tester.getRect(find.textContaining('Grade do celular: 5 × 8'));
+      final topBarRect = tester.getRect(
+        find.byKey(const ValueKey('desktop-top-bar')),
+      );
+      final gridScrollRect = tester.getRect(find.byType(SingleChildScrollView));
+      final captionRect = tester.getRect(
+        find.textContaining('Grade do celular: 5 × 8'),
+      );
 
       expect(topBarRect.bottom, lessThanOrEqualTo(gridScrollRect.top + 0.5));
       expect(topBarRect.bottom, lessThanOrEqualTo(captionRect.top));
@@ -512,8 +515,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final topBarRect =
-          tester.getRect(find.byKey(const ValueKey('desktop-top-bar')));
+      final topBarRect = tester.getRect(
+        find.byKey(const ValueKey('desktop-top-bar')),
+      );
       final emptyTextFinder = find.text('Nenhum perfil selecionado');
       expect(emptyTextFinder, findsOneWidget);
       final emptyTextRect = tester.getRect(emptyTextFinder);
@@ -571,8 +575,9 @@ void main() {
         );
 
         // 2. Move button (swaps b1 and b2)
-        final b1Edited = controller.currentProfile.value!.buttons
-            .firstWhere((b) => b.id == 'b1');
+        final b1Edited = controller.currentProfile.value!.buttons.firstWhere(
+          (b) => b.id == 'b1',
+        );
         await controller.moveButton(b1Edited, 0, 1);
         expect(
           controller.currentProfile.value!.buttons
@@ -673,47 +678,50 @@ void main() {
       },
     );
 
-    test('bounds history to maxHistoryEntries and clears history on 409 conflict', () async {
-      final client = _FakeDeckCommandClient(
-        initialProfiles: [
-          DeckProfile(
-            id: 'p1',
-            revision: 'rev-1',
-            name: 'Principal',
-            buttons: [DeckButton(id: 'b1', row: 0, column: 0, label: 'L0')],
-          ),
-        ],
-      );
-      final controller = StreamDeckController(client: client);
-      await controller.loadProfiles();
-      controller.switchProfile('p1');
-
-      for (var i = 1; i <= StreamDeckController.maxHistoryEntries + 5; i++) {
-        await controller.updateButton(
-          DeckButton(id: 'b1', row: 0, column: 0, label: 'L$i'),
+    test(
+      'bounds history to maxHistoryEntries and clears history on 409 conflict',
+      () async {
+        final client = _FakeDeckCommandClient(
+          initialProfiles: [
+            DeckProfile(
+              id: 'p1',
+              revision: 'rev-1',
+              name: 'Principal',
+              buttons: [DeckButton(id: 'b1', row: 0, column: 0, label: 'L0')],
+            ),
+          ],
         );
-      }
+        final controller = StreamDeckController(client: client);
+        await controller.loadProfiles();
+        controller.switchProfile('p1');
 
-      var undoCount = 0;
-      while (await controller.undo()) {
-        undoCount++;
-      }
-      expect(undoCount, StreamDeckController.maxHistoryEntries);
+        for (var i = 1; i <= StreamDeckController.maxHistoryEntries + 5; i++) {
+          await controller.updateButton(
+            DeckButton(id: 'b1', row: 0, column: 0, label: 'L$i'),
+          );
+        }
 
-      // Re-apply one step and simulate a 409 conflict on the server
-      expect(await controller.redo(), isTrue);
-      expect(controller.canUndo.value, isTrue);
-      client.forceConflictOnNextSave = true;
+        var undoCount = 0;
+        while (await controller.undo()) {
+          undoCount++;
+        }
+        expect(undoCount, StreamDeckController.maxHistoryEntries);
 
-      expect(await controller.undo(), isFalse);
-      expect(controller.canUndo.value, isFalse);
-      expect(controller.canRedo.value, isFalse);
-    });
+        // Re-apply one step and simulate a 409 conflict on the server
+        expect(await controller.redo(), isTrue);
+        expect(controller.canUndo.value, isTrue);
+        client.forceConflictOnNextSave = true;
+
+        expect(await controller.undo(), isFalse);
+        expect(controller.canUndo.value, isFalse);
+        expect(controller.canRedo.value, isFalse);
+      },
+    );
   });
 
   group('SteamDeckDesktopLayout shortcuts, clipboard, and toolbar undo/redo', () {
     Future<({StreamDeckController controller, _FakeDeckCommandClient client})>
-        pumpDesktopEditor(
+    pumpDesktopEditor(
       WidgetTester tester, {
       List<DeckProfile>? profiles,
     }) async {
@@ -725,7 +733,8 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       final client = _FakeDeckCommandClient(
-        initialProfiles: profiles ??
+        initialProfiles:
+            profiles ??
             [
               DeckProfile(
                 id: 'main',
@@ -769,7 +778,10 @@ void main() {
       return (controller: controller, client: client);
     }
 
-    Future<void> sendCtrlKey(WidgetTester tester, LogicalKeyboardKey key) async {
+    Future<void> sendCtrlKey(
+      WidgetTester tester,
+      LogicalKeyboardKey key,
+    ) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(key);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
@@ -806,7 +818,9 @@ void main() {
 
         final afterPaste = controller.currentProfile.value!.buttons;
         expect(afterPaste, hasLength(2));
-        final pasted = afterPaste.firstWhere((b) => b.row == 0 && b.column == 1);
+        final pasted = afterPaste.firstWhere(
+          (b) => b.row == 0 && b.column == 1,
+        );
         expect(pasted.label, 'Mutar');
         expect(pasted.id, isNot('btn-1'));
         expect(pasted.id, isNotEmpty);
@@ -840,8 +854,9 @@ void main() {
         await tester.pumpAndSettle();
         await sendCtrlKey(tester, LogicalKeyboardKey.keyV);
         expect(
-          controller.currentProfile.value!.buttons
-              .any((b) => b.row == 0 && b.column == 2 && b.label == 'Mutar'),
+          controller.currentProfile.value!.buttons.any(
+            (b) => b.row == 0 && b.column == 2 && b.label == 'Mutar',
+          ),
           isTrue,
         );
 
@@ -938,8 +953,8 @@ class _FakeDeckCommandClient extends CommandClient {
   int _revSeq = 100;
 
   _FakeDeckCommandClient({required List<DeckProfile> initialProfiles})
-      : _store = List<DeckProfile>.from(initialProfiles),
-        super(baseUrl: 'http://localhost:4787');
+    : _store = List<DeckProfile>.from(initialProfiles),
+      super(baseUrl: 'http://localhost:4787');
 
   @override
   Future<List<DeckProfile>> getProfiles() async =>
@@ -995,12 +1010,8 @@ class _FakePairingCommandClient extends CommandClient {
 
   @override
   Future<List<DeckProfile>> getProfiles() async => [
-        DeckProfile(
-          id: 'main',
-          name: 'Principal',
-          buttons: const [],
-        ),
-      ];
+    DeckProfile(id: 'main', name: 'Principal', buttons: const []),
+  ];
 
   @override
   Future<PairingSession> createPairingSession() async {
