@@ -117,6 +117,8 @@ const Map<String, String> enCore = {
   'Margem da tela': 'Screen margin',
   'Volume do soundboard': 'Soundboard volume',
   'Ação de toque duplo': 'Double-tap action',
+  'Mantenha pressionado ou toque para alternar':
+      'Press and hold, or tap to toggle',
   'Erro na execução': 'Action failed',
   '{label}: falha ao executar ação.': '{label}: failed to run action.',
   'Falha ao executar ação.': 'Failed to run action.',
