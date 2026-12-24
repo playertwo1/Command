@@ -95,7 +95,7 @@ class SignalRService {
   final void Function(String baseUrl, {String? apiKey})? _onBaseUrlResolved;
   final void Function(SavedPc pc)? _onPcResolved;
   final List<int> _retryDelaysMs;
-  final Future<void> Function(String method, List<Object> args)?
+  final Future<Object?> Function(String method, List<Object> args)?
   _invokeOverride;
   final bool Function()? _isConnectedOverride;
   final HubConnection Function(String hubUrl, HttpConnectionOptions? options)?
@@ -174,7 +174,7 @@ class SignalRService {
     void Function(SavedPc pc)? onPcResolved,
     List<int> retryDelaysMs = const [2000, 5000, 10000, 20000, 30000],
     PhoneCompanionService? phoneCompanion,
-    Future<void> Function(String method, List<Object> args)? invokeOverride,
+    Future<Object?> Function(String method, List<Object> args)? invokeOverride,
     bool Function()? isConnectedOverride,
     @visibleForTesting
     HubConnection Function(String hubUrl, HttpConnectionOptions? options)?
@@ -289,9 +289,13 @@ class SignalRService {
       _isConnectedOverride?.call() ??
       (_hubConnection?.state == HubConnectionState.Connected);
 
+  Future<Object?> _invokeHubWithResult(String method, List<Object> args) async {
+    if (_invokeOverride != null) return await _invokeOverride(method, args);
+    return await _hubConnection?.invoke(method, args: args);
+  }
+
   Future<void> _invokeHub(String method, List<Object> args) async {
-    if (_invokeOverride != null) return _invokeOverride(method, args);
-    await _hubConnection?.invoke(method, args: args);
+    await _invokeHubWithResult(method, args);
   }
 
   void handleNativeRingStateChanged(bool ringing) =>
@@ -578,10 +582,27 @@ class SignalRService {
   Future<bool> holdKey(String profileId, String buttonId) async {
     if (!_isHubConnected) return false;
     try {
-      await _invokeHub('HoldKey', [profileId, buttonId]);
-      return true;
+      final result = await _invokeHubWithResult('HoldKey', [
+        profileId,
+        buttonId,
+      ]);
+      return result == true;
     } catch (e) {
       _logger.warning('HoldKey failed: $e');
+      return false;
+    }
+  }
+
+  Future<bool> renewHoldKey(String profileId, String buttonId) async {
+    if (!_isHubConnected) return false;
+    try {
+      final result = await _invokeHubWithResult('RenewHoldKey', [
+        profileId,
+        buttonId,
+      ]);
+      return result == true;
+    } catch (e) {
+      _logger.warning('RenewHoldKey failed: $e');
       return false;
     }
   }
@@ -589,8 +610,11 @@ class SignalRService {
   Future<bool> releaseKey(String profileId, String buttonId) async {
     if (!_isHubConnected) return false;
     try {
-      await _invokeHub('ReleaseKey', [profileId, buttonId]);
-      return true;
+      final result = await _invokeHubWithResult('ReleaseKey', [
+        profileId,
+        buttonId,
+      ]);
+      return result == true;
     } catch (e) {
       _logger.warning('ReleaseKey failed: $e');
       return false;

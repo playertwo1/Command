@@ -140,7 +140,10 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
   bool get _isInteractive =>
       widget.onTap != null ||
       widget.onLongPress != null ||
-      widget.onDoubleTap != null;
+      widget.onDoubleTap != null ||
+      widget.onTapDown != null ||
+      widget.onTapUp != null ||
+      widget.onTapCancel != null;
 
   BoxDecoration _focusDecoration(BuildContext context) {
     final ringColor = AccessibleSurface.resolveFocusColor(
