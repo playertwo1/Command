@@ -52,12 +52,16 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       );
     }
 
+    final compactDesktop = MediaQuery.sizeOf(context).width < 1200;
+    final leftSidebarWidth = compactDesktop ? 210.0 : 250.0;
+    final rightSidebarWidth = compactDesktop ? 290.0 : 350.0;
+
     return Scaffold(
       body: Row(
         children: [
           // Left Sidebar: Profiles
           SizedBox(
-            width: 250,
+            width: leftSidebarWidth,
             child: DecoratedBox(
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
@@ -342,7 +346,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
 
           // Right Sidebar: Properties
           SizedBox(
-            width: 350,
+            width: rightSidebarWidth,
             child: DecoratedBox(
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(

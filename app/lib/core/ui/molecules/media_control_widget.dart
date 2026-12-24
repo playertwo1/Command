@@ -23,6 +23,7 @@ class MediaControlWidget extends StatefulWidget {
   final ValueChanged<bool>? onToggleShuffle;
   final ValueChanged<String>? onCycleRepeat;
   final ValueChanged<double>? onSkipRelative;
+  final bool compact;
 
   const MediaControlWidget({
     super.key,
@@ -32,6 +33,7 @@ class MediaControlWidget extends StatefulWidget {
     this.onToggleShuffle,
     this.onCycleRepeat,
     this.onSkipRelative,
+    this.compact = false,
   });
 
   @override
@@ -253,10 +255,14 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
     final cardSurfaceColor =
         theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
 
+    final artSize = widget.compact ? 40.0 : 56.0;
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      margin: EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: widget.compact ? 4 : 8,
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(12.0),
+        padding: EdgeInsets.all(widget.compact ? 8.0 : 12.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -269,8 +275,8 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                   _buildAlbumArt()
                 else
                   Container(
-                    width: 56,
-                    height: 56,
+                    width: artSize,
+                    height: artSize,
                     decoration: BoxDecoration(
                       color: Theme.of(
                         context,
@@ -279,7 +285,7 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                     ),
                     child: Icon(
                       Icons.music_note,
-                      size: 32,
+                      size: widget.compact ? 24 : 32,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),

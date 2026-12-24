@@ -186,9 +186,52 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     }
   }
 
+  PopupMenuItem<String> _buildRootMenuItem(
+    BuildContext context, {
+    required String id,
+    required String label,
+    IconData? icon,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final isSelected = _controller.rootId == id;
+    return PopupMenuItem<String>(
+      value: id,
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 18, color: isSelected ? scheme.primary : null),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: isSelected
+                  ? TextStyle(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : null,
+            ),
+          ),
+          if (isSelected) ...[
+            const SizedBox(width: 8),
+            Icon(
+              Icons.check,
+              key: ValueKey('active_root_check_$id'),
+              size: 18,
+              color: scheme.primary,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
+    final isCompactMobile = MediaQuery.sizeOf(context).width < 600;
 
     return ListenableBuilder(
       listenable: _controller,
@@ -199,6 +242,32 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         final rootLabel = _controller.rootLabel;
         final location =
             '$rootLabel${_controller.currentPath.isNotEmpty ? '/${_controller.currentPath}' : ''}';
+        final rootSelectorButton = PopupMenuButton<String>(
+          key: const ValueKey('change_root_button'),
+          tooltip: tr('Alterar Raiz'),
+          icon: const Icon(Icons.folder_shared_outlined),
+          onSelected: (newRoot) => unawaited(_controller.selectRoot(newRoot)),
+          itemBuilder: (ctx) => [
+            _buildRootMenuItem(
+              ctx,
+              id: 'outbound',
+              label: tr('Pasta de saída'),
+            ),
+            _buildRootMenuItem(
+              ctx,
+              id: 'inbound',
+              label: tr('Pasta de entrada'),
+            ),
+            if (_controller.destinations.isNotEmpty) const PopupMenuDivider(),
+            for (final destination in _controller.destinations)
+              _buildRootMenuItem(
+                ctx,
+                id: destination.id,
+                label: destination.name,
+                icon: destinationIconFor(destination.icon),
+              ),
+          ],
+        );
 
         return Scaffold(
           appBar: AppBar(
@@ -224,60 +293,79 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                 ),
               ],
             ),
-            actions: [
-              if (_controller.canUpload) ...[
-                IconButton(
-                  key: const ValueKey('create_folder_button'),
-                  icon: const Icon(Icons.create_new_folder_outlined),
-                  tooltip: tr('Nova pasta'),
-                  onPressed: _promptCreateFolder,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.upload_file_outlined),
-                  tooltip: tr('Enviar arquivos'),
-                  onPressed: _controller.isUploading ? null : _uploadFiles,
-                ),
-              ],
-              PopupMenuButton<String>(
-                tooltip: tr('Alterar Raiz'),
-                icon: const Icon(Icons.folder_shared_outlined),
-                onSelected: (newRoot) =>
-                    unawaited(_controller.selectRoot(newRoot)),
-                itemBuilder: (_) => [
-                  PopupMenuItem<String>(
-                    value: 'outbound',
-                    child: Text(tr('Pasta de saída')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'inbound',
-                    child: Text(tr('Pasta de entrada')),
-                  ),
-                  if (_controller.destinations.isNotEmpty)
-                    const PopupMenuDivider(),
-                  for (final destination in _controller.destinations)
-                    PopupMenuItem<String>(
-                      value: destination.id,
-                      child: Row(
-                        children: [
-                          Icon(destinationIconFor(destination.icon), size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              destination.name,
-                              overflow: TextOverflow.ellipsis,
+            actions: isCompactMobile
+                ? [
+                    if (_controller.canUpload)
+                      IconButton(
+                        icon: const Icon(Icons.upload_file_outlined),
+                        tooltip: tr('Enviar arquivos'),
+                        onPressed: _controller.isUploading
+                            ? null
+                            : _uploadFiles,
+                      ),
+                    rootSelectorButton,
+                    PopupMenuButton<String>(
+                      key: const ValueKey('rfm_overflow_menu'),
+                      icon: const Icon(Icons.more_vert),
+                      tooltip: tr('Mais opções'),
+                      onSelected: (choice) {
+                        if (choice == 'create_folder') {
+                          unawaited(_promptCreateFolder());
+                        } else if (choice == 'refresh') {
+                          unawaited(_controller.fetchDirectory());
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        if (_controller.canUpload)
+                          PopupMenuItem<String>(
+                            value: 'create_folder',
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.create_new_folder_outlined,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(tr('Nova pasta')),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                        PopupMenuItem<String>(
+                          value: 'refresh',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.refresh, size: 18),
+                              const SizedBox(width: 8),
+                              Text(tr('Atualizar')),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                ],
-              ),
-              IconButton(
-                icon: const Icon(Icons.refresh),
-                tooltip: tr('Atualizar'),
-                onPressed: _controller.fetchDirectory,
-              ),
-            ],
+                  ]
+                : [
+                    if (_controller.canUpload) ...[
+                      IconButton(
+                        key: const ValueKey('create_folder_button'),
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        tooltip: tr('Nova pasta'),
+                        onPressed: _promptCreateFolder,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.upload_file_outlined),
+                        tooltip: tr('Enviar arquivos'),
+                        onPressed: _controller.isUploading
+                            ? null
+                            : _uploadFiles,
+                      ),
+                    ],
+                    rootSelectorButton,
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: tr('Atualizar'),
+                      onPressed: _controller.fetchDirectory,
+                    ),
+                  ],
           ),
           body: Column(
             children: [

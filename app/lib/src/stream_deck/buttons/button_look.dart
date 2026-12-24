@@ -161,7 +161,9 @@ class ButtonLook {
         mainAxisAlignment: vertical,
         crossAxisAlignment: horizontal,
         children: [
-          icon,
+          Flexible(
+            child: FittedBox(fit: BoxFit.scaleDown, child: icon),
+          ),
           if (text != null && text.isNotEmpty) ...[
             const SizedBox(height: 4),
             LayoutBuilder(

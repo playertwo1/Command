@@ -101,7 +101,31 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCompactMobile = MediaQuery.sizeOf(context).width < 600;
+    final connectionButton = Builder(
+      builder: (context) {
+        final status = Injector.get<SignalRService>().connectionStatus.watch(
+          context,
+        );
+        final info = _connectionIndicatorInfo(context, status);
+        return AccessibleIconButton(
+          key: const ValueKey('deck_connection_status_button'),
+          onPressed: onOpenConnectionTroubleshooter,
+          tooltip: info.label,
+          visualDensity: isCompactMobile ? VisualDensity.compact : null,
+          icon: Icon(info.icon, color: info.color),
+        );
+      },
+    );
+    final editButton = IconButton(
+      icon: Icon(editMode ? Icons.check : Icons.edit),
+      tooltip: editMode ? tr('Concluir edição') : tr('Editar botões'),
+      visualDensity: isCompactMobile ? VisualDensity.compact : null,
+      onPressed: onToggleEditMode,
+    );
+
     return AppBar(
+      titleSpacing: isCompactMobile && showBackButton ? 4 : null,
       leading: showBackButton
           ? IconButton(
               icon: const Icon(Icons.arrow_back),
@@ -109,86 +133,149 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
               onPressed: onBack,
             )
           : null,
-      title: Text(title),
-      actions: [
-        Builder(
-          builder: (context) {
-            final status = Injector.get<SignalRService>().connectionStatus
-                .watch(context);
-            final info = _connectionIndicatorInfo(context, status);
-            return AccessibleIconButton(
-              key: const ValueKey('deck_connection_status_button'),
-              onPressed: onOpenConnectionTroubleshooter,
-              tooltip: info.label,
-              icon: Icon(info.icon, color: info.color),
-            );
-          },
-        ),
-        const PcMenuButton(),
-        IconButton(
-          icon: Icon(editMode ? Icons.check : Icons.edit),
-          tooltip: editMode ? tr('Concluir edição') : tr('Editar botões'),
-          onPressed: onToggleEditMode,
-        ),
-        IconButton(
-          icon: const Icon(Icons.layers_outlined),
-          tooltip: tr('Gerenciar perfis'),
-          onPressed: onManageProfiles,
-        ),
-        PopupMenuButton<String>(
-          icon: const Icon(Icons.tune),
-          tooltip: tr('Perfil'),
-          onSelected: (choice) {
-            switch (choice) {
-              case 'settings':
-                onOpenProfileSettings();
-                break;
-              case 'templates':
-                onOpenStarterTemplates();
-                break;
-              case 'import':
-                onImportProfile();
-                break;
-            }
-          },
-          itemBuilder: (ctx) => [
-            if (hasActiveProfile)
-              PopupMenuItem(
-                value: 'settings',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.tune),
-                  title: Text(tr('Configurar perfil')),
-                ),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      actions: isCompactMobile
+          ? [
+              connectionButton,
+              editButton,
+              PopupMenuButton<String>(
+                key: const ValueKey('deck_app_bar_overflow_menu'),
+                icon: const Icon(Icons.more_vert),
+                tooltip: tr('Mais opções'),
+                onSelected: (choice) {
+                  switch (choice) {
+                    case 'profiles':
+                      onManageProfiles();
+                      break;
+                    case 'settings':
+                      onOpenProfileSettings();
+                      break;
+                    case 'templates':
+                      onOpenStarterTemplates();
+                      break;
+                    case 'import':
+                      onImportProfile();
+                      break;
+                    case 'app_settings':
+                      onOpenSettings();
+                      break;
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  PopupMenuItem(
+                    value: 'profiles',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.layers_outlined),
+                      title: Text(tr('Gerenciar perfis')),
+                    ),
+                  ),
+                  if (hasActiveProfile)
+                    PopupMenuItem(
+                      value: 'settings',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.tune),
+                        title: Text(tr('Configurar perfil')),
+                      ),
+                    ),
+                  PopupMenuItem(
+                    value: 'templates',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.auto_awesome),
+                      title: Text(tr('Modelos prontos')),
+                    ),
+                  ),
+                  if (canImportBackup)
+                    PopupMenuItem(
+                      value: 'import',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.upload_file),
+                        title: Text(tr('Importar perfil')),
+                      ),
+                    ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'app_settings',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.settings),
+                      title: Text(tr('Configurações')),
+                    ),
+                  ),
+                ],
               ),
-            PopupMenuItem(
-              value: 'templates',
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.auto_awesome),
-                title: Text(tr('Modelos prontos')),
+            ]
+          : [
+              connectionButton,
+              const PcMenuButton(),
+              editButton,
+              IconButton(
+                icon: const Icon(Icons.layers_outlined),
+                tooltip: tr('Gerenciar perfis'),
+                onPressed: onManageProfiles,
               ),
-            ),
-            if (canImportBackup)
-              PopupMenuItem(
-                value: 'import',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.upload_file),
-                  title: Text(tr('Importar perfil')),
-                ),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.tune),
+                tooltip: tr('Perfil'),
+                onSelected: (choice) {
+                  switch (choice) {
+                    case 'settings':
+                      onOpenProfileSettings();
+                      break;
+                    case 'templates':
+                      onOpenStarterTemplates();
+                      break;
+                    case 'import':
+                      onImportProfile();
+                      break;
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  if (hasActiveProfile)
+                    PopupMenuItem(
+                      value: 'settings',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.tune),
+                        title: Text(tr('Configurar perfil')),
+                      ),
+                    ),
+                  PopupMenuItem(
+                    value: 'templates',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.auto_awesome),
+                      title: Text(tr('Modelos prontos')),
+                    ),
+                  ),
+                  if (canImportBackup)
+                    PopupMenuItem(
+                      value: 'import',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.upload_file),
+                        title: Text(tr('Importar perfil')),
+                      ),
+                    ),
+                ],
               ),
-          ],
-        ),
-        IconButton(
-          icon: const Icon(Icons.settings),
-          tooltip: tr('Configurações'),
-          onPressed: onOpenSettings,
-        ),
-      ],
+              IconButton(
+                icon: const Icon(Icons.settings),
+                tooltip: tr('Configurações'),
+                onPressed: onOpenSettings,
+              ),
+            ],
     );
   }
 }

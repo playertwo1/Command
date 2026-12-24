@@ -78,7 +78,8 @@ class AudioPage extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, c) {
-                  final wide = c.maxWidth > 600; // deitado/tablet
+                  final compactHeight = c.maxHeight < 480;
+                  final wide = c.maxWidth > 600 && !compactHeight;
                   final callBanner =
                       (callAudioState != null && callAudioState.active)
                       ? _activeCallBanner(
@@ -92,6 +93,7 @@ class AudioPage extends StatelessWidget {
                           context,
                           mediaSessions.values.toList(),
                           activeSession,
+                          compact: compactHeight,
                         )
                       : null;
 
@@ -194,8 +196,9 @@ class AudioPage extends StatelessWidget {
   Widget _nowPlayingSection(
     BuildContext context,
     List<MediaSession> sessions,
-    MediaSession activeSession,
-  ) {
+    MediaSession activeSession, {
+    bool compact = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -237,6 +240,7 @@ class AudioPage extends StatelessWidget {
         ),
         MediaControlWidget(
           session: activeSession,
+          compact: compact,
           onCommand: (command) async {
             final id = activeSession.id;
             if (id == null) return;
