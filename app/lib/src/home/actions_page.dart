@@ -439,10 +439,12 @@ class _ActionsPageState extends State<ActionsPage>
                   ),
                 ),
                 if (_clipboardBusy)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                  const ExcludeSemantics(
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   ),
               ],
             ),

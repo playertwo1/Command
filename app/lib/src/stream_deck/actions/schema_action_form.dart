@@ -238,7 +238,10 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
               loading || !loaded ? null : () => _chooseInstalledApp(f, url),
           child: Text(tr('Trocar aplicativo')),
         ),
-      if (loading) const LinearProgressIndicator(),
+      if (loading)
+        LinearProgressIndicator(
+          semanticsLabel: tr('Carregando aplicativos...'),
+        ),
       if (_errors[url] != null)
         Text(_errors[url]!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       if (loaded && apps.isEmpty)
@@ -402,12 +405,16 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     final loading = _loading.contains(url);
     final error = _errors[url];
     final refresh = loading
-        ? const Padding(
-            padding: EdgeInsets.all(12),
+        ? Padding(
+            padding: const EdgeInsets.all(12),
             child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2)),
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                semanticsLabel: tr('Carregando...'),
+              ),
+            ),
           )
         : IconButton(
             tooltip: tr('Recarregar a lista'),

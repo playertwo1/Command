@@ -150,8 +150,14 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const SizedBox(
-              width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              semanticsLabel: tr('Carregando...'),
+            ),
+          ),
           if (_label != null) ...[const SizedBox(height: 6), _small(_label!)],
         ],
       );

@@ -258,9 +258,14 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
             ),
             const SizedBox(height: 12),
             if (widget.loading && widget.topProcesses == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    semanticsLabel: tr('Carregando...'),
+                  ),
+                ),
               )
             else if (widget.topProcesses == null || procs.isEmpty)
               Padding(

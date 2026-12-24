@@ -247,10 +247,12 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
           IconButton(
             key: const Key('btn_refresh_call_audio_status'),
             icon: _refreshing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                ? const ExcludeSemantics(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   )
                 : const Icon(Icons.refresh),
             tooltip: _refreshing
@@ -269,8 +271,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
               padding: const EdgeInsets.all(16),
               children: [
                 if (_refreshing) ...[
-                  const LinearProgressIndicator(
-                    key: Key('call_audio_refresh_progress'),
+                  LinearProgressIndicator(
+                    key: const Key('call_audio_refresh_progress'),
+                    semanticsLabel: tr('Carregando...'),
                   ),
                   const SizedBox(height: 12),
                 ],

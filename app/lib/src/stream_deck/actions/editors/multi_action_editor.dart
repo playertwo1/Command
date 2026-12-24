@@ -252,10 +252,12 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
               key: const Key('multi_test_button'),
               onPressed: _testing || !_hasExecutableSteps ? null : _testRun,
               icon: _testing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const ExcludeSemantics(
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     )
                   : const Icon(Icons.play_arrow),
               label: Text(tr('Testar')),

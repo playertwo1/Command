@@ -245,13 +245,15 @@ class DynamicDeckButton extends StatelessWidget {
         return Stack(
           alignment: Alignment.center,
           children: [
-            SizedBox.square(
-              dimension: diameter,
-              child: CircularProgressIndicator(
+            ExcludeSemantics(
+              child: SizedBox.square(
+                dimension: diameter,
+                child: CircularProgressIndicator(
                   value: p,
                   strokeWidth: small ? 4 : 6,
                   backgroundColor: fg.withValues(alpha: 0.12),
                   valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
               ),
             ),
             // Encolhe o texto para caber dentro do anel em botões pequenos.

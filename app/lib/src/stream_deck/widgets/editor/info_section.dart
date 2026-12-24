@@ -381,9 +381,12 @@ class _MixerSliderSettingsState extends State<MixerSliderSettings> {
           },
         ),
         if (_loading)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: LinearProgressIndicator(minHeight: 2),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              semanticsLabel: tr('Carregando...'),
+            ),
           ),
         if (_loadFailed)
           Padding(

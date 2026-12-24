@@ -249,6 +249,7 @@ class WakeStatusBanner extends StatelessWidget {
                   : null,
               backgroundColor: cmd.border,
               valueColor: AlwaysStoppedAnimation<Color>(color),
+              semanticsLabel: tr('Carregando...'),
             ),
           ],
           if (steps.isNotEmpty) ...[

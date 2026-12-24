@@ -1355,6 +1355,10 @@ const Map<String, String> enScreens = {
   'Mais ações': 'More actions',
   'Enviando...': 'Uploading...',
   'Enviando arquivos...': 'Uploading files...',
+  'Enviando {name}': 'Uploading {name}',
+  'Progresso do envio': 'Upload progress',
+  'Progresso do envio de {name}': 'Upload progress for {name}',
+  'Progresso do download de {name}': 'Download progress for {name}',
 
   // Media & PC Audio Stream
   'Silenciar áudio do PC': 'Mute PC audio',

@@ -173,11 +173,13 @@ class ZeroProfilesCard extends StatelessWidget {
                         OutlinedButton.icon(
                           onPressed: importing ? null : onImport,
                           icon: importing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                              ? const ExcludeSemantics(
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
                                   ),
                                 )
                               : const Icon(Icons.upload_file, size: 18),
@@ -364,11 +366,13 @@ class EmptyDeckHint extends StatelessWidget {
                         OutlinedButton.icon(
                           onPressed: importing ? null : onImport,
                           icon: importing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                              ? const ExcludeSemantics(
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
                                   ),
                                 )
                               : const Icon(Icons.upload_file, size: 18),

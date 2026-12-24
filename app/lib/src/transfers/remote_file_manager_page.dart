@@ -89,6 +89,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   bool _isLoading = false;
   bool _isUploading = false;
   String? _uploadingFileName;
+  String? _uploadMilestoneAnnouncement;
   _TransferProgressState? _uploadProgress;
   CancelToken? _uploadCancelToken;
   String? _activeStreamSessionId;
@@ -431,6 +432,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       _isUploading = true;
       _uploadCancelToken = cancelToken;
       _uploadingFileName = null;
+      _uploadMilestoneAnnouncement = tr('Enviando arquivos...');
       _uploadProgress = null;
       _activeStreamSessionId = null;
     });
@@ -466,6 +468,10 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           if (mounted) {
             setState(() {
               _uploadingFileName = picked.name;
+              _uploadMilestoneAnnouncement = tr(
+                'Enviando {name}',
+                {'name': picked.name},
+              );
               _uploadProgress = progress;
               _activeStreamSessionId = sessionId;
             });
@@ -507,6 +513,10 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         if (mounted) {
           setState(() {
             _uploadingFileName = picked.name;
+            _uploadMilestoneAnnouncement = tr(
+              'Enviando {name}',
+              {'name': picked.name},
+            );
             _uploadProgress = progress;
           });
         }
@@ -566,6 +576,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           final message = uploadedCount == 1
               ? tr('{name} enviado com sucesso!', {'name': lastUploadedName ?? ''})
               : tr('{count} arquivos enviados com sucesso!', {'count': '$uploadedCount'});
+          setState(() {
+            _uploadMilestoneAnnouncement = message;
+          });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -618,6 +631,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         setState(() {
           _isUploading = false;
           _uploadingFileName = null;
+          _uploadMilestoneAnnouncement = null;
           _uploadProgress = null;
           _uploadCancelToken = null;
           _activeStreamSessionId = null;
@@ -860,57 +874,67 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         ? tr('Enviando...')
         : statusParts.join(' · ');
 
-    return Container(
-      key: const ValueKey('active_upload_banner'),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        border: Border(
-          bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+    final uploadLabel = _uploadingFileName != null
+        ? tr('Progresso do envio de {name}', {'name': _uploadingFileName!})
+        : tr('Progresso do envio');
+
+    return AccessibleStatusRegion(
+      announcement: _uploadMilestoneAnnouncement,
+      assertiveness: Assertiveness.polite,
+      child: Container(
+        key: const ValueKey('active_upload_banner'),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+          border: Border(
+            bottom: BorderSide(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+            ),
           ),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.upload_file_outlined, size: 18, color: theme.colorScheme.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _uploadingFileName ?? tr('Enviando arquivos...'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      statusText,
-                      style: TextStyle(fontSize: 12, color: colors.muted),
-                    ),
-                  ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.upload_file_outlined, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _uploadingFileName ?? tr('Enviando arquivos...'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        statusText,
+                        style: TextStyle(fontSize: 12, color: colors.muted),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              IconButton(
-                key: const ValueKey('cancel_upload_button'),
-                icon: const Icon(Icons.close, size: 20),
-                tooltip: tr('Cancelar envio'),
-                onPressed: _cancelUpload,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: progress?.fraction,
-            minHeight: 4,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ],
+                IconButton(
+                  key: const ValueKey('cancel_upload_button'),
+                  icon: const Icon(Icons.close, size: 20),
+                  tooltip: tr('Cancelar envio'),
+                  onPressed: _cancelUpload,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: progress?.fraction,
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(4),
+              semanticsLabel: uploadLabel,
+              semanticsValue: pct != null ? '$pct%' : tr('Enviando...'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1217,6 +1241,13 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                                             value: dlProgress?.fraction,
                                             minHeight: 4,
                                             borderRadius: BorderRadius.circular(4),
+                                            semanticsLabel: tr(
+                                              'Progresso do download de {name}',
+                                              {'name': item.name},
+                                            ),
+                                            semanticsValue: dlPct != null
+                                                ? '$dlPct%'
+                                                : tr('Baixando...'),
                                           ),
                                           const SizedBox(height: 4),
                                           Text(

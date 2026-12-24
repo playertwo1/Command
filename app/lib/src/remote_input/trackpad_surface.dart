@@ -297,6 +297,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                   child: CircularProgressIndicator(
                                                     strokeWidth: 2.5,
                                                     color: scheme.primary,
+                                                    semanticsLabel:
+                                                        tr('Carregando...'),
                                                   ),
                                                 ),
                                                 const SizedBox(height: 12),

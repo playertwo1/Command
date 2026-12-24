@@ -206,12 +206,16 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
           ),
           const SizedBox(width: 8),
           _searching
-              ? const Padding(
-                  padding: EdgeInsets.all(8),
+              ? Padding(
+                  padding: const EdgeInsets.all(8),
                   child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2)),
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: tr('Carregando...'),
+                    ),
+                  ),
                 )
               : AccessibleIconButton.filled(
                   icon: const Icon(Icons.search),
@@ -279,10 +283,14 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                 style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
           _dcLoading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2))
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    semanticsLabel: tr('Carregando...'),
+                  ),
+                )
               : IconButton(
                   icon: const Icon(Icons.refresh),
                   tooltip: tr('Recarregar'),

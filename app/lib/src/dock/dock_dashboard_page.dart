@@ -507,12 +507,14 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               final lockButton = ElevatedButton.icon(
                 key: const ValueKey('dock_btn_lock'),
                 icon: _runningAction == _DockAction.lock
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scheme.primary,
+                    ? ExcludeSemantics(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: scheme.primary,
+                          ),
                         ),
                       )
                     : const Icon(Icons.lock_outline, size: 18),
@@ -553,12 +555,14 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               final captureButton = ElevatedButton.icon(
                 key: const ValueKey('dock_btn_capture'),
                 icon: _runningAction == _DockAction.capture
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scheme.primary,
+                    ? ExcludeSemantics(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: scheme.primary,
+                          ),
                         ),
                       )
                     : const Icon(Icons.screenshot_monitor, size: 18),
@@ -934,12 +938,14 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
         ),
         child: Row(
           children: [
-            SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: scheme.primary,
+            ExcludeSemantics(
+              child: SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: scheme.primary,
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -1144,6 +1150,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 color: barColor,
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(3),
+                semanticsLabel: label,
+                semanticsValue: '${(ratio * 100).round()}%',
               ),
             ],
           ),

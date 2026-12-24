@@ -1114,10 +1114,12 @@ class _SharePushDialogState extends State<SharePushDialog> {
                   key: const ValueKey('share-push-submit-button'),
                   onPressed: _submitting ? null : _submit,
                   icon: _submitting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                      ? const ExcludeSemantics(
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
                         )
                       : const Icon(Icons.send, size: 18),
                   label: Text(tr('Enviar agora')),

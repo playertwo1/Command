@@ -335,10 +335,12 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                     ),
                   ),
                   icon: _isSending
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: openCtaFg),
+                      ? ExcludeSemantics(
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: openCtaFg),
+                          ),
                         )
                       : const Icon(Icons.open_in_browser_rounded),
                   label: Text(
@@ -364,10 +366,12 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                   ),
                 ),
                 icon: _isSending
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: ctaFg),
+                    ? ExcludeSemantics(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: ctaFg),
+                        ),
                       )
                     : Icon(_isSuccess ? Icons.check : Icons.content_copy_rounded),
                 label: Text(

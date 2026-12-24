@@ -301,8 +301,9 @@ class _LiveStreamCardHeader extends StatelessWidget {
           builder: (context, state, _) {
             if (!state.isPlaying) return const SizedBox.shrink();
             final enabled = state.audioEnabled;
-            return IconButton(
+            return AccessibleIconButton(
               key: const Key('live-stream-audio-toggle'),
+              toggled: enabled,
               icon: Icon(
                 enabled ? Icons.volume_up : Icons.volume_off,
                 size: 20,

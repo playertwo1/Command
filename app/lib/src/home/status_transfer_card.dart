@@ -48,7 +48,6 @@ class StatusTransferCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = CommandColors.of(context);
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -63,45 +62,38 @@ class StatusTransferCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.swap_vert_rounded,
-                        size: 20,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          tr('Transferência de Arquivos'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
+            AccessibleSectionHeader.card(
+              title: tr('Transferência de Arquivos'),
+              headingLevel: 3,
+              leading: Icon(
+                Icons.swap_vert_rounded,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+              titleStyle: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: Icon(
+                      Icons.folder_open,
+                      size: 20,
+                      color: theme.colorScheme.primary,
+                    ),
+                    tooltip: tr('Explorador de Arquivos Remoto'),
+                    onPressed: onOpenRemoteFileManager,
                   ),
-                ),
-                IconButton(
-                  icon: Icon(
-                    Icons.folder_open,
-                    size: 20,
-                    color: theme.colorScheme.primary,
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 18),
+                    tooltip: tr('Atualizar lista'),
+                    onPressed: loading ? null : onRefresh,
                   ),
-                  tooltip: tr('Explorador de Arquivos Remoto'),
-                  onPressed: onOpenRemoteFileManager,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 18),
-                  tooltip: tr('Atualizar lista'),
-                  onPressed: loading ? null : onRefresh,
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 4),
             Text(
@@ -124,41 +116,25 @@ class StatusTransferCard extends StatelessWidget {
             const SizedBox(height: 12),
 
             if (error != null) ...[
-              Container(
+              StatusBanner(
+                tone: StatusBannerTone.error,
+                icon: Icons.error_outline,
+                iconSize: 18,
                 padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: colors.danger.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: colors.danger.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      color: colors.danger,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        error!,
-                        style: TextStyle(
-                          color: colors.danger,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ],
+                liveRegion: true,
+                announcement: error,
+                child: Text(
+                  error!,
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
               const SizedBox(height: 10),
             ],
 
-            Text(
-              tr('Disponíveis para Download (Pasta de saída)'),
-              style: theme.textTheme.labelMedium?.copyWith(
+            AccessibleSectionHeader.card(
+              title: tr('Disponíveis para Download (Pasta de saída)'),
+              headingLevel: 4,
+              titleStyle: theme.textTheme.labelMedium?.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.w600,
               ),
@@ -166,9 +142,18 @@ class StatusTransferCard extends StatelessWidget {
             const SizedBox(height: 8),
 
             if (loading && outboundFiles.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              AccessibleStatusRegion(
+                announcement: tr('Carregando arquivos...'),
+                assertiveness: Assertiveness.polite,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: tr('Carregando arquivos...'),
+                    ),
+                  ),
+                ),
               )
             else if (outboundFiles.isEmpty)
               Padding(
@@ -228,6 +213,12 @@ class StatusTransferCard extends StatelessWidget {
                                 value: progress?.fraction,
                                 minHeight: 4,
                                 borderRadius: BorderRadius.circular(4),
+                                semanticsLabel: tr(
+                                  'Progresso do download de {name}',
+                                  {'name': file.fileName},
+                                ),
+                                semanticsValue:
+                                    pct != null ? '$pct%' : tr('Baixando...'),
                               ),
                               const SizedBox(height: 2),
                               Text(
@@ -268,11 +259,13 @@ class StatusTransferCard extends StatelessWidget {
                                 ),
                               ),
                               icon: isDownloading
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                                  ? const ExcludeSemantics(
+                                      child: SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
                                       ),
                                     )
                                   : const Icon(Icons.download, size: 16),
@@ -307,12 +300,14 @@ class StatusTransferCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: uploadingInbound
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: theme.colorScheme.primary,
+                    ? ExcludeSemantics(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),

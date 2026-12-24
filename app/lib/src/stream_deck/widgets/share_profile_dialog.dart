@@ -87,7 +87,13 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
                 ),
               )
             : _error != null
-                ? Text(_error!)
+                ? StatusBanner(
+                    tone: StatusBannerTone.error,
+                    icon: Icons.error_outline,
+                    liveRegion: true,
+                    announcement: _error,
+                    child: Text(_error!),
+                  )
                 : SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -232,7 +238,6 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
       title: Text(tr('Importar perfil por código')),
       content: SizedBox(
@@ -260,9 +265,12 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: scheme.error),
+                  child: StatusBanner(
+                    tone: StatusBannerTone.error,
+                    icon: Icons.error_outline,
+                    liveRegion: true,
+                    announcement: _error,
+                    child: Text(_error!),
                   ),
                 ),
               if (_preview != null) ...[
@@ -284,11 +292,19 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
                 ),
                 if (_preview!.containsPrivilegedActions) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    tr('Este perfil contém ações privilegiadas que exigem aprovação no PC.'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: CommandColors.of(context).warning,
-                        ),
+                  StatusBanner(
+                    tone: StatusBannerTone.warning,
+                    icon: Icons.warning_amber_rounded,
+                    liveRegion: true,
+                    announcement: tr(
+                      'Este perfil contém ações privilegiadas que exigem aprovação no PC.',
+                    ),
+                    child: Text(
+                      tr(
+                        'Este perfil contém ações privilegiadas que exigem aprovação no PC.',
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
                 ],
               ],

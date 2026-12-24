@@ -251,14 +251,16 @@ class _TimerDeckButtonState extends State<TimerDeckButton> {
                   const SizedBox(height: 4),
                   SizedBox(
                     width: textWidth * 0.8,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: progress.clamp(0.0, 1.0),
-                        minHeight: 3,
-                        backgroundColor: fg.withValues(alpha: 0.15),
-                        valueColor: AlwaysStoppedAnimation(
-                          fg.withValues(alpha: 0.8),
+                    child: ExcludeSemantics(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: progress.clamp(0.0, 1.0),
+                          minHeight: 3,
+                          backgroundColor: fg.withValues(alpha: 0.15),
+                          valueColor: AlwaysStoppedAnimation(
+                            fg.withValues(alpha: 0.8),
+                          ),
                         ),
                       ),
                     ),

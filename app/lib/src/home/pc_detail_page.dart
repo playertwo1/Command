@@ -174,6 +174,8 @@ class _PcDetailPageState extends State<PcDetailPage>
                 child: LinearProgressIndicator(
                   value: (disk.usagePercent / 100.0).clamp(0.0, 1.0),
                   minHeight: 5,
+                  semanticsLabel: disk.name,
+                  semanticsValue: '${disk.usagePercent.toStringAsFixed(0)}%',
                   backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     disk.usagePercent >= 90

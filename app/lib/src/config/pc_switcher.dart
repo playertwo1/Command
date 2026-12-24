@@ -193,13 +193,15 @@ class _PcMenuButtonState extends State<PcMenuButton> {
               if (isWaking) {
                 trailing = Semantics(
                   label: tr('Acordando...'),
-                  child: SizedBox(
-                    key: ValueKey('pc-menu-waking-${pc.id}'),
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: theme.colorScheme.primary,
+                  child: ExcludeSemantics(
+                    child: SizedBox(
+                      key: ValueKey('pc-menu-waking-${pc.id}'),
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                   ),
                 );

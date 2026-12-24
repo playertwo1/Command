@@ -400,6 +400,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     color: scheme.primary,
+                    semanticsLabel: tr('Carregando...'),
                   ),
                 )
               else

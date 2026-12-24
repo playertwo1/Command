@@ -122,6 +122,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                 LinearProgressIndicator(
                   key: const Key('integrations_loading_indicator'),
                   color: scheme.primary,
+                  semanticsLabel: tr('Carregando...'),
                 ),
               if (_errorMessage != null)
                 Container(

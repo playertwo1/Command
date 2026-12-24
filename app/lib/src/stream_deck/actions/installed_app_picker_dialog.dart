@@ -161,10 +161,12 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
               tooltip: t('Atualizar aplicativos'),
               onPressed: _refreshing ? null : _refresh,
               icon: _refreshing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const ExcludeSemantics(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     )
                   : const Icon(Icons.refresh),
             )

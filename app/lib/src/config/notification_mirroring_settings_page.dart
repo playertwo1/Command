@@ -605,10 +605,12 @@ class _NotificationMirroringSettingsPageState
               ),
               onPressed: canSendTest ? _sendTestNotification : null,
               icon: _sendingTest
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const ExcludeSemantics(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     )
                   : const Icon(Icons.send_rounded, size: 18),
               label: Text(
@@ -645,10 +647,12 @@ class _NotificationMirroringSettingsPageState
           IconButton(
             key: const Key('btn_refresh_notification_permission'),
             icon: _refreshing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                ? const ExcludeSemantics(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   )
                 : const Icon(Icons.refresh),
             tooltip: _refreshing
@@ -674,8 +678,9 @@ class _NotificationMirroringSettingsPageState
                   sliver: SliverList.list(
                     children: [
                       if (_refreshing) ...[
-                        const LinearProgressIndicator(
-                          key: Key('notification_mirror_refresh_progress'),
+                        LinearProgressIndicator(
+                          key: const Key('notification_mirror_refresh_progress'),
+                          semanticsLabel: tr('Carregando...'),
                         ),
                         const SizedBox(height: 12),
                       ],
