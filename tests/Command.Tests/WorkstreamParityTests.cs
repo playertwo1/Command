@@ -741,5 +741,39 @@ namespace Command.Tests
             Assert.Equal(0, tracker.ActiveCount);
             Assert.Equal(1, Volatile.Read(ref ups));
         }
+
+        [Fact]
+        public void SecurityPolicyService_PersistsScriptsEnabledAcrossInstances()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), $"command-sec-policy-{Guid.NewGuid():N}");
+            var policyPath = Path.Combine(tempDir, "security-policy.json");
+            try
+            {
+                var observed = new List<bool>();
+                var first = new SecurityPolicyService(credentialStore: null, policyFilePath: policyPath);
+                first.ScriptsPolicyChanged += observed.Add;
+
+                Assert.False(first.ScriptsEnabled);
+
+                first.SetScriptsEnabled(true, actor: "tray");
+                Assert.True(first.ScriptsEnabled);
+                Assert.Equal(new[] { true }, observed);
+                Assert.True(File.Exists(policyPath));
+
+                var reloaded = new SecurityPolicyService(credentialStore: null, policyFilePath: policyPath);
+                Assert.True(reloaded.ScriptsEnabled);
+
+                reloaded.SetScriptsEnabled(false, actor: "tray");
+                var reloadedDisabled = new SecurityPolicyService(credentialStore: null, policyFilePath: policyPath);
+                Assert.False(reloadedDisabled.ScriptsEnabled);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
     }
 }

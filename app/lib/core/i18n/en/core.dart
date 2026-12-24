@@ -230,4 +230,13 @@ const Map<String, String> enCore = {
   'Falha ao conectar ao áudio do PC.': 'Failed to connect to PC audio.',
   'Áudio do PC não suportado neste dispositivo.':
       'PC audio is not supported on this device.',
+  // Política de execução de scripts no Centro de Segurança
+  'Execução de scripts no PC': 'Script execution on PC',
+  'Scripts (.ps1, .py, .bat, .cmd) podem ser executados pelos botões do Deck.':
+      'Scripts (.ps1, .py, .bat, .cmd) can be executed by Deck buttons.',
+  'Para ativar, clique com o botão direito no ícone do Command na bandeja do Windows e marque "Permitir execução de scripts".':
+      'To enable, right-click the Command icon in the Windows system tray and check "Allow script execution".',
+  'Status indisponível': 'Status unavailable',
+  'Toque em "Verificar Atualizações e Estabilidade" para consultar o PC.':
+      'Tap "Check Updates & Stability" to query the PC.',
 };

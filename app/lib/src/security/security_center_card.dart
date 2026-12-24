@@ -5,6 +5,7 @@ import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -14,6 +15,9 @@ class SecurityCenterCard extends StatefulWidget {
   final BiometricGuardService? guardService;
   final String? currentDeviceId;
   final bool showEncryptedBackupButton;
+  final bool? scriptsEnabled;
+
+  static const scriptPolicyCardKey = Key('security_center_script_policy_card');
 
   const SecurityCenterCard({
     super.key,
@@ -21,6 +25,7 @@ class SecurityCenterCard extends StatefulWidget {
     this.guardService,
     this.currentDeviceId,
     this.showEncryptedBackupButton = true,
+    this.scriptsEnabled,
   });
 
   @override
@@ -35,6 +40,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   bool _isCheckingSystem = false;
   UpdateStatusModel? _updateStatus;
   SystemStabilityModel? _stabilityStatus;
+  bool? _fetchedScriptsEnabled;
   String? _checkError;
 
   @override
@@ -125,11 +131,21 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     try {
       final update = await widget.client!.getUpdateStatus();
       final stability = await widget.client!.getSystemStability();
+      bool? scriptsEnabled;
+      try {
+        scriptsEnabled = await widget.client!.getScriptsPolicy();
+        ActionCatalog.instance.scriptsEnabled.value = scriptsEnabled;
+      } catch (_) {
+        // Bridge antiga ou mock sem endpoint /api/v1/security/scripts.
+      }
 
       if (mounted) {
         setState(() {
           _updateStatus = update;
           _stabilityStatus = stability;
+          if (scriptsEnabled != null) {
+            _fetchedScriptsEnabled = scriptsEnabled;
+          }
           _isCheckingSystem = false;
         });
       }
@@ -420,6 +436,92 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               );
             },
           ),
+          const SizedBox(height: 12),
+
+          // Status da política de execução de scripts no PC
+          Watch((context) {
+            final effectiveScriptsEnabled =
+                widget.scriptsEnabled ??
+                _fetchedScriptsEnabled ??
+                ActionCatalog.instance.scriptsEnabled.value;
+            final String statusLabel;
+            final Color statusColor;
+            final String subtitleText;
+            if (effectiveScriptsEnabled == true) {
+              statusLabel = tr('Ativado no PC');
+              statusColor = cmd.success;
+              subtitleText = tr(
+                'Scripts (.ps1, .py, .bat, .cmd) podem ser executados pelos botões do Deck.',
+              );
+            } else if (effectiveScriptsEnabled == false) {
+              statusLabel = tr('Desativado no PC');
+              statusColor = cmd.warning;
+              subtitleText = tr(
+                'Para ativar, clique com o botão direito no ícone do Command na bandeja do Windows e marque "Permitir execução de scripts".',
+              );
+            } else {
+              statusLabel = tr('Status indisponível');
+              statusColor = cmd.muted;
+              subtitleText = tr(
+                'Toque em "Verificar Atualizações e Estabilidade" para consultar o PC.',
+              );
+            }
+            return Container(
+              key: SecurityCenterCard.scriptPolicyCardKey,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: cmd.elevated,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: cmd.border),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.terminal_outlined, color: statusColor, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              tr('Execução de scripts no PC'),
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              statusLabel,
+                              style: TextStyle(
+                                color: statusColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitleText,
+                          style: TextStyle(
+                            color: cmd.muted,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
           const SizedBox(height: 12),
 
           // Botão Dispositivos Pareados

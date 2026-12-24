@@ -25,6 +25,7 @@ namespace Command
         private ToolStripMenuItem _phoneBatteryItem = null!;
         private ToolStripMenuItem _ringPhoneItem = null!;
         private ToolStripMenuItem _pauseNotificationsItem = null!;
+        private ToolStripMenuItem _allowScriptsItem = null!;
 
         public frmPrincipal()
         {
@@ -412,6 +413,13 @@ namespace Command
             };
             Services.NotificationMirrorService.Shared.PauseChanged += OnNotificationMirrorPauseChanged;
 
+            _allowScriptsItem = new ToolStripMenuItem(L.Ui("Permitir execução de scripts"))
+            {
+                Checked = Services.SecurityPolicyService.Shared.ScriptsEnabled,
+            };
+            _allowScriptsItem.Click += (_, _) => OnToggleAllowScripts();
+            Services.SecurityPolicyService.Shared.ScriptsPolicyChanged += OnScriptsPolicyChanged;
+
             _autoStartItem = new ToolStripMenuItem(L.Ui("Iniciar com o Windows"))
             {
                 CheckOnClick = true,
@@ -467,6 +475,7 @@ namespace Command
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(_endRemoteControlItem);
             menu.Items.Add(_pauseNotificationsItem);
+            menu.Items.Add(_allowScriptsItem);
             menu.Items.Add(_autoStartItem);
             menu.Items.Add(_firewallItem);
             menu.Items.Add(diagnosticsItem);
@@ -695,10 +704,65 @@ namespace Command
 #pragma warning restore CA1031
         }
 
+        private void OnToggleAllowScripts()
+        {
+            var currentlyEnabled = Services.SecurityPolicyService.Shared.ScriptsEnabled;
+            if (!currentlyEnabled)
+            {
+                var answer = MessageBox.Show(
+                    L.Ui("Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."),
+                    "Command",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (answer != DialogResult.Yes)
+                {
+                    _allowScriptsItem.Checked = false;
+                    return;
+                }
+            }
+
+            var next = !currentlyEnabled;
+            Services.SecurityPolicyService.Shared.SetScriptsEnabled(next, actor: "tray");
+            _allowScriptsItem.Checked = next;
+            ntiTray.ShowBalloonTip(
+                3500,
+                "Command",
+                next
+                    ? L.Ui("Execução de scripts ativada neste PC.")
+                    : L.Ui("Execução de scripts desativada neste PC."),
+                ToolTipIcon.Info);
+        }
+
+        private void OnScriptsPolicyChanged(bool enabled)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            try
+            {
+                BeginInvoke(() =>
+                {
+                    if (!IsDisposed && _allowScriptsItem != null)
+                    {
+                        _allowScriptsItem.Checked = enabled;
+                    }
+                });
+            }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+            catch (Exception ex)
+            {
+                Lib.Log.Debug($"Tray: falha ao sincronizar estado de permissão de scripts ({ex.GetType().Name})");
+            }
+#pragma warning restore CA1031
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             Services.ConnectedDeviceRegistry.Shared.StateChanged -= OnConnectedDevicesChanged;
             Services.NotificationMirrorService.Shared.PauseChanged -= OnNotificationMirrorPauseChanged;
+            Services.SecurityPolicyService.Shared.ScriptsPolicyChanged -= OnScriptsPolicyChanged;
             // Remove o ícone para não deixar "fantasma" na bandeja.
             ntiTray.Visible = false;
             _updateCts.Cancel();

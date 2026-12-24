@@ -262,6 +262,16 @@ class SecurityUpdatesClient {
     );
   }
 
+  /// Consulta se a execução de scripts está habilitada na política de segurança do PC.
+  Future<bool> getScriptsPolicy() async {
+    final response = await _transport.dio.get('/api/v1/security/scripts');
+    final data = response.data;
+    if (data is Map && data['enabled'] is bool) {
+      return data['enabled'] as bool;
+    }
+    return false;
+  }
+
   /// Obtém métricas de estabilidade e integridade da bridge (Onda P2).
   Future<SystemStabilityModel> getSystemStability() async {
     final response = await _transport.dio.get('/api/v1/system/stability');

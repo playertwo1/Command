@@ -445,4 +445,10 @@ const Map<String, String> enDeck = {
   'Importar perfil — aponte para o QR': 'Import profile — point at the QR',
   'Aponte a câmera para o QR code do perfil compartilhado':
       'Point the camera at the shared profile QR code',
+
+  // Política de scripts no host
+  'Desativado no PC': 'Disabled on PC',
+  'Ativado no PC': 'Enabled on PC',
+  'A execução de scripts está desativada no PC. Ative "Permitir execução de scripts" no ícone do Command na bandeja do Windows para executar este botão.':
+      'Script execution is disabled on the PC. Enable "Allow script execution" in the Command icon on the Windows tray to run this button.',
 };

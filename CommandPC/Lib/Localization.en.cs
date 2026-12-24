@@ -545,6 +545,11 @@ namespace Command.Lib
             ["Script encerrou com código {code}."] = "Script exited with code {code}.",
             ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
             ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
+            ["Permitir execução de scripts"] = "Allow script execution",
+            ["Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."] =
+                "Allow Command buttons to run scripts (.ps1, .py, .bat, .cmd) on this PC?\n\nEnable only if you trust your profiles and paired devices.",
+            ["Execução de scripts ativada neste PC."] = "Script execution enabled on this PC.",
+            ["Execução de scripts desativada neste PC."] = "Script execution disabled on this PC.",
 
             // ---- Compartilhamento de perfis ----
             ["Perfil inválido."] = "Invalid profile.",

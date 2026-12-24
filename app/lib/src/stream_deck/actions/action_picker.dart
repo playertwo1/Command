@@ -34,8 +34,12 @@ class ActionPicker extends StatefulWidget {
   /// Tipos ocultos do seletor (ex.: `{'multi'}` dentro do editor de passos).
   final Set<String> excludeTypes;
 
+  /// Sobrescrita opcional do status da política de scripts no PC (usada em testes).
+  final bool? scriptsEnabled;
+
   /// Chave estável do campo que abre o seletor pesquisável de ação.
   static const typePickerKey = Key('action_type_picker_trigger');
+  static const scriptDisabledBannerKey = Key('script_disabled_guidance_banner');
 
   const ActionPicker({
     super.key,
@@ -48,6 +52,7 @@ class ActionPicker extends StatefulWidget {
     this.activeProfileId,
     this.label,
     this.excludeTypes = const {},
+    this.scriptsEnabled,
   });
 
   /// Abrir app, atalho, ativar janela e HTTP executam código (ou acessam a rede) a
@@ -167,11 +172,19 @@ class _ActionPickerState extends State<ActionPicker> {
   Widget build(BuildContext context) {
     return Watch((context) {
       _catalog.schemas.value;
+      final effectiveScriptsEnabled =
+          widget.scriptsEnabled ?? _catalog.scriptsEnabled.value;
+      final showScriptDisabledBanner =
+          _type.toLowerCase() == 'script' && effectiveScriptsEnabled == false;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_locked) ...[_lockedNotice(), const SizedBox(height: 16)],
-          _typePicker(context),
+          _typePicker(context, scriptsEnabled: effectiveScriptsEnabled),
+          if (showScriptDisabledBanner) ...[
+            const SizedBox(height: 12),
+            _scriptDisabledNotice(),
+          ],
           const SizedBox(height: 16),
           _editor(),
         ],
@@ -179,13 +192,17 @@ class _ActionPickerState extends State<ActionPicker> {
     });
   }
 
-  Future<void> _openTypePicker(BuildContext context) async {
+  Future<void> _openTypePicker(
+    BuildContext context, {
+    bool? scriptsEnabled,
+  }) async {
     final picked = await showDialog<String>(
       context: context,
       builder: (_) => ActionTypePickerDialog(
         schemas: _available,
         currentType: _type,
         title: widget.label ?? tr('Escolher ação'),
+        scriptsEnabled: scriptsEnabled,
       ),
     );
     if (!mounted || picked == null) return;
@@ -193,7 +210,7 @@ class _ActionPickerState extends State<ActionPicker> {
   }
 
   /// Seletor de tipo que abre o diálogo pesquisável agrupado por categoria.
-  Widget _typePicker(BuildContext context) {
+  Widget _typePicker(BuildContext context, {bool? scriptsEnabled}) {
     final schemas = _available;
     ActionSchema? currentSchema;
     for (final s in schemas) {
@@ -234,7 +251,9 @@ class _ActionPickerState extends State<ActionPicker> {
       minHeight: 48,
       borderRadius: BorderRadius.circular(4),
       semanticLabel: '$fieldLabel: $valueLabel',
-      onTap: _locked ? null : () => _openTypePicker(context),
+      onTap: _locked
+          ? null
+          : () => _openTypePicker(context, scriptsEnabled: scriptsEnabled),
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: fieldLabel,
@@ -281,6 +300,35 @@ class _ActionPickerState extends State<ActionPicker> {
       onChanged: _setParams,
       suggestLabel: widget.suggestLabel,
       suggestIcon: widget.suggestIcon,
+    );
+  }
+
+  /// Aviso quando o tipo 'script' está selecionado, mas a execução de scripts está desativada no PC.
+  Widget _scriptDisabledNotice() {
+    final guidance = tr(
+      'A execução de scripts está desativada no PC. Ative "Permitir execução de scripts" no ícone do Command na bandeja do Windows para executar este botão.',
+    );
+    return StatusBanner(
+      key: ActionPicker.scriptDisabledBannerKey,
+      tone: StatusBannerTone.warning,
+      icon: Icons.terminal_outlined,
+      iconSize: 22,
+      padding: const EdgeInsets.all(12),
+      borderRadius: 8,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      liveRegion: true,
+      announcement: '${tr('Desativado no PC')}. $guidance',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr('Desativado no PC'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(guidance),
+        ],
+      ),
     );
   }
 

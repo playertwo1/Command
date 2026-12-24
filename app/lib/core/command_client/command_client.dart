@@ -594,6 +594,7 @@ class CommandClient {
       security.revokePairedDevice(deviceId);
   Future<List<SecurityAuditEntryModel>> getSecurityAudit({int limit = 100}) =>
       security.getSecurityAudit(limit: limit);
+  Future<bool> getScriptsPolicy() => security.getScriptsPolicy();
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(
     String passphrase,
   ) => security.exportEncryptedBackup(passphrase);

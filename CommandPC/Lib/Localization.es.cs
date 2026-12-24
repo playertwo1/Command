@@ -174,6 +174,13 @@ namespace Command.Lib
             ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Formato no válido. El código del perfil debe comenzar con CMD1:.",
             ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "El código del perfil está incompleto o dañado. Cópialo o escanéalo de nuevo.",
             ["O perfil compartilhado excede o limite máximo suportado."] = "El perfil compartido supera el tamaño máximo admitido.",
+
+            // ---- Scripts no host ----
+            ["Permitir execução de scripts"] = "Permitir ejecución de scripts",
+            ["Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."] =
+                "¿Permitir que los botones de Command ejecuten scripts (.ps1, .py, .bat, .cmd) en este PC?\n\nActívalo solo si confías en tus perfiles y dispositivos emparejados.",
+            ["Execução de scripts ativada neste PC."] = "Ejecución de scripts activada en este PC.",
+            ["Execução de scripts desativada neste PC."] = "Ejecución de scripts desactivada en este PC.",
         };
     }
 }
