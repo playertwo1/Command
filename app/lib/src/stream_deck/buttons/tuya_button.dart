@@ -37,7 +37,10 @@ class TuyaButtonRenderer extends ButtonRenderer {
       return look.tile(active: false, icon: look.icon(), label: look.ownLabel);
     }
     final (deviceId, code) = target;
-    final device = _device(Injector.get<SignalRService>().tuyaState.value, deviceId);
+    final device = _device(
+      Injector.get<SignalRService>().tuyaState.value,
+      deviceId,
+    );
     final status = device?['status'] as Map? ?? const {};
     final functions = device?['functions'] as Map? ?? const {};
 
@@ -52,7 +55,10 @@ class TuyaButtonRenderer extends ButtonRenderer {
       pending: pending['$deviceId/$code'],
       now: DateTime.now(),
       backend: tuyaBackendPhase(
-          Injector.get<SignalRService>().tuyaState.value, deviceId, code),
+        Injector.get<SignalRService>().tuyaState.value,
+        deviceId,
+        code,
+      ),
     );
     final phaseLabel = tuyaPhaseLabel(phase);
 
@@ -72,57 +78,65 @@ class TuyaButtonRenderer extends ButtonRenderer {
       borderWidth: look.button.borderWidth?.toDouble(),
       borderColor: parseHexColor(look.button.borderColor),
       haptic: look.button.haptic,
-      child: Builder(builder: (context) {
-        final fg = DeckTile.foregroundOf(context);
-        return Stack(
-          children: [
-            // Preenchimento proporcional ao nível, do rodapé para cima. Apagado, some.
-            if (level != null && on)
-              Positioned.fill(
-                child: FractionallySizedBox(
-                  alignment: Alignment.bottomCenter,
-                  heightFactor: level,
-                  child: Container(color: fg.withValues(alpha: 0.18)),
+      child: Builder(
+        builder: (context) {
+          final fg = DeckTile.foregroundOf(context);
+          return Stack(
+            children: [
+              // Preenchimento proporcional ao nível, do rodapé para cima. Apagado, some.
+              if (level != null && on)
+                Positioned.fill(
+                  child: FractionallySizedBox(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: level,
+                    child: Container(color: fg.withValues(alpha: 0.18)),
+                  ),
+                ),
+              Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      tuyaIconFor(device?['category'] as String?, on),
+                      size: 24,
+                    ),
+                    if (label != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        maxLines: 1,
+                      ),
+                    ],
+                    if (phaseLabel != null)
+                      Text(
+                        phaseLabel,
+                        style: TextStyle(
+                          color: fg.withValues(alpha: 0.85),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    if (level != null && on)
+                      Text(
+                        '${(level * 100).round()}%',
+                        style: TextStyle(
+                          color: fg.withValues(alpha: 0.85),
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(tuyaIconFor(device?['category'] as String?, on), size: 24),
-                  if (label != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12, overflow: TextOverflow.ellipsis),
-                      maxLines: 1,
-                    ),
-                  ],
-                  if (phaseLabel != null)
-                    Text(
-                      phaseLabel,
-                      style: TextStyle(
-                        color: fg.withValues(alpha: 0.85),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  if (level != null && on)
-                    Text(
-                      '${(level * 100).round()}%',
-                      style: TextStyle(
-                        color: fg.withValues(alpha: 0.85),
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        );
-      }),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -136,10 +150,14 @@ class TuyaButtonRenderer extends ButtonRenderer {
     final current = (device?['status'] as Map?)?[code] == true;
     pending['$deviceId/$code'] = TuyaPending(current, DateTime.now());
     // Reemite o snapshot para repintar; ao fim do prazo repinta de novo (vira falha se nada confirmou).
-    signalR.tuyaState.value = Map<String, dynamic>.from(signalR.tuyaState.value);
+    signalR.tuyaState.value = Map<String, dynamic>.from(
+      signalR.tuyaState.value,
+    );
     Future.delayed(tuyaConfirmTimeout, () {
       // Mantém a marca: o botão mostra "Falha" até o próximo toque ou retorno do push.
-      signalR.tuyaState.value = Map<String, dynamic>.from(signalR.tuyaState.value);
+      signalR.tuyaState.value = Map<String, dynamic>.from(
+        signalR.tuyaState.value,
+      );
     });
   }
 }

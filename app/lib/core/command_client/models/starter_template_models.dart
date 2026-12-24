@@ -70,11 +70,15 @@ class StarterTemplateSummary {
           .toList(),
       requiredIntegration:
           rawIntegration != null && rawIntegration.trim().isNotEmpty
-              ? rawIntegration.trim()
-              : null,
+          ? rawIntegration.trim()
+          : null,
       previewButtons: rawButtons
           .whereType<Map>()
-          .map((m) => StarterTemplateButtonPreview.fromJson(Map<String, dynamic>.from(m)))
+          .map(
+            (m) => StarterTemplateButtonPreview.fromJson(
+              Map<String, dynamic>.from(m),
+            ),
+          )
           .toList(),
     );
   }
@@ -95,8 +99,10 @@ class SkippedImportItem {
 
   factory SkippedImportItem.fromJson(Map<String, dynamic> json) {
     return SkippedImportItem(
-      profileName: (json['profileName'] ?? json['ProfileName'] ?? '').toString(),
-      buttonLabel: (json['buttonLabel'] ?? json['ButtonLabel'] ?? '').toString(),
+      profileName: (json['profileName'] ?? json['ProfileName'] ?? '')
+          .toString(),
+      buttonLabel: (json['buttonLabel'] ?? json['ButtonLabel'] ?? '')
+          .toString(),
       actionType: (json['actionType'] ?? json['ActionType'] ?? '').toString(),
       reason: (json['reason'] ?? json['Reason'] ?? '').toString(),
     );
@@ -143,8 +149,8 @@ class BackupImportResult {
           .toList(),
       safetySnapshotId:
           rawSafetyId != null && rawSafetyId.toString().trim().isNotEmpty
-              ? rawSafetyId.toString().trim()
-              : null,
+          ? rawSafetyId.toString().trim()
+          : null,
     );
   }
 }

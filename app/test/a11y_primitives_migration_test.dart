@@ -29,31 +29,31 @@ class _FakeTemplatesClient extends CommandClient {
 
   @override
   Future<List<StarterTemplateSummary>> getStarterTemplates() async => const [
-        StarterTemplateSummary(
-          id: 'media-audio',
-          name: 'Mídia e Áudio',
-          description: 'Controles de reprodução e volume.',
-          category: 'Mídia',
-          icon: 'music_note',
-          rows: 3,
-          columns: 4,
-          buttonCount: 2,
-          previewButtons: [
-            StarterTemplateButtonPreview(
-              label: 'Play / Pause',
-              iconName: 'play',
-              backgroundColor: '#2563EB',
-              actionType: 'media',
-            ),
-            StarterTemplateButtonPreview(
-              label: 'Mudo Mic',
-              iconName: 'mic_off',
-              backgroundColor: '#B91C1C',
-              actionType: 'mixer',
-            ),
-          ],
+    StarterTemplateSummary(
+      id: 'media-audio',
+      name: 'Mídia e Áudio',
+      description: 'Controles de reprodução e volume.',
+      category: 'Mídia',
+      icon: 'music_note',
+      rows: 3,
+      columns: 4,
+      buttonCount: 2,
+      previewButtons: [
+        StarterTemplateButtonPreview(
+          label: 'Play / Pause',
+          iconName: 'play',
+          backgroundColor: '#2563EB',
+          actionType: 'media',
         ),
-      ];
+        StarterTemplateButtonPreview(
+          label: 'Mudo Mic',
+          iconName: 'mic_off',
+          backgroundColor: '#B91C1C',
+          actionType: 'mixer',
+        ),
+      ],
+    ),
+  ];
 }
 
 class _FakeMirrorAdapter implements NotificationMirrorPlatformAdapter {
@@ -132,9 +132,9 @@ void main() {
     return MaterialApp(
       theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
       builder: (context, widget) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: widget!,
       ),
       home: child,
@@ -142,36 +142,40 @@ void main() {
   }
 
   group('LabeledTextField textCapitalization', () {
-    testWidgets('defaults to TextCapitalization.none and forwards custom value',
-        (tester) async {
-      await tester.pumpWidget(
-        wrap(
-          const Scaffold(
-            body: Column(
-              children: [
-                LabeledTextField(
-                  fieldKey: Key('default_cap'),
-                  labelText: 'Default',
-                ),
-                LabeledTextField(
-                  fieldKey: Key('upper_cap'),
-                  labelText: 'Upper',
-                  textCapitalization: TextCapitalization.characters,
-                ),
-              ],
+    testWidgets(
+      'defaults to TextCapitalization.none and forwards custom value',
+      (tester) async {
+        await tester.pumpWidget(
+          wrap(
+            const Scaffold(
+              body: Column(
+                children: [
+                  LabeledTextField(
+                    fieldKey: Key('default_cap'),
+                    labelText: 'Default',
+                  ),
+                  LabeledTextField(
+                    fieldKey: Key('upper_cap'),
+                    labelText: 'Upper',
+                    textCapitalization: TextCapitalization.characters,
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      final defaultField =
-          tester.widget<TextField>(find.byKey(const Key('default_cap')));
-      final upperField =
-          tester.widget<TextField>(find.byKey(const Key('upper_cap')));
+        final defaultField = tester.widget<TextField>(
+          find.byKey(const Key('default_cap')),
+        );
+        final upperField = tester.widget<TextField>(
+          find.byKey(const Key('upper_cap')),
+        );
 
-      expect(defaultField.textCapitalization, TextCapitalization.none);
-      expect(upperField.textCapitalization, TextCapitalization.characters);
-    });
+        expect(defaultField.textCapitalization, TextCapitalization.none);
+        expect(upperField.textCapitalization, TextCapitalization.characters);
+      },
+    );
   });
 
   group('ActionsPage PC switcher target size and keyboard activation', () {
@@ -207,8 +211,9 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final switcherFinder =
-              find.byKey(const ValueKey('actions_pc_switcher_button'));
+          final switcherFinder = find.byKey(
+            const ValueKey('actions_pc_switcher_button'),
+          );
           expect(switcherFinder, findsOneWidget);
           expect(
             tester.widget<Widget>(switcherFinder),
@@ -235,10 +240,12 @@ void main() {
 
           // Focus and activate via Enter key.
           final focusableElement = tester.element(
-            find.descendant(
-              of: switcherFinder,
-              matching: find.byType(ConstrainedBox),
-            ).first,
+            find
+                .descendant(
+                  of: switcherFinder,
+                  matching: find.byType(ConstrainedBox),
+                )
+                .first,
           );
           Focus.of(focusableElement).requestFocus();
           await tester.pump();
@@ -290,9 +297,7 @@ void main() {
 
           expect(find.text(tr('Código de recuperação')), findsOneWidget);
           expect(
-            tester
-                .getSemantics(find.text(tr('Código de recuperação')))
-                .label,
+            tester.getSemantics(find.text(tr('Código de recuperação'))).label,
             contains(tr('Código de recuperação')),
           );
         } finally {
@@ -310,23 +315,23 @@ void main() {
         final announcements = <String>[];
         tester.binding.defaultBinaryMessenger
             .setMockDecodedMessageHandler<dynamic>(
-          SystemChannels.accessibility,
-          (dynamic message) async {
-            if (message is Map && message['type'] == 'announce') {
-              final data = message['data'];
-              if (data is Map && data['message'] is String) {
-                announcements.add(data['message'] as String);
-              }
-            }
-            return null;
-          },
-        );
+              SystemChannels.accessibility,
+              (dynamic message) async {
+                if (message is Map && message['type'] == 'announce') {
+                  final data = message['data'];
+                  if (data is Map && data['message'] is String) {
+                    announcements.add(data['message'] as String);
+                  }
+                }
+                return null;
+              },
+            );
         addTearDown(() {
           tester.binding.defaultBinaryMessenger
               .setMockDecodedMessageHandler<dynamic>(
-            SystemChannels.accessibility,
-            null,
-          );
+                SystemChannels.accessibility,
+                null,
+              );
         });
 
         try {
@@ -373,8 +378,9 @@ void main() {
           );
 
           // Permission card is wrapped in AccessibleStatusRegion.
-          final permissionCardFinder =
-              find.byKey(const Key('notification_permission_card'));
+          final permissionCardFinder = find.byKey(
+            const Key('notification_permission_card'),
+          );
           expect(permissionCardFinder, findsOneWidget);
           final permissionRegionFinder = find.ancestor(
             of: permissionCardFinder,
@@ -413,10 +419,7 @@ void main() {
           expect(allowedAppsHeading, findsOneWidget);
           expect(
             tester.getSemantics(find.text(tr('Apps permitidos'))),
-            matchesSemantics(
-              isHeader: true,
-              label: tr('Apps permitidos'),
-            ),
+            matchesSemantics(isHeader: true, label: tr('Apps permitidos')),
           );
 
           // Simulate returning from Android settings with permission granted.
@@ -443,8 +446,9 @@ void main() {
   });
 
   group('Heading semantics across power, deck, and screenshot screens', () {
-    testWidgets('LidPolicySection exposes AccessibleSectionHeader heading',
-        (tester) async {
+    testWidgets('LidPolicySection exposes AccessibleSectionHeader heading', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
@@ -469,7 +473,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('lid-policy-section')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('lid-policy-section')),
+          findsOneWidget,
+        );
         expect(
           find.ancestor(
             of: find.text(tr('Ao fechar a tampa')),
@@ -479,18 +486,16 @@ void main() {
         );
         expect(
           tester.getSemantics(find.text(tr('Ao fechar a tampa'))),
-          matchesSemantics(
-            isHeader: true,
-            label: tr('Ao fechar a tampa'),
-          ),
+          matchesSemantics(isHeader: true, label: tr('Ao fechar a tampa')),
         );
       } finally {
         handle.dispose();
       }
     });
 
-    testWidgets('StarterTemplatesDialog exposes preview heading semantics',
-        (tester) async {
+    testWidgets('StarterTemplatesDialog exposes preview heading semantics', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
       try {
         GetIt.I.registerSingleton<CommandClient>(_FakeTemplatesClient());
@@ -505,7 +510,10 @@ void main() {
           'name': 'Mídia e Áudio',
           'n': 2,
         });
-        for (final expectedTitle in [expectedGroupTitle, expectedPreviewTitle]) {
+        for (final expectedTitle in [
+          expectedGroupTitle,
+          expectedPreviewTitle,
+        ]) {
           expect(
             find.ancestor(
               of: find.text(expectedTitle),
@@ -515,10 +523,7 @@ void main() {
           );
           expect(
             tester.getSemantics(find.text(expectedTitle)),
-            matchesSemantics(
-              isHeader: true,
-              label: expectedTitle,
-            ),
+            matchesSemantics(isHeader: true, label: expectedTitle),
           );
         }
       } finally {
@@ -526,8 +531,9 @@ void main() {
       }
     });
 
-    testWidgets('MultiActionEditor exposes steps heading semantics',
-        (tester) async {
+    testWidgets('MultiActionEditor exposes steps heading semantics', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
       try {
         GetIt.I.registerSingleton<SignalRService>(SignalRService());
@@ -561,18 +567,16 @@ void main() {
         );
         expect(
           tester.getSemantics(find.text(expectedTitle)),
-          matchesSemantics(
-            isHeader: true,
-            label: expectedTitle,
-          ),
+          matchesSemantics(isHeader: true, label: expectedTitle),
         );
       } finally {
         handle.dispose();
       }
     });
 
-    testWidgets('ScreenshotViewerPage exposes toolbar heading semantics',
-        (tester) async {
+    testWidgets('ScreenshotViewerPage exposes toolbar heading semantics', (
+      tester,
+    ) async {
       final handle = tester.ensureSemantics();
       try {
         final info = ScreenshotInfo(
@@ -600,10 +604,7 @@ void main() {
           );
           expect(
             tester.getSemantics(find.text(label)),
-            matchesSemantics(
-              isHeader: true,
-              label: label,
-            ),
+            matchesSemantics(isHeader: true, label: label),
           );
         }
         await tester.pumpWidget(const SizedBox());

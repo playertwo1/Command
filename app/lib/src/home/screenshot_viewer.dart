@@ -157,8 +157,10 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
             fileNameOverrides: [
               'command_screenshot_${widget.info.id}_annotated.png',
             ],
-            subject:
-                tr('Command Screenshot Anotado ({width}x{height})', {'width': widget.info.width, 'height': widget.info.height}),
+            subject: tr('Command Screenshot Anotado ({width}x{height})', {
+              'width': widget.info.width,
+              'height': widget.info.height,
+            }),
           ),
         );
       }
@@ -352,8 +354,9 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                                 ),
                                 child: AccessibleImage.memory(
                                   widget.imageBytes,
-                                  semanticLabel:
-                                      tr('Captura de tela do PC para anotação'),
+                                  semanticLabel: tr(
+                                    'Captura de tela do PC para anotação',
+                                  ),
                                   fit: BoxFit.contain,
                                 ),
                               ),
@@ -451,9 +454,8 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                             shape: BoxShape.circle,
                             minWidth: 48,
                             minHeight: 48,
-                            onTap: () => setState(
-                              () => _selectedColor = swatch.color,
-                            ),
+                            onTap: () =>
+                                setState(() => _selectedColor = swatch.color),
                             child: SizedBox.square(
                               dimension: 48,
                               child: Center(

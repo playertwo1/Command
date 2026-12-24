@@ -163,6 +163,51 @@ namespace Command.Lib
             ["Documento"] = "Documento",
             ["Remover a pasta de destino \"{name}\"?"] = "¿Eliminar la carpeta de destino \"{name}\"?",
             ["cópia"] = "copia",
+
+            // ---- Compartilhamento de perfis ----
+            ["Perfil inválido."] = "Perfil no válido.",
+            ["Perfil não encontrado."] = "Perfil no encontrado.",
+            ["Código de compartilhamento inválido."] = "Código de uso compartido no válido.",
+            ["Dispositivos de visualização não podem editar o Deck."] = "Los dispositivos de solo lectura no pueden editar el Deck.",
+            ["Informe um código de perfil compartilhado."] = "Ingresa un código de perfil compartido.",
+            ["O código do perfil é grande demais para importar."] = "El código del perfil es demasiado grande para importar.",
+            ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Formato no válido. El código del perfil debe comenzar con CMD1:.",
+            ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "El código del perfil está incompleto o dañado. Cópialo o escanéalo de nuevo.",
+            ["O perfil compartilhado excede o limite máximo suportado."] = "El perfil compartido supera el tamaño máximo admitido.",
+
+            // ---- Scripts no host ----
+            ["Permitir execução de scripts"] = "Permitir ejecución de scripts",
+            ["Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."] =
+                "¿Permitir que los botones de Command ejecuten scripts (.ps1, .py, .bat, .cmd) en este PC?\n\nActívalo solo si confías en tus perfiles y dispositivos emparejados.",
+            ["Execução de scripts ativada neste PC."] = "Ejecución de scripts activada en este PC.",
+            ["Execução de scripts desativada neste PC."] = "Ejecución de scripts desactivada en este PC.",
+
+            // ---- Ponte USB e Enviar para ----
+            ["Atalho \"Enviar para\" do Windows"] = "Acceso directo \"Enviar a\" de Windows",
+            ["Não foi possível atualizar o atalho Enviar para."] = "No se pudo actualizar el acceso directo Enviar a.",
+            ["Enviar arquivos para o celular"] = "Enviar archivos al teléfono",
+            ["{count} arquivos enviados para o celular."] = "{count} archivos enviados al teléfono.",
+            ["Não foi possível enviar os arquivos para o celular."] = "No se pudieron enviar los archivos al teléfono.",
+            ["Modo USB (ADB)"] = "Modo USB (ADB)",
+            ["Ativar ponte USB (porta {port})"] = "Activar puente USB (puerto {port})",
+            ["Selecionar adb.exe…"] = "Seleccionar adb.exe…",
+            ["USB: desativado"] = "USB: desactivado",
+            ["USB: adb.exe não encontrado"] = "USB: adb.exe no encontrado",
+            ["USB: aguardando celular…"] = "USB: esperando teléfono…",
+            ["USB: autorize a depuração USB no celular"] = "USB: autoriza la depuración USB en el teléfono",
+            ["USB: conectado ({count} dispositivo(s))"] = "USB: conectado ({count} dispositivo(s))",
+            ["USB: erro no ADB"] = "USB: error de ADB",
+            ["O modo USB está ativo, mas o adb.exe não foi encontrado.\n\n1. Ative a Depuração USB nas Opções do desenvolvedor do Android.\n2. Instale o Android Platform-Tools (adb.exe) no PC ou escolha o executável em \"Selecionar adb.exe…\".\n\nO Command não baixa o adb.exe automaticamente."] =
+                "El modo USB está activado, pero no se encontró adb.exe.\n\n1. Activa la Depuración USB en las Opciones de desarrollador de Android.\n2. Instala Android Platform-Tools (adb.exe) en este PC o selecciónalo en \"Seleccionar adb.exe…\".\n\nCommand no descarga adb.exe automáticamente.",
+            ["Ponte USB desativada e encaminhamento ADB removido."] = "Puente USB desactivado y reenvío ADB eliminado.",
+            ["Selecionar executável do ADB (adb.exe)"] = "Seleccionar ejecutable de ADB (adb.exe)",
+            ["Serviço USB ainda está inicializando. Tente novamente em instantes."] = "El servicio USB aún se está iniciando. Inténtalo de nuevo en un momento.",
+
+            // ---- Variáveis do deck ----
+            ["Limite máximo de {max} variáveis atingido."] = "Se alcanzó el límite máximo de {max} variables.",
+            ["Operação de variável desconhecida: {operation}."] = "Operación de variable desconocida: {operation}.",
+            ["Valor da variável excede o limite de {max} caracteres."] = "El valor de la variable excede el límite de {max} caracteres.",
+            ["Variável \"{name}\" não encontrada."] = "Variable \"{name}\" no encontrada.",
         };
     }
 }

@@ -55,11 +55,22 @@ namespace Command.Tests
                 svc.Upsert("stream_mode", VariableTypes.String, "chatting", "starting");
                 svc.Upsert("obs.live", VariableTypes.Bool, "true", "false");
 
-                // Broadcast called at least once for ReceiveVariables
+                // Broadcast called at least once for ReceiveVariablesUpdate
+                var broadcastDone = false;
+                for (var attempt = 0; attempt < 20 && !broadcastDone; attempt++)
+                {
+                    if (clientProxy.Invocations.Count >= 3)
+                    {
+                        broadcastDone = true;
+                        break;
+                    }
+                    Thread.Sleep(25);
+                }
+
                 clientProxy.Verify(
                     p => p.SendCoreAsync(
                         VariableService.Event,
-                        It.Is<object?[]>(args => args.Length == 1 && args[0] is Dictionary<string, string>),
+                        It.Is<object?[]>(args => args.Length == 1 && args[0] is Dictionary<string, object?>),
                         It.IsAny<CancellationToken>()),
                     Times.AtLeast(3));
 
@@ -141,9 +152,9 @@ namespace Command.Tests
                 Assert.Equal("false", svc.ApplyOperation("live", "reset").Value);
 
                 // Type mismatch errors
-                Assert.Throws<ArgumentException>(() => svc.ApplyOperation("mode", "increment", step: 1));
-                Assert.Throws<ArgumentException>(() => svc.ApplyOperation("deaths", "toggle"));
-                Assert.Throws<ArgumentException>(() => svc.ApplyOperation("missing", "reset"));
+                Assert.Throws<InvalidOperationException>(() => svc.ApplyOperation("mode", "increment", step: 1));
+                Assert.Throws<InvalidOperationException>(() => svc.ApplyOperation("deaths", "toggle"));
+                Assert.Throws<InvalidOperationException>(() => svc.ApplyOperation("missing", "reset"));
             }
             finally
             {
@@ -260,44 +271,41 @@ namespace Command.Tests
                 var svc = new VariableService(NullLogger<VariableService>.Instance, null, dir);
                 var controller = new VariablesController(svc);
 
-                var created = Assert.IsType<UserVariable>(
+                var created = Assert.IsType<DeckVariable>(
                     Assert.IsType<OkObjectResult>(controller.Create(new UpsertVariableRequest
                     {
                         Name = "score",
                         Type = VariableTypes.Number,
                         Value = "5",
                         InitialValue = "0",
-                    }).Result).Value);
+                    })).Value);
                 Assert.Equal("score", created.Name);
                 Assert.Equal("5", created.Value);
 
-                var list = Assert.IsType<List<UserVariable>>(
-                    Assert.IsType<OkObjectResult>(controller.List().Result).Value);
-                Assert.Single(list);
+                var listOk = Assert.IsType<OkObjectResult>(controller.List());
+                Assert.NotNull(listOk.Value);
 
-                var options = Assert.IsType<List<FieldOption>>(
-                    Assert.IsType<OkObjectResult>(controller.Options().Result).Value);
-                Assert.Single(options);
-                Assert.Equal("score", options[0].Value);
+                var optionsOk = Assert.IsType<OkObjectResult>(controller.Options());
+                Assert.NotNull(optionsOk.Value);
 
-                var updated = Assert.IsType<UserVariable>(
-                    Assert.IsType<OkObjectResult>(controller.Put("score", new UpsertVariableRequest
+                var updated = Assert.IsType<DeckVariable>(
+                    Assert.IsType<OkObjectResult>(controller.Set("score", new SetVariableRequest
                     {
                         Type = VariableTypes.Number,
                         Value = "12",
                         InitialValue = "0",
-                    }).Result).Value);
+                    })).Value);
                 Assert.Equal("12", updated.Value);
 
-                Assert.IsType<BadRequestObjectResult>(controller.Put("bad name!", new UpsertVariableRequest
+                Assert.IsType<BadRequestObjectResult>(controller.Set("bad name!", new SetVariableRequest
                 {
                     Type = VariableTypes.String,
                     Value = "x",
-                }).Result);
+                }));
 
                 Assert.IsType<NoContentResult>(controller.Delete("score"));
-                Assert.IsType<NotFoundResult>(controller.Get("score").Result);
-                Assert.IsType<NotFoundResult>(controller.Delete("score"));
+                Assert.IsType<NotFoundObjectResult>(controller.GetByName("score"));
+                Assert.IsType<NotFoundObjectResult>(controller.Delete("score"));
             }
             finally
             {

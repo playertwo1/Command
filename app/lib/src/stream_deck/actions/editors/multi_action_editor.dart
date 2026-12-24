@@ -24,11 +24,11 @@ class _StepConditionEntry {
   });
 
   Map<String, dynamic> toJson() => {
-        'type': type,
-        if (target.trim().isNotEmpty) 'target': target.trim(),
-        if (value.trim().isNotEmpty) 'value': value.trim(),
-        'negate': negate,
-      };
+    'type': type,
+    if (target.trim().isNotEmpty) 'target': target.trim(),
+    if (value.trim().isNotEmpty) 'value': value.trim(),
+    'negate': negate,
+  };
 }
 
 class _MultiStepEntry {
@@ -97,8 +97,10 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
         final params = rawParams is Map
             ? rawParams.map((k, v) => MapEntry('$k', v?.toString() ?? ''))
             : <String, String>{};
-        final delayMs =
-            ((e['delayMs'] as num?)?.toInt() ?? 0).clamp(0, maxMultiStepDelayMs);
+        final delayMs = ((e['delayMs'] as num?)?.toInt() ?? 0).clamp(
+          0,
+          maxMultiStepDelayMs,
+        );
         final continueOnError = e['continueOnError'] == true;
         final rawIf = e['if'];
         _StepConditionEntry? condition;
@@ -174,7 +176,9 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
     } catch (e) {
       if (!mounted) return;
       _snack(
-        tr('Falha ao testar multi-ação: {error}', {'error': friendlyPcError(e)}),
+        tr('Falha ao testar multi-ação: {error}', {
+          'error': friendlyPcError(e),
+        }),
       );
     } finally {
       if (mounted) setState(() => _testing = false);
@@ -187,7 +191,9 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
     try {
       await client.streamDeck.startMacroRecording();
     } catch (_) {
-      _snack(tr('Não foi possível gravar (só funciona no configurador do PC).'));
+      _snack(
+        tr('Não foi possível gravar (só funciona no configurador do PC).'),
+      );
       return;
     }
     if (!mounted) return;
@@ -230,11 +236,7 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
               key: const Key('multi_add_step_button'),
               onPressed: () => _update(
                 () => _steps.add(
-                  _MultiStepEntry(
-                    id: _seq++,
-                    type: 'none',
-                    parameters: {},
-                  ),
+                  _MultiStepEntry(id: _seq++, type: 'none', parameters: {}),
                 ),
               ),
               icon: const Icon(Icons.add),
@@ -245,7 +247,10 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
               TextButton.icon(
                 key: const Key('multi_record_button'),
                 onPressed: _record,
-                icon: Icon(Icons.fiber_manual_record, color: CommandColors.of(context).danger),
+                icon: Icon(
+                  Icons.fiber_manual_record,
+                  color: CommandColors.of(context).danger,
+                ),
                 label: Text(tr('Gravar do teclado')),
               ),
             TextButton.icon(
@@ -370,25 +375,25 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
   }
 
   static List<(String, String)> _conditionOptions() => [
-        ('', tr('Sempre executar')),
-        ('obs_streaming', tr('OBS está transmitindo')),
-        ('obs_recording', tr('OBS está gravando')),
-        ('obs_scene_is', tr('Cena do OBS é...')),
-        ('discord_muted', tr('Discord está mutado')),
-        ('discord_deafened', tr('Discord está ensurdecido')),
-        ('app_running', tr('App está em execução')),
-        ('foreground_app_is', tr('Janela em foco é...')),
-        ('media_playing', tr('Mídia está tocando')),
-        ('mic_muted', tr('Microfone está mutado')),
-        ('app_muted', tr('App está mutado')),
-        ('var_equals', tr('Variável é igual a...')),
-        ('var_not_equals', tr('Variável é diferente de...')),
-        ('var_gt', tr('Variável é maior que...')),
-        ('var_gte', tr('Variável é maior ou igual a...')),
-        ('var_lt', tr('Variável é menor que...')),
-        ('var_lte', tr('Variável é menor ou igual a...')),
-        ('var_truthy', tr('Variável é verdadeira')),
-      ];
+    ('', tr('Sempre executar')),
+    ('obs_streaming', tr('OBS está transmitindo')),
+    ('obs_recording', tr('OBS está gravando')),
+    ('obs_scene_is', tr('Cena do OBS é...')),
+    ('discord_muted', tr('Discord está mutado')),
+    ('discord_deafened', tr('Discord está ensurdecido')),
+    ('app_running', tr('App está em execução')),
+    ('foreground_app_is', tr('Janela em foco é...')),
+    ('media_playing', tr('Mídia está tocando')),
+    ('mic_muted', tr('Microfone está mutado')),
+    ('app_muted', tr('App está mutado')),
+    ('var_equals', tr('Variável é igual a...')),
+    ('var_not_equals', tr('Variável é diferente de...')),
+    ('var_gt', tr('Variável é maior que...')),
+    ('var_gte', tr('Variável é maior ou igual a...')),
+    ('var_lt', tr('Variável é menor que...')),
+    ('var_lte', tr('Variável é menor ou igual a...')),
+    ('var_truthy', tr('Variável é verdadeira')),
+  ];
 
   static bool _isVariableCondition(String type) => type.startsWith('var_');
 
@@ -448,7 +453,9 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
           if (_needsTarget(step.condition!.type)) ...[
             const SizedBox(height: 8),
             TextFormField(
-              key: ValueKey('multi_step_cond_target_${k}_${step.condition!.type}'),
+              key: ValueKey(
+                'multi_step_cond_target_${k}_${step.condition!.type}',
+              ),
               initialValue: step.condition!.target,
               decoration: InputDecoration(
                 labelText: _isVariableCondition(step.condition!.type)
@@ -469,7 +476,9 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
           if (_needsValue(step.condition!.type)) ...[
             const SizedBox(height: 8),
             TextFormField(
-              key: ValueKey('multi_step_cond_value_${k}_${step.condition!.type}'),
+              key: ValueKey(
+                'multi_step_cond_value_${k}_${step.condition!.type}',
+              ),
               initialValue: step.condition!.value,
               keyboardType: _isNumericVariableCondition(step.condition!.type)
                   ? const TextInputType.numberWithOptions(decimal: true, signed: true)
@@ -557,20 +566,35 @@ class _RecordingDialogState extends State<_RecordingDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Row(children: [
-        Icon(Icons.fiber_manual_record, color: CommandColors.of(context).danger),
-        const SizedBox(width: 8),
-        Text(tr('Gravando')),
-      ]),
+      title: Row(
+        children: [
+          Icon(
+            Icons.fiber_manual_record,
+            color: CommandColors.of(context).danger,
+          ),
+          const SizedBox(width: 8),
+          Text(tr('Gravando')),
+        ],
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(tr('Vá para o programa e digite a sequência no teclado do PC. '
-              'Pausas de mais de meio segundo viram espera entre os passos.')),
+          Text(
+            tr(
+              'Vá para o programa e digite a sequência no teclado do PC. '
+              'Pausas de mais de meio segundo viram espera entre os passos.',
+            ),
+          ),
           const SizedBox(height: 16),
-          Text(tr('{keys} tecla(s) · {seconds}s de {max} s', {'keys': _keys, 'seconds': _seconds, 'max': _max}),
-              style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(
+            tr('{keys} tecla(s) · {seconds}s de {max} s', {
+              'keys': _keys,
+              'seconds': _seconds,
+              'max': _max,
+            }),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
         ],
       ),
       actions: [

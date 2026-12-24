@@ -34,11 +34,7 @@ class _RecordingMouseRemoteInputClient extends CommandClient {
   }
 
   @override
-  Future<void> sendMouseMove(
-    double dx,
-    double dy, {
-    String? deviceId,
-  }) async {
+  Future<void> sendMouseMove(double dx, double dy, {String? deviceId}) async {
     calls.add('sendMouseMove');
     moveCalls.add(Offset(dx, dy));
   }
@@ -126,9 +122,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final modeBtn = find.byKey(const ValueKey('desktop_mode_toggle_button'));
-        final dragLockBtn =
-            find.byKey(const ValueKey('desktop_drag_lock_toggle_button'));
+        final modeBtn = find.byKey(
+          const ValueKey('desktop_mode_toggle_button'),
+        );
+        final dragLockBtn = find.byKey(
+          const ValueKey('desktop_drag_lock_toggle_button'),
+        );
 
         // Initial: Touch mode
         expect(find.byIcon(Icons.touch_app), findsWidgets);
@@ -187,14 +186,21 @@ void main() {
         await tester.pumpAndSettle();
         await switchToMouseMode(tester);
 
-        final detector =
-            find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+        final detector = find.byKey(
+          const ValueKey('desktop_preview_gesture_detector'),
+        );
         await tester.drag(detector, const Offset(80, -40));
         await tester.pump(const Duration(milliseconds: 50));
 
         expect(mockClient.moveCalls, isNotEmpty);
-        final totalDx = mockClient.moveCalls.fold<double>(0, (s, o) => s + o.dx);
-        final totalDy = mockClient.moveCalls.fold<double>(0, (s, o) => s + o.dy);
+        final totalDx = mockClient.moveCalls.fold<double>(
+          0,
+          (s, o) => s + o.dx,
+        );
+        final totalDy = mockClient.moveCalls.fold<double>(
+          0,
+          (s, o) => s + o.dy,
+        );
         // After ~20px touch slop, ~60px * 2.0 sensitivity = ~120px (> raw 80px).
         expect(totalDx, greaterThan(80.0));
         expect(totalDy, lessThan(-40.0));
@@ -234,8 +240,9 @@ void main() {
         await tester.pumpAndSettle();
         await switchToMouseMode(tester);
 
-        final detector =
-            find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+        final detector = find.byKey(
+          const ValueKey('desktop_preview_gesture_detector'),
+        );
         final center = tester.getCenter(detector);
 
         // 1) Parallel two-finger drag -> scroll (with invertScroll: true)
@@ -252,8 +259,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
 
         expect(mockClient.scrollCalls, isNotEmpty);
-        final totalScrollY =
-            mockClient.scrollCalls.fold<int>(0, (s, e) => s + e.deltaY);
+        final totalScrollY = mockClient.scrollCalls.fold<int>(
+          0,
+          (s, e) => s + e.deltaY,
+        );
         // Dragging down (+Y) with invertScroll=true produces negative scrollY
         expect(totalScrollY, lessThan(0));
 
@@ -312,8 +321,9 @@ void main() {
         await tester.pumpAndSettle();
         await switchToMouseMode(tester);
 
-        final detector =
-            find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+        final detector = find.byKey(
+          const ValueKey('desktop_preview_gesture_detector'),
+        );
         final center = tester.getCenter(detector);
 
         // Single tap -> left click
@@ -410,9 +420,12 @@ void main() {
         await tester.pumpAndSettle();
         await switchToMouseMode(tester);
 
-        final dragLockBtn =
-            find.byKey(const ValueKey('desktop_drag_lock_toggle_button'));
-        final modeBtn = find.byKey(const ValueKey('desktop_mode_toggle_button'));
+        final dragLockBtn = find.byKey(
+          const ValueKey('desktop_drag_lock_toggle_button'),
+        );
+        final modeBtn = find.byKey(
+          const ValueKey('desktop_mode_toggle_button'),
+        );
 
         // Toggle drag lock ON -> left down
         await tester.tap(dragLockBtn);

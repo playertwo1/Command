@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../actions/action_catalog.dart';
+import '../actions/action_schema.dart';
 import 'button_icons.dart';
 import 'colors.dart';
 import 'label_template.dart';
@@ -65,47 +66,58 @@ class ButtonLook {
   Color? get activeColor => parseHexColor(button.activeColor);
 
   /// Rótulo escolhido pelo usuário (null se vazio).
-  String? get ownLabel => (button.label?.isNotEmpty ?? false) ? button.label : null;
+  String? get ownLabel =>
+      (button.label?.isNotEmpty ?? false) ? button.label : null;
 
   bool get hasOwnIcon =>
-      (button.iconName?.isNotEmpty ?? false) || (button.iconBase64?.isNotEmpty ?? false);
+      (button.iconName?.isNotEmpty ?? false) ||
+      (button.iconBase64?.isNotEmpty ?? false);
 
   /// Liga/desliga do botão de dois estados (guardado no PC).
   bool get toggledOn {
     if (!button.toggle) return false;
     try {
-      return Injector.get<SignalRService>().stateOf('ReceiveButtonToggles')[button.id] ==
+      return Injector.get<SignalRService>().stateOf(
+            'ReceiveButtonToggles',
+          )[button.id] ==
           true;
     } catch (_) {
       return false;
     }
   }
 
-  /// Resolve templates `{{ vars.name }}` dentro do escopo `Watch` do botão, sem
-  /// criar assinaturas extras para botões com rótulo estático.
-  String? _resolveLabelText(String? raw) {
-    if (raw == null || !hasLabelTemplate(raw)) return raw;
-    Map<String, dynamic> vars = const {};
+  /// Resolve placeholders `{{ vars.name }}` a partir do estado reativo `ReceiveVariablesUpdate`.
+  String? _resolveVariables(String? text) {
+    if (text == null || !hasVariableTemplate(text)) return text;
     try {
-      vars = Injector.get<SignalRService>().stateOf('ReceiveVariables');
+      final vars = Injector.get<SignalRService>().stateOf(
+        'ReceiveVariablesUpdate',
+      );
+      return resolveLabelTemplate(text, vars);
     } catch (_) {
-      vars = const {};
+      return resolveLabelTemplate(text, const {});
     }
-    return interpolateLabelTemplate(raw, vars);
   }
 
   /// O ícone escolhido pelo usuário; sem ele, [fallback] ou o ícone do tipo de ação.
   Widget icon({IconData? fallback, double size = 32}) {
-    if (button.iconBase64?.isNotEmpty ?? false) return base64Icon(button.iconBase64!);
+    if (button.iconBase64?.isNotEmpty ?? false) {
+      return base64Icon(button.iconBase64!);
+    }
     if (button.iconName?.isNotEmpty ?? false) {
       return Icon(buttonIconData(button.iconName!), size: size);
     }
     if (fallback != null) return Icon(fallback, size: size);
     final schema = ActionCatalog.instance.find(type);
-    if (schema != null && type != 'hotkey') return Icon(schema.iconData, size: size);
+    if (schema != null && type != 'hotkey') {
+      return Icon(schema.iconData, size: size);
+    }
     return Builder(
-      builder: (context) => Icon(Icons.touch_app,
-          size: size, color: DeckTile.foregroundOf(context).withValues(alpha: 0.54)),
+      builder: (context) => Icon(
+        Icons.touch_app,
+        size: size,
+        color: DeckTile.foregroundOf(context).withValues(alpha: 0.54),
+      ),
     );
   }
 
@@ -125,8 +137,10 @@ class ButtonLook {
     }
     final rawText = button.hideLabel
         ? null
-        : (on && (button.activeLabel?.isNotEmpty ?? false) ? button.activeLabel : label);
-    final text = _resolveLabelText(rawText);
+        : (on && (button.activeLabel?.isNotEmpty ?? false)
+              ? button.activeLabel
+              : label);
+    final text = _resolveVariables(rawText);
     final vertical = switch (button.labelVAlign) {
       'top' => MainAxisAlignment.start,
       'bottom' => MainAxisAlignment.end,
@@ -162,15 +176,19 @@ class ButtonLook {
         mainAxisAlignment: vertical,
         crossAxisAlignment: horizontal,
         children: [
-          icon,
+          Flexible(
+            child: FittedBox(fit: BoxFit.scaleDown, child: icon),
+          ),
           if (text != null && text.isNotEmpty) ...[
             const SizedBox(height: 4),
             LayoutBuilder(
               builder: (context, constraints) {
                 final chosen = button.labelFontSize?.toDouble();
-                final preferred = chosen ??
+                final preferred =
+                    chosen ??
                     (constraints.maxWidth * 0.15).clamp(12.0, 16.0).toDouble();
-                final fontSize = chosen ??
+                final fontSize =
+                    chosen ??
                     fitWordsFontSize(
                       text,
                       preferred,
@@ -196,28 +214,34 @@ class ButtonLook {
   }
 
   /// Imagem quadrada que ocupa boa parte do botão (capa de jogo, de álbum).
-  static Widget cover(String base64, {double fraction = 0.78, IconData fallback = Icons.image}) {
+  static Widget cover(
+    String base64, {
+    double fraction = 0.78,
+    IconData fallback = Icons.image,
+  }) {
     final bytes = Base64ImageCache.decode(base64);
     return Flexible(
-      child: LayoutBuilder(builder: (context, c) {
-        final side = c.maxWidth.isFinite ? c.maxWidth * fraction : 64.0;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(
-            width: side,
-            height: side,
-            child: bytes == null
-                ? Icon(fallback)
-                : AccessibleImage.memory(
-                    bytes,
-                    decorative: true,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => Icon(fallback),
-                  ),
-          ),
-        );
-      }),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final side = c.maxWidth.isFinite ? c.maxWidth * fraction : 64.0;
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              width: side,
+              height: side,
+              child: bytes == null
+                  ? Icon(fallback)
+                  : AccessibleImage.memory(
+                      bytes,
+                      decorative: true,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => Icon(fallback),
+                    ),
+            ),
+          );
+        },
+      ),
     );
   }
 

@@ -26,17 +26,14 @@ class _FakeMixerClient extends CommandClient {
   Future<Map<String, String?>> setDefaultDevice(String id) async {
     setDefaultDeviceIds.add(id);
     defaultOutput = id;
-    return {
-      'defaultOutput': defaultOutput,
-      'defaultInput': null,
-    };
+    return {'defaultOutput': defaultOutput, 'defaultInput': null};
   }
 
   @override
   Future<Map<String, String?>> getDefaultDevices() async => {
-        'defaultOutput': defaultOutput,
-        'defaultInput': null,
-      };
+    'defaultOutput': defaultOutput,
+    'defaultInput': null,
+  };
 
   @override
   Future<List<MixerEntity>> getOutputs() async => const [];
@@ -46,17 +43,12 @@ class _FakeMixerClient extends CommandClient {
 }
 
 MixerEntity _mixerDevice(String id, String title) => MixerEntity(
-      id: id,
-      volume: 50,
-      mute: false,
-      device: MixerMaster(
-        id: id,
-        title: title,
-        volume: 50,
-        mute: false,
-      ),
-      config: MixerConfig(enabled: true),
-    );
+  id: id,
+  volume: 50,
+  mute: false,
+  device: MixerMaster(id: id, title: title, volume: 50, mute: false),
+  config: MixerConfig(enabled: true),
+);
 
 Future<void> _tabUntilFocused(
   WidgetTester tester,
@@ -134,19 +126,23 @@ void main() {
           ),
         );
 
-        final centeredSurfaceRect =
-            tester.getRect(find.byKey(const Key('centered-surface')));
-        final centeredChildRect =
-            tester.getRect(find.byKey(const Key('centered-child')));
+        final centeredSurfaceRect = tester.getRect(
+          find.byKey(const Key('centered-surface')),
+        );
+        final centeredChildRect = tester.getRect(
+          find.byKey(const Key('centered-child')),
+        );
         expect(centeredSurfaceRect.width, greaterThanOrEqualTo(32.0));
         expect(centeredSurfaceRect.height, greaterThanOrEqualTo(32.0));
         expect(centeredChildRect.size, const Size(10, 10));
         expect(centeredChildRect.center, centeredSurfaceRect.center);
 
-        final leftSurfaceRect =
-            tester.getRect(find.byKey(const Key('left-surface')));
-        final leftChildRect =
-            tester.getRect(find.byKey(const Key('left-child')));
+        final leftSurfaceRect = tester.getRect(
+          find.byKey(const Key('left-surface')),
+        );
+        final leftChildRect = tester.getRect(
+          find.byKey(const Key('left-child')),
+        );
         expect(leftChildRect.size, const Size(10, 10));
         expect(leftChildRect.left, leftSurfaceRect.left);
         expect(leftChildRect.center.dy, leftSurfaceRect.center.dy);
@@ -187,10 +183,14 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('dock_btn_capture')));
         await tester.pumpAndSettle();
 
-        final dismissFinder = find.byKey(const ValueKey('dock_feedback_dismiss'));
+        final dismissFinder = find.byKey(
+          const ValueKey('dock_feedback_dismiss'),
+        );
         expect(dismissFinder, findsOneWidget);
 
-        final dismissWidget = tester.widget<AccessibleIconButton>(dismissFinder);
+        final dismissWidget = tester.widget<AccessibleIconButton>(
+          dismissFinder,
+        );
         expect(dismissWidget.tooltip.trim(), isNotEmpty);
 
         final size = tester.getSize(dismissFinder);
@@ -238,7 +238,8 @@ void main() {
             items: [
               DirectoryBrowseItem(
                 name: 'a',
-                relativePath: 'a/pasta_muito_longa_para_testar_scroll/subpasta_final',
+                relativePath:
+                    'a/pasta_muito_longa_para_testar_scroll/subpasta_final',
                 sizeBytes: 0,
                 modifiedAtUtc: DateTime.utc(2026, 10, 17),
                 extension: '',
@@ -256,16 +257,15 @@ void main() {
         ).thenAnswer(
           (_) async => const DirectoryBrowseResult(
             rootId: 'outbound',
-            currentPath: 'a/pasta_muito_longa_para_testar_scroll/subpasta_final',
+            currentPath:
+                'a/pasta_muito_longa_para_testar_scroll/subpasta_final',
             items: [],
           ),
         );
 
         final semantics = tester.ensureSemantics();
         await tester.pumpWidget(
-          MaterialApp(
-            home: RemoteFileManagerPage(client: mockClient),
-          ),
+          MaterialApp(home: RemoteFileManagerPage(client: mockClient)),
         );
         await tester.pumpAndSettle();
 
@@ -285,7 +285,12 @@ void main() {
         expect(crumb1Finder, findsOneWidget);
         expect(crumb2Finder, findsOneWidget);
 
-        for (final finder in [rootFinder, crumb0Finder, crumb1Finder, crumb2Finder]) {
+        for (final finder in [
+          rootFinder,
+          crumb0Finder,
+          crumb1Finder,
+          crumb2Finder,
+        ]) {
           final size = tester.getSize(finder);
           expect(size.width, greaterThanOrEqualTo(24.0));
           expect(size.height, greaterThanOrEqualTo(24.0));
@@ -313,103 +318,106 @@ void main() {
     );
   });
 
-  group('StatusLatencyBadge and PcDashboardCard latency_badge target size & keyboard', () {
-    testWidgets(
-      'StatusLatencyBadge keeps ValueKey on Container, enforces >= 24x24 dp, and activates via Tab + Enter/Space',
-      (tester) async {
-        var taps = 0;
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: Center(
-                child: StatusLatencyBadge(
-                  latencyMs: 28,
-                  jitterMs: 3,
-                  onTap: () => taps++,
+  group(
+    'StatusLatencyBadge and PcDashboardCard latency_badge target size & keyboard',
+    () {
+      testWidgets(
+        'StatusLatencyBadge keeps ValueKey on Container, enforces >= 24x24 dp, and activates via Tab + Enter/Space',
+        (tester) async {
+          var taps = 0;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: StatusLatencyBadge(
+                    latencyMs: 28,
+                    jitterMs: 3,
+                    onTap: () => taps++,
+                  ),
                 ),
               ),
             ),
-          ),
-        );
+          );
 
-        final badgeFinder = find.byKey(const ValueKey('latency_badge'));
-        expect(badgeFinder, findsOneWidget);
-        expect(tester.widget(badgeFinder), isA<Container>());
+          final badgeFinder = find.byKey(const ValueKey('latency_badge'));
+          expect(badgeFinder, findsOneWidget);
+          expect(tester.widget(badgeFinder), isA<Container>());
 
-        final containerSize = tester.getSize(badgeFinder);
-        expect(containerSize.width, greaterThanOrEqualTo(24.0));
-        expect(containerSize.height, greaterThanOrEqualTo(24.0));
+          final containerSize = tester.getSize(badgeFinder);
+          expect(containerSize.width, greaterThanOrEqualTo(24.0));
+          expect(containerSize.height, greaterThanOrEqualTo(24.0));
 
-        final surfaceFinder = find.byType(AccessibleSurface);
-        final surfaceSize = tester.getSize(surfaceFinder);
-        expect(surfaceSize.width, greaterThanOrEqualTo(24.0));
-        expect(surfaceSize.height, greaterThanOrEqualTo(24.0));
+          final surfaceFinder = find.byType(AccessibleSurface);
+          final surfaceSize = tester.getSize(surfaceFinder);
+          expect(surfaceSize.width, greaterThanOrEqualTo(24.0));
+          expect(surfaceSize.height, greaterThanOrEqualTo(24.0));
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pumpAndSettle();
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await tester.pumpAndSettle();
-        expect(taps, 1);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(taps, 1);
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.space);
-        await tester.pumpAndSettle();
-        expect(taps, 2);
-      },
-    );
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.pumpAndSettle();
+          expect(taps, 2);
+        },
+      );
 
-    testWidgets(
-      'PcDashboardCard reuses StatusLatencyBadge with >= 24x24 dp Container and keyboard activation',
-      (tester) async {
-        var measureCalls = 0;
-        final primary = SignalRService()
-          ..connectionStatus.value = 'Connected'
-          ..systemStats.value = SystemStats(cpuUsage: 20, ramUsage: 50);
+      testWidgets(
+        'PcDashboardCard reuses StatusLatencyBadge with >= 24x24 dp Container and keyboard activation',
+        (tester) async {
+          var measureCalls = 0;
+          final primary = SignalRService()
+            ..connectionStatus.value = 'Connected'
+            ..systemStats.value = SystemStats(cpuUsage: 20, ramUsage: 50);
 
-        const pc = SavedPc(
-          id: 'pc-1',
-          name: 'PC Principal',
-          ip: '10.0.0.10',
-          port: '4787',
-        );
+          const pc = SavedPc(
+            id: 'pc-1',
+            name: 'PC Principal',
+            ip: '10.0.0.10',
+            port: '4787',
+          );
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: PcDashboardCard(
-                primaryPc: pc,
-                secondaryPc: null,
-                primaryConnection: primary,
-                secondaryConnection: null,
-                targetPcId: pc.id,
-                onTargetSelected: (_) {},
-                latencyMs: 42,
-                jitterMs: 4,
-                onMeasureLatency: () => measureCalls++,
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: PcDashboardCard(
+                  primaryPc: pc,
+                  secondaryPc: null,
+                  primaryConnection: primary,
+                  secondaryConnection: null,
+                  targetPcId: pc.id,
+                  onTargetSelected: (_) {},
+                  latencyMs: 42,
+                  jitterMs: 4,
+                  onMeasureLatency: () => measureCalls++,
+                ),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        expect(find.byType(StatusLatencyBadge), findsOneWidget);
-        final badgeFinder = find.byKey(const ValueKey('latency_badge'));
-        expect(badgeFinder, findsOneWidget);
-        expect(tester.widget(badgeFinder), isA<Container>());
+          expect(find.byType(StatusLatencyBadge), findsOneWidget);
+          final badgeFinder = find.byKey(const ValueKey('latency_badge'));
+          expect(badgeFinder, findsOneWidget);
+          expect(tester.widget(badgeFinder), isA<Container>());
 
-        final size = tester.getSize(badgeFinder);
-        expect(size.width, greaterThanOrEqualTo(24.0));
-        expect(size.height, greaterThanOrEqualTo(24.0));
+          final size = tester.getSize(badgeFinder);
+          expect(size.width, greaterThanOrEqualTo(24.0));
+          expect(size.height, greaterThanOrEqualTo(24.0));
 
-        await _tabUntilFocused(tester, find.byType(StatusLatencyBadge));
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await tester.pumpAndSettle();
-        expect(measureCalls, 1);
+          await _tabUntilFocused(tester, find.byType(StatusLatencyBadge));
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(measureCalls, 1);
 
-        await primary.dispose();
-      },
-    );
-  });
+          await primary.dispose();
+        },
+      );
+    },
+  );
 
   group('MixerDeviceCard default-device TextButton target size & activation', () {
     final getIt = GetIt.I;

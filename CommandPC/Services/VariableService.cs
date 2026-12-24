@@ -4,64 +4,101 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Hubs;
 using Command.Lib;
 using Command.Models;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Services
 {
     /// <summary>
-    /// Armazenamento persistente de variáveis personalizadas tipadas (string, number, bool)
-    /// em variables.json sob AppPaths.RoamingDir, com sincronização em tempo real via SignalR.
+    /// Armazenamento persistente de variáveis tipadas do usuário (`string`, `number`, `bool`)
+    /// para uso em ações do deck, condições de multi-ação/gatilhos e interpolação `{{ vars.name }}`.
     /// </summary>
-    public class VariableService
+    public sealed class VariableService
     {
-        public const string Event = "ReceiveVariables";
+        public const string Event = "ReceiveVariablesUpdate";
+        public const string TypeString = VariableTypes.String;
+        public const string TypeNumber = VariableTypes.Number;
+        public const string TypeBool = VariableTypes.Bool;
 
-        private static readonly JsonSerializerOptions JsonOpts = new()
+        private static readonly Regex ValidNamePattern = new(@"^[A-Za-z_][A-Za-z0-9_\-\.]{0,63}$", RegexOptions.Compiled);
+        private static readonly JsonSerializerOptions JsonOptions = new()
         {
-            PropertyNameCaseInsensitive = true,
             WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
         };
 
-        private readonly ILogger<VariableService> _logger;
         private readonly IHubContext<DeckHub>? _hub;
-        private readonly string? _customDataDir;
+        private readonly ILogger<VariableService>? _logger;
+        private readonly string _storagePath;
         private readonly object _lock = new();
-        private readonly Dictionary<string, UserVariable> _variables;
+        private readonly Dictionary<string, DeckVariable> _variables = new(StringComparer.OrdinalIgnoreCase);
 
+        [ActivatorUtilitiesConstructor]
         public VariableService(
-            ILogger<VariableService> logger,
             IHubContext<DeckHub>? hub = null,
-            string? dataDir = null)
+            ILogger<VariableService>? logger = null,
+            string? storagePath = null)
         {
-            _logger = logger;
             _hub = hub;
-            _customDataDir = dataDir;
-            _variables = Load();
+            _logger = logger;
+            _storagePath = string.IsNullOrWhiteSpace(storagePath)
+                ? Path.Combine(AppPaths.RoamingDir, "variables.json")
+                : storagePath;
+            Load();
         }
 
-        private string FilePath => Path.Combine(_customDataDir ?? AppPaths.RoamingDir, "variables.json");
+        public VariableService(
+            ILogger<VariableService>? logger,
+            IHubContext<DeckHub>? hub,
+            string? dataDir)
+            : this(hub, logger, string.IsNullOrWhiteSpace(dataDir) ? null : Path.Combine(dataDir, "variables.json"))
+        {
+        }
 
-        public IReadOnlyList<UserVariable> GetAll()
+        public static bool IsValidName(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            var trimmed = name.Trim();
+            if (string.Equals(trimmed, "_receivedAt", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return ValidNamePattern.IsMatch(trimmed);
+        }
+
+        public static string NormalizeType(string? type)
+        {
+            return (type ?? TypeString).Trim().ToLowerInvariant() switch
+            {
+                TypeNumber or "num" or "int" or "double" or "float" => TypeNumber,
+                TypeBool or "boolean" => TypeBool,
+                TypeString or "text" or "" => TypeString,
+                _ => throw new ArgumentException($"Tipo de variável inválido: '{type}'. Use string, number ou bool.", nameof(type)),
+            };
+        }
+
+        public IReadOnlyList<DeckVariable> GetAll()
         {
             lock (_lock)
             {
                 return _variables.Values
                     .OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(v => v.Clone())
+                    .Select(v => v with { })
                     .ToList();
             }
         }
 
-        public bool TryGet(string? name, out UserVariable variable)
+        public bool TryGet(string? name, out DeckVariable variable)
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                variable = null!;
+                variable = default!;
                 return false;
             }
 
@@ -69,278 +106,331 @@ namespace Command.Services
             {
                 if (_variables.TryGetValue(name.Trim(), out var existing))
                 {
-                    variable = existing.Clone();
+                    variable = existing with { };
                     return true;
                 }
             }
 
-            variable = null!;
+            variable = default!;
             return false;
         }
 
-        /// <summary>Mapa compacto (nome -> valor em texto) enviado aos clientes em ReceiveVariables.</summary>
-        public Dictionary<string, string> GetState()
-        {
-            lock (_lock)
-            {
-                return _variables.ToDictionary(kv => kv.Key, kv => kv.Value.Value, StringComparer.Ordinal);
-            }
-        }
+        public DeckVariable Upsert(string name, string? type, string? rawValue, string? initialValue = null) =>
+            Set(name, type, rawValue, initialValue);
 
-        public UserVariable Upsert(string name, string type, string? value, string? initialValue = null)
+        public DeckVariable Set(string name, string? type, string? rawValue, string? initialValue = null)
         {
             var normalizedName = ValidateName(name);
             var normalizedType = NormalizeType(type);
-            var normalizedValue = CoerceValue(normalizedType, value);
-            var normalizedInitial = initialValue != null
-                ? CoerceValue(normalizedType, initialValue)
-                : normalizedValue;
+            var canonicalValue = CanonicalizeValue(normalizedType, rawValue);
+            string canonicalInitial;
+            if (initialValue is not null)
+            {
+                canonicalInitial = CanonicalizeValue(normalizedType, initialValue);
+            }
+            else
+            {
+                canonicalInitial = canonicalValue;
+            }
 
-            UserVariable saved;
+            DeckVariable updated;
+
             lock (_lock)
             {
                 if (!_variables.ContainsKey(normalizedName) && _variables.Count >= VariableLimits.MaxVariables)
                 {
-                    throw new ArgumentException(
-                        L.T("Limite máximo de {max} variáveis atingido.", ("max", VariableLimits.MaxVariables)));
+                    throw new InvalidOperationException(
+                        L.Ui("Limite máximo de {max} variáveis atingido.")
+                            .Replace("{max}", VariableLimits.MaxVariables.ToString(CultureInfo.InvariantCulture)));
                 }
 
-                var entry = new UserVariable
+                if (initialValue is null &&
+                    _variables.TryGetValue(normalizedName, out var existing) &&
+                    string.Equals(existing.Type, normalizedType, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrEmpty(existing.InitialValue))
                 {
-                    Name = normalizedName,
-                    Type = normalizedType,
-                    Value = normalizedValue,
-                    InitialValue = normalizedInitial,
-                };
-                _variables[normalizedName] = entry;
-                Save();
-                saved = entry.Clone();
+                    canonicalInitial = existing.InitialValue;
+                }
+
+                updated = new DeckVariable(
+                    normalizedName,
+                    normalizedType,
+                    canonicalValue,
+                    DateTimeOffset.UtcNow,
+                    canonicalInitial);
+                _variables[normalizedName] = updated;
+                SaveLocked();
             }
 
-            _ = BroadcastAsync();
-            return saved;
+            BroadcastBestEffort();
+            return updated;
+        }
+
+        public DeckVariable Increment(string name, double delta = 1)
+        {
+            var normalizedName = ValidateName(name);
+            if (double.IsNaN(delta) || double.IsInfinity(delta))
+                throw new ArgumentException("Incremento inválido.", nameof(delta));
+
+            DeckVariable updated;
+            lock (_lock)
+            {
+                double current = 0;
+                string initialValue = "0";
+                if (_variables.TryGetValue(normalizedName, out var existing))
+                {
+                    if (!string.Equals(existing.Type, TypeNumber, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException(
+                            $"A variável '{normalizedName}' é do tipo '{existing.Type}' e não pode ser incrementada.");
+                    }
+
+                    if (!double.TryParse(existing.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out current))
+                    {
+                        current = 0;
+                    }
+
+                    initialValue = string.IsNullOrEmpty(existing.InitialValue) ? "0" : existing.InitialValue;
+                }
+                else if (_variables.Count >= VariableLimits.MaxVariables)
+                {
+                    throw new InvalidOperationException(
+                        L.Ui("Limite máximo de {max} variáveis atingido.")
+                            .Replace("{max}", VariableLimits.MaxVariables.ToString(CultureInfo.InvariantCulture)));
+                }
+
+                var next = current + delta;
+                if (double.IsNaN(next) || double.IsInfinity(next))
+                    throw new ArgumentException("Resultado numérico inválido.", nameof(delta));
+
+                updated = new DeckVariable(
+                    normalizedName,
+                    TypeNumber,
+                    FormatNumber(next),
+                    DateTimeOffset.UtcNow,
+                    initialValue);
+                _variables[normalizedName] = updated;
+                SaveLocked();
+            }
+
+            BroadcastBestEffort();
+            return updated;
+        }
+
+        public DeckVariable Decrement(string name, double delta = 1) => Increment(name, -delta);
+
+        public DeckVariable Toggle(string name)
+        {
+            var normalizedName = ValidateName(name);
+            DeckVariable updated;
+            lock (_lock)
+            {
+                bool current = false;
+                string initialValue = "false";
+                if (_variables.TryGetValue(normalizedName, out var existing))
+                {
+                    if (!string.Equals(existing.Type, TypeBool, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException(
+                            $"A variável '{normalizedName}' é do tipo '{existing.Type}' e não pode ser alternada.");
+                    }
+
+                    bool.TryParse(existing.Value, out current);
+                    initialValue = string.IsNullOrEmpty(existing.InitialValue) ? "false" : existing.InitialValue;
+                }
+                else if (_variables.Count >= VariableLimits.MaxVariables)
+                {
+                    throw new InvalidOperationException(
+                        L.Ui("Limite máximo de {max} variáveis atingido.")
+                            .Replace("{max}", VariableLimits.MaxVariables.ToString(CultureInfo.InvariantCulture)));
+                }
+
+                updated = new DeckVariable(
+                    normalizedName,
+                    TypeBool,
+                    (!current).ToString().ToLowerInvariant(),
+                    DateTimeOffset.UtcNow,
+                    initialValue);
+                _variables[normalizedName] = updated;
+                SaveLocked();
+            }
+
+            BroadcastBestEffort();
+            return updated;
+        }
+
+        public DeckVariable Reset(string name)
+        {
+            var normalizedName = ValidateName(name);
+            DeckVariable updated;
+            lock (_lock)
+            {
+                if (!_variables.TryGetValue(normalizedName, out var existing))
+                {
+                    throw new InvalidOperationException(
+                        L.Ui("Variável \"{name}\" não encontrada.").Replace("{name}", normalizedName));
+                }
+
+                var resetValue = !string.IsNullOrEmpty(existing.InitialValue)
+                    ? CanonicalizeValue(existing.Type, existing.InitialValue)
+                    : existing.Type switch
+                    {
+                        TypeNumber => "0",
+                        TypeBool => "false",
+                        _ => string.Empty,
+                    };
+
+                updated = existing with
+                {
+                    Value = resetValue,
+                    UpdatedAtUtc = DateTimeOffset.UtcNow,
+                };
+                _variables[normalizedName] = updated;
+                SaveLocked();
+            }
+
+            BroadcastBestEffort();
+            return updated;
+        }
+
+        public DeckVariable ApplyOperation(
+            string name,
+            string operation,
+            string? value = null,
+            double step = 1,
+            string? type = null)
+        {
+            var normalizedName = ValidateName(name);
+            var op = (operation ?? "set").Trim().ToLowerInvariant();
+            switch (op)
+            {
+                case "set":
+                    {
+                        var resolvedType = !string.IsNullOrWhiteSpace(type)
+                            ? type
+                            : (TryGet(normalizedName, out var existing) ? existing.Type : TypeString);
+                        return Set(normalizedName, resolvedType, value ?? string.Empty);
+                    }
+                case "increment":
+                    return Increment(normalizedName, step);
+                case "decrement":
+                    return Decrement(normalizedName, step);
+                case "toggle":
+                    return Toggle(normalizedName);
+                case "reset":
+                    return Reset(normalizedName);
+                default:
+                    throw new ArgumentException(
+                        L.Ui("Operação de variável desconhecida: {operation}.").Replace("{operation}", op),
+                        nameof(operation));
+            }
         }
 
         public bool Delete(string name)
         {
             if (string.IsNullOrWhiteSpace(name)) return false;
-            var key = name.Trim();
             bool removed;
             lock (_lock)
             {
-                removed = _variables.Remove(key);
-                if (removed) Save();
+                removed = _variables.Remove(name.Trim());
+                if (removed) SaveLocked();
             }
 
-            if (removed) _ = BroadcastAsync();
+            if (removed) BroadcastBestEffort();
             return removed;
         }
 
-        public UserVariable ApplyOperation(string name, string operation, string? value = null, double step = 1)
+        /// <summary>
+        /// Payload compacto enviado via SignalR (`ReceiveVariablesUpdate`): mapa `nome -> valor tipado`.
+        /// </summary>
+        public Dictionary<string, object?> GetStatePayload()
         {
-            var normalizedName = ValidateName(name);
-            var op = (operation ?? "set").Trim().ToLowerInvariant();
-
-            UserVariable updated;
             lock (_lock)
             {
-                _variables.TryGetValue(normalizedName, out var existing);
-
-                switch (op)
+                var payload = new Dictionary<string, object?>(_variables.Count, StringComparer.OrdinalIgnoreCase);
+                foreach (var v in _variables.Values)
                 {
-                    case "set":
-                        {
-                            var targetType = existing?.Type ?? VariableTypes.String;
-                            var coerced = CoerceValue(targetType, value);
-                            if (existing == null)
-                            {
-                                EnsureCapacityForNew();
-                                existing = new UserVariable
-                                {
-                                    Name = normalizedName,
-                                    Type = targetType,
-                                    Value = coerced,
-                                    InitialValue = coerced,
-                                };
-                                _variables[normalizedName] = existing;
-                            }
-                            else
-                            {
-                                existing.Value = coerced;
-                            }
-                            break;
-                        }
-
-                    case "increment":
-                    case "decrement":
-                        {
-                            if (double.IsNaN(step) || double.IsInfinity(step))
-                                throw new ArgumentException(L.T("O passo deve ser um número válido."));
-
-                            if (existing == null)
-                            {
-                                EnsureCapacityForNew();
-                                existing = new UserVariable
-                                {
-                                    Name = normalizedName,
-                                    Type = VariableTypes.Number,
-                                    Value = "0",
-                                    InitialValue = "0",
-                                };
-                                _variables[normalizedName] = existing;
-                            }
-                            else if (existing.Type != VariableTypes.Number)
-                            {
-                                throw new ArgumentException(
-                                    L.T("A variável \"{name}\" não é numérica.", ("name", normalizedName)));
-                            }
-
-                            var current = ParseFiniteDouble(existing.Value);
-                            var delta = op == "increment" ? step : -step;
-                            var next = current + delta;
-                            if (double.IsNaN(next) || double.IsInfinity(next))
-                                throw new ArgumentException(L.T("O resultado numérico ultrapassou o limite suportado."));
-
-                            existing.Value = FormatNumber(next);
-                            break;
-                        }
-
-                    case "toggle":
-                        {
-                            if (existing == null)
-                            {
-                                EnsureCapacityForNew();
-                                existing = new UserVariable
-                                {
-                                    Name = normalizedName,
-                                    Type = VariableTypes.Bool,
-                                    Value = "true",
-                                    InitialValue = "false",
-                                };
-                                _variables[normalizedName] = existing;
-                            }
-                            else if (existing.Type != VariableTypes.Bool)
-                            {
-                                throw new ArgumentException(
-                                    L.T("A variável \"{name}\" não é booleana.", ("name", normalizedName)));
-                            }
-                            else
-                            {
-                                var current = TryParseBool(existing.Value, out var b) && b;
-                                existing.Value = current ? "false" : "true";
-                            }
-                            break;
-                        }
-
-                    case "reset":
-                        {
-                            if (existing == null)
-                            {
-                                throw new ArgumentException(
-                                    L.T("Variável \"{name}\" não encontrada.", ("name", normalizedName)));
-                            }
-
-                            existing.Value = CoerceValue(existing.Type, existing.InitialValue);
-                            break;
-                        }
-
-                    default:
-                        throw new ArgumentException(
-                            L.T("Operação de variável desconhecida: {operation}.", ("operation", op)));
+                    payload[v.Name] = v.Type switch
+                    {
+                        TypeNumber when double.TryParse(v.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) => n,
+                        TypeBool when bool.TryParse(v.Value, out var b) => b,
+                        _ => v.Value,
+                    };
                 }
-
-                Save();
-                updated = existing.Clone();
+                return payload;
             }
-
-            _ = BroadcastAsync();
-            return updated;
         }
 
-        public static string ValidateName(string? name)
+        public Dictionary<string, object?> GetState() => GetStatePayload();
+
+        private static string ValidateName(string? name)
         {
-            var trimmed = (name ?? string.Empty).Trim();
-            if (!VariableLimits.NamePattern.IsMatch(trimmed) ||
-                string.Equals(trimmed, "_receivedAt", StringComparison.Ordinal))
+            if (!IsValidName(name))
             {
                 throw new ArgumentException(
-                    L.T("Nome de variável inválido. Use apenas letras, números, sublinhado (_) e ponto (.), até 64 caracteres."));
+                    "Nome de variável inválido. Use letras, números, '_', '-' ou '.' (1-64 caracteres, começando com letra ou '_').",
+                    nameof(name));
             }
-            return trimmed;
+            return name!.Trim();
         }
 
-        public static string NormalizeType(string? type)
+        private static string CanonicalizeValue(string type, string? rawValue)
         {
-            var normalized = (type ?? VariableTypes.String).Trim().ToLowerInvariant();
-            if (!VariableTypes.IsValid(normalized))
+            var raw = rawValue ?? string.Empty;
+            if (raw.Length > VariableLimits.MaxValueLength)
             {
                 throw new ArgumentException(
-                    L.T("Tipo de variável inválido. Use string, number ou bool."));
+                    L.Ui("Valor da variável excede o limite de {max} caracteres.")
+                        .Replace("{max}", VariableLimits.MaxValueLength.ToString(CultureInfo.InvariantCulture)),
+                    nameof(rawValue));
             }
-            return normalized;
+
+            return type switch
+            {
+                TypeNumber => TryParseFiniteDouble(raw, out var num)
+                    ? FormatNumber(num)
+                    : throw new ArgumentException($"Valor numérico inválido: '{raw}'.", nameof(rawValue)),
+                TypeBool => TryParseBool(raw, out var b)
+                    ? b.ToString().ToLowerInvariant()
+                    : throw new ArgumentException($"Valor booleano inválido: '{raw}'.", nameof(rawValue)),
+                _ => raw,
+            };
         }
 
-        public static string CoerceValue(string type, string? rawValue)
+        internal static bool TryParseFiniteDouble(string? raw, out double value)
         {
-            var text = rawValue ?? string.Empty;
-            if (text.Length > VariableLimits.MaxValueLength)
+            if (string.IsNullOrWhiteSpace(raw))
             {
-                throw new ArgumentException(
-                    L.T("Valor da variável excede o limite de {max} caracteres.", ("max", VariableLimits.MaxValueLength)));
+                value = 0;
+                return false;
             }
-
-            switch (type)
+            if (double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var num) &&
+                !double.IsNaN(num) && !double.IsInfinity(num))
             {
-                case VariableTypes.Number:
-                    {
-                        if (string.IsNullOrWhiteSpace(text)) return "0";
-                        if (!TryParseFiniteDouble(text, out var number))
-                        {
-                            throw new ArgumentException(L.T("Valor numérico inválido."));
-                        }
-                        return FormatNumber(number);
-                    }
-
-                case VariableTypes.Bool:
-                    {
-                        if (string.IsNullOrWhiteSpace(text)) return "false";
-                        if (!TryParseBool(text, out var flag))
-                        {
-                            throw new ArgumentException(L.T("Valor booleano inválido. Use true ou false."));
-                        }
-                        return flag ? "true" : "false";
-                    }
-
-                default:
-                    return text;
-            }
-        }
-
-        public static bool TryParseFiniteDouble(string? raw, out double value)
-        {
-            if (!string.IsNullOrWhiteSpace(raw) &&
-                double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) &&
-                !double.IsNaN(parsed) &&
-                !double.IsInfinity(parsed))
-            {
-                value = parsed == 0 ? 0 : parsed;
+                value = num;
                 return true;
             }
             value = 0;
             return false;
         }
 
-        public static bool TryParseBool(string? raw, out bool value)
+        internal static bool TryParseBool(string? raw, out bool value)
         {
-            var trimmed = (raw ?? string.Empty).Trim().ToLowerInvariant();
-            switch (trimmed)
+            switch ((raw ?? string.Empty).Trim().ToLowerInvariant())
             {
                 case "true":
                 case "1":
+                case "yes":
+                case "sim":
+                case "on":
                     value = true;
                     return true;
                 case "false":
                 case "0":
+                case "no":
+                case "nao":
+                case "não":
+                case "off":
                     value = false;
                     return true;
                 default:
@@ -349,101 +439,92 @@ namespace Command.Services
             }
         }
 
-        private static double ParseFiniteDouble(string? raw) =>
-            TryParseFiniteDouble(raw, out var d) ? d : 0;
-
         private static string FormatNumber(double value)
         {
-            if (value == 0) value = 0;
+            if (Math.Abs(value - Math.Truncate(value)) < 1e-9 && Math.Abs(value) < 1e15)
+            {
+                return ((long)Math.Truncate(value)).ToString(CultureInfo.InvariantCulture);
+            }
             return value.ToString("G15", CultureInfo.InvariantCulture);
         }
 
-        private void EnsureCapacityForNew()
+        private void Load()
         {
-            if (_variables.Count >= VariableLimits.MaxVariables)
-            {
-                throw new ArgumentException(
-                    L.T("Limite máximo de {max} variáveis atingido.", ("max", VariableLimits.MaxVariables)));
-            }
-        }
-
-        private async Task BroadcastAsync()
-        {
-            if (_hub == null) return;
             try
             {
-                await _hub.Clients.All.SendAsync(Event, GetState());
-            }
-#pragma warning disable CA1031 // Best-effort SignalR broadcast
-            catch (Exception ex)
-            {
-                Lib.Log.Debug(ex, "VariableService: falha ao transmitir estado ({Event})", Event);
-            }
-#pragma warning restore CA1031
-        }
+                if (!File.Exists(_storagePath)) return;
+                var json = File.ReadAllText(_storagePath);
+                var loaded = JsonSerializer.Deserialize<List<DeckVariable>>(json, JsonOptions);
+                if (loaded is null) return;
 
-        private Dictionary<string, UserVariable> Load()
-        {
-            var result = new Dictionary<string, UserVariable>(StringComparer.Ordinal);
-            try
-            {
-                if (!File.Exists(FilePath)) return result;
-                var list = JsonSerializer.Deserialize<List<UserVariable>>(File.ReadAllText(FilePath), JsonOpts);
-                if (list == null) return result;
-                foreach (var item in list)
+                lock (_lock)
                 {
-                    if (item == null || !VariableLimits.NamePattern.IsMatch(item.Name ?? string.Empty))
-                        continue;
-                    if (string.Equals(item.Name, "_receivedAt", StringComparison.Ordinal))
-                        continue;
-                    var type = VariableTypes.IsValid(item.Type?.Trim().ToLowerInvariant())
-                        ? item.Type!.Trim().ToLowerInvariant()
-                        : VariableTypes.String;
-                    try
+                    _variables.Clear();
+                    foreach (var item in loaded)
                     {
-                        var coercedValue = CoerceValue(type, item.Value);
-                        var coercedInitial = CoerceValue(type, item.InitialValue);
-                        result[item.Name] = new UserVariable
+                        if (!IsValidName(item.Name)) continue;
+                        var type = item.Type is TypeNumber or TypeBool or TypeString ? item.Type : TypeString;
+                        _variables[item.Name.Trim()] = item with
                         {
-                            Name = item.Name,
+                            Name = item.Name.Trim(),
                             Type = type,
-                            Value = coercedValue,
-                            InitialValue = coercedInitial,
+                            Value = item.Value ?? string.Empty,
+                            InitialValue = item.InitialValue ?? string.Empty,
                         };
                     }
-                    catch (ArgumentException)
-                    {
-                        // Ignora entrada corrompida individualmente sem descartar as demais.
-                    }
-                    if (result.Count >= VariableLimits.MaxVariables) break;
                 }
             }
-#pragma warning disable CA1031 // Fallback to empty variable store on corrupt or unreadable file
+#pragma warning disable CA1031 // Corrupt variables file should not crash startup
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "variables.json ilegivel, iniciando sem variaveis");
+                _logger?.LogWarning(ex, "VariableService: falha ao ler {Path}", _storagePath);
             }
 #pragma warning restore CA1031
-            return result;
         }
 
-        private void Save()
+        private void SaveLocked()
         {
             try
             {
-                var dir = Path.GetDirectoryName(FilePath);
+                var dir = Path.GetDirectoryName(_storagePath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                var tmp = FilePath + ".tmp";
-                var ordered = _variables.Values.OrderBy(v => v.Name, StringComparer.Ordinal).ToList();
-                File.WriteAllText(tmp, JsonSerializer.Serialize(ordered, JsonOpts));
-                File.Move(tmp, FilePath, overwrite: true);
+                var tmp = _storagePath + ".tmp";
+                var ordered = _variables.Values.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                File.WriteAllText(tmp, JsonSerializer.Serialize(ordered, JsonOptions));
+                File.Move(tmp, _storagePath, overwrite: true);
             }
-#pragma warning disable CA1031 // Best-effort variable persistence
+#pragma warning disable CA1031 // Best-effort atomic persistence
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Falha ao gravar variables.json");
+                _logger?.LogWarning(ex, "VariableService: falha ao salvar {Path}", _storagePath);
             }
 #pragma warning restore CA1031
         }
+
+        private void BroadcastBestEffort()
+        {
+            if (_hub is null) return;
+            var payload = GetStatePayload();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _hub.Clients.All.SendAsync(Event, payload, CancellationToken.None);
+                }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+                catch (Exception ex)
+                {
+                    _logger?.LogDebug(ex, "VariableService: falha ao enviar {Event}", Event);
+                }
+#pragma warning restore CA1031
+            });
+        }
     }
+
+    public sealed record DeckVariable(
+        string Name,
+        string Type,
+        string Value,
+        DateTimeOffset UpdatedAtUtc,
+        string InitialValue = "");
 }

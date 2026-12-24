@@ -44,8 +44,9 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
       });
     }
     try {
-      final s = await Injector.get<CommandClient>()
-          .getTuyaState(throwOnError: true);
+      final s = await Injector.get<CommandClient>().getTuyaState(
+        throwOnError: true,
+      );
       if (!mounted) return;
       if (s != null) {
         Injector.get<SignalRService>().tuyaState.value =
@@ -151,7 +152,11 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Desvincular conta Tuya')),
-        content: Text(tr('Remove a sessão salva neste PC. Seus aparelhos continuam pareados no Smart Life.')),
+        content: Text(
+          tr(
+            'Remove a sessão salva neste PC. Seus aparelhos continuam pareados no Smart Life.',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -205,9 +210,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             controller: _userCodeCtrl,
             labelText: tr('Código de usuário'),
             hintText: tr('ex.: BxYZNPJ'),
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-            ),
+            decoration: const InputDecoration(border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           ElevatedButton.icon(
@@ -221,10 +224,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             ),
           ),
         ],
-        if (_qrBase64 != null) ...[
-          const SizedBox(height: 16),
-          _qrCard(),
-        ],
+        if (_qrBase64 != null) ...[const SizedBox(height: 16), _qrCard()],
         if (paired) ...[
           const SizedBox(height: 16),
           _devicesCard(devices),
@@ -250,12 +250,16 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
           color: paired ? colors.success : colors.neutral,
         ),
         title: Text(paired ? tr('Conta vinculada') : tr('Não vinculado')),
-        subtitle: Text(paired
-            ? tr('{count} dispositivo(s) · estado ao vivo {state}', {
-                'count': deviceCount,
-                'state': pushOn ? tr('ativo') : tr('reconectando...'),
-              })
-            : tr('Vincule sua conta Smart Life para usar botões de casa inteligente.')),
+        subtitle: Text(
+          paired
+              ? tr('{count} dispositivo(s) · estado ao vivo {state}', {
+                  'count': deviceCount,
+                  'state': pushOn ? tr('ativo') : tr('reconectando...'),
+                })
+              : tr(
+                  'Vincule sua conta Smart Life para usar botões de casa inteligente.',
+                ),
+        ),
       ),
     );
   }
@@ -267,14 +271,20 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('Onde achar o código de usuário'),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              tr('Onde achar o código de usuário'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
-            Text(tr('No app Smart Life (ou Tuya Smart):\n'
+            Text(
+              tr(
+                'No app Smart Life (ou Tuya Smart):\n'
                 '1. Aba "Eu" (canto inferior direito)\n'
                 '2. Ícone de engrenagem (canto superior direito)\n'
                 '3. "Conta e segurança"\n'
-                '4. Role até o fim: "Código de usuário"')),
+                '4. Role até o fim: "Código de usuário"',
+              ),
+            ),
           ],
         ),
       ),
@@ -289,12 +299,17 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Text(tr('Escaneie com o app Smart Life'),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              tr('Escaneie com o app Smart Life'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 4),
             Text(
               tr('Aba "Home" → ícone de scan no topo direito.'),
-              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
@@ -345,8 +360,13 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Text(
-                tr('Nenhum dispositivo. Se acabou de adicionar um no app, toque em atualizar.'),
-                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                tr(
+                  'Nenhum dispositivo. Se acabou de adicionar um no app, toque em atualizar.',
+                ),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ...devices.map((d) {
@@ -354,7 +374,9 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             final device = d as Map;
             final online = device['online'] == true;
             final room = (device['roomName'] as String?)?.trim();
-            final roomPart = (room != null && room.isNotEmpty) ? '$room · ' : '';
+            final roomPart = (room != null && room.isNotEmpty)
+                ? '$room · '
+                : '';
             return ListTile(
               dense: true,
               leading: Icon(
@@ -373,8 +395,13 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Text(
-              tr('Atualizar consome cota da API da Tuya — use só ao adicionar aparelhos.'),
-              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              tr(
+                'Atualizar consome cota da API da Tuya — use só ao adicionar aparelhos.',
+              ),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -390,16 +417,20 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('Usa app de marca?'),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              tr('Usa app de marca?'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
             Text(
-              tr('O scan só funciona nos apps Smart Life e Tuya Smart. Apps de marca '
-                  '(Nova Digital, Positivo, RSmart...) recusam com "please use the '
-                  'designated app to scan the code".\n\n'
-                  'Solução: remova o aparelho do app da marca e pareie de novo pelo '
-                  'Smart Life — é o mesmo hardware, funciona igual. Compartilhar o '
-                  'dispositivo não resolve.'),
+              tr(
+                'O scan só funciona nos apps Smart Life e Tuya Smart. Apps de marca '
+                '(Nova Digital, Positivo, RSmart...) recusam com "please use the '
+                'designated app to scan the code".\n\n'
+                'Solução: remova o aparelho do app da marca e pareie de novo pelo '
+                'Smart Life — é o mesmo hardware, funciona igual. Compartilhar o '
+                'dispositivo não resolve.',
+              ),
               style: const TextStyle(fontSize: 12),
             ),
           ],

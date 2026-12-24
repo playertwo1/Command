@@ -1,72 +1,113 @@
+using System;
 using System.Threading.Tasks;
+using Command.Models;
 using Command.Services;
 
 namespace Command.Actions.Providers
 {
     /// <summary>
-    /// Ação de variável personalizada: define, soma, subtrai, alterna ou restaura uma
-    /// variável armazenada no <see cref="VariableService"/>.
+    /// Ação com estado para manipular variáveis do deck (`set`, `increment`, `decrement`, `toggle`, `reset`).
+    /// Publica `ReceiveVariablesUpdate` sempre que o valor muda para atualizar rótulos `{{ vars.name }}`.
     /// </summary>
-    public class VariableProvider : IStatefulActionProvider
+    public sealed class VariableProvider : IStatefulActionProvider
     {
         private readonly VariableService _variables;
 
-        public VariableProvider(VariableService variables) => _variables = variables;
+        public VariableProvider(VariableService variables)
+        {
+            _variables = variables;
+        }
 
         public string Type => "variable";
-
         public string StateEvent => VariableService.Event;
-
-        public object GetState() => _variables.GetState();
+        public object GetState() => _variables.GetStatePayload();
 
         public ActionSchema Describe() => new()
         {
             Type = Type,
-            Title = "Variável",
-            Icon = "code",
+            Title = "Variável do deck",
+            Icon = "tune",
             Category = "Utilidades",
-            Stateful = false,
-            Description = "Altera o valor de uma variável personalizada (texto, número ou booleano) exibida em rótulos e condições.",
+            Stateful = true,
+            Description = "Define, incrementa ou alterna uma variável persistente usada em rótulos {{ vars.nome }} e condições.",
             Fields =
             {
-                ActionField.Dynamic(
-                    "name",
-                    "Variável",
-                    "/api/variables/options",
-                    help: "Nome da variável personalizada (letras, números, _ e .).",
-                    allowCustom: true),
-                ActionField.Select(
-                    "operation",
-                    "Operação",
+                ActionField.Text("name", "Nome da variável", hint: "ex.: modo_live"),
+                ActionField.Select("operation", "Operação",
                     ("set", "Definir valor"),
-                    ("increment", "Somar"),
-                    ("decrement", "Subtrair"),
-                    ("toggle", "Alternar (verdadeiro/falso)"),
+                    ("increment", "Incrementar número"),
+                    ("decrement", "Decrementar número"),
+                    ("toggle", "Alternar booleano"),
                     ("reset", "Restaurar valor inicial")),
-                ActionField.Text(
-                    "value",
-                    "Valor",
-                    hint: "Ex.: Ao vivo, 10, true")
+                ActionField.Select("type", "Tipo",
+                    (VariableService.TypeString, "Texto (string)"),
+                    (VariableService.TypeNumber, "Número (number)"),
+                    (VariableService.TypeBool, "Booleano (bool)"))
                     .When("operation", "set"),
-                ActionField.Number(
-                    "step",
-                    "Passo",
-                    1,
-                    min: 0.0001,
-                    max: 1000000)
+                ActionField.Text("value", "Valor", hint: "ex.: 1, true ou Ao vivo")
+                    .When("operation", "set"),
+                ActionField.Number("delta", "Incremento", 1, min: -1000000, max: 1000000)
                     .When("operation", "increment", "decrement"),
             },
         };
 
         public Task ExecuteAsync(ActionContext c)
         {
-            var name = c.Get("name");
-            var operation = c.Operation("set");
-            var value = c.Get("value");
-            var step = c.Number("step", 1);
+            var name = c.Get("name").Trim();
+            if (!VariableService.IsValidName(name))
+            {
+                c.ReportFailure(ActionExecutionResult.Fail(
+                    ActionExecutionResult.InvalidParametersCode,
+                    "Nome da variável inválido ou ausente."));
+                return Task.CompletedTask;
+            }
 
-            _variables.ApplyOperation(name, operation, value, step);
+            var operation = c.Operation("set");
+            try
+            {
+                switch (operation)
+                {
+                    case "set":
+                        var explicitType = c.Get("type");
+                        var resolvedType = !string.IsNullOrWhiteSpace(explicitType)
+                            ? explicitType
+                            : (_variables.TryGet(name, out var existing) ? existing.Type : VariableService.TypeString);
+                        _variables.Set(name, resolvedType, c.Get("value"));
+                        break;
+                    case "increment":
+                        _variables.Increment(name, ResolveDelta(c));
+                        break;
+                    case "decrement":
+                        _variables.Decrement(name, ResolveDelta(c));
+                        break;
+                    case "toggle":
+                        _variables.Toggle(name);
+                        break;
+                    case "reset":
+                        _variables.Reset(name);
+                        break;
+                    default:
+                        c.ReportFailure(ActionExecutionResult.Fail(
+                            ActionExecutionResult.InvalidParametersCode,
+                            $"Operação de variável desconhecida: '{operation}'."));
+                        break;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                c.ReportFailure(ActionExecutionResult.Fail(
+                    ActionExecutionResult.InvalidParametersCode,
+                    ex.Message));
+            }
+
             return Task.CompletedTask;
+        }
+
+        private static double ResolveDelta(ActionContext c)
+        {
+            if (!string.IsNullOrWhiteSpace(c.Get("delta"))) return c.Number("delta", 1);
+            if (!string.IsNullOrWhiteSpace(c.Get("step"))) return c.Number("step", 1);
+            return 1;
         }
     }
 }

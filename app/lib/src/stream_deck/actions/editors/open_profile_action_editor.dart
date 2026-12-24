@@ -30,7 +30,9 @@ class _OpenProfileActionEditorState extends State<OpenProfileActionEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<String>(
-          initialValue: profiles.any((p) => p.id == _profileId) ? _profileId : null,
+          initialValue: profiles.any((p) => p.id == _profileId)
+              ? _profileId
+              : null,
           decoration: InputDecoration(
             labelText: tr('Abrir pasta/perfil'),
             border: const OutlineInputBorder(),
@@ -60,7 +62,10 @@ class _OpenProfileActionEditorState extends State<OpenProfileActionEditor> {
           },
         ),
         EditorHint(
-            tr('Ao tocar, abre esse perfil como uma pasta (use um botão Voltar para retornar).')),
+          tr(
+            'Ao tocar, abre esse perfil como uma pasta (use um botão Voltar para retornar).',
+          ),
+        ),
       ],
     );
   }

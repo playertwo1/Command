@@ -417,36 +417,36 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
         }
 
         foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
-        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-        {
-            try
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
-                using var baseKey = RegistryKey.OpenBaseKey(root.Name == Registry.CurrentUser.Name ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, view);
-                using var key = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths");
-                if (key == null) continue;
-                foreach (var name in key.GetSubKeyNames())
+                try
                 {
-                    try
+                    using var baseKey = RegistryKey.OpenBaseKey(root.Name == Registry.CurrentUser.Name ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, view);
+                    using var key = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths");
+                    if (key == null) continue;
+                    foreach (var name in key.GetSubKeyNames())
                     {
-                        using var app = key.OpenSubKey(name);
-                        var path = app?.GetValue(null) as string;
-                        Add(found, Path.GetFileNameWithoutExtension(name), path, null, "Win32", "app-paths:" + name);
-                    }
+                        try
+                        {
+                            using var app = key.OpenSubKey(name);
+                            var path = app?.GetValue(null) as string;
+                            Add(found, Path.GetFileNameWithoutExtension(name), path, null, "Win32", "app-paths:" + name);
+                        }
 #pragma warning disable CA1031 // Best-effort per-app registry App Paths read
-                    catch (Exception ex)
-                    {
-                        Lib.Log.Debug(ex, "AppDiscovery: falha ao ler chave App Paths {Name}", name);
+                        catch (Exception ex)
+                        {
+                            Lib.Log.Debug(ex, "AppDiscovery: falha ao ler chave App Paths {Name}", name);
+                        }
+#pragma warning restore CA1031
                     }
-#pragma warning restore CA1031
                 }
-            }
 #pragma warning disable CA1031 // Best-effort registry hive/view probe
-            catch (Exception ex)
-            {
-                Lib.Log.Debug(ex, "AppDiscovery: falha ao abrir App Paths em {Root} ({View})", root.Name, view);
-            }
+                catch (Exception ex)
+                {
+                    Lib.Log.Debug(ex, "AppDiscovery: falha ao abrir App Paths em {Root} ({View})", root.Name, view);
+                }
 #pragma warning restore CA1031
-        }
+            }
 
         // AppsFolder is Windows' registered launch surface for packaged (Store/MSIX) apps.
         // Reading item metadata does not activate the item; activation is deferred to the

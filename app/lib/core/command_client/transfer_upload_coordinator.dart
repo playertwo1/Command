@@ -39,7 +39,10 @@ class TransferUploadCoordinator {
   TransferUploadCoordinator(this._transport);
 
   Map<String, dynamic> _sessionHeaders(String deviceId, String sessionId) =>
-      _transport.deviceHeaders(deviceId, extra: {'X-Upload-Session': sessionId});
+      _transport.deviceHeaders(
+        deviceId,
+        extra: {'X-Upload-Session': sessionId},
+      );
 
   int _blockEnd(int start, int length, [int blockSize = defaultBlockSize]) =>
       start + blockSize < length ? start + blockSize : length;
@@ -110,7 +113,9 @@ class TransferUploadCoordinator {
       },
       options: _transport.deviceOptions(deviceId),
     );
-    return ResumableUploadStatus.fromJson(response.data as Map<String, dynamic>);
+    return ResumableUploadStatus.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
   /// Envia um bloco individual de arquivo para o PC (T0.1 / T0.2).
@@ -276,7 +281,9 @@ class TransferUploadCoordinator {
       cancelToken: cancelToken,
     );
     result = ChunkUploadResponse.fromJson(finalized.data!);
-    if (!result.success || !result.isComplete || result.bytesReceived != length) {
+    if (!result.success ||
+        !result.isComplete ||
+        result.bytesReceived != length) {
       throw const FormatException('O PC não confirmou a validação do arquivo.');
     }
     onPhase?.call(UploadPhase.done);
@@ -372,8 +379,10 @@ class TransferUploadCoordinator {
     CancelToken? cancelToken,
   }) async {
     final actualUploadId =
-        uploadId ?? 'upl_${DateTime.now().millisecondsSinceEpoch}_${bytes.length}';
-    final actualSha = expectedSha256 ?? sha256.convert(bytes).toString().toLowerCase();
+        uploadId ??
+        'upl_${DateTime.now().millisecondsSinceEpoch}_${bytes.length}';
+    final actualSha =
+        expectedSha256 ?? sha256.convert(bytes).toString().toLowerCase();
     final totalSize = bytes.length;
 
     int currentOffset = 0;
@@ -406,7 +415,9 @@ class TransferUploadCoordinator {
       currentOffset = 0;
     }
 
-    ChunkUploadResponse lastResponse = const ChunkUploadResponse(success: false);
+    ChunkUploadResponse lastResponse = const ChunkUploadResponse(
+      success: false,
+    );
 
     while (currentOffset < totalSize) {
       if (cancelToken?.isCancelled ?? false) {

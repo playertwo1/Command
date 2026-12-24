@@ -9,8 +9,13 @@ class VariablesClient {
   Future<List<UserVariableModel>> getVariables() async {
     final response = await _transport.dio.get('/api/variables');
     final data = response.data;
-    if (data is! List) return const [];
-    return data
+    final list = data is List
+        ? data
+        : (data is Map && data['variables'] is List
+              ? data['variables'] as List
+              : null);
+    if (list == null) return const [];
+    return list
         .whereType<Map>()
         .map((e) => UserVariableModel.fromJson(Map<String, dynamic>.from(e)))
         .toList();

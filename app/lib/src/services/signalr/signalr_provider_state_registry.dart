@@ -47,7 +47,9 @@ class SignalRProviderStateRegistry {
     'ReceiveButtonToggles',
     'ReceiveInfoState',
     'ReceiveNowPlaying',
-    'ReceiveVariables',
+    'ReceiveVariablesUpdate',
+    'ReceiveSliderValue',
+    'ReceiveClipboardImageUpdate',
   };
 
   Iterable<String> get stateEvents => _stateEvents;

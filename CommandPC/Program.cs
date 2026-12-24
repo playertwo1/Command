@@ -43,22 +43,8 @@ namespace Command
             // refused" (Kestrel sozinho escuta só em localhost). Em dev o launchSettings já
             // define ASPNETCORE_URLS, mas o .exe publicado não lê launchSettings, então
             // garantimos aqui. O usuário ainda pode sobrescrever via variável de ambiente.
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
-            {
-                Environment.SetEnvironmentVariable("ASPNETCORE_URLS",
-                    $"http://0.0.0.0:{Lib.PairingInfo.Port};https://0.0.0.0:{Lib.PairingInfo.ControlPort}");
-            }
-            else
-            {
-                var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS")!;
-                var hasControlHttps = urls.Split(';', StringSplitOptions.RemoveEmptyEntries)
-                    .Any(value => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-                        uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) &&
-                        uri.Port == Lib.PairingInfo.ControlPort);
-                if (!hasControlHttps)
-                    Environment.SetEnvironmentVariable("ASPNETCORE_URLS",
-                        $"{urls.TrimEnd(';')};https://0.0.0.0:{Lib.PairingInfo.ControlPort}");
-            }
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS",
+                EnsureRequiredUrls(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")));
 
             // Modo headless: sem janela/bandeja, roda apenas o servidor web.
             // Útil para autostart silencioso, execução sem desktop ou depuração.
@@ -71,6 +57,12 @@ namespace Command
                 var pngPath = Path.Combine(Path.GetTempPath(), "command-pair.png");
                 File.WriteAllBytes(pngPath, Lib.PairingInfo.BuildQrPng(uri));
                 Console.WriteLine("QR_PNG=" + pngPath);
+                return;
+            }
+
+            if (args.Contains("--send-files"))
+            {
+                RunSendFilesCli(args);
                 return;
             }
 
@@ -144,6 +136,38 @@ namespace Command
             return false;
         }
 
+        internal static string EnsureRequiredUrls(string? existingUrls)
+        {
+            if (string.IsNullOrWhiteSpace(existingUrls))
+            {
+                return $"http://0.0.0.0:{Lib.PairingInfo.Port};https://0.0.0.0:{Lib.PairingInfo.ControlPort};https://127.0.0.1:{Lib.PairingInfo.UsbControlPort}";
+            }
+
+            var result = existingUrls.TrimEnd(';');
+            var parsed = result.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                .Select(value => Uri.TryCreate(value, UriKind.Absolute, out var uri) ? uri : null)
+                .Where(uri => uri != null)
+                .ToList();
+
+            var hasControlHttps = parsed.Any(uri =>
+                uri!.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) &&
+                uri.Port == Lib.PairingInfo.ControlPort);
+            if (!hasControlHttps)
+            {
+                result = $"{result};https://0.0.0.0:{Lib.PairingInfo.ControlPort}";
+            }
+
+            var hasUsbHttps = parsed.Any(uri =>
+                uri!.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) &&
+                uri.Port == Lib.PairingInfo.UsbControlPort);
+            if (!hasUsbHttps)
+            {
+                result = $"{result};https://127.0.0.1:{Lib.PairingInfo.UsbControlPort}";
+            }
+
+            return result;
+        }
+
         internal static async Task<Microsoft.AspNetCore.Http.IResult?> AuthorizeDiagnosticsAccessAsync(
             Microsoft.AspNetCore.Http.HttpContext ctx)
         {
@@ -157,6 +181,9 @@ namespace Command
 
             if (!isAuthenticated)
             {
+                if (Command.Services.ActionPolicy.IsUsbBridgeRequest(ctx))
+                    return Microsoft.AspNetCore.Http.Results.StatusCode(401);
+
                 var ip = ctx.Connection.RemoteIpAddress;
                 if (ip == null || !System.Net.IPAddress.IsLoopback(ip))
                     return Microsoft.AspNetCore.Http.Results.StatusCode(401);
@@ -224,6 +251,9 @@ namespace Command
                         services.AddSingleton<Command.Services.MixerService>();
                         services.AddSingleton<Command.Services.IServerLogDiagnosticsService, Command.Services.ServerLogDiagnosticsService>();
                         services.AddSingleton<Command.Services.INetworkDiagnosticsService, Command.Services.NetworkDiagnosticsService>();
+                        services.AddSingleton<Command.Services.UsbBridgeService>();
+                        services.AddSingleton<Command.Services.IUsbBridgeService>(sp => sp.GetRequiredService<Command.Services.UsbBridgeService>());
+                        services.AddHostedService(sp => sp.GetRequiredService<Command.Services.UsbBridgeService>());
                         // Cliente HTTP p/ integrações externas (ex.: busca de sons no MyInstants).
                         services.AddHttpClient();
 
@@ -316,6 +346,18 @@ namespace Command
                         app.UseStaticFiles();
 
                         app.UseRouting();
+                        app.Use(async (ctx, next) =>
+                        {
+                            if (Command.Services.ActionPolicy.IsUsbBridgeRequest(ctx) &&
+                                (ctx.Request.Path.StartsWithSegments("/api/pairing/local-key", StringComparison.OrdinalIgnoreCase) ||
+                                 ctx.Request.Path.StartsWithSegments("/api/v1/pairing/session", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                ctx.Response.StatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden;
+                                return;
+                            }
+
+                            await next();
+                        });
                         app.UseCors("_myAllowSpecificOrigins"); // CORS em qualquer ambiente (web client)
                         app.UseWebSockets();
                         app.UseAuthentication();
@@ -348,6 +390,10 @@ namespace Command
                             // Deixa o configurador web (servido pelo PC) autenticar sem QR.
                             endpoints.MapGet("/api/pairing/local-key", (Microsoft.AspNetCore.Http.HttpContext ctx) =>
                             {
+                                if (Command.Services.ActionPolicy.IsUsbBridgeRequest(ctx) ||
+                                    ctx.User?.FindFirst("device_id") != null)
+                                    return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+
                                 var ip = ctx.Connection.RemoteIpAddress;
                                 if (ip == null || !System.Net.IPAddress.IsLoopback(ip))
                                     return Microsoft.AspNetCore.Http.Results.StatusCode(403);
@@ -447,6 +493,43 @@ namespace Command
             {
                 HostServices = null;
             }
+        }
+
+        private static void RunSendFilesCli(string[] args)
+        {
+            var files = args
+                .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal))
+                .Select(a => a.Trim())
+                .Where(File.Exists)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(32)
+                .ToList();
+
+            if (files.Count == 0)
+            {
+                Environment.ExitCode = 0;
+                return;
+            }
+
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var req = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Post,
+                    $"http://127.0.0.1:{Lib.PairingInfo.Port}/api/v1/transfers/push/batch");
+                req.Headers.Add("X-API-KEY", Auth.ApiKeyProvider.GetKey());
+                var json = System.Text.Json.JsonSerializer.Serialize(new { filePaths = files });
+                req.Content = new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                using var resp = http.SendAsync(req).GetAwaiter().GetResult();
+                Environment.ExitCode = resp.IsSuccessStatusCode ? 0 : 1;
+            }
+#pragma warning disable CA1031 // CLI forwarder exits cleanly with non-zero code if host is not running.
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[SendTo] Falha ao encaminhar arquivos para o Command em execução: {ex.Message}");
+                Environment.ExitCode = 1;
+            }
+#pragma warning restore CA1031
         }
 
         private static void RunCheckMigration()

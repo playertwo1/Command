@@ -22,7 +22,7 @@ class _RealHttpOverrides extends HttpOverrides {}
 
 class _RecordingSignalR extends SignalRService {
   final List<({String baseUrl, String? apiKey, String? bearer, String? pin})>
-      initCalls = [];
+  initCalls = [];
 
   @override
   Future<void> init(
@@ -63,7 +63,7 @@ class _CapturingHttpClient extends http.BaseClient {
 /// openssl and returns the SecurityContext along with the exact SHA-256 hex pin
 /// of the certificate DER bytes.
 Future<({SecurityContext context, String sha256Pin, Directory tempDir})>
-    _createEphemeralTlsCert() async {
+_createEphemeralTlsCert() async {
   final tempDir = await Directory.systemTemp.createTemp('cmd_pinned_tls_');
   final keyPath = '${tempDir.path}/server.key';
   final certPath = '${tempDir.path}/server.pem';
@@ -173,10 +173,7 @@ void main() {
             certificatePin: List.filled(64, '0').join(),
           );
 
-          await expectLater(
-            mismatchedClient.ping(),
-            throwsA(isA<Object>()),
-          );
+          await expectLater(mismatchedClient.ping(), throwsA(isA<Object>()));
           expect(capturedAuthHeaders.length, equals(countBeforeMismatch));
 
           // 3) ReconnectionFallbackService.probeAddress succeeds with matching pin
@@ -210,135 +207,164 @@ void main() {
   });
 
   group('SavedPc, Tailscale fallback, and token redaction', () {
-    test('SavedPc persists controlPort, uses https:// when pinned, and keeps controlCredential out of SharedPreferences', () async {
-      final pin = List.filled(64, 'b').join();
-      final pc = await PcStore.upsert(
-        name: 'StudioPC',
-        ip: '192.168.1.42',
-        port: '4787',
-        controlPort: '5443',
-        apiKey: 'legacy-key',
-      );
-      expect(pc.hasPinnedControl, isFalse);
-      expect(pc.baseUrl, equals('http://192.168.1.42:4787'));
+    test(
+      'SavedPc persists controlPort, uses https:// when pinned, and keeps controlCredential out of SharedPreferences',
+      () async {
+        final pin = List.filled(64, 'b').join();
+        final pc = await PcStore.upsert(
+          name: 'StudioPC',
+          ip: '192.168.1.42',
+          port: '4787',
+          controlPort: '5443',
+          apiKey: 'legacy-key',
+        );
+        expect(pc.hasPinnedControl, isFalse);
+        expect(pc.baseUrl, equals('http://192.168.1.42:4787'));
 
-      await PcStore.setControlCredential(
-        pcId: pc.id,
-        deviceId: 'dev-uuid-1',
-        certificatePin: pin,
-        credential: 'super-secret-device-token',
-        controlPort: '5443',
-      );
+        await PcStore.setControlCredential(
+          pcId: pc.id,
+          deviceId: 'dev-uuid-1',
+          certificatePin: pin,
+          credential: 'super-secret-device-token',
+          controlPort: '5443',
+        );
 
-      final loaded = (await PcStore.load()).single;
-      expect(loaded.hasPinnedControl, isTrue);
-      expect(loaded.controlPort, equals('5443'));
-      expect(loaded.baseUrl, equals('https://192.168.1.42:5443'));
-      expect(loaded.controlCredential, equals('super-secret-device-token'));
+        final loaded = (await PcStore.load()).single;
+        expect(loaded.hasPinnedControl, isTrue);
+        expect(loaded.controlPort, equals('5443'));
+        expect(loaded.baseUrl, equals('https://192.168.1.42:5443'));
+        expect(loaded.controlCredential, equals('super-secret-device-token'));
 
-      // Ensure controlCredential is never written to SharedPreferences.
-      final prefs = await SharedPreferences.getInstance();
-      for (final key in prefs.getKeys()) {
-        final value = prefs.get(key)?.toString() ?? '';
-        expect(value, isNot(contains('super-secret-device-token')));
-      }
-      expect(prefs.getString(Constants.controlPortKey), equals('5443'));
-    });
+        // Ensure controlCredential is never written to SharedPreferences.
+        final prefs = await SharedPreferences.getInstance();
+        for (final key in prefs.getKeys()) {
+          final value = prefs.get(key)?.toString() ?? '';
+          expect(value, isNot(contains('super-secret-device-token')));
+        }
+        expect(prefs.getString(Constants.controlPortKey), equals('5443'));
+      },
+    );
 
-    test('ReconnectionFallbackService probes Tailscale IP over pinned HTTPS with Bearer token', () async {
-      final pin = List.filled(64, 'c').join();
-      final pc = await PcStore.upsert(
-        name: 'TailscalePC',
-        ip: '192.168.1.10',
-        port: '4787',
-        controlPort: '4788',
-        apiKey: 'legacy-key',
-      );
-      await PcStore.setControlCredential(
-        pcId: pc.id,
-        deviceId: 'dev-ts',
-        certificatePin: pin,
-        credential: 'ts-bearer-token',
-        controlPort: '4788',
-      );
-      final pinnedPc = (await PcStore.load()).single;
+    test(
+      'ReconnectionFallbackService probes Tailscale IP over pinned HTTPS with Bearer token',
+      () async {
+        final pin = List.filled(64, 'c').join();
+        final pc = await PcStore.upsert(
+          name: 'TailscalePC',
+          ip: '192.168.1.10',
+          port: '4787',
+          controlPort: '4788',
+          apiKey: 'legacy-key',
+        );
+        await PcStore.setControlCredential(
+          pcId: pc.id,
+          deviceId: 'dev-ts',
+          certificatePin: pin,
+          credential: 'ts-bearer-token',
+          controlPort: '4788',
+        );
+        final pinnedPc = (await PcStore.load()).single;
 
-      final mockHttp = _CapturingHttpClient({
-        '192.168.1.10': 404,
-        '100.64.10.20': 200,
-      });
+        final mockHttp = _CapturingHttpClient({
+          '192.168.1.10': 404,
+          '100.64.10.20': 200,
+        });
 
-      final service = ReconnectionFallbackService(httpClient: mockHttp);
-      final resolved = await service.resolveWorkingAddress(
-        pinnedPc,
-        discoveredDevices: [
-          DiscoveredCommandDevice(
-            name: 'TailscalePC',
-            ip: '100.64.10.20',
-            certPin: pin,
-          ),
-        ],
-      );
+        final service = ReconnectionFallbackService(httpClient: mockHttp);
+        final resolved = await service.resolveWorkingAddress(
+          pinnedPc,
+          discoveredDevices: [
+            DiscoveredCommandDevice(
+              name: 'TailscalePC',
+              ip: '100.64.10.20',
+              certPin: pin,
+            ),
+          ],
+        );
 
-      expect(resolved, equals('100.64.10.20'));
-      final tsReq = mockHttp.requests.firstWhere(
-        (r) => r.url.host == '100.64.10.20',
-      );
-      expect(tsReq.url.toString(), equals('https://100.64.10.20:4788/api/ping'));
-      expect(tsReq.headers['Authorization'], equals('Bearer ts-bearer-token'));
-      expect(tsReq.headers['X-API-KEY'], isNull);
-    });
+        expect(resolved, equals('100.64.10.20'));
+        final tsReq = mockHttp.requests.firstWhere(
+          (r) => r.url.host == '100.64.10.20',
+        );
+        expect(
+          tsReq.url.toString(),
+          equals('https://100.64.10.20:4788/api/ping'),
+        );
+        expect(
+          tsReq.headers['Authorization'],
+          equals('Bearer ts-bearer-token'),
+        );
+        expect(tsReq.headers['X-API-KEY'], isNull);
+      },
+    );
 
-    test('CommandHttpTransport.sanitizeError redacts Bearer tokens and access_token', () {
-      const raw =
-          'DioException Authorization: Bearer secretToken_12345 url=https://192.168.1.10:4788/deckHub?access_token=topSecret99&x=1';
-      final sanitized = CommandHttpTransport.sanitizeError(raw);
-      expect(sanitized, isNot(contains('secretToken_12345')));
-      expect(sanitized, isNot(contains('topSecret99')));
-      expect(sanitized, contains('Bearer ***'));
-      expect(sanitized, contains('access_token=***'));
-    });
+    test(
+      'CommandHttpTransport.sanitizeError redacts Bearer tokens and access_token',
+      () {
+        const raw =
+            'DioException Authorization: Bearer secretToken_12345 url=https://192.168.1.10:4788/deckHub?access_token=topSecret99&x=1';
+        final sanitized = CommandHttpTransport.sanitizeError(raw);
+        expect(sanitized, isNot(contains('secretToken_12345')));
+        expect(sanitized, isNot(contains('topSecret99')));
+        expect(sanitized, contains('Bearer ***'));
+        expect(sanitized, contains('access_token=***'));
+      },
+    );
 
-    test('PcConnections passes pinned HTTPS baseUrl, bearerToken, and certificatePin for secondary PCs', () async {
-      final pinA = List.filled(64, 'a').join();
-      final pinB = List.filled(64, 'b').join();
-      final pcA = await PcStore.upsert(ip: '10.0.0.1', port: '4787', apiKey: 'ka');
-      await PcStore.setControlCredential(
-        pcId: pcA.id,
-        deviceId: 'dev-a',
-        certificatePin: pinA,
-        credential: 'cred-a',
-      );
-      final pcB = await PcStore.upsert(ip: '10.0.0.2', port: '4787', apiKey: 'kb');
-      await PcStore.setControlCredential(
-        pcId: pcB.id,
-        deviceId: 'dev-b',
-        certificatePin: pinB,
-        credential: 'cred-b',
-        controlPort: '4788',
-      );
-      final all = await PcStore.load();
-      await PcStore.select(all.first);
+    test(
+      'PcConnections passes pinned HTTPS baseUrl, bearerToken, and certificatePin for secondary PCs',
+      () async {
+        final pinA = List.filled(64, 'a').join();
+        final pinB = List.filled(64, 'b').join();
+        final pcA = await PcStore.upsert(
+          ip: '10.0.0.1',
+          port: '4787',
+          apiKey: 'ka',
+        );
+        await PcStore.setControlCredential(
+          pcId: pcA.id,
+          deviceId: 'dev-a',
+          certificatePin: pinA,
+          credential: 'cred-a',
+        );
+        final pcB = await PcStore.upsert(
+          ip: '10.0.0.2',
+          port: '4787',
+          apiKey: 'kb',
+        );
+        await PcStore.setControlCredential(
+          pcId: pcB.id,
+          deviceId: 'dev-b',
+          certificatePin: pinB,
+          credential: 'cred-b',
+          controlPort: '4788',
+        );
+        final all = await PcStore.load();
+        await PcStore.select(all.first);
 
-      final primary = _RecordingSignalR();
-      final created = <_RecordingSignalR>[];
-      final conns = PcConnections(
-        primary,
-        factory: () {
-          final s = _RecordingSignalR();
-          created.add(s);
-          return s;
-        },
-      );
+        final primary = _RecordingSignalR();
+        final created = <_RecordingSignalR>[];
+        final conns = PcConnections(
+          primary,
+          factory: () {
+            final s = _RecordingSignalR();
+            created.add(s);
+            return s;
+          },
+        );
 
-      await conns.connectSecondary(all[1]);
-      expect(created, hasLength(1));
-      expect(created.single.initCalls, hasLength(1));
-      expect(created.single.initCalls.single.baseUrl, equals('https://10.0.0.2:4788'));
-      expect(created.single.initCalls.single.bearer, equals('cred-b'));
-      expect(created.single.initCalls.single.pin, equals(pinB));
-      expect(created.single.initCalls.single.apiKey, isNull);
-    });
+        await conns.connectSecondary(all[1]);
+        expect(created, hasLength(1));
+        expect(created.single.initCalls, hasLength(1));
+        expect(
+          created.single.initCalls.single.baseUrl,
+          equals('https://10.0.0.2:4788'),
+        );
+        expect(created.single.initCalls.single.bearer, equals('cred-b'));
+        expect(created.single.initCalls.single.pin, equals(pinB));
+        expect(created.single.initCalls.single.apiKey, isNull);
+      },
+    );
   });
 
   group('Legacy unpinned profile guided re-pairing', () {
@@ -395,15 +421,16 @@ void main() {
           apiKey: 'legacy-plaintext-key',
         );
 
-        await tester.pumpWidget(
-          const MaterialApp(home: ConfigPage()),
-        );
+        await tester.pumpWidget(const MaterialApp(home: ConfigPage()));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('legacy_repair_banner')), findsOneWidget);
         expect(find.text('Re-pareamento seguro necessário'), findsOneWidget);
         expect(find.text('Re-parear com QR'), findsOneWidget);
-        expect(find.textContaining('Requer re-pareamento (QR)'), findsOneWidget);
+        expect(
+          find.textContaining('Requer re-pareamento (QR)'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -427,9 +454,7 @@ void main() {
           credential: 'cred-1',
         );
 
-        await tester.pumpWidget(
-          const MaterialApp(home: ConfigPage()),
-        );
+        await tester.pumpWidget(const MaterialApp(home: ConfigPage()));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('legacy_repair_banner')), findsNothing);
@@ -534,9 +559,7 @@ void main() {
         final reconnection = ReconnectionFallbackService(httpClient: mockHttp);
 
         await tester.pumpWidget(
-          MaterialApp(
-            home: ConfigPage(reconnectionService: reconnection),
-          ),
+          MaterialApp(home: ConfigPage(reconnectionService: reconnection)),
         );
         await tester.pumpAndSettle();
 
@@ -583,10 +606,7 @@ void main() {
           signalR.initCalls.single.baseUrl,
           equals('https://100.64.12.34:4788'),
         );
-        expect(
-          signalR.initCalls.single.bearer,
-          equals('pinned-bearer-token'),
-        );
+        expect(signalR.initCalls.single.bearer, equals('pinned-bearer-token'));
         expect(signalR.initCalls.single.pin, equals(pin));
         expect(signalR.initCalls.single.apiKey, isNull);
         expect(
@@ -626,9 +646,7 @@ void main() {
         final reconnection = ReconnectionFallbackService(httpClient: mockHttp);
 
         await tester.pumpWidget(
-          MaterialApp(
-            home: ConfigPage(reconnectionService: reconnection),
-          ),
+          MaterialApp(home: ConfigPage(reconnectionService: reconnection)),
         );
         await tester.pumpAndSettle();
 

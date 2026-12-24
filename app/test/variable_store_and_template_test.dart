@@ -159,7 +159,10 @@ void main() {
       expect(find.text('Deaths: 0'), findsOneWidget);
 
       // Update variable via SignalR state without reloading profile
-      signalR.seedState('ReceiveVariables', {'deaths': '7', 'stream_mode': 'Gaming'});
+      signalR.seedState('ReceiveVariablesUpdate', {
+        'deaths': '7',
+        'stream_mode': 'Gaming',
+      });
       await tester.pump();
       expect(find.text('Deaths: 7'), findsOneWidget);
 
@@ -169,7 +172,10 @@ void main() {
       expect(find.text('Mode: Gaming'), findsOneWidget);
 
       // Update variable again while active
-      signalR.seedState('ReceiveVariables', {'deaths': '8', 'stream_mode': 'BRB'});
+      signalR.seedState('ReceiveVariablesUpdate', {
+        'deaths': '8',
+        'stream_mode': 'BRB',
+      });
       await tester.pump();
       expect(find.text('Mode: BRB'), findsOneWidget);
     });

@@ -139,8 +139,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   void didUpdateWidget(covariant StreamDeckPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
-      oldWidget.shortcutRequestNotifier
-          ?.removeListener(_onShortcutRequestChanged);
+      oldWidget.shortcutRequestNotifier?.removeListener(
+        _onShortcutRequestChanged,
+      );
       widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
       _consumePendingShortcutRequest();
     }
@@ -178,14 +179,15 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final profile = controller.profiles.value
         .where((p) => p.id == profileId)
         .firstOrNull;
-    final button =
-        profile?.buttons.where((b) => b.id == buttonId).firstOrNull;
+    final button = profile?.buttons.where((b) => b.id == buttonId).firstOrNull;
     if (profile == null || button == null) {
       final messenger = ScaffoldMessenger.of(context);
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            tr('Botão do Deck não encontrado. Atualize o Deck para sincronizar.'),
+            tr(
+              'Botão do Deck não encontrado. Atualize o Deck para sincronizar.',
+            ),
           ),
         ),
       );
@@ -346,8 +348,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     if (action == null && !(gesture == 'tap' && b.toggle)) return;
     if (_needsPowerConfirm(action)) {
       final operation = action!.parameters['operation'] ?? '';
-      final actionTitle =
-          operation == 'restart' ? tr('Reiniciar o PC') : tr('Desligar o PC');
+      final actionTitle = operation == 'restart'
+          ? tr('Reiniciar o PC')
+          : tr('Desligar o PC');
       final authorized = await _guard.confirmAndAuthorizeCriticalAction(
         context,
         actionTitle: actionTitle,
@@ -360,9 +363,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         return;
       }
       unawaited(
-        controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
-          if (!ok && mounted) _actionFailureNotice(messenger);
-        }),
+        controller
+            .executeButtonAction(b, gesture: gesture, confirmed: true)
+            .then((ok) {
+              if (!ok && mounted) _actionFailureNotice(messenger);
+            }),
       );
       return;
     }
@@ -390,12 +395,18 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(restart ? tr('Reiniciar o PC') : tr('Desligar o PC')),
-        content: Text(restart
-            ? tr('Reiniciar o PC agora?')
-            : tr('Desligar o PC agora?')),
+        content: Text(
+          restart ? tr('Reiniciar o PC agora?') : tr('Desligar o PC agora?'),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancelar'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Confirmar'))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Confirmar')),
+          ),
         ],
       ),
     );
@@ -417,10 +428,15 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
   void _actionFailureNotice(ScaffoldMessengerState messenger) {
     final message = controller.actionFailure.value;
-    if (message == null) { _offlineNotice(messenger); return; }
+    if (message == null) {
+      _offlineNotice(messenger);
+      return;
+    }
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 5)));
+      ..showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 5)),
+      );
   }
 
   void _goBack(List<DeckProfile> profiles) {
@@ -433,7 +449,10 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
             ? null
             : topLevel.where((p) => p.id == rootId).firstOrNull;
         controller.currentProfile.value =
-            restored ?? (topLevel.isNotEmpty ? topLevel.first : controller.currentProfile.value);
+            restored ??
+            (topLevel.isNotEmpty
+                ? topLevel.first
+                : controller.currentProfile.value);
         _rootProfile = null;
       } else {
         try {
@@ -533,8 +552,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       _editButton(button, gridRows: gridRows, gridColumns: gridColumns);
     } else {
       await showButtonTransfer(
-        context, controller: controller, source: source,
-        button: button, duplicate: result == 'duplicate',
+        context,
+        controller: controller,
+        source: source,
+        button: button,
+        duplicate: result == 'duplicate',
       );
     }
   }
@@ -556,7 +578,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
             ? null
             : (newRow, newCol) async {
                 final profile = controller.currentProfile.value;
-                final latest = profile?.buttons
+                final latest =
+                    profile?.buttons
                         .where((b) => b.id == current.id)
                         .firstOrNull ??
                     current;
@@ -564,7 +587,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                 final updated = controller.currentProfile.value?.buttons
                     .where((b) => b.id == current.id)
                     .firstOrNull;
-                current = updated ?? latest.copyWith(row: newRow, column: newCol);
+                current =
+                    updated ?? latest.copyWith(row: newRow, column: newCol);
               },
         onSave: (b) async {
           final refused = await controller.updateButton(b);
@@ -596,7 +620,10 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   }
 
   Future<void> _moveDraggedButton(
-    DeckProfile profile, DeckButton button, int row, int column,
+    DeckProfile profile,
+    DeckButton button,
+    int row,
+    int column,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _savingDrag = true);
@@ -663,9 +690,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         }
       },
       onButtonHoldEnd: (button) {
-        if (!controller.offline.value) {
-          unawaited(controller.releaseKey(button));
-        }
+        unawaited(controller.releaseKey(button));
       },
       onShowButtonMenu: (button, {gridRows, gridColumns}) => _showButtonMenu(
         button,
@@ -706,10 +731,10 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final activeProfile = profiles.isEmpty
         ? null
         : _navStack.isNotEmpty
-            ? (_folderProfile(profiles) ?? currentProfile)
-            : (currentProfile != null && !currentProfile.isFolder
-                ? currentProfile
-                : topLevelProfiles.firstOrNull);
+        ? (_folderProfile(profiles) ?? currentProfile)
+        : (currentProfile != null && !currentProfile.isFolder
+              ? currentProfile
+              : topLevelProfiles.firstOrNull);
 
     // Voltar do Android fecha a pasta aberta antes de sair do app.
     return PopScope(
@@ -749,13 +774,16 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                     _openProfileSettings(activeProfile, profiles),
                 onOpenStarterTemplates: _openStarterTemplates,
                 onImportProfile: _importProfile,
-                onOpenSettings: () => Navigator.of(context).pushNamed('/config'),
+                onOpenSettings: () =>
+                    Navigator.of(context).pushNamed('/config'),
               ),
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
               // A grade é o que cabe na tela (dentro da SafeArea: sem câmera/barra).
-              final margin = (currentProfile?.margin ?? 0).clamp(0, 32).toDouble();
+              final margin = (currentProfile?.margin ?? 0)
+                  .clamp(0, 32)
+                  .toDouble();
               final gap = (currentProfile?.gap ?? 8).clamp(4, 24).toDouble();
               final customGrid = currentProfile?.useCustomGrid == true;
               final g = fitDeckGrid(
@@ -781,7 +809,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       children: [
                         if (isLoading && profiles.isEmpty)
                           DeckSkeletonGrid(grid: g)
-                        else if (!isLoading && profiles.isEmpty && error == null)
+                        else if (!isLoading &&
+                            profiles.isEmpty &&
+                            error == null)
                           ZeroProfilesCard(
                             onChooseTemplate: _openStarterTemplates,
                             onImport: canPickBackup ? _importProfile : null,
@@ -794,7 +824,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                             controller: _pageController,
                             itemCount: topLevelProfiles.length,
                             onPageChanged: (index) {
-                              if (index >= 0 && index < topLevelProfiles.length) {
+                              if (index >= 0 &&
+                                  index < topLevelProfiles.length) {
                                 if (_navStack.isEmpty) {
                                   controller.currentProfile.value =
                                       topLevelProfiles[index];
@@ -820,7 +851,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                         if (error == null &&
                             profiles.isNotEmpty &&
                             currentProfile != null &&
-                            profiles.every((profile) => profile.buttons.isEmpty))
+                            profiles.every(
+                              (profile) => profile.buttons.isEmpty,
+                            ))
                           Positioned(
                             // Keep the onboarding CTA clear of the fullscreen FAB.
                             bottom: 88,
@@ -895,21 +928,16 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final target = activeProfile;
     final canToggleFolder =
         target.isFolder || profiles.where((p) => !p.isFolder).length > 1;
-    ProfileSettingsDialog.show(
-      context,
-      target,
-      (updated) async {
-        await controller.updateProfileFull(updated);
-        if (!mounted) return;
-        if (!target.isFolder && updated.isFolder && _navStack.isEmpty) {
-          final nextTop = _topLevelProfiles(controller.profiles.value);
-          if (nextTop.isNotEmpty) {
-            controller.currentProfile.value = nextTop.first;
-          }
+    ProfileSettingsDialog.show(context, target, (updated) async {
+      await controller.updateProfileFull(updated);
+      if (!mounted) return;
+      if (!target.isFolder && updated.isFolder && _navStack.isEmpty) {
+        final nextTop = _topLevelProfiles(controller.profiles.value);
+        if (nextTop.isNotEmpty) {
+          controller.currentProfile.value = nextTop.first;
         }
-      },
-      canToggleFolder: canToggleFolder,
-    );
+      }
+    }, canToggleFolder: canToggleFolder);
   }
 
   void _openConnectionTroubleshooter() {
@@ -966,13 +994,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     if (_importingBackup) return;
     setState(() => _importingBackup = true);
     try {
-      await runBackupImportFlow(
-        context,
-        onImported: controller.loadProfiles,
-      );
+      await runBackupImportFlow(context, onImported: controller.loadProfiles);
     } finally {
       if (mounted) setState(() => _importingBackup = false);
     }
   }
-
 }

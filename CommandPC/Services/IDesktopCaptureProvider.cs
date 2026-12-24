@@ -69,6 +69,8 @@ namespace Command.Services
 
         IReadOnlyList<DisplayInfo> GetDisplays() => Array.Empty<DisplayInfo>();
 
+        void InvalidateDisplayCache() { }
+
         byte[] CaptureDisplay(string? displayId, out int width, out int height)
             => CapturePrimaryScreen(out width, out height);
 

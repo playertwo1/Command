@@ -63,7 +63,7 @@ namespace Command.Tests
         public async Task AppCatalog_RejectsKill_ForUnknownApps()
         {
             var catalog = new AppCatalogService(NullLogger<AppCatalogService>.Instance);
-            
+
             var result = await catalog.KillAsync("cmd_exe");
 
             Assert.False(result.Success);

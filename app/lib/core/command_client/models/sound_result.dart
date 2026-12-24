@@ -7,8 +7,8 @@ class SoundResult {
   SoundResult({required this.id, required this.title, required this.mp3});
 
   factory SoundResult.fromJson(Map<String, dynamic> json) => SoundResult(
-        id: '${json['id'] ?? ''}',
-        title: '${json['title'] ?? ''}',
-        mp3: '${json['mp3'] ?? ''}',
-      );
+    id: '${json['id'] ?? ''}',
+    title: '${json['title'] ?? ''}',
+    mp3: '${json['mp3'] ?? ''}',
+  );
 }

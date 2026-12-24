@@ -103,16 +103,16 @@ class CommandColors extends ThemeExtension<CommandColors> {
   /// Texto secundário sobre [mediaCanvas] ou [scrim].
   final Color onScrimMuted;
 
-  /// Destaque primário garantido em contraste WCAG AA sobre [mediaCanvas], [scrim] e fundos tintados escuros.
+  /// Destaque primário com contraste garantido sobre [mediaCanvas] ou [scrim].
   final Color onScrimPrimary;
 
-  /// Estado positivo garantido em contraste WCAG AA sobre [mediaCanvas], [scrim] e fundos tintados escuros.
+  /// Estado positivo com contraste garantido sobre [mediaCanvas] ou [scrim].
   final Color onScrimSuccess;
 
-  /// Estado de atenção garantido em contraste WCAG AA sobre [mediaCanvas], [scrim] e fundos tintados escuros.
+  /// Estado de atenção com contraste garantido sobre [mediaCanvas] ou [scrim].
   final Color onScrimWarning;
 
-  /// Estado crítico/erro garantido em contraste WCAG AA sobre [mediaCanvas], [scrim] e fundos tintados escuros.
+  /// Estado de erro/crítico com contraste garantido sobre [mediaCanvas] ou [scrim].
   final Color onScrimDanger;
 
   /// Paleta padrão Amethyst Dark (`DESIGN.md:L4-L17`), útil como fallback fora de árvores de widgets.
@@ -143,10 +143,10 @@ class CommandColors extends ThemeExtension<CommandColors> {
     scrim: Color(0xB3000000),
     onScrim: Color(0xFFFFFFFF),
     onScrimMuted: Color(0xB3FFFFFF),
-    onScrimPrimary: Color(0xFFA78BFA),
+    onScrimPrimary: Color(0xFFC4B5FD),
     onScrimSuccess: Color(0xFF34D5A0),
     onScrimWarning: Color(0xFFF0B65F),
-    onScrimDanger: Color(0xFFF87171),
+    onScrimDanger: Color(0xFFFDB2B2),
   );
 
   /// Lê os tokens do tema atual, derivando do [ColorScheme] se a extensão não estiver registrada.
@@ -176,16 +176,13 @@ class CommandColors extends ThemeExtension<CommandColors> {
     final dark = scheme.brightness == Brightness.dark;
     final refSurface =
         surfaceColor ??
-        _worstCaseSurface(
-          [
-            scheme.surface,
-            scheme.surfaceContainerLow,
-            scheme.surfaceContainer,
-            scheme.surfaceContainerHigh,
-            scheme.surfaceContainerHighest,
-          ],
-          dark: dark,
-        );
+        _worstCaseSurface([
+          scheme.surface,
+          scheme.surfaceContainerLow,
+          scheme.surfaceContainer,
+          scheme.surfaceContainerHigh,
+          scheme.surfaceContainerHighest,
+        ], dark: dark);
     return StatusTheme.onTintedSurface(
       scheme.primary,
       refSurface,
@@ -228,23 +225,29 @@ class CommandColors extends ThemeExtension<CommandColors> {
     return token;
   }
 
-  static Color _guardDarkScrimToken(
-    Color seed,
-    Color mediaCanvas, {
-    double maxTintAlpha = 0.3,
-    double minRatio = kWcagMinNormalTextContrast,
-  }) {
+  static Color _guardOnScrimToken(Color seed, Color scrim, Color mediaCanvas) {
+    final worstScrim = Color.alphaBlend(scrim, Colors.white);
     var token = ensureMinContrast(
-      seed,
-      mediaCanvas,
-      minRatio: minRatio,
+      seed.withValues(alpha: 1.0),
+      worstScrim,
+      minRatio: kWcagMinNormalTextContrast,
     );
     for (var i = 0; i < 6; i++) {
-      final next = StatusTheme.onTintedSurface(
-        token,
+      final tinted = Color.alphaBlend(
+        token.withValues(alpha: 0.30),
         mediaCanvas,
-        tintAlpha: maxTintAlpha,
-        minRatio: minRatio,
+      );
+      final scrimRatio = contrastRatio(token, worstScrim);
+      final tintedRatio = contrastRatio(token, tinted);
+      if (scrimRatio >= kWcagMinNormalTextContrast &&
+          tintedRatio >= kWcagMinNormalTextContrast) {
+        break;
+      }
+      final targetBg = tintedRatio < scrimRatio ? tinted : worstScrim;
+      final next = ensureMinContrast(
+        token,
+        targetBg,
+        minRatio: kWcagMinNormalTextContrast,
       );
       if (next == token) break;
       token = next;
@@ -259,13 +262,16 @@ class CommandColors extends ThemeExtension<CommandColors> {
     final shell = preset.surface;
     final surface = preset.tile;
     final elevated = elevatedForPreset(preset);
-    final referenceSurface = _worstCaseSurface(
-      [canvas, shell, surface, elevated],
-      dark: true,
-    );
+    final referenceSurface = _worstCaseSurface([
+      canvas,
+      shell,
+      surface,
+      elevated,
+    ], dark: true);
     final border = _guardBorder(scheme.outlineVariant, referenceSurface);
-    final rawMuted =
-        isAmetista ? const Color(0xFFA99FB8) : scheme.onSurfaceVariant;
+    final rawMuted = isAmetista
+        ? const Color(0xFFA99FB8)
+        : scheme.onSurfaceVariant;
     final muted = ensureMinContrast(
       rawMuted,
       referenceSurface,
@@ -289,20 +295,24 @@ class CommandColors extends ThemeExtension<CommandColors> {
       danger: _guardStatusToken(status.error, referenceSurface),
       info: _guardStatusToken(status.info, referenceSurface),
       neutral: _guardStatusToken(status.neutral, referenceSurface),
-      onScrimPrimary: _guardDarkScrimToken(
+      onScrimPrimary: _guardOnScrimToken(
         scheme.primary,
+        darkDefault.scrim,
         darkDefault.mediaCanvas,
       ),
-      onScrimSuccess: _guardDarkScrimToken(
-        darkDefault.onScrimSuccess,
+      onScrimSuccess: _guardOnScrimToken(
+        status.success,
+        darkDefault.scrim,
         darkDefault.mediaCanvas,
       ),
-      onScrimWarning: _guardDarkScrimToken(
-        darkDefault.onScrimWarning,
+      onScrimWarning: _guardOnScrimToken(
+        status.warning,
+        darkDefault.scrim,
         darkDefault.mediaCanvas,
       ),
-      onScrimDanger: _guardDarkScrimToken(
-        darkDefault.onScrimDanger,
+      onScrimDanger: _guardOnScrimToken(
+        status.error,
+        darkDefault.scrim,
         darkDefault.mediaCanvas,
       ),
     );
@@ -315,10 +325,12 @@ class CommandColors extends ThemeExtension<CommandColors> {
       final shell = scheme.surface;
       final surface = scheme.surfaceContainer;
       final elevated = scheme.surfaceContainerHigh;
-      final referenceSurface = _worstCaseSurface(
-        [canvas, shell, surface, elevated],
-        dark: true,
-      );
+      final referenceSurface = _worstCaseSurface([
+        canvas,
+        shell,
+        surface,
+        elevated,
+      ], dark: true);
       final status = StatusTheme.fromScheme(
         scheme,
         referenceSurface: referenceSurface,
@@ -340,20 +352,24 @@ class CommandColors extends ThemeExtension<CommandColors> {
         danger: _guardStatusToken(status.error, referenceSurface),
         info: _guardStatusToken(status.info, referenceSurface),
         neutral: _guardStatusToken(status.neutral, referenceSurface),
-        onScrimPrimary: _guardDarkScrimToken(
+        onScrimPrimary: _guardOnScrimToken(
           scheme.primary,
+          darkDefault.scrim,
           darkDefault.mediaCanvas,
         ),
-        onScrimSuccess: _guardDarkScrimToken(
-          darkDefault.onScrimSuccess,
+        onScrimSuccess: _guardOnScrimToken(
+          status.success,
+          darkDefault.scrim,
           darkDefault.mediaCanvas,
         ),
-        onScrimWarning: _guardDarkScrimToken(
-          darkDefault.onScrimWarning,
+        onScrimWarning: _guardOnScrimToken(
+          status.warning,
+          darkDefault.scrim,
           darkDefault.mediaCanvas,
         ),
-        onScrimDanger: _guardDarkScrimToken(
-          darkDefault.onScrimDanger,
+        onScrimDanger: _guardOnScrimToken(
+          status.error,
+          darkDefault.scrim,
           darkDefault.mediaCanvas,
         ),
       );
@@ -363,14 +379,18 @@ class CommandColors extends ThemeExtension<CommandColors> {
     final shell = scheme.surfaceContainerLow;
     final surface = scheme.surfaceContainer;
     final elevated = scheme.surfaceContainerHigh;
-    final referenceSurface = _worstCaseSurface(
-      [canvas, shell, surface, elevated],
-      dark: false,
-    );
+    final referenceSurface = _worstCaseSurface([
+      canvas,
+      shell,
+      surface,
+      elevated,
+    ], dark: false);
     final status = StatusTheme.fromScheme(
       scheme,
       referenceSurface: referenceSurface,
     );
+    const mediaCanvas = Color(0xFF000000);
+    const scrim = Color(0xB3000000);
 
     return CommandColors(
       canvas: canvas,
@@ -399,26 +419,14 @@ class CommandColors extends ThemeExtension<CommandColors> {
       neutral: _guardStatusToken(status.neutral, referenceSurface),
       onNeutral: const Color(0xFFFFFFFF),
       neutralContainer: const Color(0xFFF3F4F6),
-      mediaCanvas: const Color(0xFF000000),
-      scrim: const Color(0xB3000000),
+      mediaCanvas: mediaCanvas,
+      scrim: scrim,
       onScrim: const Color(0xFFFFFFFF),
       onScrimMuted: const Color(0xB3FFFFFF),
-      onScrimPrimary: _guardDarkScrimToken(
-        scheme.primary,
-        const Color(0xFF000000),
-      ),
-      onScrimSuccess: _guardDarkScrimToken(
-        darkDefault.onScrimSuccess,
-        const Color(0xFF000000),
-      ),
-      onScrimWarning: _guardDarkScrimToken(
-        darkDefault.onScrimWarning,
-        const Color(0xFF000000),
-      ),
-      onScrimDanger: _guardDarkScrimToken(
-        darkDefault.onScrimDanger,
-        const Color(0xFF000000),
-      ),
+      onScrimPrimary: _guardOnScrimToken(scheme.primary, scrim, mediaCanvas),
+      onScrimSuccess: _guardOnScrimToken(status.success, scrim, mediaCanvas),
+      onScrimWarning: _guardOnScrimToken(status.warning, scrim, mediaCanvas),
+      onScrimDanger: _guardOnScrimToken(status.error, scrim, mediaCanvas),
     );
   }
 
@@ -502,10 +510,18 @@ class CommandColors extends ThemeExtension<CommandColors> {
       muted: Color.lerp(muted, other.muted, t)!,
       success: Color.lerp(success, other.success, t)!,
       onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
-      successContainer: Color.lerp(successContainer, other.successContainer, t)!,
+      successContainer: Color.lerp(
+        successContainer,
+        other.successContainer,
+        t,
+      )!,
       warning: Color.lerp(warning, other.warning, t)!,
       onWarning: Color.lerp(onWarning, other.onWarning, t)!,
-      warningContainer: Color.lerp(warningContainer, other.warningContainer, t)!,
+      warningContainer: Color.lerp(
+        warningContainer,
+        other.warningContainer,
+        t,
+      )!,
       danger: Color.lerp(danger, other.danger, t)!,
       onDanger: Color.lerp(onDanger, other.onDanger, t)!,
       dangerContainer: Color.lerp(dangerContainer, other.dangerContainer, t)!,
@@ -514,7 +530,11 @@ class CommandColors extends ThemeExtension<CommandColors> {
       infoContainer: Color.lerp(infoContainer, other.infoContainer, t)!,
       neutral: Color.lerp(neutral, other.neutral, t)!,
       onNeutral: Color.lerp(onNeutral, other.onNeutral, t)!,
-      neutralContainer: Color.lerp(neutralContainer, other.neutralContainer, t)!,
+      neutralContainer: Color.lerp(
+        neutralContainer,
+        other.neutralContainer,
+        t,
+      )!,
       mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       onScrim: Color.lerp(onScrim, other.onScrim, t)!,

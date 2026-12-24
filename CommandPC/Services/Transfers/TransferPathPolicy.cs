@@ -80,7 +80,7 @@ namespace Command.Services.Transfers
             string fullCandidate = Path.GetFullPath(candidatePath);
             string fullRoot = Path.GetFullPath(rootDirectory);
 
-            if (!fullRoot.EndsWith(Path.DirectorySeparatorChar.ToString()))
+            if (!fullRoot.EndsWith(Path.DirectorySeparatorChar))
             {
                 fullRoot += Path.DirectorySeparatorChar;
             }
@@ -125,7 +125,7 @@ namespace Command.Services.Transfers
             string clean = rawSubPath.Trim().Replace('\\', '/');
 
             // Rejeita traversal explícito e drives
-            if (clean.Contains("..") || clean.Contains(':') || clean.StartsWith("/"))
+            if (clean.Contains("..") || clean.Contains(':') || clean.StartsWith('/'))
             {
                 return (false, string.Empty, "PATH_TRAVERSAL", "Subcaminho contém sequências ou formato de traversal proibidos.");
             }

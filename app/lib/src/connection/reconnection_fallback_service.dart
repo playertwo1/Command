@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:command/core/command_client/pinned_tls_client.dart';
 import 'package:command/src/connection/connection_event_log.dart';
+import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -24,9 +25,9 @@ class ReconnectionFallbackService {
     MdnsDiscoveryService? discoveryService,
     http.Client? httpClient,
     http.Client Function(PinnedTlsConfig config)? pinnedClientFactory,
-  })  : _discoveryService = discoveryService ?? MdnsDiscoveryService(),
-        _customHttpClient = httpClient,
-        _pinnedClientFactory = pinnedClientFactory;
+  }) : _discoveryService = discoveryService ?? MdnsDiscoveryService(),
+       _customHttpClient = httpClient,
+       _pinnedClientFactory = pinnedClientFactory;
 
   /// Identifica se um determinado IP pertence à rede Tailscale (CGNAT 100.64.0.0/10).
   static bool isTailscaleIp(String ip) {
@@ -52,8 +53,37 @@ class ReconnectionFallbackService {
     return false;
   }
 
+  /// Identifica se um endereço é loopback (usado pela ponte USB via `adb reverse`).
+  static bool isLoopbackIp(String ip) {
+    final clean = ip.trim().toLowerCase();
+    if (clean.isEmpty) return false;
+    if (clean == 'localhost' || clean == '::1' || clean == '[::1]') {
+      return true;
+    }
+    final parts = clean.split('.');
+    if (parts.length != 4) return false;
+    final first = int.tryParse(parts[0]);
+    final second = int.tryParse(parts[1]);
+    final third = int.tryParse(parts[2]);
+    final fourth = int.tryParse(parts[3]);
+    return first == 127 &&
+        second != null &&
+        second >= 0 &&
+        second <= 255 &&
+        third != null &&
+        third >= 0 &&
+        third <= 255 &&
+        fourth != null &&
+        fourth >= 0 &&
+        fourth <= 255;
+  }
+
   /// Gera a lista deduplicada de candidatos ordenados por prioridade para [pc].
-  Future<List<String>> getCandidates(SavedPc pc, {List<DiscoveredCommandDevice>? discoveredDevices}) async {
+  Future<List<String>> getCandidates(
+    SavedPc pc, {
+    List<DiscoveredCommandDevice>? discoveredDevices,
+    bool includeUsb = false,
+  }) async {
     final candidates = <String>[];
 
     void addCandidate(String? ip) {
@@ -64,9 +94,15 @@ class ReconnectionFallbackService {
       }
     }
 
+    // 0. Ponte USB (somente para perfis pareados com HTTPS pinado)
+    if (includeUsb && !kIsWeb && pc.hasPinnedControl) {
+      addCandidate(Constants.usbLoopbackHost);
+    }
+
     // 1. LAN mDNS descoberto com correspondência de certificado
     if (!kIsWeb && pc.controlCertificatePin != null) {
-      final discovered = discoveredDevices ??
+      final discovered =
+          discoveredDevices ??
           await _discoveryService.discoverDevices(
             timeout: const Duration(milliseconds: 1500),
           );
@@ -81,10 +117,12 @@ class ReconnectionFallbackService {
       }
     }
 
-    // 2. LAN IP configurado no perfil (ou pc.ip se não for Tailscale)
-    if (pc.lanIp != null && !isTailscaleIp(pc.lanIp!)) {
+    // 2. LAN IP configurado no perfil (ou pc.ip se não for Tailscale nem loopback)
+    if (pc.lanIp != null &&
+        !isTailscaleIp(pc.lanIp!) &&
+        !isLoopbackIp(pc.lanIp!)) {
       addCandidate(pc.lanIp);
-    } else if (!isTailscaleIp(pc.ip)) {
+    } else if (!isTailscaleIp(pc.ip) && !isLoopbackIp(pc.ip)) {
       addCandidate(pc.ip);
     }
 
@@ -95,8 +133,11 @@ class ReconnectionFallbackService {
       addCandidate(pc.ip);
     }
 
-    // 4. Fallback final: último endereço conhecido
-    addCandidate(pc.ip);
+    // 4. Fallback final: último endereço conhecido (ignora loopback se USB não permitido)
+    if (!isLoopbackIp(pc.ip) ||
+        (includeUsb && !kIsWeb && pc.hasPinnedControl)) {
+      addCandidate(pc.ip);
+    }
 
     return candidates;
   }
@@ -113,16 +154,22 @@ class ReconnectionFallbackService {
   }) async {
     final usePinnedHttps =
         !kIsWeb && (pc.controlCertificatePin?.isNotEmpty ?? false);
+    final canProbeUsb = !kIsWeb && pc.hasPinnedControl;
     final targetPin = pc.controlCertificatePin?.trim().toLowerCase();
 
-    final initialCandidates = <({String ip, int priority})>[];
+    final initialCandidates =
+        <({String ip, int priority, String? portOverride})>[];
     final seenIps = <String>{};
 
-    void addCandidate(String? ip, int priority) {
+    void addCandidate(String? ip, int priority, {String? portOverride}) {
       if (ip == null || ip.trim().isEmpty) return;
       final clean = ip.trim();
       if (seenIps.add(clean)) {
-        initialCandidates.add((ip: clean, priority: priority));
+        initialCandidates.add((
+          ip: clean,
+          priority: priority,
+          portOverride: portOverride,
+        ));
       }
     }
 
@@ -138,9 +185,11 @@ class ReconnectionFallbackService {
     }
 
     // 2. LAN IP salvo (prioridade 1)
-    if (pc.lanIp != null && !isTailscaleIp(pc.lanIp!)) {
+    if (pc.lanIp != null &&
+        !isTailscaleIp(pc.lanIp!) &&
+        !isLoopbackIp(pc.lanIp!)) {
       addCandidate(pc.lanIp, 1);
-    } else if (!isTailscaleIp(pc.ip)) {
+    } else if (!isTailscaleIp(pc.ip) && !isLoopbackIp(pc.ip)) {
       addCandidate(pc.ip, 1);
     }
 
@@ -151,8 +200,20 @@ class ReconnectionFallbackService {
       addCandidate(pc.ip, 2);
     }
 
-    // 4. Fallback final (prioridade 3)
-    addCandidate(pc.ip, 3);
+    // 4. Fallback final (prioridade 3) — nunca sonda loopback sem credencial pinada
+    if (!isLoopbackIp(pc.ip)) {
+      addCandidate(pc.ip, 3);
+    }
+
+    // 5. Ponte USB via adb reverse (https://127.0.0.1:4789) com prioridade 0 (ao lado de mDNS LAN),
+    //    restrita a perfis com certificado pinado + credencial pareada (`pc.hasPinnedControl`).
+    if (canProbeUsb) {
+      addCandidate(
+        Constants.usbLoopbackHost,
+        0,
+        portOverride: Constants.defaultUsbControlPort,
+      );
+    }
 
     final shouldRunLiveMdns = usePinnedHttps && discoveredDevices == null;
     if (initialCandidates.isEmpty && !shouldRunLiveMdns) {
@@ -210,16 +271,17 @@ class ReconnectionFallbackService {
       }
     }
 
-    void launchProbe(String ip, int priority) {
+    void launchProbe(String ip, int priority, {String? portOverride}) {
       if (completer.isCompleted) return;
       inFlightPriorities[ip] = priority;
-      final probedPort = usePinnedHttps ? pc.controlPort : pc.port;
+      final probedPort =
+          portOverride ?? (usePinnedHttps ? pc.controlPort : pc.port);
 
       unawaited(() async {
         final success = usePinnedHttps
             ? await _probeAddressInternal(
                 ip,
-                pc.controlPort,
+                probedPort,
                 bearerToken: pc.controlCredential,
                 certificatePin: pc.controlCertificatePin,
                 timeout: probeTimeout,
@@ -227,7 +289,7 @@ class ReconnectionFallbackService {
               )
             : await _probeAddressInternal(
                 ip,
-                pc.port,
+                probedPort,
                 apiKey: pc.apiKey,
                 timeout: probeTimeout,
                 activeEphemeralClients: activeEphemeralClients,
@@ -256,7 +318,11 @@ class ReconnectionFallbackService {
     }
 
     for (final candidate in initialCandidates) {
-      launchProbe(candidate.ip, candidate.priority);
+      launchProbe(
+        candidate.ip,
+        candidate.priority,
+        portOverride: candidate.portOverride,
+      );
     }
 
     if (shouldRunLiveMdns) {
@@ -332,15 +398,14 @@ class ReconnectionFallbackService {
     String? bearerToken,
     String? certificatePin,
     Duration timeout = const Duration(milliseconds: 1200),
-  }) =>
-      _probeAddressInternal(
-        ip,
-        port,
-        apiKey: apiKey,
-        bearerToken: bearerToken,
-        certificatePin: certificatePin,
-        timeout: timeout,
-      );
+  }) => _probeAddressInternal(
+    ip,
+    port,
+    apiKey: apiKey,
+    bearerToken: bearerToken,
+    certificatePin: certificatePin,
+    timeout: timeout,
+  );
 
   Future<bool> _probeAddressInternal(
     String ip,
@@ -353,8 +418,11 @@ class ReconnectionFallbackService {
   }) async {
     http.Client? ephemeralClient;
     try {
-      final cleanIp = ip.replaceAll(RegExp(r'^https?://'), '').replaceAll('/', '');
-      final isPinned = certificatePin != null && certificatePin.trim().isNotEmpty;
+      final cleanIp = ip
+          .replaceAll(RegExp(r'^https?://'), '')
+          .replaceAll('/', '');
+      final isPinned =
+          certificatePin != null && certificatePin.trim().isNotEmpty;
       final scheme = isPinned ? 'https' : 'http';
       final uri = Uri.parse('$scheme://$cleanIp:$port/api/ping');
       final request = http.Request('GET', uri);
@@ -395,7 +463,8 @@ class ReconnectionFallbackService {
       }
 
       final streamedResponse = await client.send(request).timeout(timeout);
-      return streamedResponse.statusCode >= 200 && streamedResponse.statusCode < 300;
+      return streamedResponse.statusCode >= 200 &&
+          streamedResponse.statusCode < 300;
     } catch (_) {
       return false;
     } finally {

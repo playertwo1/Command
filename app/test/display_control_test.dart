@@ -1,0 +1,415 @@
+import 'dart:async';
+
+import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/power/power_control_card.dart';
+import 'package:command/src/services/signalr_service.dart';
+import 'package:command/src/stream_deck/buttons/button_look.dart';
+import 'package:command/src/stream_deck/buttons/windows_button.dart';
+import 'package:command/src/stream_deck/widgets/display_brightness_slider_deck_button.dart';
+import 'package:command/src/stream_deck/widgets/editor/info_section.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _BrightnessWrite {
+  final String monitorId;
+  final int brightness;
+  const _BrightnessWrite(this.monitorId, this.brightness);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BrightnessWrite &&
+      other.monitorId == monitorId &&
+      other.brightness == brightness;
+
+  @override
+  int get hashCode => Object.hash(monitorId, brightness);
+}
+
+class _FakeDisplayCommandClient extends CommandClient {
+  DisplayControlState displayState;
+  Completer<DisplayControlState>? pendingDisplayState;
+  final List<_BrightnessWrite> brightnessWrites = [];
+  final List<String> modeWrites = [];
+
+  _FakeDisplayCommandClient({
+    required this.displayState,
+    this.pendingDisplayState,
+  }) : super(baseUrl: 'http://localhost:4787');
+
+  @override
+  Future<LidPowerPolicyStatus> getLidPolicyStatus() async =>
+      const LidPowerPolicyStatus(
+        lidPresent: false,
+        canModify: false,
+        state: 'unsupported_no_lid',
+      );
+
+  @override
+  Future<DisplayControlState> getDisplayState() async {
+    if (pendingDisplayState != null) {
+      return pendingDisplayState!.future;
+    }
+    return displayState;
+  }
+
+  @override
+  Future<DisplayControlResult> setDisplayBrightness({
+    required String monitorId,
+    required int brightness,
+    String? requestId,
+  }) async {
+    brightnessWrites.add(_BrightnessWrite(monitorId, brightness));
+    final updatedDisplays = displayState.displays.map((d) {
+      if (monitorId == 'all' && d.supportsBrightness) {
+        return d.copyWith(brightness: brightness);
+      }
+      if (d.monitorId == monitorId && d.supportsBrightness) {
+        return d.copyWith(brightness: brightness);
+      }
+      return d;
+    }).toList();
+    displayState = displayState.copyWith(displays: updatedDisplays);
+    return DisplayControlResult(
+      success: true,
+      status: 'simulated',
+      displayState: displayState,
+    );
+  }
+
+  @override
+  Future<DisplayControlResult> setDisplayMode({
+    required String mode,
+    String? requestId,
+  }) async {
+    modeWrites.add(mode);
+    displayState = displayState.copyWith(projectionMode: mode);
+    return DisplayControlResult(
+      success: true,
+      status: 'simulated',
+      displayState: displayState,
+    );
+  }
+}
+
+Widget _wrap(Widget child) {
+  return MaterialApp(
+    theme: ThemeData.dark(),
+    home: Scaffold(body: SingleChildScrollView(child: child)),
+  );
+}
+
+void main() {
+  final getIt = GetIt.I;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({'pc_current': 'pc-1'});
+    PcStore.currentId = null;
+    if (getIt.isRegistered<CommandClient>()) {
+      await getIt.unregister<CommandClient>();
+    }
+    if (getIt.isRegistered<SignalRService>()) {
+      await getIt.unregister<SignalRService>();
+    }
+  });
+
+  tearDown(() async {
+    PcStore.currentId = null;
+    if (getIt.isRegistered<CommandClient>()) {
+      await getIt.unregister<CommandClient>();
+    }
+    if (getIt.isRegistered<SignalRService>()) {
+      await getIt.unregister<SignalRService>();
+    }
+  });
+
+  test('DisplayClient maps 404 to unsupportedOldBackend', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'));
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              response: Response(requestOptions: options, statusCode: 404),
+              type: DioExceptionType.badResponse,
+            ),
+          );
+        },
+      ),
+    );
+    final client = CommandClient(baseUrl: 'http://localhost:4787', dio: dio);
+    final state = await client.getDisplayState();
+    expect(state.isOldBackend, isTrue);
+    expect(state.canModify, isFalse);
+  });
+
+  testWidgets(
+    'PowerControlCard shows loading state while fetching display state',
+    (tester) async {
+      final completer = Completer<DisplayControlState>();
+      final client = _FakeDisplayCommandClient(
+        displayState: const DisplayControlState(),
+        pendingDisplayState: completer,
+      );
+
+      await tester.pumpWidget(_wrap(PowerControlCard(client: client)));
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('display-control-section')),
+        findsOneWidget,
+      );
+      expect(find.text('Consultando monitores conectados...'), findsOneWidget);
+
+      completer.complete(const DisplayControlState(projectionMode: 'extend'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('PowerControlCard shows update hint when connected to old host', (
+    tester,
+  ) async {
+    final client = _FakeDisplayCommandClient(
+      displayState: DisplayControlState.unsupportedOldBackend,
+    );
+
+    await tester.pumpWidget(_wrap(PowerControlCard(client: client)));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('versão antiga do Command'), findsOneWidget);
+    expect(find.byKey(const ValueKey('display-mode-extend')), findsNothing);
+  });
+
+  testWidgets(
+    'PowerControlCard renders brightness sliders, unsupported hardware hint, and 4 projection modes',
+    (tester) async {
+      final client = _FakeDisplayCommandClient(
+        displayState: const DisplayControlState(
+          projectionMode: 'extend',
+          displays: [
+            DisplayMonitorState(
+              monitorId: 'wmi:laptop',
+              friendlyName: 'Tela integrada',
+              isPrimary: true,
+              isInternal: true,
+              controlMethod: 'wmi',
+              supportsBrightness: true,
+              brightness: 70,
+            ),
+            DisplayMonitorState(
+              monitorId: 'display:tv',
+              friendlyName: 'TV Sala',
+              controlMethod: 'unsupported',
+              supportsBrightness: false,
+              unsupportedReason: 'Monitor sem suporte DDC/CI.',
+            ),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(_wrap(PowerControlCard(client: client)));
+      await tester.pumpAndSettle();
+
+      // Four projection mode buttons present and active badge matches
+      expect(
+        find.byKey(const ValueKey('display-mode-internal')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('display-mode-clone')), findsOneWidget);
+      expect(find.byKey(const ValueKey('display-mode-extend')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('display-mode-external')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('display-active-mode-badge')),
+        findsOneWidget,
+      );
+
+      // Supported slider enabled, unsupported slider disabled with explanation
+      final wmiSlider = tester.widget<Slider>(
+        find.byKey(const ValueKey('display-slider-wmi:laptop')),
+      );
+      expect(wmiSlider.onChanged, isNotNull);
+      expect(wmiSlider.value, 70);
+
+      final tvSlider = tester.widget<Slider>(
+        find.byKey(const ValueKey('display-slider-display:tv')),
+      );
+      expect(tvSlider.onChanged, isNull);
+      expect(find.text('Monitor sem suporte DDC/CI.'), findsOneWidget);
+
+      // Tap external projection mode
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('display-mode-external')),
+      );
+      await tester.tap(find.byKey(const ValueKey('display-mode-external')));
+      await tester.pumpAndSettle();
+      expect(client.modeWrites, ['external']);
+    },
+  );
+
+  testWidgets('DisplayBrightnessSliderSettings selects monitor or all', (
+    tester,
+  ) async {
+    final client = _FakeDisplayCommandClient(
+      displayState: const DisplayControlState(
+        displays: [
+          DisplayMonitorState(
+            monitorId: 'wmi:laptop',
+            friendlyName: 'Tela integrada',
+            controlMethod: 'wmi',
+            supportsBrightness: true,
+            brightness: 65,
+          ),
+        ],
+      ),
+    );
+    getIt.registerSingleton<CommandClient>(client);
+
+    final published = <Map<String, String>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DisplayBrightnessSliderSettings(
+            parameters: const {},
+            onChanged: published.add,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tela integrada').last);
+    await tester.pumpAndSettle();
+
+    expect(published.last, {'monitorId': 'wmi:laptop'});
+  });
+
+  testWidgets(
+    'DisplayBrightnessSliderDeckButton debounces drag and syncs SignalR updates',
+    (tester) async {
+      final client = _FakeDisplayCommandClient(
+        displayState: const DisplayControlState(
+          displays: [
+            DisplayMonitorState(
+              monitorId: 'ddcci:DISPLAY2',
+              friendlyName: 'Dell U2720Q',
+              controlMethod: 'ddcci',
+              supportsBrightness: true,
+              brightness: 50,
+            ),
+          ],
+        ),
+      );
+      final signalR = SignalRService();
+      getIt.registerSingleton<CommandClient>(client);
+      getIt.registerSingleton<SignalRService>(signalR);
+
+      final button = DeckButton(
+        id: 'btn-bright',
+        row: 0,
+        column: 0,
+        label: 'Brilho Mesa',
+        dynamicType: 'display_brightness_slider',
+        dynamicParameters: const {'monitorId': 'ddcci:DISPLAY2'},
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 240,
+                height: 120,
+                child: DisplayBrightnessSliderDeckButton(
+                  button: button,
+                  onTap: () {},
+                  onLongPress: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('50%'), findsOneWidget);
+
+      await tester.drag(find.byType(Slider), const Offset(1000, 0));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+
+      expect(client.brightnessWrites, [
+        const _BrightnessWrite('ddcci:DISPLAY2', 100),
+      ]);
+      expect(find.text('100%'), findsOneWidget);
+
+      // SignalR update reflects live brightness
+      signalR.displayState.value = const DisplayControlState(
+        displays: [
+          DisplayMonitorState(
+            monitorId: 'ddcci:DISPLAY2',
+            friendlyName: 'Dell U2720Q',
+            controlMethod: 'ddcci',
+            supportsBrightness: true,
+            brightness: 30,
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('30%'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'WindowsButtonRenderer highlights active setDisplayMode via SignalR',
+    (tester) async {
+      final signalR = SignalRService();
+      signalR.displayState.value = const DisplayControlState(
+        projectionMode: 'external',
+      );
+      getIt.registerSingleton<SignalRService>(signalR);
+
+      final button = DeckButton(
+        id: 'btn-tv',
+        row: 0,
+        column: 0,
+        action: DeckAction(
+          type: 'windows',
+          parameters: const {
+            'operation': 'setDisplayMode',
+            'displayMode': 'external',
+          },
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 120,
+              height: 120,
+              child: Watch(
+                (_) => const WindowsButtonRenderer().build(
+                  ButtonLook(button: button, onTap: () {}, onLongPress: () {}),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Segunda tela'), findsOneWidget);
+      expect(find.byIcon(Icons.tv), findsOneWidget);
+      final tile = tester.widget<DeckTile>(find.byType(DeckTile));
+      expect(tile.active, isTrue);
+    },
+  );
+}
