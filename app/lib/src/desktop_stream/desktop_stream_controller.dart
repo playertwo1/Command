@@ -193,7 +193,7 @@ class DesktopStreamController extends ChangeNotifier {
   final List<int> _receivedTimesMs = [];
   final List<int> _renderedTimesMs = [];
   final List<({int timeMs, int bytes})> _receivedByteSamples = [];
-  int _lastFrameTimeMs = 0;
+  int? _lastFrameTimeMs;
   int _lastFrameIntervalMs = 0;
   int _frameWidth = 0;
   int _frameHeight = 0;
@@ -277,8 +277,9 @@ class DesktopStreamController extends ChangeNotifier {
 
   int _recordBitrateKbps(int frameBytes) {
     final now = _clock.elapsedMilliseconds;
-    if (_lastFrameTimeMs > 0) {
-      _lastFrameIntervalMs = (now - _lastFrameTimeMs).clamp(0, 60000);
+    final previousFrameTimeMs = _lastFrameTimeMs;
+    if (previousFrameTimeMs != null) {
+      _lastFrameIntervalMs = (now - previousFrameTimeMs).clamp(0, 60000);
     }
     _lastFrameTimeMs = now;
     _receivedByteSamples.add((timeMs: now, bytes: frameBytes));
@@ -1009,7 +1010,7 @@ class DesktopStreamController extends ChangeNotifier {
     _renderedFps = 0;
     _frameWidth = 0;
     _frameHeight = 0;
-    _lastFrameTimeMs = 0;
+    _lastFrameTimeMs = null;
     _lastFrameIntervalMs = 0;
     _receivedTimesMs.clear();
     _renderedTimesMs.clear();
