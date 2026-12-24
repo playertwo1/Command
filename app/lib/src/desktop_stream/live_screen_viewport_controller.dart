@@ -32,7 +32,8 @@ class LiveScreenViewportController extends ChangeNotifier {
   double get scale => _transform.storage[0];
 
   /// Current screen-space translation offset.
-  Offset get translation => Offset(_transform.storage[12], _transform.storage[13]);
+  Offset get translation =>
+      Offset(_transform.storage[12], _transform.storage[13]);
 
   /// Whether the viewport is zoomed beyond [zoomedThreshold].
   bool get isZoomed => scale > zoomedThreshold;
@@ -45,7 +46,9 @@ class LiveScreenViewportController extends ChangeNotifier {
     required Size viewportSize,
     required double aspectRatio,
   }) {
-    if (viewportSize.width <= 0 || viewportSize.height <= 0 || aspectRatio <= 0) {
+    if (viewportSize.width <= 0 ||
+        viewportSize.height <= 0 ||
+        aspectRatio <= 0) {
       return Rect.zero;
     }
 
@@ -99,12 +102,14 @@ class LiveScreenViewportController extends ChangeNotifier {
       return false;
     }
 
-    final sizeChanged = validSize &&
+    final sizeChanged =
+        validSize &&
         ((viewportSize.width - _viewportSize.width).abs() > _sizeEpsilon ||
             (viewportSize.height - _viewportSize.height).abs() > _sizeEpsilon);
-    final aspectChanged = validAspect &&
-        (aspectRatio - _aspectRatio).abs() > _aspectRatioEpsilon;
-    final orientationChanged = orientation != null &&
+    final aspectChanged =
+        validAspect && (aspectRatio - _aspectRatio).abs() > _aspectRatioEpsilon;
+    final orientationChanged =
+        orientation != null &&
         _orientation != null &&
         orientation != _orientation;
     final targetChanged = targetId != _targetId;
@@ -137,10 +142,7 @@ class LiveScreenViewportController extends ChangeNotifier {
   ///
   /// [scale] is the cumulative gesture scale reported by `ScaleUpdateDetails.scale`
   /// relative to [beginGesture].
-  void updateGesture({
-    required double scale,
-    required Offset focalPoint,
-  }) {
+  void updateGesture({required double scale, required Offset focalPoint}) {
     if (!scale.isFinite || scale <= 0) return;
 
     final currentScale = this.scale;
@@ -156,18 +158,17 @@ class LiveScreenViewportController extends ChangeNotifier {
     final currentTx = _transform.storage[12];
     final currentTy = _transform.storage[13];
 
-    final nextTx = focalPoint.dx - scaleRatio * (_lastFocalPoint.dx - currentTx);
-    final nextTy = focalPoint.dy - scaleRatio * (_lastFocalPoint.dy - currentTy);
+    final nextTx =
+        focalPoint.dx - scaleRatio * (_lastFocalPoint.dx - currentTx);
+    final nextTy =
+        focalPoint.dy - scaleRatio * (_lastFocalPoint.dy - currentTy);
     _lastFocalPoint = focalPoint;
 
     _applyTransform(targetScale, Offset(nextTx, nextTy));
   }
 
   /// Sets an absolute [scale] centered around [focalPoint].
-  void setScaleAt({
-    required double scale,
-    required Offset focalPoint,
-  }) {
+  void setScaleAt({required double scale, required Offset focalPoint}) {
     if (!scale.isFinite || scale <= 0) return;
     final targetScale = scale.clamp(minScale, maxScale);
     if (targetScale <= minScale) {
@@ -176,7 +177,9 @@ class LiveScreenViewportController extends ChangeNotifier {
     }
 
     final currentScale = this.scale;
-    final scaleRatio = currentScale > 0 ? targetScale / currentScale : targetScale;
+    final scaleRatio = currentScale > 0
+        ? targetScale / currentScale
+        : targetScale;
     final currentTx = _transform.storage[12];
     final currentTy = _transform.storage[13];
 
@@ -248,10 +251,7 @@ class LiveScreenViewportController extends ChangeNotifier {
     final minTy = math.min(boundY1, boundY2);
     final maxTy = math.max(boundY1, boundY2);
 
-    return Offset(
-      raw.dx.clamp(minTx, maxTx),
-      raw.dy.clamp(minTy, maxTy),
-    );
+    return Offset(raw.dx.clamp(minTx, maxTx), raw.dy.clamp(minTy, maxTy));
   }
 
   static bool _isIdentity(Matrix4 m) {

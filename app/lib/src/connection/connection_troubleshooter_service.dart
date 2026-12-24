@@ -48,28 +48,32 @@ class ConnectionTroubleshooterService {
 
   final Future<String?> Function()? _getLocalWifiIp;
   final Future<List<DiscoveredCommandDevice>> Function(Duration timeout)?
-      _discoverDevices;
+  _discoverDevices;
   final http.Client? _httpClient;
   final http.Client Function(PinnedTlsConfig config) _pinnedClientFactory;
-  final Future<TcpProbeOutcome> Function(String host, int port, Duration timeout)?
-      _probeTcpPort;
+  final Future<TcpProbeOutcome> Function(
+    String host,
+    int port,
+    Duration timeout,
+  )?
+  _probeTcpPort;
   final ConnectionEventLog _eventLog;
 
   ConnectionTroubleshooterService({
     Future<String?> Function()? getLocalWifiIp,
     Future<List<DiscoveredCommandDevice>> Function(Duration timeout)?
-        discoverDevices,
+    discoverDevices,
     http.Client? httpClient,
     http.Client Function(PinnedTlsConfig config)? pinnedClientFactory,
     Future<TcpProbeOutcome> Function(String host, int port, Duration timeout)?
-        probeTcpPort,
+    probeTcpPort,
     ConnectionEventLog? eventLog,
-  })  : _getLocalWifiIp = getLocalWifiIp,
-        _discoverDevices = discoverDevices,
-        _httpClient = httpClient,
-        _pinnedClientFactory = pinnedClientFactory ?? createPinnedHttpClient,
-        _probeTcpPort = probeTcpPort,
-        _eventLog = eventLog ?? ConnectionEventLog.instance;
+  }) : _getLocalWifiIp = getLocalWifiIp,
+       _discoverDevices = discoverDevices,
+       _httpClient = httpClient,
+       _pinnedClientFactory = pinnedClientFactory ?? createPinnedHttpClient,
+       _probeTcpPort = probeTcpPort,
+       _eventLog = eventLog ?? ConnectionEventLog.instance;
 
   /// Retorna true se dois endereços IPv4 pertencem à mesma sub-rede /24.
   static bool isSameIpv4Subnet(String a, String b) {
@@ -81,43 +85,43 @@ class ConnectionTroubleshooterService {
 
   /// Constrói a lista inicial de verificações no estado pendente.
   static List<ConnectionCheckResult> initialChecks() => [
-        ConnectionCheckResult(
-          id: 'wifi',
-          title: tr('Rede Wi-Fi local'),
-          status: TroubleshootStatus.pending,
-          summary: tr('Aguardando verificação…'),
-        ),
-        ConnectionCheckResult(
-          id: 'subnet',
-          title: tr('Comparação de sub-rede'),
-          status: TroubleshootStatus.pending,
-          summary: tr('Aguardando verificação…'),
-        ),
-        ConnectionCheckResult(
-          id: 'discovery',
-          title: tr('Descoberta mDNS e UDP'),
-          status: TroubleshootStatus.pending,
-          summary: tr('Aguardando verificação…'),
-        ),
-        ConnectionCheckResult(
-          id: 'http_ping',
-          title: tr('Conexão HTTP (/api/ping)'),
-          status: TroubleshootStatus.pending,
-          summary: tr('Aguardando verificação…'),
-        ),
-        ConnectionCheckResult(
-          id: 'https_control',
-          title: tr('Porta de controle HTTPS (4788)'),
-          status: TroubleshootStatus.pending,
-          summary: tr('Aguardando verificação…'),
-        ),
-        ConnectionCheckResult(
-          id: 'auth',
-          title: tr('Autenticação (API Key)'),
-          status: TroubleshootStatus.pending,
-          summary: tr('Aguardando verificação…'),
-        ),
-      ];
+    ConnectionCheckResult(
+      id: 'wifi',
+      title: tr('Rede Wi-Fi local'),
+      status: TroubleshootStatus.pending,
+      summary: tr('Aguardando verificação…'),
+    ),
+    ConnectionCheckResult(
+      id: 'subnet',
+      title: tr('Comparação de sub-rede'),
+      status: TroubleshootStatus.pending,
+      summary: tr('Aguardando verificação…'),
+    ),
+    ConnectionCheckResult(
+      id: 'discovery',
+      title: tr('Descoberta mDNS e UDP'),
+      status: TroubleshootStatus.pending,
+      summary: tr('Aguardando verificação…'),
+    ),
+    ConnectionCheckResult(
+      id: 'http_ping',
+      title: tr('Conexão HTTP (/api/ping)'),
+      status: TroubleshootStatus.pending,
+      summary: tr('Aguardando verificação…'),
+    ),
+    ConnectionCheckResult(
+      id: 'https_control',
+      title: tr('Porta de controle HTTPS (4788)'),
+      status: TroubleshootStatus.pending,
+      summary: tr('Aguardando verificação…'),
+    ),
+    ConnectionCheckResult(
+      id: 'auth',
+      title: tr('Autenticação (API Key)'),
+      status: TroubleshootStatus.pending,
+      summary: tr('Aguardando verificação…'),
+    ),
+  ];
 
   /// Executa todas as 6 verificações sequencialmente, notificando [onUpdate] a cada passo.
   Future<ConnectionTroubleshootResult> run({
@@ -211,7 +215,8 @@ class ConnectionTroubleshooterService {
     final discSw = Stopwatch()..start();
     List<DiscoveredCommandDevice> discovered = const [];
     try {
-      final discoverFn = _discoverDevices ??
+      final discoverFn =
+          _discoverDevices ??
           (t) => MdnsDiscoveryService().discoverDevices(timeout: t);
       discovered = await discoverFn(boundedTimeout).timeout(
         boundedTimeout + const Duration(milliseconds: 500),
@@ -251,7 +256,8 @@ class ConnectionTroubleshooterService {
     final probePort = effectiveIp != null
         ? effectivePort
         : (discovered.firstOrNull?.port ?? effectivePort);
-    final probeControlPort = int.tryParse(pc?.controlPort ?? '') ??
+    final probeControlPort =
+        int.tryParse(pc?.controlPort ?? '') ??
         discovered.firstOrNull?.controlPort ??
         defaultControlPort;
     final certificatePin = pc?.controlCertificatePin?.trim();
@@ -270,7 +276,9 @@ class ConnectionTroubleshooterService {
     if (probeHost == null || probeHost.isEmpty) {
       checks[3] = checks[3].copyWith(
         status: TroubleshootStatus.warning,
-        summary: tr('Nenhum IP de PC salvo ou descoberto para testar /api/ping.'),
+        summary: tr(
+          'Nenhum IP de PC salvo ou descoberto para testar /api/ping.',
+        ),
         remediation: kIsWeb
             ? tr(
                 'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.',
@@ -373,7 +381,9 @@ class ConnectionTroubleshooterService {
     } else if (!httpReachable) {
       checks[5] = checks[5].copyWith(
         status: TroubleshootStatus.warning,
-        summary: tr('Verificação ignorada porque o servidor HTTP não respondeu.'),
+        summary: tr(
+          'Verificação ignorada porque o servidor HTTP não respondeu.',
+        ),
         remediation: tr(
           'Resolva primeiro a conectividade da porta HTTP para validar a chave de acesso.',
         ),
@@ -466,7 +476,9 @@ class ConnectionTroubleshooterService {
     if (localWifiIp == null || localWifiIp.isEmpty) {
       return base.copyWith(
         status: TroubleshootStatus.warning,
-        summary: tr('Não foi possível comparar a sub-rede sem o IP Wi-Fi local.'),
+        summary: tr(
+          'Não foi possível comparar a sub-rede sem o IP Wi-Fi local.',
+        ),
         remediation: tr(
           'Conecte o celular ao mesmo Wi-Fi do computador e tente novamente.',
         ),
@@ -486,13 +498,11 @@ class ConnectionTroubleshooterService {
 
     return base.copyWith(
       status: TroubleshootStatus.fail,
-      summary: tr(
-        'Sub-rede diferente: celular em {phone} e PC salvo em {pc}.',
-        {
-          'phone': ConnectionEventLog.maskIp(localWifiIp),
-          'pc': ConnectionEventLog.maskIp(savedPcIp),
-        },
-      ),
+      summary:
+          tr('Sub-rede diferente: celular em {phone} e PC salvo em {pc}.', {
+            'phone': ConnectionEventLog.maskIp(localWifiIp),
+            'pc': ConnectionEventLog.maskIp(savedPcIp),
+          }),
       remediation: tr(
         'Conecte o celular e o PC na mesma rede Wi-Fi (evite rede de visitantes ou VPN ativa) ou atualize o IP do PC via QR Code.',
       ),
@@ -519,30 +529,30 @@ class ConnectionTroubleshooterService {
       ownsClient: ownsClient,
       stopwatch: sw,
       handleTlsPinMismatch: false,
-      passSummary: (elapsedMs) =>
-          tr('Bridge respondeu em {ms} ms na porta {port}.', {
-        'ms': '$elapsedMs',
-        'port': '$port',
-      }),
-      non2xxSummary: (statusCode) =>
-          tr('Servidor HTTP respondeu com status {code}.', {
-        'code': '$statusCode',
-      }),
+      passSummary: (elapsedMs) => tr(
+        'Bridge respondeu em {ms} ms na porta {port}.',
+        {'ms': '$elapsedMs', 'port': '$port'},
+      ),
+      non2xxSummary: (statusCode) => tr(
+        'Servidor HTTP respondeu com status {code}.',
+        {'code': '$statusCode'},
+      ),
       non2xxRemediation: tr(
         'Verifique se o Command Bridge está rodando normalmente no PC e se a porta {port} está correta.',
         {'port': '$port'},
       ),
-      timeoutSummary: tr('Tempo esgotado ao tentar acessar a porta HTTP {port}.', {
-        'port': '$port',
-      }),
+      timeoutSummary: tr(
+        'Tempo esgotado ao tentar acessar a porta HTTP {port}.',
+        {'port': '$port'},
+      ),
       timeoutRemediation: tr(
         'O Firewall do Windows pode estar bloqueando a porta TCP {port} ou o PC mudou de IP. Execute "Liberar no firewall (rede local)" na bandeja do Windows.',
         {'port': '$port'},
       ),
-      refusedSummary:
-          tr('Conexão recusada na porta HTTP {port}.', {'port': '$port'}),
-      networkErrorSummary:
-          tr('Falha de rede ao acessar a porta HTTP {port}.', {
+      refusedSummary: tr('Conexão recusada na porta HTTP {port}.', {
+        'port': '$port',
+      }),
+      networkErrorSummary: tr('Falha de rede ao acessar a porta HTTP {port}.', {
         'port': '$port',
       }),
       refusedRemediation: tr(
@@ -551,7 +561,9 @@ class ConnectionTroubleshooterService {
       networkErrorRemediation: tr(
         'Verifique se o PC está ligado, na mesma rede Wi-Fi e com o firewall liberado.',
       ),
-      genericErrorSummary: tr('Não foi possível conectar ao endpoint /api/ping.'),
+      genericErrorSummary: tr(
+        'Não foi possível conectar ao endpoint /api/ping.',
+      ),
       genericErrorRemediation: kIsWeb
           ? tr(
               'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.',
@@ -673,16 +685,12 @@ class ConnectionTroubleshooterService {
       handleTlsPinMismatch: true,
       passSummary: (elapsedMs) => tr(
         'Porta HTTPS {port} acessível com certificado validado ({ms} ms).',
-        {
-          'port': '$port',
-          'ms': '$elapsedMs',
-        },
+        {'port': '$port', 'ms': '$elapsedMs'},
       ),
-      non2xxSummary: (statusCode) =>
-          tr('Servidor HTTPS respondeu com status {code} na porta {port}.', {
-        'code': '$statusCode',
-        'port': '$port',
-      }),
+      non2xxSummary: (statusCode) => tr(
+        'Servidor HTTPS respondeu com status {code} na porta {port}.',
+        {'code': '$statusCode', 'port': '$port'},
+      ),
       non2xxRemediation: tr(
         'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
         {'port': '$port'},
@@ -694,10 +702,12 @@ class ConnectionTroubleshooterService {
         'Use "Liberar no firewall (rede local)" na bandeja do Windows para liberar a porta TCP {port}.',
         {'port': '$port'},
       ),
-      refusedSummary:
-          tr('Conexão recusada na porta HTTPS {port}.', {'port': '$port'}),
-      networkErrorSummary:
-          tr('Falha de rede na porta HTTPS {port}.', {'port': '$port'}),
+      refusedSummary: tr('Conexão recusada na porta HTTPS {port}.', {
+        'port': '$port',
+      }),
+      networkErrorSummary: tr('Falha de rede na porta HTTPS {port}.', {
+        'port': '$port',
+      }),
       refusedRemediation: tr(
         'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
         {'port': '$port'},
@@ -705,9 +715,10 @@ class ConnectionTroubleshooterService {
       networkErrorRemediation: tr(
         'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
       ),
-      genericErrorSummary: tr('Não foi possível validar a porta HTTPS {port}.', {
-        'port': '$port',
-      }),
+      genericErrorSummary: tr(
+        'Não foi possível validar a porta HTTPS {port}.',
+        {'port': '$port'},
+      ),
       genericErrorRemediation: tr(
         'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
       ),
@@ -823,8 +834,10 @@ class ConnectionTroubleshooterService {
     return null;
   }
 
-  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
-      _probePinnedAuth(
+  Future<
+    ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})
+  >
+  _probePinnedAuth(
     String host,
     int port,
     String certificatePin,
@@ -849,7 +862,9 @@ class ConnectionTroubleshooterService {
       ownsClient: true,
       stopwatch: sw,
       handleTlsPinMismatch: true,
-      passSummary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
+      passSummary: tr(
+        'Credencial do dispositivo aceita pela Bridge via HTTPS.',
+      ),
       unauthorizedSummary: (statusCode) => tr(
         'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
         {'code': '$statusCode'},
@@ -861,13 +876,10 @@ class ConnectionTroubleshooterService {
     );
   }
 
-  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
-      _probeAuth(
-    String host,
-    int port,
-    String apiKey,
-    Duration timeout,
-  ) {
+  Future<
+    ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})
+  >
+  _probeAuth(String host, int port, String apiKey, Duration timeout) {
     final sw = Stopwatch()..start();
     final client = _httpClient ?? http.Client();
     final ownsClient = _httpClient == null;
@@ -883,10 +895,10 @@ class ConnectionTroubleshooterService {
       stopwatch: sw,
       handleTlsPinMismatch: false,
       passSummary: tr('Chave de acesso aceita pela Bridge.'),
-      unauthorizedSummary: (statusCode) =>
-          tr('API Key recusada pela Bridge (HTTP {code}).', {
-        'code': '$statusCode',
-      }),
+      unauthorizedSummary: (statusCode) => tr(
+        'API Key recusada pela Bridge (HTTP {code}).',
+        {'code': '$statusCode'},
+      ),
       unauthorizedRemediation: tr(
         'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
       ),
@@ -894,8 +906,10 @@ class ConnectionTroubleshooterService {
     );
   }
 
-  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
-      _probeAuthEndpoint({
+  Future<
+    ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})
+  >
+  _probeAuthEndpoint({
     required String scheme,
     required String host,
     required int port,
@@ -912,10 +926,7 @@ class ConnectionTroubleshooterService {
     required String timeoutSummary,
   }) async {
     ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})?
-        classifyStatus(
-      int statusCode, {
-      PcNetworkDiagnosticsReport? diagnostics,
-    }) {
+    classifyStatus(int statusCode, {PcNetworkDiagnosticsReport? diagnostics}) {
       if (statusCode >= 200 && statusCode < 300) {
         return (
           check: ConnectionCheckResult(
@@ -946,7 +957,7 @@ class ConnectionTroubleshooterService {
     }
 
     ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})
-        buildGenericError() {
+    buildGenericError() {
       stopwatch.stop();
       return (
         check: ConnectionCheckResult(
@@ -993,9 +1004,10 @@ class ConnectionTroubleshooterService {
           id: 'auth',
           title: title,
           status: TroubleshootStatus.warning,
-          summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
-            'code': '${response.statusCode}',
-          }),
+          summary: tr(
+            'Resposta inesperada ao validar autenticação (HTTP {code}).',
+            {'code': '${response.statusCode}'},
+          ),
           durationMs: stopwatch.elapsedMilliseconds,
         ),
         diagnostics: null,
@@ -1022,7 +1034,9 @@ class ConnectionTroubleshooterService {
           title: title,
           status: TroubleshootStatus.fail,
           summary: timeoutSummary,
-          remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
+          remediation: tr(
+            'Verifique a estabilidade da rede local e tente novamente.',
+          ),
           durationMs: stopwatch.elapsedMilliseconds,
         ),
         diagnostics: null,
@@ -1039,21 +1053,20 @@ class ConnectionTroubleshooterService {
     required String title,
     required int port,
     required int durationMs,
-  }) =>
-      ConnectionCheckResult(
-        id: id,
-        title: title,
-        status: TroubleshootStatus.fail,
-        summary: tr(
-          'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
-          {'port': '$port'},
-        ),
-        remediation: tr(
-          'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
-        ),
-        durationMs: durationMs,
-        requiresRepair: true,
-      );
+  }) => ConnectionCheckResult(
+    id: id,
+    title: title,
+    status: TroubleshootStatus.fail,
+    summary: tr(
+      'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
+      {'port': '$port'},
+    ),
+    remediation: tr(
+      'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
+    ),
+    durationMs: durationMs,
+    requiresRepair: true,
+  );
 
   Future<String?> _resolveLocalWifiIp(Duration timeout) async {
     if (_getLocalWifiIp != null) {

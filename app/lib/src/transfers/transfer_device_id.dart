@@ -17,7 +17,8 @@ Future<String> getOrCreateTransferDeviceId({
 }) async {
   final prefs = preferences ?? await SharedPreferences.getInstance();
   final existing = prefs.getString(transferDeviceIdPrefsKey);
-  if (existing != null && TransferUploadCoordinator.isValidStreamGuid(existing)) {
+  if (existing != null &&
+      TransferUploadCoordinator.isValidStreamGuid(existing)) {
     return existing;
   }
   final generated = uuid.v4();

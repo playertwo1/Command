@@ -8,10 +8,7 @@ import 'metric_sparkline.dart';
 class StatusHistorySparklineCard extends StatelessWidget {
   final SystemStats stats;
 
-  const StatusHistorySparklineCard({
-    super.key,
-    required this.stats,
-  });
+  const StatusHistorySparklineCard({super.key, required this.stats});
 
   @override
   Widget build(BuildContext context) {
@@ -102,11 +99,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Icon(
-                                Icons.storage,
-                                size: 14,
-                                color: colors.info,
-                              ),
+                              Icon(Icons.storage, size: 14, color: colors.info),
                               const SizedBox(width: 4),
                               Text(
                                 'RAM',

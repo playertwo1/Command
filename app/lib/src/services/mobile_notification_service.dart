@@ -23,7 +23,8 @@ class NotificationActionItem {
 abstract class NotificationPlatformAdapter {
   Future<void> initialize({
     required void Function(String? payload) onNotificationTap,
-    required void Function(String actionId, String? payload) onNotificationAction,
+    required void Function(String actionId, String? payload)
+    onNotificationAction,
   });
 
   /// Solicita permissão `POST_NOTIFICATIONS` no Android 13+ (retorna false se negada/indisponível).
@@ -49,7 +50,7 @@ abstract class NotificationPlatformAdapter {
 /// Implementação real baseada em `flutter_local_notifications`.
 class FlutterLocalNotificationsAdapter implements NotificationPlatformAdapter {
   FlutterLocalNotificationsAdapter([FlutterLocalNotificationsPlugin? plugin])
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
@@ -60,11 +61,14 @@ class FlutterLocalNotificationsAdapter implements NotificationPlatformAdapter {
   @override
   Future<void> initialize({
     required void Function(String? payload) onNotificationTap,
-    required void Function(String actionId, String? payload) onNotificationAction,
+    required void Function(String actionId, String? payload)
+    onNotificationAction,
   }) async {
     if (_initialized || !_isSupportedPlatform) return;
     try {
-      const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const androidSettings = AndroidInitializationSettings(
+        '@mipmap/ic_launcher',
+      );
       const darwinSettings = DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
@@ -100,15 +104,19 @@ class FlutterLocalNotificationsAdapter implements NotificationPlatformAdapter {
     if (!_isSupportedPlatform) return false;
     try {
       if (Platform.isAndroid) {
-        final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+        final androidPlugin = _plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >();
         if (androidPlugin == null) return false;
         final granted = await androidPlugin.requestNotificationsPermission();
         return granted ?? true;
       }
       if (Platform.isIOS) {
-        final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>();
+        final iosPlugin = _plugin
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >();
         final granted = await iosPlugin?.requestPermissions(
           alert: true,
           badge: true,
@@ -149,13 +157,13 @@ class FlutterLocalNotificationsAdapter implements NotificationPlatformAdapter {
         importance: silent
             ? Importance.low
             : highImportance
-                ? Importance.high
-                : Importance.defaultImportance,
+            ? Importance.high
+            : Importance.defaultImportance,
         priority: silent
             ? Priority.low
             : highImportance
-                ? Priority.high
-                : Priority.defaultPriority,
+            ? Priority.high
+            : Priority.defaultPriority,
         ongoing: ongoing,
         autoCancel: !ongoing,
         onlyAlertOnce: ongoing || silent,
@@ -201,7 +209,7 @@ class MobileNotificationService {
   static final MobileNotificationService instance = MobileNotificationService();
 
   MobileNotificationService({NotificationPlatformAdapter? adapter})
-      : _adapter = adapter ?? FlutterLocalNotificationsAdapter();
+    : _adapter = adapter ?? FlutterLocalNotificationsAdapter();
 
   final NotificationPlatformAdapter _adapter;
 
@@ -262,10 +270,7 @@ class MobileNotificationService {
       scheme: 'command',
       host: 'shortcut',
       path: '/deck_button',
-      queryParameters: {
-        'profileId': trimmedProfile,
-        'buttonId': trimmedButton,
-      },
+      queryParameters: {'profileId': trimmedProfile, 'buttonId': trimmedButton},
     ).toString();
   }
 
@@ -340,7 +345,8 @@ class MobileNotificationService {
     return permissionGranted;
   }
 
-  static String? _mediaCommandForActionId(String actionId) => switch (actionId) {
+  static String? _mediaCommandForActionId(String actionId) =>
+      switch (actionId) {
         mediaActionPrevious => 'previous',
         mediaActionPlayPause => 'play_pause',
         mediaActionNext => 'next',
@@ -379,7 +385,10 @@ class MobileNotificationService {
 
     // 5. Mascara tokens, chaves ou senhas
     sanitized = sanitized.replaceAllMapped(
-      RegExp(r'(key|token|password|secret|bearer)\s*[:=]\s*[^\s,]+', caseSensitive: false),
+      RegExp(
+        r'(key|token|password|secret|bearer)\s*[:=]\s*[^\s,]+',
+        caseSensitive: false,
+      ),
       (m) => '${m.group(1)}=***',
     );
 
@@ -387,10 +396,7 @@ class MobileNotificationService {
   }
 
   /// Dispara notificação de alerta crítico (temperatura, recursos) sanitizada.
-  void notifyCriticalAlert({
-    required String title,
-    required String message,
-  }) {
+  void notifyCriticalAlert({required String title, required String message}) {
     if (!notificationsEnabled) return;
 
     final safeTitle = sanitizeNotificationText(title);
@@ -409,7 +415,9 @@ class MobileNotificationService {
         id: _nextId++,
         channelId: channelCriticalAlerts,
         channelName: tr('Alertas Críticos do PC'),
-        channelDescription: tr('Alertas de temperatura, CPU, RAM, disco e bateria do PC.'),
+        channelDescription: tr(
+          'Alertas de temperatura, CPU, RAM, disco e bateria do PC.',
+        ),
         title: safeTitle,
         body: safeMessage,
         highImportance: true,
@@ -428,8 +436,9 @@ class MobileNotificationService {
 
     final safeTitle = sanitizeNotificationText(title);
     final safeMessage = sanitizeNotificationText(message);
-    final effectivePayload =
-        (payload != null && payload.trim().isNotEmpty) ? payload.trim() : statusTapPayload;
+    final effectivePayload = (payload != null && payload.trim().isNotEmpty)
+        ? payload.trim()
+        : statusTapPayload;
 
     dispatchedNotifications.add({
       'channel': channelTransferJobs,
@@ -445,7 +454,9 @@ class MobileNotificationService {
         id: _nextId++,
         channelId: channelTransferJobs,
         channelName: tr('Transferências e Ações'),
-        channelDescription: tr('Conclusão de transferências de arquivos, rotinas e ações rápidas.'),
+        channelDescription: tr(
+          'Conclusão de transferências de arquivos, rotinas e ações rápidas.',
+        ),
         title: safeTitle,
         body: safeMessage,
         highImportance: false,
@@ -460,7 +471,9 @@ class MobileNotificationService {
     if (!notificationsEnabled) return false;
     if (push.pushId.isEmpty) return false;
 
-    final host = push.senderHost.trim().isNotEmpty ? push.senderHost.trim() : 'PC';
+    final host = push.senderHost.trim().isNotEmpty
+        ? push.senderHost.trim()
+        : 'PC';
     final payloadUri = sharePushPayloadUri(push);
 
     late final String rawTitle;
@@ -471,9 +484,7 @@ class MobileNotificationService {
       final name = (push.fileName ?? '').trim();
       if (name.isEmpty || (push.token ?? '').trim().isEmpty) return false;
       rawTitle = tr('Arquivo recebido de {host}', {'host': host});
-      rawBody = push.sizeBytes != null
-          ? '$name (${push.formattedSize})'
-          : name;
+      rawBody = push.sizeBytes != null ? '$name (${push.formattedSize})' : name;
       actions = [
         NotificationActionItem(
           id: sharePushActionDownload,
@@ -522,7 +533,9 @@ class MobileNotificationService {
         id: _nextId++,
         channelId: channelTransferJobs,
         channelName: tr('Transferências e Ações'),
-        channelDescription: tr('Conclusão de transferências de arquivos, rotinas e ações rápidas.'),
+        channelDescription: tr(
+          'Conclusão de transferências de arquivos, rotinas e ações rápidas.',
+        ),
         title: safeTitle,
         body: safeBody,
         highImportance: true,
@@ -554,27 +567,23 @@ class MobileNotificationService {
 
     final actions = <NotificationActionItem>[
       if (canGoPrevious)
-        NotificationActionItem(
-          id: mediaActionPrevious,
-          title: tr('Anterior'),
-        ),
+        NotificationActionItem(id: mediaActionPrevious, title: tr('Anterior')),
       if (canPlayPause)
         NotificationActionItem(
           id: mediaActionPlayPause,
           title: isPlaying ? tr('Pausar') : tr('Reproduzir'),
         ),
       if (canGoNext)
-        NotificationActionItem(
-          id: mediaActionNext,
-          title: tr('Próxima'),
-        ),
+        NotificationActionItem(id: mediaActionNext, title: tr('Próxima')),
     ];
 
     await _dispatchOsNotification(
       id: mediaNotificationId,
       channelId: channelMediaControls,
       channelName: tr('Controles de Mídia do PC'),
-      channelDescription: tr('Controles de reprodução da mídia ativa no PC conectado.'),
+      channelDescription: tr(
+        'Controles de reprodução da mídia ativa no PC conectado.',
+      ),
       title: safeTitle,
       body: safeBody,
       highImportance: false,

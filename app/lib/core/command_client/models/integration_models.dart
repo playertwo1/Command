@@ -32,9 +32,9 @@ class DiscordState {
     final rawParticipants = json['participants'];
     final participants = rawParticipants is List
         ? rawParticipants
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
         : const <Map<String, dynamic>>[];
     return DiscordState(
       configured: json['configured'] == true,
@@ -75,16 +75,10 @@ class DiscordGuild {
   final String id;
   final String name;
 
-  const DiscordGuild({
-    required this.id,
-    required this.name,
-  });
+  const DiscordGuild({required this.id, required this.name});
 
   factory DiscordGuild.fromJson(Map<String, dynamic> json) {
-    return DiscordGuild(
-      id: '${json['id']}',
-      name: '${json['name'] ?? ''}',
-    );
+    return DiscordGuild(id: '${json['id']}', name: '${json['name'] ?? ''}');
   }
 
   Map<String, String> toStringMap() => {'id': id, 'name': name};
@@ -97,16 +91,10 @@ class DiscordChannel {
   final String id;
   final String name;
 
-  const DiscordChannel({
-    required this.id,
-    required this.name,
-  });
+  const DiscordChannel({required this.id, required this.name});
 
   factory DiscordChannel.fromJson(Map<String, dynamic> json) {
-    return DiscordChannel(
-      id: '${json['id']}',
-      name: '${json['name'] ?? ''}',
-    );
+    return DiscordChannel(id: '${json['id']}', name: '${json['name'] ?? ''}');
   }
 
   Map<String, String> toStringMap() => {'id': id, 'name': name};
@@ -138,11 +126,11 @@ class DiscordSoundboardSound {
   }
 
   Map<String, String> toStringMap() => {
-        'soundId': soundId,
-        'name': name,
-        'guildId': guildId,
-        'emojiName': emojiName,
-      };
+    'soundId': soundId,
+    'name': name,
+    'guildId': guildId,
+    'emojiName': emojiName,
+  };
 
   Map<String, dynamic> toJson() => toStringMap();
 }
@@ -181,9 +169,9 @@ class ObsState {
     final rawInputs = json['audioInputs'];
     final audioInputs = rawInputs is List
         ? rawInputs
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
         : const <Map<String, dynamic>>[];
     return ObsState(
       connected: json['connected'] == true,
@@ -312,9 +300,9 @@ class TuyaState {
     final rawDevices = json['devices'];
     final devices = rawDevices is List
         ? rawDevices
-            .whereType<Map>()
-            .map((e) => TuyaDevice.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map((e) => TuyaDevice.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
         : const <TuyaDevice>[];
     return TuyaState(
       connected: json['connected'] == true,
@@ -399,11 +387,11 @@ class IntegrationSummary {
   }
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'title': title,
-        'connected': connected,
-        if (account != null) 'account': account,
-      };
+    'name': name,
+    'title': title,
+    'connected': connected,
+    if (account != null) 'account': account,
+  };
 }
 
 /// Status de uma integração com conta (`GET/POST/DELETE /api/integrations/{name}`).
@@ -454,14 +442,14 @@ class AccountIntegrationStatus {
   }
 
   Map<String, dynamic> toJson() => {
-        'connected': connected,
-        'configured': configured,
-        if (account != null) 'account': account,
-        if (message != null) 'message': message,
-        'loginPending': loginPending,
-        if (userCode != null) 'userCode': userCode,
-        if (verificationUri != null) 'verificationUri': verificationUri,
-        'fields': fields,
-        if (redirectUri != null) 'redirectUri': redirectUri,
-      };
+    'connected': connected,
+    'configured': configured,
+    if (account != null) 'account': account,
+    if (message != null) 'message': message,
+    'loginPending': loginPending,
+    if (userCode != null) 'userCode': userCode,
+    if (verificationUri != null) 'verificationUri': verificationUri,
+    'fields': fields,
+    if (redirectUri != null) 'redirectUri': redirectUri,
+  };
 }

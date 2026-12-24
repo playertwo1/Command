@@ -301,8 +301,7 @@ class PhoneCompanionPlugin(
         val stopIntent = Intent(appContext, PhoneCompanionStopRingReceiver::class.java).apply {
             action = ACTION_STOP_RING
         }
-        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val stopPendingIntent = PendingIntent.getBroadcast(appContext, 0, stopIntent, pendingFlags)
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

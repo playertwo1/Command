@@ -18,13 +18,13 @@ class MirroredNotificationPayload {
   final DateTime timestamp;
 
   Map<String, dynamic> toJson() => {
-        'notificationKey': notificationKey,
-        'packageName': packageName,
-        'appLabel': appLabel,
-        'title': title,
-        'text': text,
-        'timestamp': timestamp.toUtc().toIso8601String(),
-      };
+    'notificationKey': notificationKey,
+    'packageName': packageName,
+    'appLabel': appLabel,
+    'title': title,
+    'text': text,
+    'timestamp': timestamp.toUtc().toIso8601String(),
+  };
 }
 
 class MirroredNotificationResult {
@@ -53,9 +53,7 @@ class MirroredNotificationResult {
 
 /// Estado atual do espelhamento no Windows (`GET /api/v1/notifications/mirror/status`).
 class NotificationMirrorStatus {
-  const NotificationMirrorStatus({
-    required this.isPaused,
-  });
+  const NotificationMirrorStatus({required this.isPaused});
 
   final bool isPaused;
 

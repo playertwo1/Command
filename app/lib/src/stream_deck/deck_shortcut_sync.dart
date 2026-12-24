@@ -10,13 +10,11 @@ import 'package:flutter/services.dart';
 /// permitindo que widgets configuráveis, Device Controls e o Quick Settings Tile
 /// exibam e disparem botões do Deck sem payloads pesados de imagem base64.
 class DeckShortcutSyncStore {
-  static const MethodChannel _defaultChannel =
-      MethodChannel('command/android_shortcuts');
+  static const MethodChannel _defaultChannel = MethodChannel(
+    'command/android_shortcuts',
+  );
 
-  static const Set<String> _uiOnlyActionTypes = {
-    'open_profile',
-    'back',
-  };
+  static const Set<String> _uiOnlyActionTypes = {'open_profile', 'back'};
 
   /// Indica se um botão do Deck pode ser executado por superfícies do SO Android.
   static bool isTriggerableButton(DeckButton button) {
@@ -49,12 +47,13 @@ class DeckShortcutSyncStore {
         final rawActiveLabel = button.activeLabel?.trim();
         final fallbackLabel =
             (rawActiveLabel != null && rawActiveLabel.isNotEmpty)
-                ? rawActiveLabel
-                : (button.action?.type.trim().isNotEmpty == true
-                    ? button.action!.type.trim()
-                    : button.id.trim());
-        final label =
-            (rawLabel != null && rawLabel.isNotEmpty) ? rawLabel : fallbackLabel;
+            ? rawActiveLabel
+            : (button.action?.type.trim().isNotEmpty == true
+                  ? button.action!.type.trim()
+                  : button.id.trim());
+        final label = (rawLabel != null && rawLabel.isNotEmpty)
+            ? rawLabel
+            : fallbackLabel;
 
         buttons.add({
           'id': button.id.trim(),
@@ -113,8 +112,10 @@ class DeckShortcutSyncStore {
         pcId: effectivePcId,
         pcName: effectivePcName,
       );
-      await (channel ?? _defaultChannel)
-          .invokeMethod<void>('syncDeckCatalog', payload);
+      await (channel ?? _defaultChannel).invokeMethod<void>(
+        'syncDeckCatalog',
+        payload,
+      );
     } on MissingPluginException {
       // Ambiente de teste ou headless sem canal de atividade.
     } on PlatformException {

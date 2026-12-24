@@ -45,11 +45,7 @@ class RemoteInputCard extends StatelessWidget {
                     color: scheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(
-                    Icons.mouse,
-                    color: scheme.primary,
-                    size: 22,
-                  ),
+                  child: Icon(Icons.mouse, color: scheme.primary, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -67,10 +63,7 @@ class RemoteInputCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         tr('Alvo: {pc}', {'pc': pcName}),
-                        style: TextStyle(
-                          color: scheme.primary,
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: scheme.primary, fontSize: 13),
                       ),
                     ],
                   ),
@@ -79,12 +72,10 @@ class RemoteInputCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              tr('Controle o cursor do mouse, cliques esquerdo/direito, atalhos do teclado e envio de texto sem fios com proteção contra bloqueio.'),
-              style: TextStyle(
-                color: cmd.muted,
-                fontSize: 13,
-                height: 1.35,
+              tr(
+                'Controle o cursor do mouse, cliques esquerdo/direito, atalhos do teclado e envio de texto sem fios com proteção contra bloqueio.',
               ),
+              style: TextStyle(color: cmd.muted, fontSize: 13, height: 1.35),
             ),
             const SizedBox(height: 14),
             SizedBox(
@@ -115,10 +106,8 @@ class RemoteInputCard extends StatelessWidget {
                   } else {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => TrackpadPage(
-                          client: client,
-                          initialPc: targetPc,
-                        ),
+                        builder: (_) =>
+                            TrackpadPage(client: client, initialPc: targetPc),
                       ),
                     );
                   }
@@ -139,7 +128,11 @@ class RemoteInputCard extends StatelessWidget {
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                icon: Icon(Icons.slideshow_outlined, color: scheme.primary, size: 20),
+                icon: Icon(
+                  Icons.slideshow_outlined,
+                  color: scheme.primary,
+                  size: 20,
+                ),
                 label: Text(
                   tr('Modo Apresentador'),
                   style: const TextStyle(
@@ -153,10 +146,8 @@ class RemoteInputCard extends StatelessWidget {
                   } else {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => PresenterPage(
-                          client: client,
-                          initialPc: targetPc,
-                        ),
+                        builder: (_) =>
+                            PresenterPage(client: client, initialPc: targetPc),
                       ),
                     );
                   }

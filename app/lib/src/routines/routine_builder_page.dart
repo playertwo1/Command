@@ -138,16 +138,17 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
     String candidate;
     do {
       _nextStepCounter += 1;
-      candidate = 'step_${DateTime.now().millisecondsSinceEpoch}_$_nextStepCounter';
+      candidate =
+          'step_${DateTime.now().millisecondsSinceEpoch}_$_nextStepCounter';
     } while (_steps.any((s) => s.stepId == candidate));
     return candidate;
   }
 
   String _serializeDraft() => jsonEncode({
-        'name': _nameController.text.trim(),
-        'description': _descController.text.trim(),
-        'steps': _steps.map((s) => s.toJson()).toList(),
-      });
+    'name': _nameController.text.trim(),
+    'description': _descController.text.trim(),
+    'steps': _steps.map((s) => s.toJson()).toList(),
+  });
 
   bool get _isDirty => _serializeDraft() != _initialDraftJson;
 
@@ -227,7 +228,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         RoutineStepData(
           stepId: _generateStepId(),
           actionType: 'app.launch',
-          targetId: _availableApps.isNotEmpty ? _availableApps.first.id : 'obsidian',
+          targetId: _availableApps.isNotEmpty
+              ? _availableApps.first.id
+              : 'obsidian',
           delayMs: 0,
           continueOnError: false,
         ),
@@ -266,7 +269,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('Descartar as alterações?')),
-          content: Text(tr('A rotina tem mudanças que ainda não foram salvas.')),
+          content: Text(
+            tr('A rotina tem mudanças que ainda não foram salvas.'),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -300,7 +305,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
     }
 
     if (_steps.isEmpty) {
-      setState(() => _errorMessage = tr('Adicione pelo menos um passo na rotina.'));
+      setState(
+        () => _errorMessage = tr('Adicione pelo menos um passo na rotina.'),
+      );
       return;
     }
 
@@ -311,7 +318,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
 
     try {
       final routineToSave = RoutineDefinitionData(
-        id: widget.initialRoutine?.id ?? 'routine_${DateTime.now().millisecondsSinceEpoch}',
+        id:
+            widget.initialRoutine?.id ??
+            'routine_${DateTime.now().millisecondsSinceEpoch}',
         name: name,
         description: _descController.text.trim(),
         icon: widget.initialRoutine?.icon ?? 'auto_mode',
@@ -336,7 +345,11 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = tr('Falha ao salvar rotina: {e}', {'e': friendlyPcError(e)}));
+        setState(
+          () => _errorMessage = tr('Falha ao salvar rotina: {e}', {
+            'e': friendlyPcError(e),
+          }),
+        );
       }
     } finally {
       if (mounted && _isSaving) {
@@ -377,210 +390,230 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
       },
       child: Scaffold(
         backgroundColor: colors.canvas,
-      appBar: AppBar(
-        backgroundColor: colors.canvas,
-        elevation: 0,
-        title: Row(
-          children: [
-            Icon(Icons.auto_mode, color: accent, size: 22),
-            const SizedBox(width: 8),
-            Text(
-              widget.initialRoutine == null ? tr('Nova Rotina') : tr('Editar Rotina'),
-              style: TextStyle(
-                color: colors.foreground,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
+        appBar: AppBar(
+          backgroundColor: colors.canvas,
+          elevation: 0,
+          title: Row(
+            children: [
+              Icon(Icons.auto_mode, color: accent, size: 22),
+              const SizedBox(width: 8),
+              Text(
+                widget.initialRoutine == null
+                    ? tr('Nova Rotina')
+                    : tr('Editar Rotina'),
+                style: TextStyle(
+                  color: colors.foreground,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
               ),
+            ],
+          ),
+          actions: [
+            AccessibleIconButton(
+              icon: _isSaving
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: accent,
+                      ),
+                    )
+                  : Icon(Icons.check, color: accent),
+              tooltip: tr('Salvar rotina'),
+              onPressed: _isSaving ? null : _handleSave,
             ),
           ],
         ),
-        actions: [
-          AccessibleIconButton(
-            icon: _isSaving
-                ? SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: accent),
-                  )
-                : Icon(Icons.check, color: accent),
-            tooltip: tr('Salvar rotina'),
-            onPressed: _isSaving ? null : _handleSave,
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Campo Nome da Rotina
-            TextField(
-              controller: _nameController,
-              enabled: !_isSaving,
-              style: TextStyle(color: colors.foreground),
-              decoration: InputDecoration(
-                labelText: tr('Nome da Rotina'),
-                labelStyle: TextStyle(color: colors.muted),
-                hintText: tr('ex: Modo Estudo & Vault'),
-                hintStyle: TextStyle(color: hintColor),
-                filled: true,
-                fillColor: colors.surface,
-                prefixIcon: Icon(Icons.playlist_play, color: accent),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: accent),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Campo Nome da Rotina
+              TextField(
+                controller: _nameController,
+                enabled: !_isSaving,
+                style: TextStyle(color: colors.foreground),
+                decoration: InputDecoration(
+                  labelText: tr('Nome da Rotina'),
+                  labelStyle: TextStyle(color: colors.muted),
+                  hintText: tr('ex: Modo Estudo & Vault'),
+                  hintStyle: TextStyle(color: hintColor),
+                  filled: true,
+                  fillColor: colors.surface,
+                  prefixIcon: Icon(Icons.playlist_play, color: accent),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: borderColor),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: borderColor),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: accent),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 14),
 
-            // Campo Descrição
-            TextField(
-              controller: _descController,
-              enabled: !_isSaving,
-              style: TextStyle(color: colors.foreground),
-              decoration: InputDecoration(
-                labelText: tr('Descrição'),
-                labelStyle: TextStyle(color: colors.muted),
-                hintText: tr('ex: Abre apps de anotação e organiza foco'),
-                hintStyle: TextStyle(color: hintColor),
-                filled: true,
-                fillColor: colors.surface,
-                prefixIcon: Icon(Icons.description_outlined, color: accent),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: accent),
+              // Campo Descrição
+              TextField(
+                controller: _descController,
+                enabled: !_isSaving,
+                style: TextStyle(color: colors.foreground),
+                decoration: InputDecoration(
+                  labelText: tr('Descrição'),
+                  labelStyle: TextStyle(color: colors.muted),
+                  hintText: tr('ex: Abre apps de anotação e organiza foco'),
+                  hintStyle: TextStyle(color: hintColor),
+                  filled: true,
+                  fillColor: colors.surface,
+                  prefixIcon: Icon(Icons.description_outlined, color: accent),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: borderColor),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: borderColor),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: accent),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
+              const SizedBox(height: 20),
 
-            // Cabeçalho dos Passos
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    tr('Passos da Sequência ({length})', {'length': _steps.length}),
-                    style: TextStyle(
-                      color: colors.foreground,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+              // Cabeçalho dos Passos
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('Passos da Sequência ({length})', {
+                        'length': _steps.length,
+                      }),
+                      style: TextStyle(
+                        color: colors.foreground,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton.icon(
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(tr('Adicionar Passo')),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: onAccent,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text(tr('Adicionar Passo')),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: onAccent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
+                    onPressed: _isSaving ? null : _addStep,
                   ),
-                  onPressed: _isSaving ? null : _addStep,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
+                ],
+              ),
+              const SizedBox(height: 12),
 
-            if (_steps.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: colors.border),
+              if (_steps.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        Icon(Icons.playlist_add, size: 40, color: colors.muted),
+                        const SizedBox(height: 10),
+                        Text(
+                          tr('Nenhum passo adicionado ainda.'),
+                          style: TextStyle(color: colors.muted, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  itemCount: _steps.length,
+                  onReorderItem: _moveStep,
+                  itemBuilder: (context, index) {
+                    final step = _steps[index];
+                    return _buildStepCard(step, index);
+                  },
                 ),
-                child: Center(
-                  child: Column(
+
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colors.dangerContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
                     children: [
-                      Icon(Icons.playlist_add, size: 40, color: colors.muted),
-                      const SizedBox(height: 10),
-                      Text(
-                        tr('Nenhum passo adicionado ainda.'),
-                        style: TextStyle(color: colors.muted, fontSize: 13),
+                      Icon(Icons.error_outline, color: colors.danger, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _errorMessage!,
+                          style: TextStyle(color: colors.danger, fontSize: 13),
+                        ),
                       ),
                     ],
                   ),
                 ),
-              )
-            else
-              ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                itemCount: _steps.length,
-                onReorderItem: _moveStep,
-                itemBuilder: (context, index) {
-                  final step = _steps[index];
-                  return _buildStepCard(step, index);
-                },
-              ),
+              ],
 
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colors.dangerContainer,
-                  borderRadius: BorderRadius.circular(8),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _isSaving ? null : _handleSave,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: onAccent,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Icon(Icons.error_outline, color: colors.danger, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _errorMessage!,
-                        style: TextStyle(color: colors.danger, fontSize: 13),
+                child: _isSaving
+                    ? SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: onAccent,
+                        ),
+                      )
+                    : Text(
+                        tr('Salvar Rotina'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
               ),
             ],
-
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: _isSaving ? null : _handleSave,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: onAccent,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: _isSaving
-                  ? SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: onAccent),
-                    )
-                  : Text(
-                      tr('Salvar Rotina'),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-            ),
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -596,7 +629,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
     final canMoveUp = !_isSaving && index > 0;
     final canMoveDown = !_isSaving && index < _steps.length - 1;
     final canDrag = !_isSaving && _steps.length > 1;
-    final dragTooltip = tr('Arrastar para reordenar passo {n}', {'n': index + 1});
+    final dragTooltip = tr('Arrastar para reordenar passo {n}', {
+      'n': index + 1,
+    });
 
     return Container(
       key: ValueKey(step.stepId),
@@ -639,7 +674,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               AccessibleIconButton(
                 icon: Icon(
                   Icons.arrow_upward,
-                  color: canMoveUp ? colors.muted : colors.muted.withValues(alpha: 0.35),
+                  color: canMoveUp
+                      ? colors.muted
+                      : colors.muted.withValues(alpha: 0.35),
                   size: 20,
                 ),
                 tooltip: tr('Mover passo {n} para cima', {'n': index + 1}),
@@ -649,12 +686,16 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               AccessibleIconButton(
                 icon: Icon(
                   Icons.arrow_downward,
-                  color: canMoveDown ? colors.muted : colors.muted.withValues(alpha: 0.35),
+                  color: canMoveDown
+                      ? colors.muted
+                      : colors.muted.withValues(alpha: 0.35),
                   size: 20,
                 ),
                 tooltip: tr('Mover passo {n} para baixo', {'n': index + 1}),
                 visualDensity: VisualDensity.compact,
-                onPressed: canMoveDown ? () => _moveStep(index, index + 1) : null,
+                onPressed: canMoveDown
+                    ? () => _moveStep(index, index + 1)
+                    : null,
               ),
               ReorderableDragStartListener(
                 index: index,
@@ -667,7 +708,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                       padding: const EdgeInsets.all(8),
                       child: Icon(
                         Icons.drag_handle,
-                        color: canDrag ? colors.muted : colors.muted.withValues(alpha: 0.35),
+                        color: canDrag
+                            ? colors.muted
+                            : colors.muted.withValues(alpha: 0.35),
                         size: 20,
                       ),
                     ),
@@ -677,7 +720,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               AccessibleIconButton(
                 icon: Icon(
                   Icons.delete_outline,
-                  color: _isSaving ? colors.muted.withValues(alpha: 0.35) : colors.danger,
+                  color: _isSaving
+                      ? colors.muted.withValues(alpha: 0.35)
+                      : colors.danger,
                   size: 20,
                 ),
                 tooltip: tr('Remover passo {n}', {'n': index + 1}),
@@ -693,7 +738,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             key: ValueKey(
               'step_action_${step.stepId}_${_allowedActionTypes.contains(step.actionType) ? step.actionType : _allowedActionTypes.first}',
             ),
-            initialValue: _allowedActionTypes.contains(step.actionType) ? step.actionType : _allowedActionTypes.first,
+            initialValue: _allowedActionTypes.contains(step.actionType)
+                ? step.actionType
+                : _allowedActionTypes.first,
             dropdownColor: colors.surface,
             style: TextStyle(color: colors.foreground, fontSize: 13),
             decoration: InputDecoration(
@@ -701,8 +748,13 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               labelStyle: TextStyle(color: colors.muted),
               filled: true,
               fillColor: colors.surface,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             items: _allowedActionTypes.map((type) {
               return DropdownMenuItem<String>(
@@ -727,13 +779,18 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                       } else if (val == 'delay') {
                         newTarget = 'delay';
                       } else if (val == 'app.launch' || val == 'app.kill') {
-                        newTarget = _availableApps.isNotEmpty ? _availableApps.first.id : 'obsidian';
+                        newTarget = _availableApps.isNotEmpty
+                            ? _availableApps.first.id
+                            : 'obsidian';
                       }
                       if (val != 'system.shortcut') {
                         _shortcutControllers.remove(step.stepId)?.dispose();
                       }
                       setState(() {
-                        _steps[index] = step.copyWith(actionType: val, targetId: newTarget);
+                        _steps[index] = step.copyWith(
+                          actionType: val,
+                          targetId: newTarget,
+                        );
                       });
                     }
                   },
@@ -816,11 +873,17 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           labelStyle: TextStyle(color: colors.muted),
           filled: true,
           fillColor: colors.surface,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 8,
+          ),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
         ),
         items: [
-          DropdownMenuItem(value: 'primary', child: Text(tr('Monitor Principal'))),
+          DropdownMenuItem(
+            value: 'primary',
+            child: Text(tr('Monitor Principal')),
+          ),
         ],
         onChanged: (_) {},
       );
@@ -840,7 +903,10 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           labelStyle: TextStyle(color: colors.muted),
           filled: true,
           fillColor: colors.surface,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 8,
+          ),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
         ),
         items: _mediaCommands.map((item) {
@@ -873,7 +939,10 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           labelStyle: TextStyle(color: colors.muted),
           filled: true,
           fillColor: colors.surface,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 8,
+          ),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
         ),
         items: _powerCommands.map((item) {
@@ -909,15 +978,17 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               labelStyle: TextStyle(color: colors.muted),
               filled: true,
               fillColor: colors.surface,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             items: [
               ..._commonShortcuts.map((sc) {
-                return DropdownMenuItem<String>(
-                  value: sc,
-                  child: Text(sc),
-                );
+                return DropdownMenuItem<String>(value: sc, child: Text(sc));
               }),
               DropdownMenuItem<String>(
                 value: _customShortcutValue,
@@ -943,12 +1014,19 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             enabled: !_isSaving,
             style: TextStyle(color: colors.foreground, fontSize: 13),
             decoration: InputDecoration(
-              labelText: tr('Ou digite tecla/atalho personalizado (ex: Ctrl+Shift+Esc)'),
+              labelText: tr(
+                'Ou digite tecla/atalho personalizado (ex: Ctrl+Shift+Esc)',
+              ),
               labelStyle: TextStyle(color: colors.muted, fontSize: 12),
               filled: true,
               fillColor: colors.surface,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onChanged: (val) {
               setState(() {
@@ -969,7 +1047,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
       if (step.targetId.trim().isNotEmpty && !baseApps.contains(step.targetId))
         step.targetId,
     ];
-    final currentApp = appOptions.contains(step.targetId) ? step.targetId : appOptions.first;
+    final currentApp = appOptions.contains(step.targetId)
+        ? step.targetId
+        : appOptions.first;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -988,16 +1068,20 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             labelStyle: TextStyle(color: colors.muted),
             filled: true,
             fillColor: colors.surface,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
           items: appOptions.map((target) {
-            final appMatch = _availableApps.where((a) => a.id == target).firstOrNull;
-            final label = appMatch != null ? '${appMatch.name} ($target)' : target;
-            return DropdownMenuItem<String>(
-              value: target,
-              child: Text(label),
-            );
+            final appMatch = _availableApps
+                .where((a) => a.id == target)
+                .firstOrNull;
+            final label = appMatch != null
+                ? '${appMatch.name} ($target)'
+                : target;
+            return DropdownMenuItem<String>(value: target, child: Text(label));
           }).toList(),
           onChanged: _isSaving
               ? null
@@ -1031,11 +1115,17 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           const SizedBox(height: 6),
           Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: colors.warning, size: 16),
+              Icon(
+                Icons.warning_amber_rounded,
+                color: colors.warning,
+                size: 16,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  tr('Não foi possível carregar os aplicativos do PC. Usando lista padrão.'),
+                  tr(
+                    'Não foi possível carregar os aplicativos do PC. Usando lista padrão.',
+                  ),
                   style: TextStyle(color: colors.warning, fontSize: 12),
                 ),
               ),

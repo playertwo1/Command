@@ -1,0 +1,533 @@
+import 'package:command/core/core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'remote_file_manager_controller.dart';
+
+/// Maps a server destination icon identifier to a Material icon.
+IconData destinationIconFor(String icon) => switch (icon) {
+  'tv' => Icons.tv,
+  'movie' => Icons.movie,
+  'doc' => Icons.description,
+  'music' => Icons.music_note,
+  'image' => Icons.image,
+  _ => Icons.folder_outlined,
+};
+
+/// Maps a file extension to a Material icon.
+IconData fileIconFor(String ext) => switch (ext.toLowerCase()) {
+  '.pdf' => Icons.picture_as_pdf,
+  '.csv' || '.xlsx' => Icons.table_chart_outlined,
+  '.png' || '.jpg' || '.jpeg' || '.webp' => Icons.image_outlined,
+  '.txt' || '.md' || '.json' => Icons.description_outlined,
+  '.mp3' || '.wav' => Icons.audio_file_outlined,
+  '.mp4' => Icons.video_file_outlined,
+  _ => Icons.insert_drive_file_outlined,
+};
+
+/// Maps a file extension to a semantic accent color.
+Color fileColorFor(String ext, CommandColors colors, ColorScheme scheme) =>
+    switch (ext.toLowerCase()) {
+      '.pdf' => colors.danger,
+      '.csv' || '.xlsx' => colors.success,
+      '.png' || '.jpg' || '.jpeg' || '.webp' => colors.info,
+      '.txt' || '.md' || '.json' => scheme.primary,
+      '.mp3' || '.wav' => colors.warning,
+      '.mp4' => scheme.tertiary,
+      _ => colors.muted,
+    };
+
+/// Overflow popup menu for remote file/folder actions.
+class RemoteFileItemActionsMenu extends StatelessWidget {
+  const RemoteFileItemActionsMenu({
+    super.key,
+    this.onShare,
+    this.onRename,
+    this.onDelete,
+    this.enabled = true,
+  });
+
+  final VoidCallback? onShare;
+  final VoidCallback? onRename;
+  final VoidCallback? onDelete;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
+    return PopupMenuButton<String>(
+      enabled: enabled,
+      tooltip: tr('Mais ações'),
+      icon: const Icon(Icons.more_vert, size: 20),
+      onSelected: (action) {
+        if (action == 'share') {
+          onShare?.call();
+        } else if (action == 'rename') {
+          onRename?.call();
+        } else if (action == 'delete') {
+          onDelete?.call();
+        }
+      },
+      itemBuilder: (_) => [
+        if (onShare != null)
+          PopupMenuItem<String>(
+            value: 'share',
+            child: Row(
+              children: [
+                const Icon(Icons.share_outlined, size: 18),
+                const SizedBox(width: 8),
+                Text(tr('Compartilhar')),
+              ],
+            ),
+          ),
+        if (onRename != null)
+          PopupMenuItem<String>(
+            value: 'rename',
+            child: Row(
+              children: [
+                const Icon(Icons.drive_file_rename_outline, size: 18),
+                const SizedBox(width: 8),
+                Text(tr('Renomear')),
+              ],
+            ),
+          ),
+        if (onDelete != null)
+          PopupMenuItem<String>(
+            value: 'delete',
+            child: Row(
+              children: [
+                Icon(Icons.delete_outline, size: 18, color: colors.danger),
+                const SizedBox(width: 8),
+                Text(tr('Excluir'), style: TextStyle(color: colors.danger)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Active upload progress banner with cancel button.
+class RemoteFileUploadBanner extends StatelessWidget {
+  const RemoteFileUploadBanner({
+    super.key,
+    required this.uploadingFileName,
+    required this.progress,
+    this.phase,
+    required this.onCancel,
+  });
+
+  final String? uploadingFileName;
+  final TransferProgressState? progress;
+  final UploadPhase? phase;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
+    final pct = progress?.percent;
+    final speed = TransferProgressState.formatSpeed(progress?.bytesPerSecond);
+    final statusParts = <String>[
+      if (pct != null) '$pct%',
+      if (speed.isNotEmpty) speed,
+    ];
+    final statusText = switch (phase) {
+      UploadPhase.connecting => tr('Conectando ao PC…'),
+      UploadPhase.resuming => tr('Preparando retomada…'),
+      UploadPhase.legacyPreparing => tr('Preparando arquivo para envio…'),
+      UploadPhase.validating => tr('Validando integridade no PC…'),
+      UploadPhase.done => tr('Concluído'),
+      UploadPhase.sending ||
+      null => statusParts.isEmpty ? tr('Enviando...') : statusParts.join(' · '),
+    };
+    final double? progressValue = switch (phase) {
+      UploadPhase.connecting ||
+      UploadPhase.resuming ||
+      UploadPhase.legacyPreparing ||
+      UploadPhase.validating => null,
+      UploadPhase.done => 1.0,
+      UploadPhase.sending || null => progress?.fraction,
+    };
+    final bannerTitle = uploadingFileName ?? tr('Enviando arquivos...');
+
+    return AccessibleStatusRegion(
+      announcement: '$bannerTitle — $statusText',
+      child: Container(
+        key: const ValueKey('active_upload_banner'),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.45,
+          ),
+          border: Border(
+            bottom: BorderSide(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.upload_file_outlined,
+                  size: 18,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        bannerTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        statusText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.muted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('cancel_upload_button'),
+                  icon: const Icon(Icons.close, size: 20),
+                  tooltip: tr('Cancelar envio'),
+                  onPressed: onCancel,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: progressValue,
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(4),
+              semanticsLabel: tr('Progresso do envio'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Wrapping breadcrumb navigation bar with optional up-level action.
+class RemoteFileBreadcrumbsBar extends StatelessWidget {
+  const RemoteFileBreadcrumbsBar({
+    super.key,
+    required this.rootLabel,
+    required this.crumbs,
+    required this.onNavigateUp,
+    required this.onNavigateToCrumbIndex,
+  });
+
+  final String rootLabel;
+  final List<String> crumbs;
+  final VoidCallback onNavigateUp;
+  final ValueChanged<int> onNavigateToCrumbIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = CommandColors.of(context);
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 160),
+      child: SingleChildScrollView(
+        child: Container(
+          width: double.infinity,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.2,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (crumbs.isNotEmpty)
+                IconButton(
+                  icon: const Icon(Icons.arrow_upward, size: 20),
+                  tooltip: tr('Subir Nível'),
+                  onPressed: onNavigateUp,
+                ),
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 4,
+                  children: [
+                    AccessibleSurface(
+                      key: const ValueKey('breadcrumb_root'),
+                      minWidth: 24,
+                      minHeight: 32,
+                      borderRadius: BorderRadius.circular(6),
+                      semanticLabel: '${tr('Pasta')}: $rootLabel',
+                      excludeSemantics: true,
+                      onTap: () => onNavigateToCrumbIndex(-1),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          rootLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ),
+                    for (int i = 0; i < crumbs.length; i++) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Text('/', style: TextStyle(color: colors.muted)),
+                      ),
+                      AccessibleSurface(
+                        key: ValueKey('breadcrumb_crumb_$i'),
+                        minWidth: 24,
+                        minHeight: 32,
+                        borderRadius: BorderRadius.circular(6),
+                        semanticLabel: '${tr('Pasta')}: ${crumbs[i]}',
+                        excludeSemantics: true,
+                        onTap: () => onNavigateToCrumbIndex(i),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            crumbs[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: i == crumbs.length - 1
+                                  ? colors.foreground
+                                  : scheme.primary,
+                              fontWeight: i == crumbs.length - 1
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Directory or file row tile with download progress, share/download controls,
+/// and optional rename/delete actions.
+class RemoteFileRowTile extends StatelessWidget {
+  const RemoteFileRowTile({
+    super.key,
+    required this.item,
+    required this.canUpload,
+    required this.isDownloaded,
+    required this.isDownloading,
+    this.isBusy = false,
+    required this.downloadProgress,
+    required this.onOpenFolder,
+    required this.onDownload,
+    required this.onCancelDownload,
+    required this.onShare,
+    required this.onRename,
+    required this.onDelete,
+  });
+
+  final DirectoryBrowseItem item;
+  final bool canUpload;
+  final bool isDownloaded;
+  final bool isDownloading;
+  final bool isBusy;
+  final TransferProgressState? downloadProgress;
+  final VoidCallback onOpenFolder;
+  final VoidCallback onDownload;
+  final VoidCallback onCancelDownload;
+  final VoidCallback onShare;
+  final VoidCallback onRename;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
+    final isCompactMobile = MediaQuery.sizeOf(context).width < 600;
+
+    if (item.isDirectory) {
+      return ListTile(
+        leading: CircleAvatar(
+          backgroundColor: scheme.primary.withValues(alpha: 0.14),
+          child: Icon(Icons.folder, color: scheme.primary),
+        ),
+        title: Text(
+          item.name,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          tr('Pasta de arquivos'),
+          style: TextStyle(fontSize: 12, color: colors.muted),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isBusy)
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: tr('Processando...'),
+                ),
+              )
+            else if (canUpload)
+              RemoteFileItemActionsMenu(
+                onRename: onRename,
+                onDelete: onDelete,
+                enabled: !isBusy,
+              ),
+            Icon(Icons.chevron_right, color: colors.muted),
+          ],
+        ),
+        onTap: isBusy ? null : onOpenFolder,
+      );
+    }
+
+    final iconData = fileIconFor(item.extension);
+    final iconColor = fileColorFor(item.extension, colors, scheme);
+    final dlPct = downloadProgress?.percent;
+    final dlSpeed = TransferProgressState.formatSpeed(
+      downloadProgress?.bytesPerSecond,
+    );
+
+    final Widget trailing;
+    if (isBusy) {
+      trailing = SizedBox(
+        width: 40,
+        height: 40,
+        child: Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              semanticsLabel: tr('Processando...'),
+            ),
+          ),
+        ),
+      );
+    } else if (isDownloading) {
+      trailing = IconButton(
+        icon: const Icon(Icons.close, size: 20),
+        tooltip: tr('Cancelar download'),
+        onPressed: onCancelDownload,
+      );
+    } else if (isDownloaded && isCompactMobile) {
+      // Consolidate downloaded row trailing actions into a single <= 48dp overflow menu on narrow phones.
+      trailing = RemoteFileItemActionsMenu(
+        key: ValueKey('downloaded_row_overflow_${item.relativePath}'),
+        onShare: onShare,
+        onRename: canUpload ? onRename : null,
+        onDelete: canUpload ? onDelete : null,
+      );
+    } else {
+      trailing = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isDownloaded) ...[
+            IconButton(
+              icon: Icon(Icons.share_outlined, color: scheme.primary),
+              tooltip: tr('Compartilhar'),
+              onPressed: onShare,
+            ),
+            Icon(Icons.check_circle, color: colors.success, size: 20),
+          ] else
+            IconButton(
+              icon: const Icon(Icons.download_outlined),
+              tooltip: tr('Baixar'),
+              onPressed: onDownload,
+            ),
+          if (canUpload)
+            RemoteFileItemActionsMenu(onRename: onRename, onDelete: onDelete),
+        ],
+      );
+    }
+
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: iconColor.withValues(alpha: 0.15),
+        child: Icon(iconData, color: iconColor),
+      ),
+      title: Text(
+        item.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w500),
+      ),
+      subtitle: isDownloading
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  value: downloadProgress?.fraction,
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(4),
+                  semanticsLabel: tr('Progresso do download'),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    if (dlPct != null) '$dlPct%',
+                    if (dlSpeed.isNotEmpty) dlSpeed,
+                    if (dlPct == null && dlSpeed.isEmpty) tr('Baixando...'),
+                  ].join(' · '),
+                  style: TextStyle(fontSize: 12, color: colors.muted),
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                if (isDownloaded && isCompactMobile) ...[
+                  Icon(Icons.check_circle, color: colors.success, size: 14),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Text(
+                    '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: colors.muted),
+                  ),
+                ),
+              ],
+            ),
+      trailing: trailing,
+    );
+  }
+}

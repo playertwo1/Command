@@ -125,10 +125,7 @@ class _SharePushDialogState extends State<SharePushDialog> {
   Future<void> _ensureFileBrowserLoaded() async {
     if (_browseInitialized) return;
     _browseInitialized = true;
-    await Future.wait([
-      _loadDestinations(),
-      _loadDirectory(),
-    ]);
+    await Future.wait([_loadDestinations(), _loadDirectory()]);
   }
 
   Future<void> _loadDestinations() async {
@@ -254,15 +251,17 @@ class _SharePushDialogState extends State<SharePushDialog> {
     if (isUrl) {
       final rawUrl = _urlController.text.trim();
       final uri = Uri.tryParse(rawUrl);
-      final validScheme = uri != null &&
+      final validScheme =
+          uri != null &&
           uri.hasScheme &&
           uri.host.isNotEmpty &&
           (uri.scheme.toLowerCase() == 'http' ||
               uri.scheme.toLowerCase() == 'https');
       if (!validScheme) {
         setState(() {
-          _errorMessage =
-              tr('Informe uma URL válida iniciada com http:// ou https://.');
+          _errorMessage = tr(
+            'Informe uma URL válida iniciada com http:// ou https://.',
+          );
           _successMessage = null;
         });
         return;
@@ -270,8 +269,9 @@ class _SharePushDialogState extends State<SharePushDialog> {
     } else {
       if (selectedFile == null && manualPath.isEmpty) {
         setState(() {
-          _errorMessage =
-              tr('Selecione um arquivo ou informe o caminho completo no PC.');
+          _errorMessage = tr(
+            'Selecione um arquivo ou informe o caminho completo no PC.',
+          );
           _successMessage = null;
         });
         return;
@@ -289,8 +289,9 @@ class _SharePushDialogState extends State<SharePushDialog> {
         kind: isUrl ? 'url' : 'file',
         url: isUrl ? _urlController.text.trim() : null,
         rootId: !isUrl && selectedFile != null ? _selectedRootId : null,
-        relativePath:
-            !isUrl && selectedFile != null ? selectedFile.relativePath : null,
+        relativePath: !isUrl && selectedFile != null
+            ? selectedFile.relativePath
+            : null,
         filePath: !isUrl && selectedFile == null ? manualPath : null,
         deviceId: _selectedDeviceId,
       );
@@ -304,9 +305,10 @@ class _SharePushDialogState extends State<SharePushDialog> {
           _filePathController.clear();
         }
         _successMessage = payload.isFile
-            ? tr('Arquivo "{name}" enviado para o celular (disponível por 10 min).', {
-                'name': payload.fileName ?? selectedFile?.name ?? '',
-              })
+            ? tr(
+                'Arquivo "{name}" enviado para o celular (disponível por 10 min).',
+                {'name': payload.fileName ?? selectedFile?.name ?? ''},
+              )
             : tr('Link enviado para o celular.');
       });
     } catch (error) {
@@ -422,17 +424,23 @@ class _SharePushDialogState extends State<SharePushDialog> {
                 enableInkSplash: true,
                 minWidth: 24,
                 minHeight: 32,
-                onTap: _currentPath.isEmpty ? null : () => _navigateToSubPath(''),
+                onTap: _currentPath.isEmpty
+                    ? null
+                    : () => _navigateToSubPath(''),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 6,
+                  ),
                   child: Text(
                     _selectedRootLabel,
                     style: textTheme.bodySmall?.copyWith(
                       color: segments.isEmpty
                           ? scheme.onSurface
                           : scheme.onSurfaceVariant,
-                      fontWeight:
-                          segments.isEmpty ? FontWeight.w600 : FontWeight.w400,
+                      fontWeight: segments.isEmpty
+                          ? FontWeight.w600
+                          : FontWeight.w400,
                     ),
                   ),
                 ),
@@ -453,12 +461,13 @@ class _SharePushDialogState extends State<SharePushDialog> {
                   minHeight: 32,
                   onTap: i == segments.length - 1
                       ? null
-                      : () => _navigateToSubPath(
-                            segments.take(i + 1).join('/'),
-                          ),
+                      : () =>
+                            _navigateToSubPath(segments.take(i + 1).join('/')),
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
+                    ),
                     child: Text(
                       segments[i],
                       style: textTheme.bodySmall?.copyWith(
@@ -534,8 +543,10 @@ class _SharePushDialogState extends State<SharePushDialog> {
                       ),
                   ],
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: scheme.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(8),
@@ -584,131 +595,124 @@ class _SharePushDialogState extends State<SharePushDialog> {
                     padding: const EdgeInsets.all(16),
                   )
                 : _browseError != null
-                    ? SectionStateView(
-                        kind: SectionStateKind.error,
-                        title: _browseError!,
-                        actionLabel: tr('Tentar novamente'),
-                        onAction: _loadDirectory,
-                        padding: const EdgeInsets.all(12),
-                      )
-                    : _browseItems.isEmpty
-                        ? SectionStateView(
-                            kind: SectionStateKind.empty,
-                            title: tr('Esta pasta está vazia.'),
-                            padding: const EdgeInsets.all(16),
-                          )
-                        : ListView.separated(
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.all(6),
-                            itemCount: _browseItems.length,
-                            separatorBuilder: (_, __) => Divider(
-                              height: 4,
-                              thickness: 0.5,
-                              color:
-                                  scheme.outlineVariant.withValues(alpha: 0.35),
+                ? SectionStateView(
+                    kind: SectionStateKind.error,
+                    title: _browseError!,
+                    actionLabel: tr('Tentar novamente'),
+                    onAction: _loadDirectory,
+                    padding: const EdgeInsets.all(12),
+                  )
+                : _browseItems.isEmpty
+                ? SectionStateView(
+                    kind: SectionStateKind.empty,
+                    title: tr('Esta pasta está vazia.'),
+                    padding: const EdgeInsets.all(16),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.all(6),
+                    itemCount: _browseItems.length,
+                    separatorBuilder: (_, __) => Divider(
+                      height: 4,
+                      thickness: 0.5,
+                      color: scheme.outlineVariant.withValues(alpha: 0.35),
+                    ),
+                    itemBuilder: (context, index) {
+                      final item = _browseItems[index];
+                      final isSelected =
+                          !item.isDirectory &&
+                          _selectedFile?.relativePath == item.relativePath;
+                      return Material(
+                        color: isSelected
+                            ? scheme.primary.withValues(alpha: 0.15)
+                            : Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: isSelected
+                              ? BorderSide(
+                                  color: scheme.primary.withValues(alpha: 0.45),
+                                )
+                              : BorderSide.none,
+                        ),
+                        child: AccessibleSurface(
+                          key: ValueKey('share-push-item-${item.relativePath}'),
+                          selected: isSelected,
+                          enableInkSplash: true,
+                          alignment: Alignment.centerLeft,
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            if (item.isDirectory) {
+                              _navigateToSubPath(item.relativePath);
+                            } else {
+                              _selectBrowseFile(item);
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 9,
                             ),
-                            itemBuilder: (context, index) {
-                              final item = _browseItems[index];
-                              final isSelected = !item.isDirectory &&
-                                  _selectedFile?.relativePath ==
-                                      item.relativePath;
-                              return Material(
-                                color: isSelected
-                                    ? scheme.primary.withValues(alpha: 0.15)
-                                    : Colors.transparent,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  side: isSelected
-                                      ? BorderSide(
-                                          color: scheme.primary
-                                              .withValues(alpha: 0.45),
-                                        )
-                                      : BorderSide.none,
-                                ),
-                                child: AccessibleSurface(
-                                  key: ValueKey(
-                                    'share-push-item-${item.relativePath}',
+                            child: Row(
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    item.isDirectory
+                                        ? Icons.folder_outlined
+                                        : _iconForFile(item),
+                                    size: 20,
+                                    color: isSelected
+                                        ? scheme.primary
+                                        : scheme.onSurfaceVariant,
                                   ),
-                                  selected: isSelected,
-                                  enableInkSplash: true,
-                                  alignment: Alignment.centerLeft,
-                                  borderRadius: BorderRadius.circular(8),
-                                  onTap: () {
-                                    if (item.isDirectory) {
-                                      _navigateToSubPath(item.relativePath);
-                                    } else {
-                                      _selectBrowseFile(item);
-                                    }
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 9,
-                                    ),
-                                    child: Row(
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text.rich(
+                                    TextSpan(
+                                      text: item.name,
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: scheme.onSurface,
+                                      ),
                                       children: [
-                                        ExcludeSemantics(
-                                          child: Icon(
-                                            item.isDirectory
-                                                ? Icons.folder_outlined
-                                                : _iconForFile(item),
-                                            size: 20,
-                                            color: isSelected
-                                                ? scheme.primary
-                                                : scheme.onSurfaceVariant,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text.rich(
-                                            TextSpan(
-                                              text: item.name,
-                                              style:
-                                                  textTheme.bodyMedium?.copyWith(
-                                                color: scheme.onSurface,
-                                              ),
-                                              children: [
-                                                if (!item.isDirectory &&
-                                                    item.formattedSize
-                                                        .isNotEmpty)
-                                                  TextSpan(
-                                                    text:
-                                                        ' · ${item.formattedSize}',
-                                                    style: textTheme.bodyMedium
-                                                        ?.copyWith(
-                                                      color: scheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                            maxLines: 1,
-                                          ),
-                                        ),
-                                        if (item.isDirectory)
-                                          ExcludeSemantics(
-                                            child: Icon(
-                                              Icons.chevron_right,
-                                              size: 18,
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                          )
-                                        else if (isSelected)
-                                          ExcludeSemantics(
-                                            child: Icon(
-                                              Icons.check,
-                                              size: 18,
-                                              color: scheme.primary,
-                                            ),
+                                        if (!item.isDirectory &&
+                                            item.formattedSize.isNotEmpty)
+                                          TextSpan(
+                                            text: ' · ${item.formattedSize}',
+                                            style: textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
                                           ),
                                       ],
                                     ),
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
                                   ),
                                 ),
-                              );
-                            },
+                                if (item.isDirectory)
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.chevron_right,
+                                      size: 18,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  )
+                                else if (isSelected)
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.check,
+                                      size: 18,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -742,9 +746,7 @@ class _SharePushDialogState extends State<SharePushDialog> {
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
-                style: textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurface,
-                ),
+                style: textTheme.labelMedium?.copyWith(color: scheme.onSurface),
               ),
             ),
             const SizedBox(width: 4),
@@ -756,11 +758,7 @@ class _SharePushDialogState extends State<SharePushDialog> {
               constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
               visualDensity: VisualDensity.compact,
               onPressed: () => setState(() => _selectedFile = null),
-              icon: Icon(
-                Icons.close,
-                size: 16,
-                color: scheme.onSurfaceVariant,
-              ),
+              icon: Icon(Icons.close, size: 16, color: scheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -862,7 +860,8 @@ class _SharePushDialogState extends State<SharePushDialog> {
     StatusTheme status,
     TextTheme textTheme,
   ) {
-    final validSelected = _selectedDeviceId == null ||
+    final validSelected =
+        _selectedDeviceId == null ||
             _pairedDevices.any((d) => d.deviceId == _selectedDeviceId)
         ? _selectedDeviceId
         : null;
@@ -879,8 +878,10 @@ class _SharePushDialogState extends State<SharePushDialog> {
           decoration: InputDecoration(
             filled: true,
             fillColor: scheme.surfaceContainerLow,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 10,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(color: scheme.outlineVariant),
@@ -968,7 +969,9 @@ class _SharePushDialogState extends State<SharePushDialog> {
         ] else if (!_loadingDevices && _pairedDevices.isEmpty) ...[
           const SizedBox(height: 6),
           Text(
-            tr('Nenhum celular pareado ainda. Pareie um celular pelo QR code para enviar links e arquivos.'),
+            tr(
+              'Nenhum celular pareado ainda. Pareie um celular pelo QR code para enviar links e arquivos.',
+            ),
             key: const ValueKey('share-push-no-devices-hint'),
             style: textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
@@ -1005,128 +1008,130 @@ class _SharePushDialogState extends State<SharePushDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-              AccessibleSectionHeader.sheet(
-                title: tr('Enviar para o celular'),
-                headingLevel: 2,
-                leadingSpacing: 12,
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: scheme.primary.withValues(alpha: 0.3),
+                    AccessibleSectionHeader.sheet(
+                      title: tr('Enviar para o celular'),
+                      headingLevel: 2,
+                      leadingSpacing: 12,
+                      leading: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: scheme.primary.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.send_to_mobile,
+                          size: 20,
+                          color: scheme.primary,
+                        ),
+                      ),
+                      titleStyle: textTheme.titleLarge?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  child: Icon(
-                    Icons.send_to_mobile,
-                    size: 20,
-                    color: scheme.primary,
-                  ),
-                ),
-                titleStyle: textTheme.titleLarge?.copyWith(
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w600,
+                    const SizedBox(height: 14),
+                    _buildModeToggle(scheme, textTheme),
+                    const SizedBox(height: 14),
+                    if (_mode == _SharePushMode.url)
+                      TextField(
+                        key: const ValueKey('share-push-url-input'),
+                        controller: _urlController,
+                        decoration: InputDecoration(
+                          labelText: tr('Endereço (http ou https)'),
+                          hintText: 'https://example.com',
+                          filled: true,
+                          fillColor: scheme.surfaceContainerLow,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onSubmitted: (_) => _submit(),
+                      )
+                    else ...[
+                      _buildFileBrowser(scheme, textTheme),
+                      if (_selectedFile != null) ...[
+                        const SizedBox(height: 10),
+                        _buildSelectedFileChip(scheme, textTheme),
+                      ],
+                      const SizedBox(height: 8),
+                      _buildManualPathDisclosure(scheme, textTheme),
+                    ],
+                    const SizedBox(height: 12),
+                    _buildDevicePicker(scheme, status, textTheme),
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 10),
+                      StatusBanner(
+                        tone: StatusBannerTone.error,
+                        icon: Icons.error_outline,
+                        surfaceColor: scheme.surfaceContainer,
+                        liveRegion: true,
+                        announcement: _errorMessage,
+                        child: Text(
+                          _errorMessage!,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ],
+                    if (_successMessage != null) ...[
+                      const SizedBox(height: 10),
+                      StatusBanner(
+                        tone: StatusBannerTone.success,
+                        icon: Icons.check_circle_outline,
+                        surfaceColor: scheme.surfaceContainer,
+                        liveRegion: true,
+                        announcement: _successMessage,
+                        child: Text(
+                          _successMessage!,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Text(
+                      tr(
+                        'Disponível quando aberto localmente neste PC. Arquivos ficam disponíveis por 10 minutos.',
+                      ),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 14),
-              _buildModeToggle(scheme, textTheme),
-              const SizedBox(height: 14),
-              if (_mode == _SharePushMode.url)
-                TextField(
-                  key: const ValueKey('share-push-url-input'),
-                  controller: _urlController,
-                  decoration: InputDecoration(
-                    labelText: tr('Endereço (http ou https)'),
-                    hintText: 'https://example.com',
-                    filled: true,
-                    fillColor: scheme.surfaceContainerLow,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _submitting
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: Text(tr('Fechar')),
                   ),
-                  onSubmitted: (_) => _submit(),
-                )
-              else ...[
-                _buildFileBrowser(scheme, textTheme),
-                if (_selectedFile != null) ...[
-                  const SizedBox(height: 10),
-                  _buildSelectedFileChip(scheme, textTheme),
-                ],
-                const SizedBox(height: 8),
-                _buildManualPathDisclosure(scheme, textTheme),
-              ],
-              const SizedBox(height: 12),
-              _buildDevicePicker(scheme, status, textTheme),
-              if (_errorMessage != null) ...[
-                const SizedBox(height: 10),
-                StatusBanner(
-                  tone: StatusBannerTone.error,
-                  icon: Icons.error_outline,
-                  surfaceColor: scheme.surfaceContainer,
-                  liveRegion: true,
-                  announcement: _errorMessage,
-                  child: Text(
-                    _errorMessage!,
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
-              ],
-              if (_successMessage != null) ...[
-                const SizedBox(height: 10),
-                StatusBanner(
-                  tone: StatusBannerTone.success,
-                  icon: Icons.check_circle_outline,
-                  surfaceColor: scheme.surfaceContainer,
-                  liveRegion: true,
-                  announcement: _successMessage,
-                  child: Text(
-                    _successMessage!,
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
-              ],
-                  const SizedBox(height: 12),
-                  Text(
-                    tr('Disponível quando aberto localmente neste PC. Arquivos ficam disponíveis por 10 minutos.'),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  const SizedBox(width: 10),
+                  FilledButton.icon(
+                    key: const ValueKey('share-push-submit-button'),
+                    onPressed: _submitting ? null : _submit,
+                    icon: _submitting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send, size: 18),
+                    label: Text(tr('Enviar agora')),
                   ),
                 ],
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: _submitting
-                      ? null
-                      : () => Navigator.of(context).pop(),
-                  child: Text(tr('Fechar')),
-                ),
-                const SizedBox(width: 10),
-                FilledButton.icon(
-                  key: const ValueKey('share-push-submit-button'),
-                  onPressed: _submitting ? null : _submit,
-                  icon: _submitting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send, size: 18),
-                  label: Text(tr('Enviar agora')),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }

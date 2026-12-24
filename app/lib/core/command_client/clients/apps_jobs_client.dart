@@ -1,4 +1,5 @@
 import '../command_http_transport.dart';
+import '../models/action_schema_models.dart';
 import '../models/app_catalog_models.dart';
 
 class AppsJobsClient {
@@ -14,6 +15,26 @@ class AppsJobsClient {
         .toList();
   }
 
+  /// Lista aplicativos em execução com janela aberta no PC (`GET /api/system/apps`).
+  Future<List<FieldOption>> getSystemApps() async {
+    final response = await _transport.dio.get('/api/system/apps');
+    final data = response.data;
+    return (data is List ? data : const [])
+        .map(FieldOption.fromJson)
+        .where((o) => o.value.isNotEmpty)
+        .toList();
+  }
+
+  /// Atualiza o catálogo de aplicativos instalados no PC (`POST /api/installed-apps/refresh`).
+  Future<List<FieldOption>> refreshInstalledApps() async {
+    final response = await _transport.dio.post('/api/installed-apps/refresh');
+    final data = response.data;
+    return (data is List ? data : const [])
+        .map(FieldOption.fromJson)
+        .where((o) => o.value.isNotEmpty)
+        .toList();
+  }
+
   /// Inicia um aplicativo autorizado no PC com proteção contra repetição.
   Future<CommandJob> launchApp(
     String appId, {
@@ -22,10 +43,7 @@ class AppsJobsClient {
   }) async {
     final response = await _transport.dio.post(
       '/api/apps/$appId/launch',
-      data: {
-        'requestId': requestId,
-        'deviceId': deviceId,
-      },
+      data: {'requestId': requestId, 'deviceId': deviceId},
     );
     return CommandJob.fromJson(response.data as Map<String, dynamic>);
   }
@@ -70,9 +88,7 @@ class AppsJobsClient {
   Future<void> clearJobs({String? deviceId}) async {
     await _transport.dio.delete(
       '/api/jobs',
-      queryParameters: {
-        if (deviceId != null) 'deviceId': deviceId,
-      },
+      queryParameters: {if (deviceId != null) 'deviceId': deviceId},
     );
   }
 }

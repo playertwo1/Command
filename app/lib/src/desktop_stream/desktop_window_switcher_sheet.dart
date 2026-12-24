@@ -84,14 +84,15 @@ class _DesktopWindowSwitcherSheetState
 
       final successMsg = switch (action) {
         'focus' => tr('Janela "{title}" focada.', {'title': window.title}),
-        'minimize' =>
-          tr('Janela "{title}" minimizada.', {'title': window.title}),
-        'maximize' =>
-          tr('Janela "{title}" maximizada.', {'title': window.title}),
-        'close' => tr(
-            'Comando para fechar "{title}" enviado.',
-            {'title': window.title},
-          ),
+        'minimize' => tr('Janela "{title}" minimizada.', {
+          'title': window.title,
+        }),
+        'maximize' => tr('Janela "{title}" maximizada.', {
+          'title': window.title,
+        }),
+        'close' => tr('Comando para fechar "{title}" enviado.', {
+          'title': window.title,
+        }),
         _ => '',
       };
       if (successMsg.isNotEmpty) {
@@ -124,10 +125,9 @@ class _DesktopWindowSwitcherSheetState
       builder: (dialogContext) => AlertDialog(
         title: Text(tr('Confirmar fechamento de janela')),
         content: Text(
-          tr(
-            'Deseja enviar o comando para fechar "{title}"?',
-            {'title': window.title},
-          ),
+          tr('Deseja enviar o comando para fechar "{title}"?', {
+            'title': window.title,
+          }),
         ),
         actions: [
           TextButton(
@@ -234,7 +234,9 @@ class _DesktopWindowSwitcherSheetState
                       children: [
                         Text(
                           _errorMessage != null
-                              ? tr('Não foi possível carregar as janelas abertas.')
+                              ? tr(
+                                  'Não foi possível carregar as janelas abertas.',
+                                )
                               : tr('Nenhuma janela aberta encontrada.'),
                           style: TextStyle(color: cmd.muted, fontSize: 13),
                         ),
@@ -276,8 +278,8 @@ class _DesktopWindowSwitcherSheetState
                                 onTap: _isBusy
                                     ? null
                                     : () => unawaited(
-                                          _performAction(window, 'focus'),
-                                        ),
+                                        _performAction(window, 'focus'),
+                                      ),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
@@ -343,8 +345,8 @@ class _DesktopWindowSwitcherSheetState
                               onPressed: _isBusy
                                   ? null
                                   : () => unawaited(
-                                        _performAction(window, 'minimize'),
-                                      ),
+                                      _performAction(window, 'minimize'),
+                                    ),
                             ),
                             AccessibleIconButton(
                               key: ValueKey('window_maximize_${window.handle}'),
@@ -353,8 +355,8 @@ class _DesktopWindowSwitcherSheetState
                               onPressed: _isBusy
                                   ? null
                                   : () => unawaited(
-                                        _performAction(window, 'maximize'),
-                                      ),
+                                      _performAction(window, 'maximize'),
+                                    ),
                             ),
                             AccessibleIconButton(
                               key: ValueKey('window_close_${window.handle}'),

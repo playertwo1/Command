@@ -37,9 +37,7 @@ class WakeConfigSummaryCard extends StatelessWidget {
       key: const ValueKey('wol-config-summary'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: configured
-            ? cmd.elevated
-            : error.withValues(alpha: 0.1),
+        color: configured ? cmd.elevated : error.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: configured
@@ -249,6 +247,7 @@ class WakeStatusBanner extends StatelessWidget {
                   : null,
               backgroundColor: cmd.border,
               valueColor: AlwaysStoppedAnimation<Color>(color),
+              semanticsLabel: tr('Carregando...'),
             ),
           ],
           if (steps.isNotEmpty) ...[
@@ -267,11 +266,7 @@ class WakeStatusBanner extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   '• $step',
-                  style: TextStyle(
-                    color: cmd.muted,
-                    fontSize: 12,
-                    height: 1.3,
-                  ),
+                  style: TextStyle(color: cmd.muted, fontSize: 12, height: 1.3),
                 ),
               ),
           ],

@@ -41,9 +41,7 @@ class CallAudioClient {
       }
       final data = e.response?.data;
       if (data is Map) {
-        return CallStateEventResult.fromJson(
-          Map<String, dynamic>.from(data),
-        );
+        return CallStateEventResult.fromJson(Map<String, dynamic>.from(data));
       }
       rethrow;
     }

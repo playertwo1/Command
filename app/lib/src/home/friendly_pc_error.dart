@@ -63,7 +63,9 @@ String friendlyPcError(Object e) {
     if (data is Map && data['error'] != null) return data['error'].toString();
     return tr('O PC recusou o pedido (HTTP {status}).', {'status': '$status'});
   }
-  if (e is SocketException || e is TimeoutException || e is http.ClientException) {
+  if (e is SocketException ||
+      e is TimeoutException ||
+      e is http.ClientException) {
     return tr(
       'O PC não respondeu. Confira se o Command está aberto nele e se os dois estão na mesma rede.',
     );
@@ -86,9 +88,7 @@ String friendlyScreenshotError(Object e) {
       );
     }
     if (status == 503 || code == 'NOT_INTERACTIVE') {
-      return tr(
-        'Sessão do Windows não interativa ou monitor indisponível.',
-      );
+      return tr('Sessão do Windows não interativa ou monitor indisponível.');
     }
     if (data is Map && data['error'] != null) {
       return data['error'].toString();
@@ -100,9 +100,7 @@ String friendlyScreenshotError(Object e) {
       'Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.',
     );
   } else if (raw.contains('503') || raw.contains('NOT_INTERACTIVE')) {
-    return tr(
-      'Sessão do Windows não interativa ou monitor indisponível.',
-    );
+    return tr('Sessão do Windows não interativa ou monitor indisponível.');
   }
   return friendlyPcError(e);
 }

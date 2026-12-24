@@ -18,4 +18,3 @@ String formatControlCertificateCheckCode(String sha256Pin) {
 /// Normalizes a user-entered certificate check code by stripping whitespace and hyphens.
 String normalizeControlCertificateCheckCode(String raw) =>
     raw.replaceAll(RegExp(r'[\s-]+'), '').trim().toUpperCase();
-

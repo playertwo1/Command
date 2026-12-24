@@ -16,12 +16,15 @@ class RoutinesClient {
 
   /// Salva ou atualiza uma rotina customizada no PC (Onda v0.5 - M2).
   Future<RoutineDefinitionData> saveRoutine(
-      RoutineDefinitionData routine) async {
+    RoutineDefinitionData routine,
+  ) async {
     final response = await _transport.dio.post(
       '/api/routines',
       data: routine.toJson(),
     );
-    return RoutineDefinitionData.fromJson(response.data as Map<String, dynamic>);
+    return RoutineDefinitionData.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
   /// Remove uma rotina customizada do PC (Onda v0.5 - M2).
@@ -41,6 +44,7 @@ class RoutinesClient {
       options: _transport.deviceOptions(deviceId),
     );
     return RoutineExecutionResult.fromJson(
-        response.data as Map<String, dynamic>);
+      response.data as Map<String, dynamic>,
+    );
   }
 }
