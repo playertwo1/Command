@@ -34,6 +34,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     required this.onSelectDisplay,
     required this.onSelectPreset,
     required this.onTogglePlayback,
+    this.onToggleAudio,
   });
 
   final DesktopStreamController controller;
@@ -50,6 +51,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final ValueChanged<DisplayInfo> onSelectDisplay;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onTogglePlayback;
+  final ValueChanged<bool>? onToggleAudio;
 
   @override
   Widget build(BuildContext context) {
@@ -243,6 +245,67 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                     },
                   ),
 
+                  // Alternador de áudio do PC (visível apenas no Android durante transmissão)
+                  ValueListenableBuilder<DesktopStreamControlState>(
+                    valueListenable: controller.controlStateListenable,
+                    builder: (context, state, _) {
+                      if (!controller.supportsPcAudio ||
+                          !state.isPlaying ||
+                          onToggleAudio == null) {
+                        return const SizedBox.shrink();
+                      }
+                      final isPlaying =
+                          state.audioState == PcAudioPlaybackState.playing;
+                      final isConnecting =
+                          state.audioState == PcAudioPlaybackState.connecting;
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: isPlaying
+                                ? primary.withValues(alpha: 0.3)
+                                : colors.scrim,
+                            child: AccessibleIconButton(
+                              key: const ValueKey(
+                                'desktop_fullscreen_audio_toggle_button',
+                              ),
+                              toggled: isPlaying,
+                              icon: isConnecting
+                                  ? SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: primary,
+                                        semanticsLabel: tr(
+                                          'Conectando áudio do PC...',
+                                        ),
+                                      ),
+                                    )
+                                  : Icon(
+                                      isPlaying
+                                          ? Icons.volume_up
+                                          : Icons.volume_off,
+                                      color: isPlaying
+                                          ? primary
+                                          : colors.onScrimMuted,
+                                      size: 20,
+                                    ),
+                              tooltip: isConnecting
+                                  ? tr('Conectando áudio do PC...')
+                                  : isPlaying
+                                      ? tr('Silenciar áudio do PC')
+                                      : tr('Ouvir áudio do PC'),
+                              onPressed: () =>
+                                  onToggleAudio!(!(isPlaying || isConnecting)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      );
+                    },
+                  ),
+
                   // Menu de qualidade
                   ValueListenableBuilder<DesktopStreamControlState>(
                     valueListenable: controller.controlStateListenable,
@@ -317,10 +380,16 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
     super.key,
     required this.message,
     required this.isError,
+    this.icon = Icons.lock_outline,
+    this.actionLabel,
+    this.onAction,
   });
 
   final String message;
   final bool isError;
+  final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -350,7 +419,7 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                Icons.lock_outline,
+                icon,
                 size: 18,
                 color: bannerColor,
               ),
@@ -365,6 +434,28 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
                   ),
                 ),
               ),
+              if (actionLabel != null && onAction != null) ...[
+                const SizedBox(width: 8),
+                TextButton(
+                  key: const ValueKey('desktop_fullscreen_banner_action_button'),
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    foregroundColor: bannerColor,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                  ),
+                  child: Text(
+                    actionLabel!,
+                    style: TextStyle(
+                      color: bannerColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

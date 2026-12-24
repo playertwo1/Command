@@ -18,6 +18,7 @@ import okio.ByteString
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Reprodutor Android de baixa latência para o áudio do PC transmitido via WebSocket
@@ -36,6 +37,7 @@ class PcAudioPlayerPlugin(
     private val channel = MethodChannel(messenger, CHANNEL)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val playing = AtomicBoolean(false)
+    private val sessionGeneration = AtomicLong(0)
     private val queue = ArrayBlockingQueue<ByteArray>(MAX_QUEUED_FRAMES)
 
     @Volatile
@@ -86,6 +88,7 @@ class PcAudioPlayerPlugin(
         certificatePin: String?,
     ) {
         stopStream()
+        val generation = sessionGeneration.incrementAndGet()
         playing.set(true)
         queue.clear()
 
@@ -136,8 +139,17 @@ class PcAudioPlayerPlugin(
         thread.start()
 
         webSocket = okHttp.newWebSocket(requestBuilder.build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (!playing.get() || sessionGeneration.get() != generation) return
+                mainHandler.post {
+                    if (playing.get() && sessionGeneration.get() == generation) {
+                        channel.invokeMethod("onAudioConnected", null)
+                    }
+                }
+            }
+
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                if (!playing.get()) return
+                if (!playing.get() || sessionGeneration.get() != generation) return
                 val pcm = bytes.toByteArray()
                 if (pcm.isEmpty()) return
                 // Drop oldest frame if queue is full to keep latency < 40ms.
@@ -147,13 +159,19 @@ class PcAudioPlayerPlugin(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (!playing.get() || sessionGeneration.get() != generation) return
                 val code = response?.code
+                val errorCode = when (code) {
+                    409 -> "STREAM_BUSY"
+                    503 -> "AUDIO_STREAM_UNAVAILABLE"
+                    else -> "AUDIO_STREAM_ERROR"
+                }
                 stopStream()
                 mainHandler.post {
                     channel.invokeMethod(
                         "onAudioError",
                         mapOf(
-                            "code" to (if (code == 409) "STREAM_BUSY" else "AUDIO_STREAM_ERROR"),
+                            "code" to errorCode,
                             "message" to (t.message ?: "Audio stream failed"),
                         ),
                     )
@@ -161,7 +179,7 @@ class PcAudioPlayerPlugin(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (playing.get()) {
+                if (playing.get() && sessionGeneration.get() == generation) {
                     stopStream()
                     mainHandler.post {
                         channel.invokeMethod("onAudioClosed", null)
@@ -200,6 +218,7 @@ class PcAudioPlayerPlugin(
     }
 
     fun stopStream() {
+        sessionGeneration.incrementAndGet()
         playing.set(false)
         queue.clear()
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:command/core/command_client/models/display_models.dart';
 import 'package:command/core/command_client/pinned_tls_client.dart';
+import 'package:command/core/i18n/i18n.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,13 @@ enum StreamQualityPreset {
   });
 }
 
+enum PcAudioPlaybackState {
+  idle,
+  connecting,
+  playing,
+  error,
+}
+
 @immutable
 class DesktopStreamControlState {
   const DesktopStreamControlState({
@@ -38,6 +46,8 @@ class DesktopStreamControlState {
     required this.displays,
     required this.hasFrame,
     this.audioEnabled = false,
+    this.audioState = PcAudioPlaybackState.idle,
+    this.audioErrorMessage,
   });
 
   final bool isPlaying;
@@ -47,6 +57,8 @@ class DesktopStreamControlState {
   final List<DisplayInfo> displays;
   final bool hasFrame;
   final bool audioEnabled;
+  final PcAudioPlaybackState audioState;
+  final String? audioErrorMessage;
 
   @override
   bool operator ==(Object other) {
@@ -58,6 +70,8 @@ class DesktopStreamControlState {
         other.displayId == displayId &&
         other.hasFrame == hasFrame &&
         other.audioEnabled == audioEnabled &&
+        other.audioState == audioState &&
+        other.audioErrorMessage == audioErrorMessage &&
         listEquals(other.displays, displays);
   }
 
@@ -69,6 +83,8 @@ class DesktopStreamControlState {
     displayId,
     hasFrame,
     audioEnabled,
+    audioState,
+    audioErrorMessage,
     Object.hashAll(displays),
   );
 }
@@ -114,7 +130,9 @@ class DesktopStreamController extends ChangeNotifier {
            displays: const [],
            hasFrame: false,
          ),
-       );
+       ) {
+    _registerAudioChannelHandler();
+  }
 
   final bool decodePreview;
   final Future<ui.Image> Function(Uint8List bytes)? _frameDecoderForTesting;
@@ -165,11 +183,13 @@ class DesktopStreamController extends ChangeNotifier {
   }
 
   static const _audioChannel = MethodChannel('command/pc_audio_stream');
+  static DesktopStreamController? _activeAudioController;
 
   http.Client? _httpClient;
   StreamSubscription<List<int>>? _subscription;
   bool _isPlaying = false;
-  bool _audioEnabled = false;
+  PcAudioPlaybackState _audioState = PcAudioPlaybackState.idle;
+  String? _audioErrorMessage;
   String? _lastBaseUrl;
   String? _lastApiKey;
   String? _lastBearerToken;
@@ -182,8 +202,12 @@ class DesktopStreamController extends ChangeNotifier {
   String? _displayId;
   List<DisplayInfo> _displays = const [];
 
+  bool get supportsPcAudio =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   bool get isPlaying => _isPlaying;
-  bool get audioEnabled => _audioEnabled;
+  bool get audioEnabled => _audioState == PcAudioPlaybackState.playing;
+  PcAudioPlaybackState get audioState => _audioState;
+  String? get audioErrorMessage => _audioErrorMessage;
   Uint8List? get latestFrame => _latestFrame;
   String? get errorMessage => _errorMessage;
   int get fps => _fps;
@@ -191,6 +215,69 @@ class DesktopStreamController extends ChangeNotifier {
   double get aspectRatio => _aspectRatio;
   String? get displayId => _displayId;
   List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
+
+  void _registerAudioChannelHandler() {
+    if (_isDisposed) return;
+    try {
+      _audioChannel.setMethodCallHandler(_handleAudioMethodCall);
+      _activeAudioController = this;
+    } catch (_) {
+      // Ignored when ServicesBinding is not initialized (e.g. pure unit tests).
+    }
+  }
+
+  Future<dynamic> _handleAudioMethodCall(MethodCall call) async {
+    if (_isDisposed) return;
+    switch (call.method) {
+      case 'onAudioConnected':
+        if (_audioState == PcAudioPlaybackState.connecting ||
+            _audioState == PcAudioPlaybackState.playing) {
+          _audioState = PcAudioPlaybackState.playing;
+          _audioErrorMessage = null;
+          notifyListeners();
+        }
+      case 'onAudioError':
+        String? code;
+        final args = call.arguments;
+        if (args is Map) {
+          code = args['code']?.toString();
+        }
+        _audioState = PcAudioPlaybackState.error;
+        _audioErrorMessage = _localizedAudioErrorForCode(code);
+        notifyListeners();
+      case 'onAudioClosed':
+        if (_audioState == PcAudioPlaybackState.connecting ||
+            _audioState == PcAudioPlaybackState.playing) {
+          _audioState = PcAudioPlaybackState.idle;
+          _audioErrorMessage = tr('A conexão de áudio do PC foi encerrada.');
+          notifyListeners();
+        }
+    }
+  }
+
+  static String _localizedAudioErrorForCode(String? code) {
+    switch (code) {
+      case 'STREAM_BUSY':
+        return tr('Áudio do PC ocupado por outro dispositivo.');
+      case 'AUDIO_STREAM_UNAVAILABLE':
+        return tr('Serviço de áudio do PC indisponível no momento.');
+      default:
+        return tr('Não foi possível reproduzir o áudio do PC.');
+    }
+  }
+
+  void clearAudioError() {
+    if (_isDisposed) return;
+    if (_audioErrorMessage == null &&
+        _audioState != PcAudioPlaybackState.error) {
+      return;
+    }
+    _audioErrorMessage = null;
+    if (_audioState == PcAudioPlaybackState.error) {
+      _audioState = PcAudioPlaybackState.idle;
+    }
+    notifyListeners();
+  }
 
   DisplayInfo? get activeDisplay =>
       DisplayInfo.resolveActive(_displays, _displayId);
@@ -236,19 +323,30 @@ class DesktopStreamController extends ChangeNotifier {
     if (_isDisposed) return;
     final effectiveBaseUrl = baseUrl ?? _lastBaseUrl;
     if (!enabled) {
-      _audioEnabled = false;
-      notifyListeners();
-      await _stopAudioNative();
+      final wasActive = _audioState == PcAudioPlaybackState.connecting ||
+          _audioState == PcAudioPlaybackState.playing;
+      final hadError = _audioErrorMessage != null ||
+          _audioState == PcAudioPlaybackState.error;
+      _audioState = PcAudioPlaybackState.idle;
+      _audioErrorMessage = null;
+      if (wasActive || hadError) {
+        notifyListeners();
+      }
+      if (wasActive && supportsPcAudio) {
+        await _stopAudioNative();
+      }
+      return;
+    }
+    if (!supportsPcAudio) {
       return;
     }
     if (effectiveBaseUrl == null || effectiveBaseUrl.isEmpty) {
       return;
     }
-    _audioEnabled = true;
+    _registerAudioChannelHandler();
+    _audioState = PcAudioPlaybackState.connecting;
+    _audioErrorMessage = null;
     notifyListeners();
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return;
-    }
     try {
       await _audioChannel.invokeMethod('start', {
         'url': buildAudioWebSocketUrl(effectiveBaseUrl),
@@ -257,16 +355,25 @@ class DesktopStreamController extends ChangeNotifier {
         'certificatePin': certificatePin ?? _lastCertificatePin,
       });
     } on MissingPluginException {
-      // Ignored in tests / non-Android runtimes.
-    } catch (e) {
-      _audioEnabled = false;
-      _errorMessage = friendlyPcError(e);
+      if (_isDisposed) return;
+      _audioState = PcAudioPlaybackState.error;
+      _audioErrorMessage = tr('Serviço de áudio do PC indisponível no momento.');
+      notifyListeners();
+    } on PlatformException catch (e) {
+      if (_isDisposed) return;
+      _audioState = PcAudioPlaybackState.error;
+      _audioErrorMessage = _localizedAudioErrorForCode(e.code);
+      notifyListeners();
+    } catch (_) {
+      if (_isDisposed) return;
+      _audioState = PcAudioPlaybackState.error;
+      _audioErrorMessage = tr('Não foi possível reproduzir o áudio do PC.');
       notifyListeners();
     }
   }
 
   Future<void> _stopAudioNative() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!supportsPcAudio) return;
     try {
       await _audioChannel.invokeMethod('stop');
     } on MissingPluginException {
@@ -282,6 +389,8 @@ class DesktopStreamController extends ChangeNotifier {
     int? fps,
     String? error,
     double? aspectRatio,
+    PcAudioPlaybackState? audioState,
+    String? audioErrorMessage,
   }) {
     if (isPlaying != null) _isPlaying = isPlaying;
     if (frame != null) {
@@ -300,6 +409,8 @@ class DesktopStreamController extends ChangeNotifier {
     if (fps != null) _fps = fps;
     if (error != null) _errorMessage = error;
     if (aspectRatio != null) _aspectRatio = aspectRatio;
+    if (audioState != null) _audioState = audioState;
+    if (audioErrorMessage != null) _audioErrorMessage = audioErrorMessage;
     _publishFrame(
       previewImage: _previewImage,
       rawBytes: _previewImage == null ? _latestFrame : null,
@@ -508,7 +619,9 @@ class DesktopStreamController extends ChangeNotifier {
       displayId: _displayId,
       displays: List<DisplayInfo>.unmodifiable(_displays),
       hasFrame: _frameNotifier.value.hasFrame,
-      audioEnabled: _audioEnabled,
+      audioEnabled: audioEnabled,
+      audioState: _audioState,
+      audioErrorMessage: _audioErrorMessage,
     );
   }
 
@@ -525,8 +638,10 @@ class DesktopStreamController extends ChangeNotifier {
   Future<void> stop() async {
     _generation++;
     _isPlaying = false;
-    final wasAudioEnabled = _audioEnabled;
-    _audioEnabled = false;
+    final wasAudioActive = _audioState == PcAudioPlaybackState.connecting ||
+        _audioState == PcAudioPlaybackState.playing;
+    _audioState = PcAudioPlaybackState.idle;
+    _audioErrorMessage = null;
     _latestFrame = null;
     _lastRenderedImage = null;
     _fps = 0;
@@ -543,7 +658,7 @@ class DesktopStreamController extends ChangeNotifier {
     _httpClient = null;
     final cancelling = subscription?.cancel();
     client?.close();
-    if (wasAudioEnabled) {
+    if (wasAudioActive) {
       unawaited(_stopAudioNative());
     }
     notifyListeners();
@@ -553,6 +668,12 @@ class DesktopStreamController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    if (identical(_activeAudioController, this)) {
+      _activeAudioController = null;
+      try {
+        _audioChannel.setMethodCallHandler(null);
+      } catch (_) {}
+    }
     unawaited(stop());
     _previewImageNotifier.dispose();
     _frameNotifier.dispose();
