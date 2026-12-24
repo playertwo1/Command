@@ -545,6 +545,16 @@ namespace Command.Lib
             ["Script encerrou com código {code}."] = "Script exited with code {code}.",
             ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
             ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
+
+            // ---- Compartilhamento de perfis ----
+            ["Perfil inválido."] = "Invalid profile.",
+            ["Perfil não encontrado."] = "Profile not found.",
+            ["Código de compartilhamento inválido."] = "Invalid share code.",
+            ["Informe um código de perfil compartilhado."] = "Enter a shared profile code.",
+            ["O código do perfil é grande demais para importar."] = "The profile code is too large to import.",
+            ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Invalid format. The profile code must start with CMD1:.",
+            ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "The profile code is incomplete or corrupted. Copy or scan it again.",
+            ["O perfil compartilhado excede o limite máximo suportado."] = "The shared profile exceeds the maximum supported size.",
         };
     }
 }

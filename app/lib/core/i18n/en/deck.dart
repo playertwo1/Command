@@ -437,4 +437,12 @@ const Map<String, String> enDeck = {
   'Condição (opcional)': 'Condition (optional)',
   'Nome da cena': 'Scene name',
   'Inverter condição (NÃO)': 'Negate condition (NOT)',
+
+  // Compartilhamento de perfis (QR, limites, retry)
+  'Este perfil excede o limite do QR code. Use "Copiar código" para compartilhar.':
+      'This profile exceeds the QR code limit. Use "Copy code" to share.',
+  'Escanear QR': 'Scan QR',
+  'Importar perfil — aponte para o QR': 'Import profile — point at the QR',
+  'Aponte a câmera para o QR code do perfil compartilhado':
+      'Point the camera at the shared profile QR code',
 };

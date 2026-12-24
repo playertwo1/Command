@@ -163,6 +163,17 @@ namespace Command.Lib
             ["Documento"] = "Documento",
             ["Remover a pasta de destino \"{name}\"?"] = "¿Eliminar la carpeta de destino \"{name}\"?",
             ["cópia"] = "copia",
+
+            // ---- Compartilhamento de perfis ----
+            ["Perfil inválido."] = "Perfil no válido.",
+            ["Perfil não encontrado."] = "Perfil no encontrado.",
+            ["Código de compartilhamento inválido."] = "Código de uso compartido no válido.",
+            ["Dispositivos de visualização não podem editar o Deck."] = "Los dispositivos de solo lectura no pueden editar el Deck.",
+            ["Informe um código de perfil compartilhado."] = "Ingresa un código de perfil compartido.",
+            ["O código do perfil é grande demais para importar."] = "El código del perfil es demasiado grande para importar.",
+            ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Formato no válido. El código del perfil debe comenzar con CMD1:.",
+            ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "El código del perfil está incompleto o dañado. Cópialo o escanéalo de nuevo.",
+            ["O perfil compartilhado excede o limite máximo suportado."] = "El perfil compartido supera el tamaño máximo admitido.",
         };
     }
 }

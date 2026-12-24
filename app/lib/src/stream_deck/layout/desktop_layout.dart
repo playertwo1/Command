@@ -199,7 +199,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                             SnackBar(content: Text(tr('Perfil importado.'))),
                           );
                         },
-                        icon: const Icon(Icons.qr_code_scanner, size: 18),
+                        icon: const Icon(Icons.download_outlined, size: 18),
                         label: Text(tr('Importar por código')),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(double.infinity, 38),

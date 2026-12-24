@@ -273,6 +273,47 @@ namespace Command.Tests
             Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("INVALID:abc"));
         }
 
+        [Fact]
+        public void ProfileShareService_ReturnsPlainLanguageLocalizedErrors()
+        {
+            var svc = new ProfileShareService();
+            var prevEnglish = L.English;
+            var prevUiCulture = System.Globalization.CultureInfo.CurrentUICulture;
+            try
+            {
+                // Portuguese (default)
+                L.English = false;
+                var emptyPt = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("   "));
+                var prefixPt = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("BAD:123"));
+                var corruptPt = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("CMD1:a"));
+                foreach (var msg in new[] { emptyPt.Message, prefixPt.Message, corruptPt.Message })
+                {
+                    Assert.DoesNotContain("Base64", msg, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("JSON", msg, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("descomprimir", msg, StringComparison.OrdinalIgnoreCase);
+                }
+
+                // English
+                L.English = true;
+                var emptyEn = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview(""));
+                var prefixEn = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("BAD:123"));
+                var corruptEn = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("CMD1:!!!"));
+                Assert.Contains("shared profile code", emptyEn.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("CMD1:", prefixEn.Message, StringComparison.Ordinal);
+                Assert.Contains("corrupted", corruptEn.Message, StringComparison.OrdinalIgnoreCase);
+
+                // Spanish UI lookup
+                System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("es");
+                Assert.Contains("CMD1:", L.Ui("Formato inválido. O código de perfil deve começar com CMD1:."), StringComparison.Ordinal);
+                Assert.Contains("dañado", L.Ui("O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."), StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                L.English = prevEnglish;
+                System.Globalization.CultureInfo.CurrentUICulture = prevUiCulture;
+            }
+        }
+
         // ============================================================
         // Workstream D2: ScriptProvider Guardrails & Arg Splitting
         // ============================================================
