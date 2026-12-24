@@ -37,6 +37,7 @@ class CommandClient {
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
   late final CallAudioClient callAudio = CallAudioClient(transport);
+  late final TriggersClient triggers = TriggersClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -361,4 +362,11 @@ class CommandClient {
       callAudio.resumeCallAudio();
   Future<CallStateEventResult> dismissCallAudio() =>
       callAudio.dismissCallAudio();
+
+  // ---- Deck Triggers ----
+  Future<List<DeckTriggerData>> getTriggers() => triggers.getTriggers();
+  Future<DeckTriggerData> saveTrigger(DeckTriggerData trigger) =>
+      triggers.saveTrigger(trigger);
+  Future<void> deleteTrigger(String id) => triggers.deleteTrigger(id);
+  Future<TriggerTestResult> testTrigger(String id) => triggers.testTrigger(id);
 }

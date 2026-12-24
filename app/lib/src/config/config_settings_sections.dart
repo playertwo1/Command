@@ -5,6 +5,7 @@ import 'package:command/src/config/call_audio_settings_page.dart';
 import 'package:command/src/config/health_alert_settings_page.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/src/config/notification_mirroring_settings_page.dart';
+import 'package:command/src/config/triggers_page.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
@@ -114,6 +115,19 @@ class ConfigSettingsSections extends StatelessWidget {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const IntegrationsPage()),
+          ),
+        ),
+        ListTile(
+          key: const Key('config_triggers_tile'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.bolt_outlined),
+          title: Text(tr('Gatilhos do Deck')),
+          subtitle: Text(
+            tr('Executar botões salvos automaticamente em eventos e horários'),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => TriggersPage(client: client)),
           ),
         ),
         ListTile(

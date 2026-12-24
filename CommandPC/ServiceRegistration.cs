@@ -96,6 +96,7 @@ namespace Command
             services.AddHostedSingleton<TimerService>();
             services.AddHostedSingleton<InfoService>();
             services.AddHostedSingleton<ForegroundWatcher>();
+            services.AddHostedSingleton<TriggerService>();
             return services;
         }
 

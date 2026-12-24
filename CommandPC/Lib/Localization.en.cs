@@ -545,6 +545,16 @@ namespace Command.Lib
             ["Script encerrou com código {code}."] = "Script exited with code {code}.",
             ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
             ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
+            ["Gatilho inválido."] = "Invalid trigger.",
+            ["ID de gatilho inválido."] = "Invalid trigger ID.",
+            ["Gatilho não encontrado."] = "Trigger not found.",
+            ["Tipo de evento de gatilho inválido."] = "Invalid trigger event type.",
+            ["Selecione um perfil e um botão salvos para o gatilho."] = "Select a saved profile and button for the trigger.",
+            ["Informe o nome do processo para gatilhos de aplicativo."] = "Enter a process name for application triggers.",
+            ["Informe um horário válido no formato HH:mm."] = "Enter a valid time in HH:mm format.",
+            ["Dias da semana inválidos no agendamento."] = "Invalid weekdays in schedule.",
+            ["Botão alvo não encontrado no perfil configurado."] = "Target button not found in the configured profile.",
+            ["O botão selecionado não possui ação configurada para este gesto."] = "The selected button has no action configured for this gesture.",
         };
     }
 }
