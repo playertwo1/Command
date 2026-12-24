@@ -124,6 +124,10 @@ class DesktopLiveStreamViewer extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             _LiveStreamCardErrorBanner(controller: controller),
+            _LiveStreamAudioErrorStrip(
+              controller: controller,
+              onRetry: () => _handleToggleAudio(true),
+            ),
             _LiveStreamCardPreview(
               controller: controller,
               onOpenFullscreen: () => _openFullscreen(context),
@@ -273,17 +277,34 @@ class _LiveStreamCardHeader extends StatelessWidget {
             ValueListenableBuilder<DesktopStreamControlState>(
               valueListenable: controller.controlStateListenable,
               builder: (context, state, _) {
-                if (!state.isPlaying) return const SizedBox.shrink();
-                final enabled = state.audioEnabled;
+                if (!state.isPlaying || !controller.isAudioSupported) {
+                  return const SizedBox.shrink();
+                }
+                final isConnecting =
+                    state.audioState == PcAudioStreamState.connecting;
+                final enabled =
+                    state.audioEnabled ||
+                    state.audioState == PcAudioStreamState.playing;
                 return AccessibleIconButton(
                   key: const Key('live-stream-audio-toggle'),
                   toggled: enabled,
-                  icon: Icon(
-                    enabled ? Icons.volume_up : Icons.volume_off,
-                    size: 20,
-                    color: enabled ? primary : null,
-                  ),
-                  tooltip: enabled
+                  icon: isConnecting
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: tr('Conectando ao áudio do PC...'),
+                          ),
+                        )
+                      : Icon(
+                          enabled ? Icons.volume_up : Icons.volume_off,
+                          size: 20,
+                          color: enabled ? primary : null,
+                        ),
+                  tooltip: isConnecting
+                      ? tr('Conectando ao áudio do PC...')
+                      : enabled
                       ? tr('Silenciar áudio do PC')
                       : tr('Ouvir áudio do PC'),
                   onPressed: () => onToggleAudio(!enabled),
@@ -387,6 +408,83 @@ class _LiveStreamCardErrorBanner extends StatelessWidget {
                           fontWeight: FontWeight.w500,
                         ),
                       ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _LiveStreamAudioErrorStrip extends StatelessWidget {
+  const _LiveStreamAudioErrorStrip({
+    required this.controller,
+    required this.onRetry,
+  });
+
+  final DesktopStreamController controller;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
+
+    return ValueListenableBuilder<DesktopStreamControlState>(
+      valueListenable: controller.controlStateListenable,
+      builder: (context, state, _) {
+        final audioError = state.audioErrorMessage;
+        if (state.audioState != PcAudioStreamState.error ||
+            audioError == null) {
+          return const SizedBox.shrink();
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AccessibleStatusRegion(
+              announcement: audioError,
+              assertiveness: Assertiveness.assertive,
+              child: Container(
+                key: const Key('live-stream-audio-error-strip'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.warning.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: colors.warning.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.volume_off_outlined,
+                      color: colors.warning,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        audioError,
+                        style: TextStyle(
+                          color: colors.foreground,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      key: const Key('live-stream-audio-retry'),
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(tr('Tentar novamente')),
                     ),
                   ],
                 ),

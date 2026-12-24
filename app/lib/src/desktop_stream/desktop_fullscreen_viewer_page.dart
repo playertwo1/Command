@@ -772,6 +772,15 @@ class _DesktopFullScreenViewerPageState
                               onSelectDisplay: _handleSelectDisplay,
                               onSelectPreset: _handleSelectPreset,
                               onTogglePlayback: _handleTogglePlayback,
+                              onToggleAudio: () => unawaited(
+                                widget.controller.setAudioEnabled(
+                                  !widget.controller.audioEnabled,
+                                  baseUrl: widget.baseUrl,
+                                  apiKey: widget.apiKey,
+                                  bearerToken: widget.client?.bearerToken,
+                                  certificatePin: widget.client?.certificatePin,
+                                ),
+                              ),
                             ),
                           ),
                           if (_statusBannerMessage != null)

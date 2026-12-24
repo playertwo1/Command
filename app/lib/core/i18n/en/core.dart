@@ -221,4 +221,13 @@ const Map<String, String> enCore = {
   'Preparando arquivo para envio…': 'Preparing file for upload…',
   'Validando integridade no PC…': 'Validating integrity on PC…',
   'Processando...': 'Processing...',
+  // Áudio ao vivo do PC
+  'Conectando ao áudio do PC...': 'Connecting to PC audio...',
+  'O áudio do PC já está em uso por outro dispositivo.':
+      'PC audio is already in use by another device.',
+  'Captura de áudio indisponível no PC no momento. Verifique o dispositivo de saída.':
+      'PC audio capture is currently unavailable. Check the output device.',
+  'Falha ao conectar ao áudio do PC.': 'Failed to connect to PC audio.',
+  'Áudio do PC não suportado neste dispositivo.':
+      'PC audio is not supported on this device.',
 };

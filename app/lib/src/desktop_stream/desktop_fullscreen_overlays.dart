@@ -35,6 +35,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     required this.onSelectDisplay,
     required this.onSelectPreset,
     required this.onTogglePlayback,
+    this.onToggleAudio,
   });
 
   final DesktopStreamController controller;
@@ -51,6 +52,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final ValueChanged<DisplayInfo> onSelectDisplay;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onTogglePlayback;
+  final VoidCallback? onToggleAudio;
 
   @override
   Widget build(BuildContext context) {
@@ -246,6 +248,69 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       );
                     },
                   ),
+
+                  // Alternador de áudio do PC (apenas Android / plataformas suportadas)
+                  if (onToggleAudio != null && controller.isAudioSupported)
+                    ValueListenableBuilder<DesktopStreamControlState>(
+                      valueListenable: controller.controlStateListenable,
+                      builder: (context, state, _) {
+                        if (!state.isPlaying) {
+                          return const SizedBox.shrink();
+                        }
+                        final isConnecting =
+                            state.audioState == PcAudioStreamState.connecting;
+                        final enabled =
+                            state.audioEnabled ||
+                            state.audioState == PcAudioStreamState.playing;
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: enabled
+                                  ? Color.alphaBlend(
+                                      scrimPrimary.withValues(alpha: 0.3),
+                                      colors.scrim,
+                                    )
+                                  : colors.scrim,
+                              child: AccessibleIconButton(
+                                key: const ValueKey(
+                                  'desktop_fullscreen_audio_toggle_button',
+                                ),
+                                toggled: enabled,
+                                icon: isConnecting
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: scrimPrimary,
+                                          semanticsLabel: tr(
+                                            'Conectando ao áudio do PC...',
+                                          ),
+                                        ),
+                                      )
+                                    : Icon(
+                                        enabled
+                                            ? Icons.volume_up
+                                            : Icons.volume_off,
+                                        color: enabled
+                                            ? scrimPrimary
+                                            : colors.onScrimMuted,
+                                        size: 20,
+                                      ),
+                                tooltip: isConnecting
+                                    ? tr('Conectando ao áudio do PC...')
+                                    : enabled
+                                    ? tr('Silenciar áudio do PC')
+                                    : tr('Ouvir áudio do PC'),
+                                onPressed: onToggleAudio,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        );
+                      },
+                    ),
 
                   // Menu de qualidade
                   ValueListenableBuilder<DesktopStreamControlState>(
