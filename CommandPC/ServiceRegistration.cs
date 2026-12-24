@@ -20,6 +20,7 @@ namespace Command
         {
             services.AddSingleton<IAudioControlService, AudioControlService>();
             services.AddSingleton<IAppActivator, AppActivator>();
+            services.AddSingleton<IWindowManagementService, WindowManagementService>();
             services.AddSingleton<MediaControlService>();
             services.AddSingleton<StreamDeckConfigService>();
             services.AddSingleton<ProfileShareService>();
