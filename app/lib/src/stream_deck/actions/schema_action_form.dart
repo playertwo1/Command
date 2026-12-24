@@ -1,6 +1,5 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/config/integrations_page.dart';
@@ -91,13 +90,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     try {
       final client = _client;
       final host = client.currentBaseUrl;
-      final data = force && url == '/api/installed-apps'
-          ? await client.postJson('/api/installed-apps/refresh')
-          : await client.getJson(url);
-      final list = (data is List ? data : const [])
-          .map(FieldOption.fromJson)
-          .where((o) => o.value.isNotEmpty)
-          .toList();
+      final list = force && url == '/api/installed-apps'
+          ? await client.refreshInstalledApps()
+          : await client.getActionOptions(url);
       if (mounted && host == client.currentBaseUrl) {
         setState(() => _options[url] = list);
       }
@@ -124,7 +119,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
         if (e.response == null) return tr('Não foi possível conectar ao PC.');
       }
       final data = e.response?.data;
-      if (data is Map && data['error'] is String) return data['error'] as String;
+      if (data is Map && data['error'] is String) {
+        return data['error'] as String;
+      }
     }
     return tr('Não foi possível carregar a lista.');
   }
@@ -133,7 +130,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   Widget build(BuildContext context) {
     final schema = widget.schema;
     final muted = TextStyle(
-        fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+      fontSize: 12,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
 
     final children = <Widget>[
       if (schema.settings != null && schema.stateEvent != null)
@@ -160,11 +159,14 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   Widget _field(ActionField f) {
     if (widget.schema.type == 'catalog_app' && f.key == 'appId') {
       if (f.optionsSource != _installedUrl) {
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(tr(_outdatedPc)),
-          const SizedBox(height: 8),
-          _genericField(f),
-        ]);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr(_outdatedPc)),
+            const SizedBox(height: 8),
+            _genericField(f),
+          ],
+        );
       }
       final host = _client.currentBaseUrl;
       if (_host != host) {
@@ -173,8 +175,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
         _errors.remove(_installedUrl);
       }
       if (!_options.containsKey(_installedUrl)) {
-        WidgetsBinding.instance
-            .addPostFrameCallback((_) => _fetch(_installedUrl));
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _fetch(_installedUrl),
+        );
       }
       return _installedAppPicker(f, _installedUrl);
     }
@@ -184,7 +187,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   Widget _genericField(ActionField f) {
     switch (f.kind) {
       case 'select':
-        return f.optionsSource != null ? _dynamicSelect(f) : _select(f, f.options);
+        return f.optionsSource != null
+            ? _dynamicSelect(f)
+            : _select(f, f.options);
       case 'toggle':
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -205,53 +210,70 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   Widget _installedAppPicker(ActionField f, String url) {
     final apps = _options[url] ?? const <FieldOption>[];
     final loading = _loading.contains(url);
-    final loaded = _options.containsKey(url) && !loading && _errors[url] == null;
+    final loaded =
+        _options.containsKey(url) && !loading && _errors[url] == null;
     final selected = _values[f.key];
     final hasSelection = selected != null && selected.isNotEmpty;
     final matches = hasSelection
         ? apps.where((a) => a.value == selected)
         : const Iterable<FieldOption>.empty();
     final selectedOption = matches.isEmpty ? null : matches.first;
-    final missing = loaded &&
+    final missing =
+        loaded &&
         hasSelection &&
         selected.startsWith('installed:') &&
         selectedOption == null;
     final savedLegacy =
-        hasSelection && !selected.startsWith('installed:') && selectedOption == null;
-    final label = selectedOption?.label ??
+        hasSelection &&
+        !selected.startsWith('installed:') &&
+        selectedOption == null;
+    final label =
+        selectedOption?.label ??
         (loading && hasSelection && !_options.containsKey(url)
             ? tr('Carregando aplicativos...')
             : missing
-                ? tr('App não encontrado')
-                : savedLegacy
-                    ? tr('App autorizado salvo: {id}', {'id': selected})
-                    : tr('Selecionar aplicativo'));
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      OutlinedButton.icon(
-        icon: InstalledAppIcon(iconBase64: selectedOption?.iconBase64, size: 20),
-        label: Text(label, overflow: TextOverflow.ellipsis),
-        onPressed: loading || !loaded ? null : () => _chooseInstalledApp(f, url),
-      ),
-      if (missing || savedLegacy)
-        TextButton(
-          onPressed:
-              loading || !loaded ? null : () => _chooseInstalledApp(f, url),
-          child: Text(tr('Trocar aplicativo')),
+            ? tr('App não encontrado')
+            : savedLegacy
+            ? tr('App autorizado salvo: {id}', {'id': selected})
+            : tr('Selecionar aplicativo'));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          icon: InstalledAppIcon(
+            iconBase64: selectedOption?.iconBase64,
+            size: 20,
+          ),
+          label: Text(label, overflow: TextOverflow.ellipsis),
+          onPressed: loading || !loaded
+              ? null
+              : () => _chooseInstalledApp(f, url),
         ),
-      if (loading)
-        LinearProgressIndicator(
-          semanticsLabel: tr('Carregando aplicativos...'),
+        if (missing || savedLegacy)
+          TextButton(
+            onPressed: loading || !loaded
+                ? null
+                : () => _chooseInstalledApp(f, url),
+            child: Text(tr('Trocar aplicativo')),
+          ),
+        if (loading)
+          LinearProgressIndicator(
+            semanticsLabel: tr('Carregando aplicativos...'),
+          ),
+        if (_errors[url] != null)
+          Text(
+            _errors[url]!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (loaded && apps.isEmpty)
+          Text(tr('O PC não encontrou nenhum aplicativo instalado.')),
+        TextButton.icon(
+          onPressed: loading ? null : () => _fetch(url, force: true),
+          icon: const Icon(Icons.refresh),
+          label: Text(tr('Atualizar aplicativos')),
         ),
-      if (_errors[url] != null)
-        Text(_errors[url]!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      if (loaded && apps.isEmpty)
-        Text(tr('O PC não encontrou nenhum aplicativo instalado.')),
-      TextButton.icon(
-        onPressed: loading ? null : () => _fetch(url, force: true),
-        icon: const Icon(Icons.refresh),
-        label: Text(tr('Atualizar aplicativos')),
-      ),
-    ]);
+      ],
+    );
   }
 
   Future<void> _chooseInstalledApp(ActionField field, String url) async {
@@ -275,21 +297,27 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     );
     if (chosen == null || !mounted) return;
     _set(field.key, chosen.value);
-    widget.suggestLabel?.call(InstalledAppPickerLogic.displayName(chosen.label));
+    widget.suggestLabel?.call(
+      InstalledAppPickerLogic.displayName(chosen.label),
+    );
     if (chosen.iconBase64 != null) {
       widget.suggestIcon?.call(chosen.iconBase64!);
     }
   }
-  InputDecoration _decoration(ActionField f, {String? helper, Widget? suffix}) =>
-      InputDecoration(
-        labelText: f.label,
-        hintText: f.hint,
-        helperText: helper ?? f.help,
-        helperMaxLines: 3,
-        suffixText: f.unit,
-        suffixIcon: suffix,
-        border: const OutlineInputBorder(),
-      );
+
+  InputDecoration _decoration(
+    ActionField f, {
+    String? helper,
+    Widget? suffix,
+  }) => InputDecoration(
+    labelText: f.label,
+    hintText: f.hint,
+    helperText: helper ?? f.help,
+    helperMaxLines: 3,
+    suffixText: f.unit,
+    suffixIcon: suffix,
+    border: const OutlineInputBorder(),
+  );
 
   Widget _text(ActionField f, {int maxLines = 1}) {
     final maxLen = f.max?.round();
@@ -339,10 +367,13 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
             onChanged: (n) => _set(f.key, _fmt(n)),
           ),
           if (f.help != null)
-            Text(f.help!,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            Text(
+              f.help!,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
         ],
       );
     }
@@ -358,8 +389,12 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   static String _fmt(double v) =>
       v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
-  Widget _select(ActionField f, List<FieldOption> options,
-      {String? helper, Widget? suffix}) {
+  Widget _select(
+    ActionField f,
+    List<FieldOption> options, {
+    String? helper,
+    Widget? suffix,
+  }) {
     final value = _values[f.key];
     final known = options.any((o) => o.value == value);
     return LabeledDropdownFormField<String>(
@@ -370,15 +405,22 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       isDense: false,
       decoration: _decoration(f, helper: helper, suffix: suffix),
       items: [
-        ...options.map((o) => DropdownMenuItem(
+        ...options.map(
+          (o) => DropdownMenuItem(
             value: o.value,
-            child: Text(o.label, overflow: TextOverflow.ellipsis))),
+            child: Text(o.label, overflow: TextOverflow.ellipsis),
+          ),
+        ),
         // Valor salvo que a lista não traz (fonte apagada, OBS fechado): continua
         // selecionável, senão salvar de novo apagaria a configuração sem aviso.
         if (value != null && value.isNotEmpty && !known)
           DropdownMenuItem(
-              value: value,
-              child: Text(tr('{value} (salvo)', {'value': value}), overflow: TextOverflow.ellipsis)),
+            value: value,
+            child: Text(
+              tr('{value} (salvo)', {'value': value}),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
       ],
       onChanged: (v) {
         if (v == null) return;
@@ -393,7 +435,10 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     final url = _resolve(f.optionsSource!);
     if (url == null) {
       return InputDecorator(
-        decoration: _decoration(f, helper: tr('Escolha o campo acima primeiro.')),
+        decoration: _decoration(
+          f,
+          helper: tr('Escolha o campo acima primeiro.'),
+        ),
         child: const SizedBox(height: 20),
       );
     }
@@ -427,16 +472,23 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       return TextFormField(
         key: ValueKey('f_${f.key}_text'),
         initialValue: _values[f.key] ?? '',
-        decoration: _decoration(f,
-            helper: error != null ? tr('{error} Digite o nome.', {'error': error}) : f.help,
-            suffix: refresh),
+        decoration: _decoration(
+          f,
+          helper: error != null
+              ? tr('{error} Digite o nome.', {'error': error})
+              : f.help,
+          suffix: refresh,
+        ),
         onChanged: (v) => _set(f.key, v),
       );
     }
 
-    return _select(f, options,
-        helper: options.isEmpty && !loading ? tr('Lista vazia.') : f.help,
-        suffix: refresh);
+    return _select(
+      f,
+      options,
+      helper: options.isEmpty && !loading ? tr('Lista vazia.') : f.help,
+      suffix: refresh,
+    );
   }
 }
 
@@ -475,15 +527,13 @@ class IntegrationWarning extends StatelessWidget {
         announcement: warningMessage,
         trailing: page != null
             ? TextButton(
-                onPressed: () => Navigator.of(context)
-                    .push(MaterialPageRoute(builder: (_) => page)),
+                onPressed: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => page)),
                 child: Text(tr('Configurar')),
               )
             : null,
-        child: Text(
-          warningMessage,
-          style: const TextStyle(fontSize: 12),
-        ),
+        child: Text(warningMessage, style: const TextStyle(fontSize: 12)),
       );
     });
   }

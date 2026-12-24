@@ -23,15 +23,14 @@ class StarterTemplatesDialog extends StatefulWidget {
     ValueChanged<DeckProfile>? onApplied,
     ValueChanged<List<DeckProfile>>? onAppliedMultiple,
     bool onboardingMode = false,
-  }) =>
-      showDialog<DeckProfile>(
-        context: context,
-        builder: (_) => StarterTemplatesDialog(
-          onApplied: onApplied,
-          onAppliedMultiple: onAppliedMultiple,
-          onboardingMode: onboardingMode,
-        ),
-      );
+  }) => showDialog<DeckProfile>(
+    context: context,
+    builder: (_) => StarterTemplatesDialog(
+      onApplied: onApplied,
+      onAppliedMultiple: onAppliedMultiple,
+      onboardingMode: onboardingMode,
+    ),
+  );
 
   @override
   State<StarterTemplatesDialog> createState() => _StarterTemplatesDialogState();
@@ -66,9 +65,7 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
   Future<Map<String, bool>> _fetchIntegrations(CommandClient client) async {
     try {
       final list = await client.integrations.getIntegrations();
-      return {
-        for (final item in list) item.name.toLowerCase(): item.connected,
-      };
+      return {for (final item in list) item.name.toLowerCase(): item.connected};
     } catch (_) {
       // PC antigo ou indisponível: trata integrações como pendentes de configuração.
       return const {};
@@ -130,11 +127,12 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
   }
 
   Future<void> _openIntegrationSetup(String integrationKey) async {
-    final page = IntegrationsPage.pageFor(integrationKey.toLowerCase()) ??
+    final page =
+        IntegrationsPage.pageFor(integrationKey.toLowerCase()) ??
         const IntegrationsPage();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => page),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => page));
     if (!mounted) return;
     final connected = await _fetchIntegrations(Injector.get<CommandClient>());
     if (!mounted) return;
@@ -172,9 +170,9 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
       Navigator.pop(context, created.last);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(friendlyPcError(e))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(friendlyPcError(e))));
       setState(() => _applying = false);
     }
   }
@@ -196,15 +194,19 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.92;
-    final readyTemplates =
-        _templates.where((t) => !_hasRequiredIntegration(t)).toList();
-    final integrationTemplates =
-        _templates.where(_hasRequiredIntegration).toList();
+    final readyTemplates = _templates
+        .where((t) => !_hasRequiredIntegration(t))
+        .toList();
+    final integrationTemplates = _templates
+        .where(_hasRequiredIntegration)
+        .toList();
     final preview = _templates.where((t) => t.id == _previewId).firstOrNull;
-    final previewNeedsSetup = preview != null &&
+    final previewNeedsSetup =
+        preview != null &&
         _hasRequiredIntegration(preview) &&
         !_isIntegrationConnected(preview.requiredIntegration);
-    final showDockedPreview = !_loading &&
+    final showDockedPreview =
+        !_loading &&
         _error == null &&
         preview != null &&
         (preview.previewButtons.isNotEmpty || previewNeedsSetup);
@@ -230,17 +232,20 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
                     widget.onboardingMode
                         ? tr('Comece com modelos prontos')
                         : tr('Modelos prontos'),
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w600),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   if (!_loading && _error == null && _templates.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
                       widget.onboardingMode
-                          ? tr('Escolha um ou mais modelos para criar perfis prontos no seu PC. Perfis de apps ativam automaticamente quando o app está em foco.')
-                          : tr('Escolha um ou mais modelos para criar perfis prontos com botões já configurados.'),
+                          ? tr(
+                              'Escolha um ou mais modelos para criar perfis prontos no seu PC. Perfis de apps ativam automaticamente quando o app está em foco.',
+                            )
+                          : tr(
+                              'Escolha um ou mais modelos para criar perfis prontos com botões já configurados.',
+                            ),
                       style: TextStyle(
                         fontSize: 13,
                         color: colors.onSurfaceVariant,
@@ -279,9 +284,7 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
                   kind: SectionStateKind.empty,
                   icon: Icons.auto_awesome_outlined,
                   title: tr('Nenhum modelo disponível'),
-                  message: tr(
-                    'O PC não retornou modelos prontos no momento.',
-                  ),
+                  message: tr('O PC não retornou modelos prontos no momento.'),
                   actionLabel: tr('Tentar novamente'),
                   onAction: _load,
                 ),
@@ -345,8 +348,7 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
                     ? _integrationDisplayName(preview.requiredIntegration!)
                     : null,
                 onConfigureIntegration: previewNeedsSetup && !_applying
-                    ? () =>
-                        _openIntegrationSetup(preview.requiredIntegration!)
+                    ? () => _openIntegrationSetup(preview.requiredIntegration!)
                     : null,
               ),
             Container(
@@ -379,7 +381,9 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
                               child: SizedBox(
                                 width: 16,
                                 height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               ),
                             )
                           : const Icon(Icons.auto_awesome, size: 18),
@@ -412,9 +416,9 @@ class _GroupHeader extends StatelessWidget {
     return AccessibleSectionHeader.section(
       title: title,
       titleStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: colors.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
+        color: colors.onSurfaceVariant,
+        fontWeight: FontWeight.w600,
+      ),
     );
   }
 }
@@ -439,9 +443,7 @@ class _DockedPreviewPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainer,
         border: Border(
-          top: BorderSide(
-            color: colors.outlineVariant.withValues(alpha: 0.5),
-          ),
+          top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
         ),
       ),
       child: Column(
@@ -456,10 +458,9 @@ class _DockedPreviewPanel extends StatelessWidget {
             }),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            titleStyle: Theme.of(context)
-                .textTheme
-                .labelLarge
-                ?.copyWith(fontWeight: FontWeight.w600),
+            titleStyle: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
           if (preview.previewButtons.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -498,11 +499,7 @@ class _DockedPreviewPanel extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        Icons.info_outline,
-                        size: 16,
-                        color: colors.primary,
-                      ),
+                      Icon(Icons.info_outline, size: 16, color: colors.primary),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -571,15 +568,15 @@ class _TemplateTile extends StatelessWidget {
     final tileBg = applied
         ? successColor.withValues(alpha: 0.12)
         : selected
-            ? colors.primaryContainer.withValues(alpha: 0.25)
-            : colors.surfaceContainer;
+        ? colors.primaryContainer.withValues(alpha: 0.25)
+        : colors.surfaceContainer;
     final borderColor = applied
         ? successColor.withValues(alpha: 0.65)
         : selected
-            ? colors.primary
-            : focused
-                ? colors.primary.withValues(alpha: 0.45)
-                : colors.outlineVariant.withValues(alpha: 0.55);
+        ? colors.primary
+        : focused
+        ? colors.primary.withValues(alpha: 0.45)
+        : colors.outlineVariant.withValues(alpha: 0.55);
 
     return Material(
       color: tileBg,
@@ -606,8 +603,9 @@ class _TemplateTile extends StatelessWidget {
                 backgroundColor: (selected || applied)
                     ? colors.primaryContainer.withValues(alpha: 0.35)
                     : colors.surfaceContainerHigh,
-                foregroundColor:
-                    (selected || applied) ? colors.primary : colors.onSurfaceVariant,
+                foregroundColor: (selected || applied)
+                    ? colors.primary
+                    : colors.onSurfaceVariant,
                 child: Icon(buttonIconData(template.icon), size: 20),
               ),
               const SizedBox(width: 12),
@@ -622,9 +620,7 @@ class _TemplateTile extends StatelessWidget {
                             template.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
+                            style: Theme.of(context).textTheme.titleSmall
                                 ?.copyWith(fontWeight: FontWeight.w600),
                           ),
                         ),
@@ -671,8 +667,9 @@ class _TemplateTile extends StatelessWidget {
                             _MetaBadge(
                               icon: Icons.check_circle,
                               label: tr('Aplicado'),
-                              backgroundColor:
-                                  successColor.withValues(alpha: 0.18),
+                              backgroundColor: successColor.withValues(
+                                alpha: 0.18,
+                              ),
                               foregroundColor: successColor,
                             ),
                           if (template.autoSwitchApps.isNotEmpty)
@@ -681,8 +678,9 @@ class _TemplateTile extends StatelessWidget {
                               label: tr('Auto: {apps}', {
                                 'apps': template.autoSwitchApps.join(', '),
                               }),
-                              backgroundColor:
-                                  colors.primary.withValues(alpha: 0.14),
+                              backgroundColor: colors.primary.withValues(
+                                alpha: 0.14,
+                              ),
                               foregroundColor: colors.primary,
                             ),
                           if (integrationLabel != null && !integrationConnected)
@@ -699,8 +697,9 @@ class _TemplateTile extends StatelessWidget {
                             _MetaBadge(
                               icon: Icons.check_circle_outline,
                               label: tr('Conectado'),
-                              backgroundColor:
-                                  successColor.withValues(alpha: 0.18),
+                              backgroundColor: successColor.withValues(
+                                alpha: 0.18,
+                              ),
                               foregroundColor: successColor,
                             ),
                         ],
@@ -716,13 +715,13 @@ class _TemplateTile extends StatelessWidget {
                   applied
                       ? Icons.check_circle
                       : selected
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
                   color: applied
                       ? successColor
                       : selected
-                          ? colors.primary
-                          : colors.outlineVariant,
+                      ? colors.primary
+                      : colors.outlineVariant,
                   size: 22,
                 ),
               ),
@@ -785,7 +784,8 @@ class _ButtonPreviewChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = parseHexColor(button.backgroundColor) ??
+    final bg =
+        parseHexColor(button.backgroundColor) ??
         Theme.of(context).colorScheme.surfaceContainerHighest;
     final fg = bestForegroundColor(bg);
     return Container(
@@ -798,11 +798,7 @@ class _ButtonPreviewChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (button.iconName != null && button.iconName!.isNotEmpty) ...[
-            Icon(
-              buttonIconData(button.iconName!),
-              size: 14,
-              color: fg,
-            ),
+            Icon(buttonIconData(button.iconName!), size: 14, color: fg),
             const SizedBox(width: 5),
           ],
           Text(

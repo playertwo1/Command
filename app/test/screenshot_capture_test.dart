@@ -16,7 +16,8 @@ class FakeScreenshotClient extends CommandClient {
   Future<List<AllowedApp>> getApps() async => [];
 
   @override
-  Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async => [];
+  Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async =>
+      [];
 
   @override
   Future<ScreenshotInfo> captureScreenshot({
@@ -32,7 +33,8 @@ class FakeScreenshotClient extends CommandClient {
           statusCode: 423,
           data: {
             'code': 'SESSION_LOCKED',
-            'error': 'A área de trabalho está bloqueada ou em tela segura do Windows (UAC).',
+            'error':
+                'A área de trabalho está bloqueada ou em tela segura do Windows (UAC).',
           },
           requestOptions: RequestOptions(path: '/api/screenshots/capture'),
         ),
@@ -58,15 +60,73 @@ class FakeScreenshotClient extends CommandClient {
     getBytesCalls++;
     // Gera 1x1 pixel PNG/JPEG falso para renderizar Image.memory nos testes
     return Uint8List.fromList([
-      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-      0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-      0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-      0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-      0x42, 0x60, 0x82
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      0x00,
+      0x00,
+      0x00,
+      0x0D,
+      0x49,
+      0x48,
+      0x44,
+      0x52,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x08,
+      0x06,
+      0x00,
+      0x00,
+      0x00,
+      0x1F,
+      0x15,
+      0xC4,
+      0x89,
+      0x00,
+      0x00,
+      0x00,
+      0x0A,
+      0x49,
+      0x44,
+      0x41,
+      0x54,
+      0x78,
+      0x9C,
+      0x63,
+      0x00,
+      0x01,
+      0x00,
+      0x00,
+      0x05,
+      0x00,
+      0x01,
+      0x0D,
+      0x0A,
+      0x2D,
+      0xB4,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x49,
+      0x45,
+      0x4E,
+      0x44,
+      0xAE,
+      0x42,
+      0x60,
+      0x82,
     ]);
   }
 }
@@ -96,7 +156,9 @@ void main() {
     expect(fromJson.sizeBytes, 204800);
   });
 
-  testWidgets('StatusPage exibe Card de Captura de Tela e botão Capturar', (tester) async {
+  testWidgets('StatusPage exibe Card de Captura de Tela e botão Capturar', (
+    tester,
+  ) async {
     final fakeClient = FakeScreenshotClient();
     final signalR = SignalRService();
 
@@ -137,35 +199,38 @@ void main() {
     expect(find.text('Compartilhar'), findsOneWidget);
   });
 
-  testWidgets('StatusPage: erro quando sessão do Windows está bloqueada (SESSION_LOCKED)', (tester) async {
-    final fakeClient = FakeScreenshotClient()..shouldThrowLocked = true;
-    final signalR = SignalRService();
+  testWidgets(
+    'StatusPage: erro quando sessão do Windows está bloqueada (SESSION_LOCKED)',
+    (tester) async {
+      final fakeClient = FakeScreenshotClient()..shouldThrowLocked = true;
+      final signalR = SignalRService();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ActionsPage(
-          isFullscreen: false,
-          onToggleFullscreen: () {},
-          client: fakeClient,
-          signalRService: signalR,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActionsPage(
+            isFullscreen: false,
+            onToggleFullscreen: () {},
+            client: fakeClient,
+            signalRService: signalR,
+          ),
         ),
-      ),
-    );
+      );
 
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Capturar Tela Agora'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Capturar Tela Agora'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Capturar Tela Agora'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Capturar Tela Agora'));
+      await tester.pumpAndSettle();
 
-    expect(fakeClient.captureCalls, 1);
-    expect(find.textContaining('Acesso Bloqueado'), findsOneWidget);
-    expect(find.textContaining('UAC'), findsOneWidget);
-  });
+      expect(fakeClient.captureCalls, 1);
+      expect(find.textContaining('Acesso Bloqueado'), findsOneWidget);
+      expect(find.textContaining('UAC'), findsOneWidget);
+    },
+  );
 }

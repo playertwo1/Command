@@ -117,7 +117,8 @@ class _ActionsPageState extends State<ActionsPage>
       enabled = await signalR.loadAutoClipboardSyncPreference();
     } else {
       final prefs = await SharedPreferences.getInstance();
-      enabled = prefs.getBool(SignalRService.autoClipboardSyncPrefsKey) ?? false;
+      enabled =
+          prefs.getBool(SignalRService.autoClipboardSyncPrefsKey) ?? false;
     }
     if (mounted && _autoClipboardSyncEnabled != enabled) {
       setState(() => _autoClipboardSyncEnabled = enabled);
@@ -259,7 +260,9 @@ class _ActionsPageState extends State<ActionsPage>
     if (client == null) {
       showShareErrorSnackBar(
         context,
-        tr('Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.'),
+        tr(
+          'Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.',
+        ),
       );
       return;
     }
@@ -292,9 +295,10 @@ class _ActionsPageState extends State<ActionsPage>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              tr('Área de transferência enviada para o PC ({chars} caracteres).', {
-                'chars': '${text.length}',
-              }),
+              tr(
+                'Área de transferência enviada para o PC ({chars} caracteres).',
+                {'chars': '${text.length}'},
+              ),
               style: TextStyle(color: colors.onSuccess),
             ),
             backgroundColor: colors.success,
@@ -333,7 +337,9 @@ class _ActionsPageState extends State<ActionsPage>
     if (client == null) {
       showShareErrorSnackBar(
         context,
-        tr('Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.'),
+        tr(
+          'Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.',
+        ),
       );
       return;
     }
@@ -383,7 +389,9 @@ class _ActionsPageState extends State<ActionsPage>
       if (mounted) {
         showShareErrorSnackBar(
           context,
-          tr('Não foi possível ler a área de transferência do PC. Confira a conexão.'),
+          tr(
+            'Não foi possível ler a área de transferência do PC. Confira a conexão.',
+          ),
         );
       }
     } finally {
@@ -522,7 +530,9 @@ class _ActionsPageState extends State<ActionsPage>
                   ),
                 ),
                 subtitle: Text(
-                  tr('Copia textos do PC automaticamente (senhas e textos > 64 KiB são ignorados)'),
+                  tr(
+                    'Copia textos do PC automaticamente (senhas e textos > 64 KiB são ignorados)',
+                  ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 12,
@@ -596,8 +606,9 @@ class _ActionsPageState extends State<ActionsPage>
         }
         return;
       }
-      final picked =
-          (await FilePicker.pickFiles(withData: false))?.files.single;
+      final picked = (await FilePicker.pickFiles(
+        withData: false,
+      ))?.files.single;
       final path = picked?.path;
       if (picked == null || path == null || !mounted) return;
       final file = File(path);
@@ -656,10 +667,10 @@ class _ActionsPageState extends State<ActionsPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            tr(
-              '{fileName}: Download concluído! SHA-256 verificado ({v}...)',
-              {'fileName': result.fileName, 'v': result.shaPrefix ?? ''},
-            ),
+            tr('{fileName}: Download concluído! SHA-256 verificado ({v}...)', {
+              'fileName': result.fileName,
+              'v': result.shaPrefix ?? '',
+            }),
             style: TextStyle(color: colors.onSuccess),
           ),
           backgroundColor: colors.success,
@@ -712,7 +723,8 @@ class _ActionsPageState extends State<ActionsPage>
       client: client,
       displays: overviewController.displays,
       selectedDisplayId: overviewController.selectedDisplayId,
-      onSelectDisplay: (display) => overviewController.selectDisplay(display.id),
+      onSelectDisplay: (display) =>
+          overviewController.selectDisplay(display.id),
     );
   }
 

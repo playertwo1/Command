@@ -75,10 +75,11 @@ class LabeledTextField extends StatelessWidget {
       'LabeledTextField requires a non-empty labelText or semanticLabel.',
     );
 
-    final effectiveDecoration = (decoration ?? const InputDecoration()).copyWith(
-      labelText: labelText ?? decoration?.labelText,
-      hintText: hintText ?? decoration?.hintText,
-    );
+    final effectiveDecoration = (decoration ?? const InputDecoration())
+        .copyWith(
+          labelText: labelText ?? decoration?.labelText,
+          hintText: hintText ?? decoration?.hintText,
+        );
 
     final field = TextField(
       key: fieldKey,
@@ -107,11 +108,7 @@ class LabeledTextField extends StatelessWidget {
     );
 
     if (effectiveSemantic.isNotEmpty) {
-      return Semantics(
-        label: effectiveSemantic,
-        textField: true,
-        child: field,
-      );
+      return Semantics(label: effectiveSemantic, textField: true, child: field);
     }
 
     return field;

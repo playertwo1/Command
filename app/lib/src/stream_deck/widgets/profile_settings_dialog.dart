@@ -21,15 +21,14 @@ class ProfileSettingsDialog extends StatefulWidget {
     DeckProfile profile,
     ValueChanged<DeckProfile> onSave, {
     bool canToggleFolder = true,
-  }) =>
-      showDialog(
-        context: context,
-        builder: (_) => ProfileSettingsDialog(
-          profile: profile,
-          onSave: onSave,
-          canToggleFolder: canToggleFolder,
-        ),
-      );
+  }) => showDialog(
+    context: context,
+    builder: (_) => ProfileSettingsDialog(
+      profile: profile,
+      onSave: onSave,
+      canToggleFolder: canToggleFolder,
+    ),
+  );
 
   @override
   State<ProfileSettingsDialog> createState() => _ProfileSettingsDialogState();
@@ -45,7 +44,9 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
   late double _rows = widget.profile.rows.clamp(2, 6).toDouble();
   late double _gap = widget.profile.gap.clamp(4, 24).toDouble();
   late double _margin = widget.profile.margin.clamp(0, 32).toDouble();
-  late Color _bg = parseHexColor(widget.profile.backgroundColor) ?? CommandColors.darkDefault.shell;
+  late Color _bg =
+      parseHexColor(widget.profile.backgroundColor) ??
+      CommandColors.darkDefault.shell;
   late Color _bgEnd = parseHexColor(widget.profile.backgroundColorEnd) ?? _bg;
   late bool _gradient = widget.profile.backgroundColorEnd?.isNotEmpty == true;
   late String? _image = widget.profile.backgroundImageBase64;
@@ -70,11 +71,8 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
 
   Future<void> _loadRunning() async {
     try {
-      final data = await Injector.get<CommandClient>().getJson('/api/system/apps');
-      final list = (data is List ? data : const [])
-          .whereType<Map>()
-          .map((m) => ('${m['value']}', '${m['label'] ?? m['value']}'))
-          .toList();
+      final options = await Injector.get<CommandClient>().getSystemApps();
+      final list = options.map((o) => (o.value, o.label)).toList();
       if (mounted) setState(() => _running = list);
     } catch (_) {
       // PC antigo ou fora do ar: dá para digitar o nome do processo.
@@ -85,9 +83,10 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
 
   void _add(String raw) {
     var app = raw.trim();
-    if (app.toLowerCase().endsWith('.exe')) app = app.substring(0, app.length - 4);
-    if (app.isEmpty ||
-        _apps.any((a) => a.toLowerCase() == app.toLowerCase())) {
+    if (app.toLowerCase().endsWith('.exe')) {
+      app = app.substring(0, app.length - 4);
+    }
+    if (app.isEmpty || _apps.any((a) => a.toLowerCase() == app.toLowerCase())) {
       return;
     }
     setState(() {
@@ -99,20 +98,22 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
   void _save() {
     final name = _name.text.trim();
     if (name.isEmpty) return;
-    widget.onSave(widget.profile.copyWith(
-      name: name,
-      isFolder: _isFolder,
-      autoSwitchApps: _apps,
-      useCustomGrid: _customGrid,
-      columns: _customGrid ? _columns.round() : null,
-      rows: _customGrid ? _rows.round() : null,
-      gap: _gap.round(),
-      margin: _margin.round(),
-      backgroundColor: colorToHex(_bg),
-      backgroundColorEnd: _gradient ? colorToHex(_bgEnd) : '',
-      backgroundImageBase64: _image,
-      clearBackgroundImage: _clearImage && _image == null,
-    ));
+    widget.onSave(
+      widget.profile.copyWith(
+        name: name,
+        isFolder: _isFolder,
+        autoSwitchApps: _apps,
+        useCustomGrid: _customGrid,
+        columns: _customGrid ? _columns.round() : null,
+        rows: _customGrid ? _rows.round() : null,
+        gap: _gap.round(),
+        margin: _margin.round(),
+        backgroundColor: colorToHex(_bg),
+        backgroundColorEnd: _gradient ? colorToHex(_bgEnd) : '',
+        backgroundImageBase64: _image,
+        clearBackgroundImage: _clearImage && _image == null,
+      ),
+    );
     Navigator.pop(context);
   }
 
@@ -146,7 +147,9 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 subtitle: Text(
                   !widget.canToggleFolder && !_isFolder
                       ? tr('Mantenha pelo menos um perfil principal.')
-                      : tr('Oculta das páginas principais; abre por botões de pasta ou pelo gerenciador.'),
+                      : tr(
+                          'Oculta das páginas principais; abre por botões de pasta ou pelo gerenciador.',
+                        ),
                   style: TextStyle(fontSize: 12, color: muted),
                 ),
                 value: _isFolder,
@@ -159,7 +162,9 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(tr('Grade fixa')),
                 subtitle: Text(
-                  tr('2 a 8 colunas e 2 a 6 linhas. Desligado, a grade continua acompanhando a tela.'),
+                  tr(
+                    '2 a 8 colunas e 2 a 6 linhas. Desligado, a grade continua acompanhando a tela.',
+                  ),
                   style: TextStyle(fontSize: 12, color: muted),
                 ),
                 value: _customGrid,
@@ -210,8 +215,14 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 onChanged: (value) => setState(() => _margin = value),
               ),
               const SizedBox(height: 8),
-              Text(tr('Fundo do perfil'), style: const TextStyle(fontWeight: FontWeight.bold)),
-              HexColorField(color: _bg, onChanged: (color) => setState(() => _bg = color)),
+              Text(
+                tr('Fundo do perfil'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              HexColorField(
+                color: _bg,
+                onChanged: (color) => setState(() => _bg = color),
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(tr('Gradiente')),
@@ -219,7 +230,10 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 onChanged: (value) => setState(() => _gradient = value),
               ),
               if (_gradient)
-                HexColorField(color: _bgEnd, onChanged: (color) => setState(() => _bgEnd = color)),
+                HexColorField(
+                  color: _bgEnd,
+                  onChanged: (color) => setState(() => _bgEnd = color),
+                ),
               Row(
                 children: [
                   TextButton.icon(
@@ -253,18 +267,23 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                       decorative: true,
                       fit: BoxFit.cover,
                       gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined),
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.image_outlined),
                     ),
                     null => const Icon(Icons.image_outlined),
                   },
                 ),
               const SizedBox(height: 12),
-              Text(tr('Abrir com o app em foco'),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              Text(
+                tr('Abrir com o app em foco'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 4),
               Text(
-                tr('Quando um destes programas estiver em primeiro plano no PC, o deck '
-                    'vai para este perfil sozinho. Ao sair dele, volta para onde estava.'),
+                tr(
+                  'Quando um destes programas estiver em primeiro plano no PC, o deck '
+                  'vai para este perfil sozinho. Ao sair dele, volta para onde estava.',
+                ),
                 style: TextStyle(fontSize: 12, color: muted),
               ),
               const SizedBox(height: 12),
@@ -311,7 +330,10 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 )
               else if (suggestions.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(tr('Abertos no PC agora:'), style: TextStyle(fontSize: 12, color: muted)),
+                Text(
+                  tr('Abertos no PC agora:'),
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
@@ -403,7 +425,9 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Criar como pasta')),
             subtitle: Text(
-              tr('Oculta das páginas principais; abre por botões de pasta ou pelo gerenciador.'),
+              tr(
+                'Oculta das páginas principais; abre por botões de pasta ou pelo gerenciador.',
+              ),
               style: TextStyle(fontSize: 12, color: muted),
             ),
             value: _isFolder,
@@ -416,10 +440,7 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(tr('Cancelar')),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(tr('Criar')),
-        ),
+        FilledButton(onPressed: _submit, child: Text(tr('Criar'))),
       ],
     );
   }

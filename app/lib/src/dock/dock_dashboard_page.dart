@@ -205,46 +205,38 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
 
     if (!authorized || !mounted) return;
 
-    setState(() {
-      _runningAction = _DockAction.lock;
-      _feedback = null;
-    });
-
-    try {
-      await callback();
-      if (!mounted) return;
-      final timestamp = _formatClock(_currentTime());
-      setState(() {
-        _feedback = _DockFeedback(
-          tone: _DockFeedbackTone.success,
-          message: tr('PC bloqueado com sucesso · {time}', {'time': timestamp}),
-        );
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _feedback = _DockFeedback(
-          tone: _DockFeedbackTone.error,
-          message: tr('Falha ao bloquear PC: {error}', {
-            'error': friendlyPcError(e),
-          }),
-        );
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _runningAction = null;
-        });
-      }
-    }
+    await _runDockAction(
+      action: _DockAction.lock,
+      callback: callback,
+      successMessage: (timestamp) =>
+          tr('PC bloqueado com sucesso · {time}', {'time': timestamp}),
+      errorMessage: (error) => tr('Falha ao bloquear PC: {error}', {
+        'error': friendlyPcError(error),
+      }),
+    );
   }
 
   Future<void> _handleCaptureScreen() async {
     final callback = widget.onCaptureScreen;
     if (callback == null || _runningAction != null) return;
 
+    await _runDockAction(
+      action: _DockAction.capture,
+      callback: callback,
+      successMessage: (timestamp) =>
+          tr('Captura de tela salva · {time}', {'time': timestamp}),
+      errorMessage: friendlyScreenshotError,
+    );
+  }
+
+  Future<void> _runDockAction({
+    required _DockAction action,
+    required FutureOr<void> Function() callback,
+    required String Function(String timestamp) successMessage,
+    required String Function(Object error) errorMessage,
+  }) async {
     setState(() {
-      _runningAction = _DockAction.capture;
+      _runningAction = action;
       _feedback = null;
     });
 
@@ -255,7 +247,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
       setState(() {
         _feedback = _DockFeedback(
           tone: _DockFeedbackTone.success,
-          message: tr('Captura de tela salva · {time}', {'time': timestamp}),
+          message: successMessage(timestamp),
         );
       });
     } catch (e) {
@@ -263,7 +255,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
       setState(() {
         _feedback = _DockFeedback(
           tone: _DockFeedbackTone.error,
-          message: friendlyScreenshotError(e),
+          message: errorMessage(e),
         );
       });
     } finally {
@@ -423,11 +415,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.schedule,
-                      color: cmd.muted,
-                      size: 14,
-                    ),
+                    Icon(Icons.schedule, color: cmd.muted, size: 14),
                     const SizedBox(width: 5),
                     Text(
                       timeStr,
@@ -443,11 +431,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               );
 
               final exitIconButton = IconButton(
-                icon: Icon(
-                  Icons.fullscreen_exit,
-                  color: cmd.muted,
-                  size: 20,
-                ),
+                icon: Icon(Icons.fullscreen_exit, color: cmd.muted, size: 20),
                 tooltip: tr('Sair do Dock'),
                 style: IconButton.styleFrom(
                   backgroundColor: cmd.surface,
@@ -531,9 +515,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                   disabledBackgroundColor: cmd.surface,
                   disabledForegroundColor: cmd.muted.withValues(alpha: 0.5),
                   elevation: 0,
-                  minimumSize: isCompactPortrait
-                      ? const Size(0, 48)
-                      : null,
+                  minimumSize: isCompactPortrait ? const Size(0, 48) : null,
                   padding: const EdgeInsets.symmetric(
                     vertical: 12,
                     horizontal: 8,
@@ -579,9 +561,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                   disabledBackgroundColor: cmd.surface,
                   disabledForegroundColor: cmd.muted.withValues(alpha: 0.5),
                   elevation: 0,
-                  minimumSize: isCompactPortrait
-                      ? const Size(0, 48)
-                      : null,
+                  minimumSize: isCompactPortrait ? const Size(0, 48) : null,
                   padding: const EdgeInsets.symmetric(
                     vertical: 12,
                     horizontal: 8,
@@ -610,18 +590,14 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                   backgroundColor: cmd.surface,
                   foregroundColor: cmd.muted,
                   elevation: 0,
-                  minimumSize: isCompactPortrait
-                      ? const Size(0, 48)
-                      : null,
+                  minimumSize: isCompactPortrait ? const Size(0, 48) : null,
                   padding: const EdgeInsets.symmetric(
                     vertical: 12,
                     horizontal: 8,
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(
-                      color: cmd.border.withValues(alpha: 0.7),
-                    ),
+                    side: BorderSide(color: cmd.border.withValues(alpha: 0.7)),
                   ),
                   textStyle: const TextStyle(
                     fontWeight: FontWeight.w600,
@@ -729,10 +705,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: exitButton,
-                    ),
+                    SizedBox(width: double.infinity, child: exitButton),
                   ],
                 );
 
@@ -970,7 +943,9 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
       final accent = isSuccess ? cmd.success : cmd.danger;
       final icon = isSuccess ? Icons.check_circle : Icons.error_outline;
       announcement = feedback.message;
-      assertiveness = isSuccess ? Assertiveness.polite : Assertiveness.assertive;
+      assertiveness = isSuccess
+          ? Assertiveness.polite
+          : Assertiveness.assertive;
       strip = Container(
         key: const ValueKey('dock_feedback_strip'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -998,17 +973,11 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
             const SizedBox(width: 4),
             AccessibleIconButton(
               key: const ValueKey('dock_feedback_dismiss'),
-              icon: Icon(
-                Icons.close,
-                color: cmd.muted,
-              ),
+              icon: Icon(Icons.close, color: cmd.muted),
               iconSize: 18,
               tooltip: tr('Fechar aviso'),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(
-                minWidth: 44,
-                minHeight: 44,
-              ),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               style: IconButton.styleFrom(
                 minimumSize: const Size(44, 44),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1027,17 +996,11 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
         decoration: BoxDecoration(
           color: cmd.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: cmd.warning.withValues(alpha: 0.45),
-          ),
+          border: Border.all(color: cmd.warning.withValues(alpha: 0.45)),
         ),
         child: Row(
           children: [
-            Icon(
-              Icons.info_outline,
-              color: cmd.warning,
-              size: 16,
-            ),
+            Icon(Icons.info_outline, color: cmd.warning, size: 16),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

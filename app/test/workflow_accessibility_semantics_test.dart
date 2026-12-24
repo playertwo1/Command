@@ -80,7 +80,9 @@ class _FakeRemoteTransferClient extends CommandClient {
 class _FakeDesktopStreamController extends DesktopStreamController {
   _FakeDesktopStreamController({
     required DesktopStreamControlState initialState,
-  }) : _fakeControlState = ValueNotifier<DesktopStreamControlState>(initialState);
+  }) : _fakeControlState = ValueNotifier<DesktopStreamControlState>(
+         initialState,
+       );
 
   final ValueNotifier<DesktopStreamControlState> _fakeControlState;
   final ValueNotifier<int> _fakeFps = ValueNotifier<int>(15);
@@ -299,13 +301,15 @@ void main() {
         final announcements = <Map<Object?, Object?>>[];
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMessageHandler('flutter/accessibility', (message) async {
-          final decoded = const StandardMessageCodec().decodeMessage(message);
-          if (decoded is Map<Object?, Object?> &&
-              decoded['type'] == 'announce') {
-            announcements.add(decoded);
-          }
-          return null;
-        });
+              final decoded = const StandardMessageCodec().decodeMessage(
+                message,
+              );
+              if (decoded is Map<Object?, Object?> &&
+                  decoded['type'] == 'announce') {
+                announcements.add(decoded);
+              }
+              return null;
+            });
         addTearDown(() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
               .setMockMessageHandler('flutter/accessibility', null);
@@ -348,7 +352,9 @@ void main() {
           await tester.pump();
           await tester.pump();
 
-          final uploadBanner = find.byKey(const ValueKey('active_upload_banner'));
+          final uploadBanner = find.byKey(
+            const ValueKey('active_upload_banner'),
+          );
           expect(uploadBanner, findsOneWidget);
 
           final statusRegionFinder = find.ancestor(
@@ -356,21 +362,35 @@ void main() {
             matching: find.byType(AccessibleStatusRegion),
           );
           expect(statusRegionFinder, findsOneWidget);
-          final region =
-              tester.widget<AccessibleStatusRegion>(statusRegionFinder);
+          final region = tester.widget<AccessibleStatusRegion>(
+            statusRegionFinder,
+          );
           expect(region.assertiveness, Assertiveness.polite);
           expect(
-            tester.getSemantics(statusRegionFinder).flagsCollection.isLiveRegion,
+            tester
+                .getSemantics(statusRegionFinder)
+                .flagsCollection
+                .isLiveRegion,
             isTrue,
           );
 
           final announcementsAfterStart = announcements.length;
 
-          // Emit rapid chunk progress updates and verify no per-chunk announcement spam.
+          // Emit chunk progress updates past the 100 ms UI throttle and verify
+          // no per-chunk announcement spam occurs across rebuilds.
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 110)),
+          );
           client.lastUploadProgress?.call(250, 1000);
           await tester.pump();
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 110)),
+          );
           client.lastUploadProgress?.call(500, 1000);
           await tester.pump();
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 110)),
+          );
           client.lastUploadProgress?.call(750, 1000);
           await tester.pump();
 
@@ -391,6 +411,9 @@ void main() {
           // Start a per-file download and verify its LinearProgressIndicator labels.
           await tester.tap(find.byTooltip(tr('Baixar')));
           await tester.pump();
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 110)),
+          );
           client.lastDownloadProgress?.call(1024, 2048);
           await tester.pump();
 
@@ -399,7 +422,9 @@ void main() {
               (w) =>
                   w is LinearProgressIndicator &&
                   w.semanticsLabel ==
-                      tr('Progresso do download de {name}', {'name': 'video.mp4'}),
+                      tr('Progresso do download de {name}', {
+                        'name': 'video.mp4',
+                      }),
             ),
           );
           expect(downloadBar.semanticsValue, '50%');
@@ -422,142 +447,157 @@ void main() {
     );
   });
 
-  group('ShareProfileDialog and ImportSharedProfileDialog accessibility semantics',
-      () {
-    testWidgets('ShareProfileDialog renders export errors in assertive live-region StatusBanner',
+  group(
+    'ShareProfileDialog and ImportSharedProfileDialog accessibility semantics',
+    () {
+      testWidgets(
+        'ShareProfileDialog renders export errors in assertive live-region StatusBanner',
         (tester) async {
-      final handle = tester.ensureSemantics();
-      try {
-        final controller = _MockStreamDeckController();
-        when(() => controller.actionFailure)
-            .thenReturn(signal<String?>('Falha ao exportar perfil.'));
-        when(() => controller.encodeSharedProfile('prof-1'))
-            .thenAnswer((_) async => null);
+          final handle = tester.ensureSemantics();
+          try {
+            final controller = _MockStreamDeckController();
+            when(
+              () => controller.actionFailure,
+            ).thenReturn(signal<String?>('Falha ao exportar perfil.'));
+            when(
+              () => controller.encodeSharedProfile('prof-1'),
+            ).thenAnswer((_) async => null);
 
-        final profile = DeckProfile(
-          id: 'prof-1',
-          name: 'Streaming',
-          rows: 3,
-          columns: 3,
-          buttons: const [],
-        );
+            final profile = DeckProfile(
+              id: 'prof-1',
+              name: 'Streaming',
+              rows: 3,
+              columns: 3,
+              buttons: const [],
+            );
 
-        await tester.pumpWidget(
-          _wrapApp(
-            ShareProfileDialog(
-              controller: controller,
-              profile: profile,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
+            await tester.pumpWidget(
+              _wrapApp(
+                ShareProfileDialog(controller: controller, profile: profile),
+              ),
+            );
+            await tester.pumpAndSettle();
 
-        final bannerFinder = find.byType(StatusBanner);
-        expect(bannerFinder, findsOneWidget);
-        final banner = tester.widget<StatusBanner>(bannerFinder);
-        expect(banner.tone, StatusBannerTone.error);
-        expect(banner.liveRegion, isTrue);
-        expect(banner.announcement, 'Falha ao exportar perfil.');
+            final bannerFinder = find.byType(StatusBanner);
+            expect(bannerFinder, findsOneWidget);
+            final banner = tester.widget<StatusBanner>(bannerFinder);
+            expect(banner.tone, StatusBannerTone.error);
+            expect(banner.liveRegion, isTrue);
+            expect(banner.announcement, 'Falha ao exportar perfil.');
 
-        final regionFinder = find.descendant(
-          of: bannerFinder,
-          matching: find.byType(AccessibleStatusRegion),
-        );
-        expect(regionFinder, findsOneWidget);
-        expect(
-          tester.widget<AccessibleStatusRegion>(regionFinder).assertiveness,
-          Assertiveness.assertive,
-        );
-        expect(
-          tester.getSemantics(regionFinder).flagsCollection.isLiveRegion,
-          isTrue,
-        );
-      } finally {
-        handle.dispose();
-      }
-    });
+            final regionFinder = find.descendant(
+              of: bannerFinder,
+              matching: find.byType(AccessibleStatusRegion),
+            );
+            expect(regionFinder, findsOneWidget);
+            expect(
+              tester.widget<AccessibleStatusRegion>(regionFinder).assertiveness,
+              Assertiveness.assertive,
+            );
+            expect(
+              tester.getSemantics(regionFinder).flagsCollection.isLiveRegion,
+              isTrue,
+            );
+          } finally {
+            handle.dispose();
+          }
+        },
+      );
 
-    testWidgets(
-      'ImportSharedProfileDialog exposes assertive error banner and polite privileged warning banner',
-      (tester) async {
-        final handle = tester.ensureSemantics();
-        try {
-          final controller = _MockStreamDeckController();
-          when(() => controller.actionFailure).thenReturn(signal<String?>(null));
-          when(() => controller.previewSharedProfile('BAD'))
-              .thenAnswer((_) async => null);
-          when(() => controller.previewSharedProfile('CMD1:VALID')).thenAnswer(
-            (_) async => const SharedProfilePreview(
-              name: 'Admin Deck',
-              buttonCount: 4,
-              rows: 2,
-              columns: 2,
-              actionTypes: ['power.shutdown'],
-              containsPrivilegedActions: true,
-            ),
-          );
+      testWidgets(
+        'ImportSharedProfileDialog exposes assertive error banner and polite privileged warning banner',
+        (tester) async {
+          final handle = tester.ensureSemantics();
+          try {
+            final controller = _MockStreamDeckController();
+            when(
+              () => controller.actionFailure,
+            ).thenReturn(signal<String?>(null));
+            when(
+              () => controller.previewSharedProfile('BAD'),
+            ).thenAnswer((_) async => null);
+            when(
+              () => controller.previewSharedProfile('CMD1:VALID'),
+            ).thenAnswer(
+              (_) async => const SharedProfilePreview(
+                name: 'Admin Deck',
+                buttonCount: 4,
+                rows: 2,
+                columns: 2,
+                actionTypes: ['power.shutdown'],
+                containsPrivilegedActions: true,
+              ),
+            );
 
-          await tester.pumpWidget(
-            _wrapApp(
-              ImportSharedProfileDialog(controller: controller),
-            ),
-          );
-          await tester.pumpAndSettle();
+            await tester.pumpWidget(
+              _wrapApp(ImportSharedProfileDialog(controller: controller)),
+            );
+            await tester.pumpAndSettle();
 
-          // Invalid code -> assertive error StatusBanner.
-          await tester.enterText(find.byType(TextField).first, 'BAD');
-          await tester.tap(find.text(tr('Pré-visualizar')));
-          await tester.pumpAndSettle();
+            // Invalid code -> assertive error StatusBanner.
+            await tester.enterText(find.byType(TextField).first, 'BAD');
+            await tester.tap(find.text(tr('Pré-visualizar')));
+            await tester.pumpAndSettle();
 
-          final errorBannerFinder = find.byType(StatusBanner);
-          expect(errorBannerFinder, findsOneWidget);
-          final errorBanner = tester.widget<StatusBanner>(errorBannerFinder);
-          expect(errorBanner.tone, StatusBannerTone.error);
-          expect(errorBanner.liveRegion, isTrue);
-          final errorRegionFinder = find.descendant(
-            of: errorBannerFinder,
-            matching: find.byType(AccessibleStatusRegion),
-          );
-          expect(
-            tester.widget<AccessibleStatusRegion>(errorRegionFinder).assertiveness,
-            Assertiveness.assertive,
-          );
-          expect(
-            tester.getSemantics(errorRegionFinder).flagsCollection.isLiveRegion,
-            isTrue,
-          );
+            final errorBannerFinder = find.byType(StatusBanner);
+            expect(errorBannerFinder, findsOneWidget);
+            final errorBanner = tester.widget<StatusBanner>(errorBannerFinder);
+            expect(errorBanner.tone, StatusBannerTone.error);
+            expect(errorBanner.liveRegion, isTrue);
+            final errorRegionFinder = find.descendant(
+              of: errorBannerFinder,
+              matching: find.byType(AccessibleStatusRegion),
+            );
+            expect(
+              tester
+                  .widget<AccessibleStatusRegion>(errorRegionFinder)
+                  .assertiveness,
+              Assertiveness.assertive,
+            );
+            expect(
+              tester
+                  .getSemantics(errorRegionFinder)
+                  .flagsCollection
+                  .isLiveRegion,
+              isTrue,
+            );
 
-          // Valid code with privileged actions -> polite warning StatusBanner.
-          await tester.enterText(find.byType(TextField).first, 'CMD1:VALID');
-          await tester.tap(find.text(tr('Pré-visualizar')));
-          await tester.pumpAndSettle();
+            // Valid code with privileged actions -> polite warning StatusBanner.
+            await tester.enterText(find.byType(TextField).first, 'CMD1:VALID');
+            await tester.tap(find.text(tr('Pré-visualizar')));
+            await tester.pumpAndSettle();
 
-          final warningBannerFinder = find.byType(StatusBanner);
-          expect(warningBannerFinder, findsOneWidget);
-          final warningBanner =
-              tester.widget<StatusBanner>(warningBannerFinder);
-          expect(warningBanner.tone, StatusBannerTone.warning);
-          expect(warningBanner.liveRegion, isTrue);
-          final warningRegionFinder = find.descendant(
-            of: warningBannerFinder,
-            matching: find.byType(AccessibleStatusRegion),
-          );
-          expect(
-            tester
-                .widget<AccessibleStatusRegion>(warningRegionFinder)
-                .assertiveness,
-            Assertiveness.polite,
-          );
-          expect(
-            tester.getSemantics(warningRegionFinder).flagsCollection.isLiveRegion,
-            isTrue,
-          );
-        } finally {
-          handle.dispose();
-        }
-      },
-    );
-  });
+            final warningBannerFinder = find.byType(StatusBanner);
+            expect(warningBannerFinder, findsOneWidget);
+            final warningBanner = tester.widget<StatusBanner>(
+              warningBannerFinder,
+            );
+            expect(warningBanner.tone, StatusBannerTone.warning);
+            expect(warningBanner.liveRegion, isTrue);
+            final warningRegionFinder = find.descendant(
+              of: warningBannerFinder,
+              matching: find.byType(AccessibleStatusRegion),
+            );
+            expect(
+              tester
+                  .widget<AccessibleStatusRegion>(warningRegionFinder)
+                  .assertiveness,
+              Assertiveness.polite,
+            );
+            expect(
+              tester
+                  .getSemantics(warningRegionFinder)
+                  .flagsCollection
+                  .isLiveRegion,
+              isTrue,
+            );
+          } finally {
+            handle.dispose();
+          }
+        },
+      );
+    },
+  );
 
   group('DesktopLiveStreamViewer audio toggle accessibility semantics', () {
     testWidgets(
@@ -590,7 +630,9 @@ void main() {
           );
           await tester.pump();
 
-          final toggleFinder = find.byKey(const Key('live-stream-audio-toggle'));
+          final toggleFinder = find.byKey(
+            const Key('live-stream-audio-toggle'),
+          );
           expect(toggleFinder, findsOneWidget);
           expect(
             tester.widget<AccessibleIconButton>(toggleFinder).toggled,

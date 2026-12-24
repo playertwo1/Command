@@ -177,8 +177,9 @@ class _ConnectionTroubleshooterSheetState
     final theme = Theme.of(context);
     final colors = CommandColors.of(context);
     final hasFailures = _checks.any((c) => c.status == TroubleshootStatus.fail);
-    final hasWarnings =
-        _checks.any((c) => c.status == TroubleshootStatus.warning);
+    final hasWarnings = _checks.any(
+      (c) => c.status == TroubleshootStatus.warning,
+    );
     final requiresRepair = _checks.any((c) => c.requiresRepair);
 
     return Material(
@@ -218,16 +219,14 @@ class _ConnectionTroubleshooterSheetState
                 final summaryText = _running
                     ? tr('Executando verificações de rede e da Bridge…')
                     : hasFailures
-                        ? tr(
-                            'Foram encontrados problemas que impedem a conexão. Siga as recomendações abaixo.',
-                          )
-                        : hasWarnings
-                            ? tr(
-                                'Verificação concluída com avisos. Revise os itens destacados.',
-                              )
-                            : tr(
-                                'Todas as verificações passaram com sucesso.',
-                              );
+                    ? tr(
+                        'Foram encontrados problemas que impedem a conexão. Siga as recomendações abaixo.',
+                      )
+                    : hasWarnings
+                    ? tr(
+                        'Verificação concluída com avisos. Revise os itens destacados.',
+                      )
+                    : tr('Todas as verificações passaram com sucesso.');
                 return AccessibleStatusRegion(
                   announcement: summaryText,
                   assertiveness: (!_running && hasFailures)
@@ -397,7 +396,8 @@ class _ConnectionTroubleshooterSheetState
                             latencyMs: null,
                             jitterMs: null,
                             connectionChecks: _checks,
-                            connectionEvents: ConnectionEventLog.instance.entries,
+                            connectionEvents:
+                                ConnectionEventLog.instance.entries,
                           );
                         },
                   icon: const Icon(Icons.file_download_outlined, size: 16),

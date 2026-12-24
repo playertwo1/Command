@@ -3,7 +3,8 @@ import 'dart:io' as io;
 import 'dart:typed_data';
 
 import 'package:command/core/command_client/pinned_tls_client.dart';
-import 'package:command/core/command_client/pinned_tls_client_io.dart' as tls_io;
+import 'package:command/core/command_client/pinned_tls_client_io.dart'
+    as tls_io;
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:signalr_netcore/errors.dart';
@@ -285,34 +286,35 @@ class PinnedWebSocketTransport implements ITransport {
 
     final previous = _pendingRelease;
     late final Future<void> releaseFuture;
-    releaseFuture = () async {
-      if (previous != null) {
-        await previous;
-      }
-      if (sub != null) {
-        try {
-          await sub.cancel();
-        } catch (error) {
-          _logger?.finest(
-            '(PinnedWebSocketTransport) error cancelling listener: $error',
-          );
-        }
-      }
-      if (ws != null) {
-        try {
-          await ws.close();
-        } catch (error) {
-          _logger?.finest(
-            '(PinnedWebSocketTransport) error closing websocket: $error',
-          );
-        }
-      }
-      client?.close(force: true);
-    }().whenComplete(() {
-      if (identical(_pendingRelease, releaseFuture)) {
-        _pendingRelease = null;
-      }
-    });
+    releaseFuture =
+        () async {
+          if (previous != null) {
+            await previous;
+          }
+          if (sub != null) {
+            try {
+              await sub.cancel();
+            } catch (error) {
+              _logger?.finest(
+                '(PinnedWebSocketTransport) error cancelling listener: $error',
+              );
+            }
+          }
+          if (ws != null) {
+            try {
+              await ws.close();
+            } catch (error) {
+              _logger?.finest(
+                '(PinnedWebSocketTransport) error closing websocket: $error',
+              );
+            }
+          }
+          client?.close(force: true);
+        }().whenComplete(() {
+          if (identical(_pendingRelease, releaseFuture)) {
+            _pendingRelease = null;
+          }
+        });
     _pendingRelease = releaseFuture;
     return releaseFuture;
   }

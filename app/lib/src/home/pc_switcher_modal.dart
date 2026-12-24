@@ -141,11 +141,7 @@ class _PcSwitcherModalState extends State<PcSwitcherModal> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AccessibleSectionHeader.sheet(
-              leading: Icon(
-                Icons.computer,
-                color: primary,
-                size: 22,
-              ),
+              leading: Icon(Icons.computer, color: primary, size: 22),
               title: tr('Computadores Pareados'),
               trailing: AccessibleIconButton(
                 icon: const Icon(Icons.close, size: 20),
@@ -252,8 +248,9 @@ class _PcSwitcherModalState extends State<PcSwitcherModal> {
                       Text(
                         pc.name,
                         style: TextStyle(
-                          fontWeight:
-                              isCurrent ? FontWeight.bold : FontWeight.normal,
+                          fontWeight: isCurrent
+                              ? FontWeight.bold
+                              : FontWeight.normal,
                         ),
                       ),
                       if (status != null)

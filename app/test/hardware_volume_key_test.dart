@@ -62,12 +62,14 @@ class _FakeVolumeClient extends CommandClient {
 
   @override
   Future<Map<String, String?>> getDefaultDevices() async => {
-        'defaultOutput': defaultOutputId,
-        'defaultInput': null,
-      };
+    'defaultOutput': defaultOutputId,
+    'defaultInput': null,
+  };
 
   @override
-  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => const [];
+  Future<List<MediaSession>> getMediaSessions({
+    bool includeThumbnails = true,
+  }) async => const [];
 
   @override
   Future<List<CommandJob>> getJobs({String? deviceId, int limit = 20}) async =>
@@ -83,11 +85,11 @@ class _FakeVolumeClient extends CommandClient {
 
   @override
   Future<PingResult> ping() async => PingResult(
-        status: 'ok',
-        hostName: 'TEST-PC',
-        latencyMs: 12,
-        serverTimeUtc: DateTime.utc(2026, 12, 21),
-      );
+    status: 'ok',
+    hostName: 'TEST-PC',
+    latencyMs: 12,
+    serverTimeUtc: DateTime.utc(2026, 12, 21),
+  );
 
   @override
   Future<Map<String, int>> getLayout() async => const {'rows': 3, 'columns': 4};
@@ -101,13 +103,8 @@ class _FakeVolumeClient extends CommandClient {
   @override
   Future<MixerMaster> setOutput(String id, MixerData data) async {
     outputCalls.add(_RecordedOutputCall(id, data.volume));
-    final current = _outputs[id] ??
-        MixerMaster(
-          id: id,
-          title: id,
-          volume: 0,
-          mute: false,
-        );
+    final current =
+        _outputs[id] ?? MixerMaster(id: id, title: id, volume: 0, mute: false);
     final updated = MixerMaster(
       id: current.id,
       title: current.title,
@@ -122,18 +119,9 @@ class _FakeVolumeClient extends CommandClient {
   }
 }
 
-MixerEntity _outputEntity(
-  String id,
-  String title, {
-  required int volume,
-}) {
+MixerEntity _outputEntity(String id, String title, {required int volume}) {
   return MixerEntity(
-    device: MixerMaster(
-      id: id,
-      title: title,
-      volume: volume,
-      mute: false,
-    ),
+    device: MixerMaster(id: id, title: title, volume: volume, mute: false),
     config: MixerConfig(enabled: true),
     id: id,
     volume: volume,
@@ -148,11 +136,7 @@ Future<void> _sendNativeVolumeKey(
   const codec = StandardMethodCodec();
   final message = codec.encodeMethodCall(MethodCall('onVolumeKey', direction));
   await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .handlePlatformMessage(
-    channel.name,
-    message,
-    (_) {},
-  );
+      .handlePlatformMessage(channel.name, message, (_) {});
 }
 
 void main() {
@@ -188,75 +172,82 @@ void main() {
       }
     });
 
-    test('steps the default output by +5 and -5 using defaultOutputId', () async {
-      final first = _outputEntity('out-1', 'Monitor', volume: 20);
-      final second = _outputEntity('out-2', 'Headset', volume: 50);
-      controller.outputs.value = [first, second];
-      controller.defaultOutputId.value = 'out-2';
-      client.seedOutput(first.device);
-      client.seedOutput(second.device);
+    test(
+      'steps the default output by +5 and -5 using defaultOutputId',
+      () async {
+        final first = _outputEntity('out-1', 'Monitor', volume: 20);
+        final second = _outputEntity('out-2', 'Headset', volume: 50);
+        controller.outputs.value = [first, second];
+        controller.defaultOutputId.value = 'out-2';
+        client.seedOutput(first.device);
+        client.seedOutput(second.device);
 
-      await controller.stepDefaultOutputVolume(5);
-      expect(client.outputCalls, hasLength(1));
-      expect(client.outputCalls.last.id, 'out-2');
-      expect(client.outputCalls.last.volume, 55);
-      expect(controller.outputs.value[1].volume, 55);
+        await controller.stepDefaultOutputVolume(5);
+        expect(client.outputCalls, hasLength(1));
+        expect(client.outputCalls.last.id, 'out-2');
+        expect(client.outputCalls.last.volume, 55);
+        expect(controller.outputs.value[1].volume, 55);
 
-      await controller.stepDefaultOutputVolume(-5);
-      expect(client.outputCalls, hasLength(2));
-      expect(client.outputCalls.last.id, 'out-2');
-      expect(client.outputCalls.last.volume, 50);
-      expect(controller.outputs.value[1].volume, 50);
-    });
+        await controller.stepDefaultOutputVolume(-5);
+        expect(client.outputCalls, hasLength(2));
+        expect(client.outputCalls.last.id, 'out-2');
+        expect(client.outputCalls.last.volume, 50);
+        expect(controller.outputs.value[1].volume, 50);
+      },
+    );
 
-    test('falls back to first output when defaultOutputId is null or unknown',
-        () async {
-      final first = _outputEntity('out-1', 'Speakers', volume: 40);
-      final second = _outputEntity('out-2', 'Headset', volume: 60);
-      controller.outputs.value = [first, second];
-      client.seedOutput(first.device);
-      client.seedOutput(second.device);
+    test(
+      'falls back to first output when defaultOutputId is null or unknown',
+      () async {
+        final first = _outputEntity('out-1', 'Speakers', volume: 40);
+        final second = _outputEntity('out-2', 'Headset', volume: 60);
+        controller.outputs.value = [first, second];
+        client.seedOutput(first.device);
+        client.seedOutput(second.device);
 
-      controller.defaultOutputId.value = null;
-      await controller.stepDefaultOutputVolume(5);
-      expect(client.outputCalls.last.id, 'out-1');
-      expect(client.outputCalls.last.volume, 45);
+        controller.defaultOutputId.value = null;
+        await controller.stepDefaultOutputVolume(5);
+        expect(client.outputCalls.last.id, 'out-1');
+        expect(client.outputCalls.last.volume, 45);
 
-      controller.defaultOutputId.value = 'missing-id';
-      await controller.stepDefaultOutputVolume(-5);
-      expect(client.outputCalls.last.id, 'out-1');
-      expect(client.outputCalls.last.volume, 40);
-    });
+        controller.defaultOutputId.value = 'missing-id';
+        await controller.stepDefaultOutputVolume(-5);
+        expect(client.outputCalls.last.id, 'out-1');
+        expect(client.outputCalls.last.volume, 40);
+      },
+    );
 
-    test('clamps at 0 and 100 and skips network calls when already at bounds',
-        () async {
-      final speaker = _outputEntity('out-1', 'Speakers', volume: 98);
-      controller.outputs.value = [speaker];
-      controller.defaultOutputId.value = 'out-1';
-      client.seedOutput(speaker.device);
+    test(
+      'clamps at 0 and 100 and skips network calls when already at bounds',
+      () async {
+        final speaker = _outputEntity('out-1', 'Speakers', volume: 98);
+        controller.outputs.value = [speaker];
+        controller.defaultOutputId.value = 'out-1';
+        client.seedOutput(speaker.device);
 
-      await controller.stepDefaultOutputVolume(5);
-      expect(client.outputCalls, hasLength(1));
-      expect(client.outputCalls.last.volume, 100);
-      expect(controller.outputs.value.single.volume, 100);
+        await controller.stepDefaultOutputVolume(5);
+        expect(client.outputCalls, hasLength(1));
+        expect(client.outputCalls.last.volume, 100);
+        expect(controller.outputs.value.single.volume, 100);
 
-      // Already at 100: no network call.
-      await controller.stepDefaultOutputVolume(5);
-      expect(client.outputCalls, hasLength(1));
+        // Already at 100: no network call.
+        await controller.stepDefaultOutputVolume(5);
+        expect(client.outputCalls, hasLength(1));
 
-      // Move near lower bound and clamp at 0.
-      await controller.setVolume('out-1', 3);
-      expect(client.outputCalls, hasLength(2));
+        // Move near lower bound and clamp at 0.
+        await controller.setVolume('out-1', 3);
+        expect(client.outputCalls, hasLength(2));
 
-      await controller.stepDefaultOutputVolume(-5);
-      expect(client.outputCalls, hasLength(3));
-      expect(client.outputCalls.last.volume, 0);
-      expect(controller.outputs.value.single.volume, 0);
+        await controller.stepDefaultOutputVolume(-5);
+        expect(client.outputCalls, hasLength(3));
+        expect(client.outputCalls.last.volume, 0);
+        expect(controller.outputs.value.single.volume, 0);
 
-      // Already at 0: no network call.
-      await controller.stepDefaultOutputVolume(-5);
-      expect(client.outputCalls, hasLength(3));
-    });
+        // Already at 0: no network call.
+        await controller.stepDefaultOutputVolume(-5);
+        expect(client.outputCalls, hasLength(3));
+      },
+    );
 
     test('is a no-op when outputs list is empty', () async {
       controller.outputs.value = const [];
@@ -277,9 +268,9 @@ void main() {
       recordedCalls.clear();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        recordedCalls.add(call);
-        return null;
-      });
+            recordedCalls.add(call);
+            return null;
+          });
     });
 
     tearDown(() {
@@ -287,30 +278,32 @@ void main() {
           .setMockMethodCallHandler(channel, null);
     });
 
-    test('toggles interception and dispatches up/down callbacks when supported',
-        () async {
-      final service = HardwareVolumeService(
-        channel: channel,
-        supportedPlatform: true,
-      );
-      final received = <String>[];
-      service.setVolumeKeyHandler(received.add);
+    test(
+      'toggles interception and dispatches up/down callbacks when supported',
+      () async {
+        final service = HardwareVolumeService(
+          channel: channel,
+          supportedPlatform: true,
+        );
+        final received = <String>[];
+        service.setVolumeKeyHandler(received.add);
 
-      await service.setInterceptEnabled(true);
-      await _sendNativeVolumeKey(channel, 'up');
-      await _sendNativeVolumeKey(channel, 'down');
-      await _sendNativeVolumeKey(channel, 'ignored');
-      await service.setInterceptEnabled(false);
+        await service.setInterceptEnabled(true);
+        await _sendNativeVolumeKey(channel, 'up');
+        await _sendNativeVolumeKey(channel, 'down');
+        await _sendNativeVolumeKey(channel, 'ignored');
+        await service.setInterceptEnabled(false);
 
-      expect(received, ['up', 'down']);
-      expect(recordedCalls, hasLength(2));
-      expect(recordedCalls[0].method, 'setVolumeKeyIntercept');
-      expect(recordedCalls[0].arguments, {'enabled': true});
-      expect(recordedCalls[1].method, 'setVolumeKeyIntercept');
-      expect(recordedCalls[1].arguments, {'enabled': false});
+        expect(received, ['up', 'down']);
+        expect(recordedCalls, hasLength(2));
+        expect(recordedCalls[0].method, 'setVolumeKeyIntercept');
+        expect(recordedCalls[0].arguments, {'enabled': true});
+        expect(recordedCalls[1].method, 'setVolumeKeyIntercept');
+        expect(recordedCalls[1].arguments, {'enabled': false});
 
-      service.setVolumeKeyHandler(null);
-    });
+        service.setVolumeKeyHandler(null);
+      },
+    );
 
     test('no-ops on unsupported platforms', () async {
       final service = HardwareVolumeService(
@@ -330,8 +323,8 @@ void main() {
     test('swallows MissingPluginException and PlatformException', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        throw MissingPluginException();
-      });
+            throw MissingPluginException();
+          });
       final service = HardwareVolumeService(
         channel: channel,
         supportedPlatform: true,
@@ -340,8 +333,8 @@ void main() {
 
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        throw PlatformException(code: 'ERR');
-      });
+            throw PlatformException(code: 'ERR');
+          });
       await expectLater(service.setInterceptEnabled(false), completes);
     });
   });
@@ -361,12 +354,12 @@ void main() {
       ThemeController.instance.deckOnly.value = false;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'setVolumeKeyIntercept') {
-          final args = call.arguments as Map<dynamic, dynamic>?;
-          interceptToggles.add(args?['enabled'] == true);
-        }
-        return null;
-      });
+            if (call.method == 'setVolumeKeyIntercept') {
+              final args = call.arguments as Map<dynamic, dynamic>?;
+              interceptToggles.add(args?['enabled'] == true);
+            }
+            return null;
+          });
     });
 
     tearDown(() {
@@ -443,7 +436,9 @@ void main() {
 
         // Switch to Audio tab (index 3).
         final navBar = find.byType(BottomNavigationBar);
-        await tester.tap(find.descendant(of: navBar, matching: find.text('Áudio')));
+        await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Áudio')),
+        );
         await tester.pumpAndSettle();
         expect(interceptToggles, isNotEmpty);
         expect(interceptToggles.last, isTrue);
@@ -476,7 +471,9 @@ void main() {
         await tester.pump();
         expect(interceptToggles, [false]);
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         expect(interceptToggles, [false, true]);
 
@@ -497,13 +494,17 @@ void main() {
 
         // Leave Audio tab -> disables interception.
         interceptToggles.clear();
-        await tester.tap(find.descendant(of: navBar, matching: find.text('Início')));
+        await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Início')),
+        );
         await tester.pumpAndSettle();
         expect(interceptToggles, [false]);
 
         // Return to Audio tab and dispose -> disables interception on dispose.
         interceptToggles.clear();
-        await tester.tap(find.descendant(of: navBar, matching: find.text('Áudio')));
+        await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Áudio')),
+        );
         await tester.pumpAndSettle();
         expect(interceptToggles, isNotEmpty);
         expect(interceptToggles.last, isTrue);

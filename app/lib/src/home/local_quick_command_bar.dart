@@ -65,12 +65,12 @@ class QuickCommandParser {
 
   /// Sugestões localizadas exibidas como chips tocáveis abaixo da barra.
   static List<String> localizedSuggestions() => [
-        tr('abrir obsidian'),
-        tr('capturar tela'),
-        tr('abrir bloco de notas'),
-        tr('fechar bloco de notas'),
-        tr('abrir orbit'),
-      ];
+    tr('abrir obsidian'),
+    tr('capturar tela'),
+    tr('abrir bloco de notas'),
+    tr('fechar bloco de notas'),
+    tr('abrir orbit'),
+  ];
 
   static QuickCommandAction? parseLocalIntent(String input) {
     final clean = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
@@ -173,7 +173,11 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('Comando não reconhecido localmente: "{text}"', {'text': text})),
+            content: Text(
+              tr('Comando não reconhecido localmente: "{text}"', {
+                'text': text,
+              }),
+            ),
           ),
         );
       }
@@ -252,10 +256,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
-                child: Text(
-                  tr('Cancelar'),
-                  style: TextStyle(color: cmd.muted),
-                ),
+                child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -297,7 +298,9 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                tr('Ação "{title}" executada com sucesso!', {'title': action.title}),
+                tr('Ação "{title}" executada com sucesso!', {
+                  'title': action.title,
+                }),
                 style: TextStyle(color: colors.onSuccess),
               ),
               backgroundColor: colors.success,
@@ -310,7 +313,9 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                tr('Falha ao executar ação: {error}', {'error': friendlyPcError(e)}),
+                tr('Falha ao executar ação: {error}', {
+                  'error': friendlyPcError(e),
+                }),
                 style: TextStyle(color: colors.onDanger),
               ),
               backgroundColor: colors.danger,
@@ -413,7 +418,10 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                   tooltip: tr('Executar comando rápido'),
                   splashRadius: 24,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
                   onPressed: () => _handleCommand(_controller.text),
                 ),
             ],

@@ -22,10 +22,8 @@ class PairedDevicesSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => PairedDevicesSheet(
-        client: client,
-        currentDeviceId: currentDeviceId,
-      ),
+      builder: (ctx) =>
+          PairedDevicesSheet(client: client, currentDeviceId: currentDeviceId),
     );
   }
 
@@ -315,11 +313,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
           ),
           const SizedBox(height: 16),
           AccessibleSectionHeader.sheet(
-            leading: Icon(
-              Icons.devices_outlined,
-              color: primary,
-              size: 24,
-            ),
+            leading: Icon(Icons.devices_outlined, color: primary, size: 24),
             leadingSpacing: 10,
             title: tr('Dispositivos Pareados'),
             titleStyle: TextStyle(
@@ -355,19 +349,12 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.error_outline,
-                    color: colors.danger,
-                    size: 18,
-                  ),
+                  Icon(Icons.error_outline, color: colors.danger, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _error!,
-                      style: TextStyle(
-                        color: colors.danger,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: colors.danger, fontSize: 12),
                     ),
                   ),
                 ],
@@ -419,8 +406,8 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                   final isSelf = _isCurrentDevice(device);
                   final normalizedRole =
                       device.role.toLowerCase() == 'vieweronly'
-                          ? 'ViewerOnly'
-                          : 'FullControl';
+                      ? 'ViewerOnly'
+                      : 'FullControl';
                   final displayName = _deviceDisplayName(device);
                   final platformLabel =
                       device.platform ?? tr('Plataforma desconhecida');
@@ -593,10 +580,9 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
     final colors = CommandColors.of(context);
     return Semantics(
       container: true,
-      label: tr(
-        'Permissão do dispositivo {device}',
-        {'device': _deviceDisplayName(device)},
-      ),
+      label: tr('Permissão do dispositivo {device}', {
+        'device': _deviceDisplayName(device),
+      }),
       child: Container(
         key: Key('role_selector_${device.deviceId}'),
         padding: const EdgeInsets.all(4),
@@ -701,10 +687,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
             Container(
               width: 6,
               height: 6,
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 5),
           ],

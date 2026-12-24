@@ -66,10 +66,7 @@ class ConnectionChip extends StatelessWidget {
         : Icons.link_off;
 
     final pill = Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 10,
-        vertical: 6,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         border: Border.all(
@@ -88,9 +85,13 @@ class ConnectionChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             visibleLabel,
-            style: (Theme.of(context).textTheme.labelMedium ??
-                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))
-                .copyWith(color: fgColor),
+            style:
+                (Theme.of(context).textTheme.labelMedium ??
+                        const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ))
+                    .copyWith(color: fgColor),
           ),
         ],
       ),
@@ -100,10 +101,7 @@ class ConnectionChip extends StatelessWidget {
       return Semantics(
         label: label,
         excludeSemantics: true,
-        child: Tooltip(
-          message: label,
-          child: pill,
-        ),
+        child: Tooltip(message: label, child: pill),
       );
     }
 

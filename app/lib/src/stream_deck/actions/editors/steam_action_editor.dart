@@ -30,24 +30,24 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _emit());
   }
 
-  void _emit() =>
-      widget.args.onChanged({if (_appId != null) 'appId': _appId!});
+  void _emit() => widget.args.onChanged({if (_appId != null) 'appId': _appId!});
 
   Future<void> _load() async {
     try {
-      final data = await _client.getJson('/api/steam/games');
-      final list = (data is List ? data : const [])
-          .whereType<Map>()
-          .map((m) => ('${m['value']}', '${m['label']}'))
-          .toList();
+      final options = await _client.getSteamGames();
+      final list = options.map((o) => (o.value, o.label)).toList();
       if (mounted) {
         setState(() {
           _games = list;
-          _error = list.isEmpty ? tr('Nenhum jogo da Steam encontrado neste PC.') : null;
+          _error = list.isEmpty
+              ? tr('Nenhum jogo da Steam encontrado neste PC.')
+              : null;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = tr('Não foi possível listar os jogos.'));
+      if (mounted) {
+        setState(() => _error = tr('Não foi possível listar os jogos.'));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -58,8 +58,7 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
     _emit();
     widget.args.suggestLabel(game.$2);
     try {
-      final data = await _client.getJson('/api/steam/icon/${game.$1}');
-      final icon = (data as Map?)?['iconBase64'] as String?;
+      final icon = await _client.getSteamGameIcon(game.$1);
       if (icon != null && mounted) widget.args.suggestIcon(icon);
     } catch (_) {
       // Jogo sem capa no cache da Steam: fica o ícone escolhido no painel.
@@ -144,7 +143,10 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
           ),
         ],
         EditorHint(
-            tr('Ao escolher, o botão ganha o nome e a capa do jogo. Tocar abre o jogo pela Steam no PC.')),
+          tr(
+            'Ao escolher, o botão ganha o nome e a capa do jogo. Tocar abre o jogo pela Steam no PC.',
+          ),
+        ),
       ],
     );
   }

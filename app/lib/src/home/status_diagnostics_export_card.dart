@@ -5,10 +5,7 @@ import 'package:material_ui/material_ui.dart';
 class StatusDiagnosticsExportCard extends StatelessWidget {
   final VoidCallback onExport;
 
-  const StatusDiagnosticsExportCard({
-    super.key,
-    required this.onExport,
-  });
+  const StatusDiagnosticsExportCard({super.key, required this.onExport});
 
   @override
   Widget build(BuildContext context) {

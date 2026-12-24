@@ -104,7 +104,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(tr('Arquivo já existe')),
-      content: Text(tr('"{name}" já está nessa pasta do PC.', {'name': widget.fileName})),
+      content: Text(
+        tr('"{name}" já está nessa pasta do PC.', {'name': widget.fileName}),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
@@ -228,9 +230,11 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
       }
       setState(() {
         _errorMessage = switch (error.response?.statusCode) {
-          401 || 403 => tr('Permissão expirada. Confira o pareamento e o destino.'),
-          404 || 405 =>
-            tr('Este PC precisa de uma versão do Command que aceite envio por blocos.'),
+          401 ||
+          403 => tr('Permissão expirada. Confira o pareamento e o destino.'),
+          404 || 405 => tr(
+            'Este PC precisa de uma versão do Command que aceite envio por blocos.',
+          ),
           _ =>
             data is Map && data['message'] is String
                 ? data['message'] as String
@@ -240,8 +244,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
     } catch (_) {
       if (mounted && !token.isCancelled) {
         setState(
-          () => _errorMessage =
-              tr('Não foi possível ler ou confirmar o arquivo. Se ele mudou, escolha-o novamente.'),
+          () => _errorMessage = tr(
+            'Não foi possível ler ou confirmar o arquivo. Se ele mudou, escolha-o novamente.',
+          ),
         );
       }
     } finally {
@@ -254,14 +259,22 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
   /// Texto da etapa real do envio; o progresso só conta bytes confirmados pelo PC.
   String _phaseText() => switch (_phase) {
     UploadPhase.connecting => tr('Conectando ao PC…'),
-    UploadPhase.resuming =>
-      tr('Preparando a retomada ({confirmed} já confirmados)…', {'confirmed': _formatSize(_confirmed)}),
-    UploadPhase.legacyPreparing =>
-      tr('PC com versão anterior do Command: lendo o arquivo inteiro antes de enviar. Isso pode demorar; atualize o Command no PC para começar na hora.'),
+    UploadPhase.resuming => tr(
+      'Preparando a retomada ({confirmed} já confirmados)…',
+      {'confirmed': _formatSize(_confirmed)},
+    ),
+    UploadPhase.legacyPreparing => tr(
+      'PC com versão anterior do Command: lendo o arquivo inteiro antes de enviar. Isso pode demorar; atualize o Command no PC para começar na hora.',
+    ),
     UploadPhase.sending =>
-      tr('Enviando {confirmed} de {fileSize} (confirmados pelo PC)', {'confirmed': _formatSize(_confirmed), 'fileSize': _formatSize(widget.fileSize)}),
-    UploadPhase.validating =>
-      tr('Validando no PC: {fileSize} enviados, conferindo a integridade…', {'fileSize': _formatSize(widget.fileSize)}),
+      tr('Enviando {confirmed} de {fileSize} (confirmados pelo PC)', {
+        'confirmed': _formatSize(_confirmed),
+        'fileSize': _formatSize(widget.fileSize),
+      }),
+    UploadPhase.validating => tr(
+      'Validando no PC: {fileSize} enviados, conferindo a integridade…',
+      {'fileSize': _formatSize(widget.fileSize)},
+    ),
     UploadPhase.done => tr('Concluído'),
   };
 
@@ -298,11 +311,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                   color: accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  Icons.send_to_mobile,
-                  color: accent,
-                  size: 24,
-                ),
+                child: Icon(Icons.send_to_mobile, color: accent, size: 24),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -352,11 +361,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.insert_drive_file,
-                      color: accent,
-                      size: 20,
-                    ),
+                    Icon(Icons.insert_drive_file, color: accent, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -419,7 +424,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
 
           if (_isUploading || (_confirmed > 0 && !_isSuccess)) ...[
             LinearProgressIndicator(
-              value: _phase != UploadPhase.sending || widget.fileSize == 0 ||
+              value:
+                  _phase != UploadPhase.sending ||
+                      widget.fileSize == 0 ||
                       _confirmed == 0
                   ? (_phase == UploadPhase.validating ? 1 : null)
                   : _confirmed / widget.fileSize,
@@ -444,19 +451,12 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.error_outline,
-                    color: colors.danger,
-                    size: 20,
-                  ),
+                  Icon(Icons.error_outline, color: colors.danger, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _errorMessage!,
-                      style: TextStyle(
-                        color: colors.danger,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: colors.danger, fontSize: 12),
                     ),
                   ),
                 ],
@@ -474,17 +474,18 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.check_circle,
-                    color: colors.success,
-                    size: 20,
-                  ),
+                  Icon(Icons.check_circle, color: colors.success, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _selected == null
-                          ? tr('Arquivo enviado com sucesso para a pasta inbound do PC!')
-                          : tr('Arquivo enviado com sucesso para "{name}" no PC!', {'name': _selected!.name}),
+                          ? tr(
+                              'Arquivo enviado com sucesso para a pasta inbound do PC!',
+                            )
+                          : tr(
+                              'Arquivo enviado com sucesso para "{name}" no PC!',
+                              {'name': _selected!.name},
+                            ),
                       style: TextStyle(
                         color: colors.success,
                         fontSize: 12,
@@ -502,9 +503,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
             width: double.infinity,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: _isSuccess
-                    ? colors.success
-                    : accent,
+                backgroundColor: _isSuccess ? colors.success : accent,
                 foregroundColor: _isSuccess
                     ? colors.onSuccess
                     : theme.colorScheme.onPrimary,

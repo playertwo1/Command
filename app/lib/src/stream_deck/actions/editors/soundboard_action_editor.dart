@@ -101,8 +101,10 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
       DropdownButtonFormField<String>(
         initialValue: _operation,
         isExpanded: true,
-        decoration:
-            InputDecoration(labelText: tr('Ação'), border: const OutlineInputBorder()),
+        decoration: InputDecoration(
+          labelText: tr('Ação'),
+          border: const OutlineInputBorder(),
+        ),
         items: [
           DropdownMenuItem(value: 'play', child: Text(tr('Tocar um som'))),
           DropdownMenuItem(value: 'stop', child: Text(tr('Parar tudo'))),
@@ -113,43 +115,54 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
     ];
 
     if (_operation == 'stop') {
-      fields.add(EditorHint(
-          tr('Para qualquer som que estiver tocando na soundboard.')));
+      fields.add(
+        EditorHint(tr('Para qualquer som que estiver tocando na soundboard.')),
+      );
     } else {
       // operação "play": escolhe a fonte do som
       fields
-        ..add(DropdownButtonFormField<String>(
-          initialValue: _source,
-          isExpanded: true,
-          decoration: InputDecoration(
-              labelText: tr('Fonte'), border: const OutlineInputBorder()),
-          items: [
-            DropdownMenuItem(
+        ..add(
+          DropdownButtonFormField<String>(
+            initialValue: _source,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: tr('Fonte'),
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              DropdownMenuItem(
                 value: 'myinstants',
-                child: Text(tr('MyInstants (toca no PC → cabo/OBS)'))),
-            DropdownMenuItem(
+                child: Text(tr('MyInstants (toca no PC → cabo/OBS)')),
+              ),
+              DropdownMenuItem(
                 value: 'discord',
-                child: Text(tr('Soundboard do Discord (canal de voz)'))),
-          ],
-          onChanged: (v) {
-            _update(() {
-              _source = v ?? 'myinstants';
-              // A seleção pertence a uma fonte específica: limpa ao trocar.
-              _title = null;
-              _id = null;
-              _url = null;
-              _dcSoundId = null;
-              _dcGuildId = null;
-            });
-            if (_source == 'discord' && _dcSounds.isEmpty) _loadDiscordSounds();
-          },
-        ))
+                child: Text(tr('Soundboard do Discord (canal de voz)')),
+              ),
+            ],
+            onChanged: (v) {
+              _update(() {
+                _source = v ?? 'myinstants';
+                // A seleção pertence a uma fonte específica: limpa ao trocar.
+                _title = null;
+                _id = null;
+                _url = null;
+                _dcSoundId = null;
+                _dcGuildId = null;
+              });
+              if (_source == 'discord' && _dcSounds.isEmpty) {
+                _loadDiscordSounds();
+              }
+            },
+          ),
+        )
         ..add(const SizedBox(height: 12))
         ..addAll(_source == 'discord' ? _discordFields() : _myInstantsFields());
     }
 
     return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch, children: fields);
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: fields,
+    );
   }
 
   Widget _selectedCard(IconData icon, String tooltip, VoidCallback? onPlay) =>
@@ -172,10 +185,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            Text(
-              tr('Som selecionado'),
-              style: const TextStyle(fontSize: 12),
-            ),
+            Text(tr('Som selecionado'), style: const TextStyle(fontSize: 12)),
           ],
         ),
       );
@@ -186,7 +196,9 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
         _selectedCard(
           Icons.music_note,
           tr('Testar no PC'),
-          _url == null ? null : () => _client.playSound(_id ?? '', _url!, _title ?? ''),
+          _url == null
+              ? null
+              : () => _client.playSound(_id ?? '', _url!, _title ?? ''),
         ),
         const SizedBox(height: 8),
       ],
@@ -244,7 +256,10 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                 ),
                 title: Text(s.title, overflow: TextOverflow.ellipsis),
                 trailing: selected
-                    ? Icon(Icons.check_circle, color: CommandColors.of(context).success)
+                    ? Icon(
+                        Icons.check_circle,
+                        color: CommandColors.of(context).success,
+                      )
                     : const Icon(Icons.add_circle_outline),
                 onTap: () {
                   _update(() {
@@ -259,8 +274,11 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
           ),
         ),
       EditorHint(
-          tr('O som toca no PC e sai pelo dispositivo configurado (cabo p/ Discord/OBS + monitor). '
-              'Configure a saída em Configurações › Soundboard.')),
+        tr(
+          'O som toca no PC e sai pelo dispositivo configurado (cabo p/ Discord/OBS + monitor). '
+          'Configure a saída em Configurações › Soundboard.',
+        ),
+      ),
     ];
   }
 
@@ -279,8 +297,10 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
       Row(
         children: [
           Expanded(
-            child: Text(tr('Sons da soundboard do Discord'),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(
+              tr('Sons da soundboard do Discord'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
           _dcLoading
               ? SizedBox(
@@ -301,10 +321,13 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
       const SizedBox(height: 8),
       if (_dcSounds.isEmpty && !_dcLoading)
         Text(
-          tr('Nenhum som carregado. Conecte o Discord no PC, entre num canal de voz e toque em recarregar.'),
+          tr(
+            'Nenhum som carregado. Conecte o Discord no PC, entre num canal de voz e toque em recarregar.',
+          ),
           style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         )
       else if (_dcSounds.isNotEmpty)
         ConstrainedBox(
@@ -327,10 +350,15 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                   onPressed: () =>
                       _client.playDiscordSoundboard(sid, s['guildId']),
                 ),
-                title: Text('${emoji.isNotEmpty ? '$emoji  ' : ''}$name',
-                    overflow: TextOverflow.ellipsis),
+                title: Text(
+                  '${emoji.isNotEmpty ? '$emoji  ' : ''}$name',
+                  overflow: TextOverflow.ellipsis,
+                ),
                 trailing: selected
-                    ? Icon(Icons.check_circle, color: CommandColors.of(context).success)
+                    ? Icon(
+                        Icons.check_circle,
+                        color: CommandColors.of(context).success,
+                      )
                     : const Icon(Icons.add_circle_outline),
                 onTap: () {
                   _update(() {
@@ -345,8 +373,11 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
           ),
         ),
       EditorHint(
-          tr('Toca a soundboard NATIVA do Discord no canal de voz atual (sem cabo). '
-              'Você precisa estar num canal de voz. Não sai na live/OBS.')),
+        tr(
+          'Toca a soundboard NATIVA do Discord no canal de voz atual (sem cabo). '
+          'Você precisa estar num canal de voz. Não sai na live/OBS.',
+        ),
+      ),
     ];
   }
 }

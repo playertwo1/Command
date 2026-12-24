@@ -51,6 +51,13 @@ namespace Command.Controllers
                     "1.16.0",
                     "FullControl",
                     isFullControl ? null : CommandErrorCodes.PermissionDenied),
+                ["display.control"] = new(
+                    "display.control",
+                    true,
+                    isFullControl,
+                    "1.16.0",
+                    "FullControl",
+                    isFullControl ? null : CommandErrorCodes.PermissionDenied),
                 ["actions.execute"] = new(
                     "actions.execute",
                     true,

@@ -129,9 +129,13 @@ void main() {
     'closes owned CommandClient on widget update, early unmount, and dispose, while keeping shared Injector client open',
     (tester) async {
       // 1. No PC saved -> uses shared Injector client and does NOT close it on dispose.
-      await tester.pumpWidget(_sliderApp(kind: 'output', deviceId: 'speaker-usb'));
+      await tester.pumpWidget(
+        _sliderApp(kind: 'output', deviceId: 'speaker-usb'),
+      );
       await tester.pumpAndSettle();
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox())),
+      );
       await tester.pumpAndSettle();
       expect(client.closeCalls, 0);
 
@@ -156,7 +160,11 @@ void main() {
       }
 
       await tester.pumpWidget(
-        _sliderApp(kind: 'output', deviceId: 'speaker-usb', clientFactory: factory),
+        _sliderApp(
+          kind: 'output',
+          deviceId: 'speaker-usb',
+          clientFactory: factory,
+        ),
       );
       await tester.pumpAndSettle();
       expect(created, hasLength(1));
@@ -172,15 +180,23 @@ void main() {
       expect(created[1].closeCalls, 0);
 
       // Unmount -> second owned client must be closed.
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox())),
+      );
       await tester.pumpAndSettle();
       expect(created[1].closeCalls, 1);
 
       // Early unmount while _loadDevice() is awaiting PcStore.current() -> newly created client is closed immediately.
       await tester.pumpWidget(
-        _sliderApp(kind: 'output', deviceId: 'speaker-usb', clientFactory: factory),
+        _sliderApp(
+          kind: 'output',
+          deviceId: 'speaker-usb',
+          clientFactory: factory,
+        ),
       );
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox())),
+      );
       await tester.pumpAndSettle();
       expect(created, hasLength(3));
       expect(created[2].closeCalls, 1);
@@ -193,28 +209,27 @@ Widget _sliderApp({
   required String kind,
   required String deviceId,
   CommandClient Function(SavedPc pc)? clientFactory,
-}) =>
-    MaterialApp(
-      home: Scaffold(
-        body: SizedBox(
-          width: 320,
-          height: 220,
-          child: MixerSliderDeckButton(
-            button: DeckButton(
-              id: 'mixer-button',
-              row: 0,
-              column: 0,
-              dynamicType: 'mixer_slider',
-              dynamicParameters: {'deviceKind': kind, 'deviceId': deviceId},
-              label: 'Volume',
-            ),
-            onTap: () {},
-            onLongPress: () {},
-            clientFactory: clientFactory,
-          ),
+}) => MaterialApp(
+  home: Scaffold(
+    body: SizedBox(
+      width: 320,
+      height: 220,
+      child: MixerSliderDeckButton(
+        button: DeckButton(
+          id: 'mixer-button',
+          row: 0,
+          column: 0,
+          dynamicType: 'mixer_slider',
+          dynamicParameters: {'deviceKind': kind, 'deviceId': deviceId},
+          label: 'Volume',
         ),
+        onTap: () {},
+        onLongPress: () {},
+        clientFactory: clientFactory,
       ),
-    );
+    ),
+  ),
+);
 
 class _MixerClient extends CommandClient {
   _MixerClient() : super(baseUrl: 'http://127.0.0.1');

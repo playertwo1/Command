@@ -4,6 +4,7 @@ import 'package:command/core/core.dart';
 import 'desktop_fullscreen_viewer_page.dart';
 import 'desktop_stream_controller.dart';
 import 'desktop_stream_video_surface.dart';
+import 'stream_quality_preset_menu.dart';
 
 export 'desktop_fullscreen_viewer_page.dart'
     show DesktopFullScreenViewerPage, DesktopFullScreenInteractionMode;
@@ -123,6 +124,10 @@ class DesktopLiveStreamViewer extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             _LiveStreamCardErrorBanner(controller: controller),
+            _LiveStreamAudioErrorStrip(
+              controller: controller,
+              onRetry: () => _handleToggleAudio(true),
+            ),
             _LiveStreamCardPreview(
               controller: controller,
               onOpenFullscreen: () => _openFullscreen(context),
@@ -155,7 +160,7 @@ class _LiveStreamCardHeader extends StatelessWidget {
   final DesktopStreamController controller;
   final double compactHeaderBreakpoint;
   final List<DisplayInfo> Function(DesktopStreamControlState)
-      effectiveDisplaysFor;
+  effectiveDisplaysFor;
   final String? Function(DesktopStreamControlState) effectiveDisplayIdFor;
   final ValueChanged<DisplayInfo> onSelectDisplay;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
@@ -172,21 +177,14 @@ class _LiveStreamCardHeader extends StatelessWidget {
       builder: (context, constraints) {
         final isCompactHeader = constraints.maxWidth < compactHeaderBreakpoint;
 
-        final titleRow = Row(
-          children: [
-            Icon(Icons.videocam_outlined, size: 20, color: primary),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                tr('Tela ao Vivo'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
+        final titleRow = AccessibleSectionHeader.card(
+          title: tr('Tela ao Vivo'),
+          leading: Icon(Icons.videocam_outlined, size: 20, color: primary),
+          titleStyle: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         );
 
         final fpsBadge = ValueListenableBuilder<DesktopStreamControlState>(
@@ -242,80 +240,77 @@ class _LiveStreamCardHeader extends StatelessWidget {
 
         final displaySelector =
             ValueListenableBuilder<DesktopStreamControlState>(
-          valueListenable: controller.controlStateListenable,
-          builder: (context, state, _) {
-            final availableDisplays = effectiveDisplaysFor(state);
-            if (availableDisplays.length <= 1) {
-              return const SizedBox.shrink();
-            }
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DisplaySelectorMenu(
-                  key: const Key('live-stream-display-selector'),
-                  displays: availableDisplays,
-                  selectedDisplayId: effectiveDisplayIdFor(state),
-                  onSelectDisplay: onSelectDisplay,
-                  variant: DisplaySelectorVariant.compactPill,
-                ),
-                const SizedBox(width: 4),
-              ],
+              valueListenable: controller.controlStateListenable,
+              builder: (context, state, _) {
+                final availableDisplays = effectiveDisplaysFor(state);
+                if (availableDisplays.length <= 1) {
+                  return const SizedBox.shrink();
+                }
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DisplaySelectorMenu(
+                      key: const Key('live-stream-display-selector'),
+                      displays: availableDisplays,
+                      selectedDisplayId: effectiveDisplayIdFor(state),
+                      onSelectDisplay: onSelectDisplay,
+                      variant: DisplaySelectorVariant.compactPill,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                );
+              },
             );
-          },
-        );
 
         final qualityMenu = ValueListenableBuilder<DesktopStreamControlState>(
           valueListenable: controller.controlStateListenable,
           builder: (context, state, _) {
-            return PopupMenuButton<StreamQualityPreset>(
-              tooltip: tr('Qualidade do Stream'),
-              icon: const Icon(Icons.tune, size: 20),
+            return StreamQualityPresetMenu(
+              selectedPreset: state.preset,
               onSelected: onSelectPreset,
-              itemBuilder: (context) => [
-                for (final preset in StreamQualityPreset.values)
-                  PopupMenuItem(
-                    value: preset,
-                    child: Row(
-                      children: [
-                        if (preset == state.preset)
-                          Icon(
-                            Icons.check,
-                            size: 16,
-                            color: primary,
-                          )
-                        else
-                          const SizedBox(width: 16),
-                        const SizedBox(width: 8),
-                        Text(tr(preset.label)),
-                      ],
-                    ),
-                  ),
-              ],
+              tooltip: tr('Qualidade do Stream'),
             );
           },
         );
 
         final audioToggleButton =
             ValueListenableBuilder<DesktopStreamControlState>(
-          valueListenable: controller.controlStateListenable,
-          builder: (context, state, _) {
-            if (!state.isPlaying) return const SizedBox.shrink();
-            final enabled = state.audioEnabled;
-            return AccessibleIconButton(
-              key: const Key('live-stream-audio-toggle'),
-              toggled: enabled,
-              icon: Icon(
-                enabled ? Icons.volume_up : Icons.volume_off,
-                size: 20,
-                color: enabled ? primary : null,
-              ),
-              tooltip: enabled
-                  ? tr('Silenciar áudio do PC')
-                  : tr('Ouvir áudio do PC'),
-              onPressed: () => onToggleAudio(!enabled),
+              valueListenable: controller.controlStateListenable,
+              builder: (context, state, _) {
+                if (!state.isPlaying || !controller.isAudioSupported) {
+                  return const SizedBox.shrink();
+                }
+                final isConnecting =
+                    state.audioState == PcAudioStreamState.connecting;
+                final enabled =
+                    state.audioEnabled ||
+                    state.audioState == PcAudioStreamState.playing;
+                return AccessibleIconButton(
+                  key: const Key('live-stream-audio-toggle'),
+                  toggled: enabled,
+                  icon: isConnecting
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: tr('Conectando ao áudio do PC...'),
+                          ),
+                        )
+                      : Icon(
+                          enabled ? Icons.volume_up : Icons.volume_off,
+                          size: 20,
+                          color: enabled ? primary : null,
+                        ),
+                  tooltip: isConnecting
+                      ? tr('Conectando ao áudio do PC...')
+                      : enabled
+                      ? tr('Silenciar áudio do PC')
+                      : tr('Ouvir áudio do PC'),
+                  onPressed: () => onToggleAudio(!enabled),
+                );
+              },
             );
-          },
-        );
 
         final fullscreenButton = IconButton(
           icon: const Icon(Icons.fullscreen, size: 22),
@@ -402,11 +397,7 @@ class _LiveStreamCardErrorBanner extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.error_outline,
-                      color: colors.danger,
-                      size: 20,
-                    ),
+                    Icon(Icons.error_outline, color: colors.danger, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -417,6 +408,83 @@ class _LiveStreamCardErrorBanner extends StatelessWidget {
                           fontWeight: FontWeight.w500,
                         ),
                       ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _LiveStreamAudioErrorStrip extends StatelessWidget {
+  const _LiveStreamAudioErrorStrip({
+    required this.controller,
+    required this.onRetry,
+  });
+
+  final DesktopStreamController controller;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
+
+    return ValueListenableBuilder<DesktopStreamControlState>(
+      valueListenable: controller.controlStateListenable,
+      builder: (context, state, _) {
+        final audioError = state.audioErrorMessage;
+        if (state.audioState != PcAudioStreamState.error ||
+            audioError == null) {
+          return const SizedBox.shrink();
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AccessibleStatusRegion(
+              announcement: audioError,
+              assertiveness: Assertiveness.assertive,
+              child: Container(
+                key: const Key('live-stream-audio-error-strip'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.warning.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: colors.warning.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.volume_off_outlined,
+                      color: colors.warning,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        audioError,
+                        style: TextStyle(
+                          color: colors.foreground,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      key: const Key('live-stream-audio-retry'),
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(tr('Tentar novamente')),
                     ),
                   ],
                 ),
@@ -461,8 +529,9 @@ class _LiveStreamCardPreview extends StatelessWidget {
               decoration: BoxDecoration(
                 color: colors.mediaCanvas,
                 border: Border.all(
-                  color: theme.colorScheme.outlineVariant
-                      .withValues(alpha: 0.4),
+                  color: theme.colorScheme.outlineVariant.withValues(
+                    alpha: 0.4,
+                  ),
                 ),
               ),
               child: Stack(
@@ -474,19 +543,25 @@ class _LiveStreamCardPreview extends StatelessWidget {
                       expand: true,
                     )
                   else if (state.isPlaying)
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(color: primary),
-                        const SizedBox(height: 12),
-                        Text(
-                          tr('Conectando ao stream do PC...'),
-                          style: TextStyle(
-                            color: colors.onScrimMuted,
-                            fontSize: 12,
+                    AccessibleStatusRegion(
+                      announcement: tr('Conectando ao stream do PC...'),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircularProgressIndicator(
+                            color: primary,
+                            semanticsLabel: tr('Conectando ao stream do PC...'),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+                          Text(
+                            tr('Conectando ao stream do PC...'),
+                            style: TextStyle(
+                              color: colors.onScrimMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
                     )
                   else
                     Column(

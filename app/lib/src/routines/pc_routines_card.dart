@@ -5,6 +5,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/routines/routine_builder_page.dart';
 import 'package:command/src/routines/routine_execution_sheet.dart';
+import 'package:command/src/routines/routine_sheet_frame.dart';
 import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -159,10 +160,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
 
     final saved = await Navigator.of(context).push<RoutineDefinitionData>(
       MaterialPageRoute(
-        builder: (_) => RoutineBuilderPage(
-          client: client,
-          initialRoutine: initialRoutine,
-        ),
+        builder: (_) =>
+            RoutineBuilderPage(client: client, initialRoutine: initialRoutine),
       ),
     );
 
@@ -232,9 +231,10 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
             style: TextStyle(color: colors.foreground),
           ),
           content: Text(
-            tr('Deseja excluir "{name}" do PC? Essa ação não pode ser desfeita.', {
-              'name': routine.name,
-            }),
+            tr(
+              'Deseja excluir "{name}" do PC? Essa ação não pode ser desfeita.',
+              {'name': routine.name},
+            ),
             style: TextStyle(color: colors.muted),
           ),
           actions: [
@@ -306,8 +306,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
       if (!mounted || result == null) return;
 
       final statusLower = result.overallStatus.toLowerCase();
-      final isFailed = statusLower.contains('fail') ||
-          statusLower.contains('error');
+      final isFailed =
+          statusLower.contains('fail') || statusLower.contains('error');
       _showSnack(
         isFailed
             ? tr('Rotina "{name}" falhou ({status}).', {
@@ -385,14 +385,14 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
           style: isError
               ? TextStyle(color: colors.onDanger)
               : isSuccess
-                  ? TextStyle(color: colors.onSuccess)
-                  : null,
+              ? TextStyle(color: colors.onSuccess)
+              : null,
         ),
         backgroundColor: isError
             ? colors.danger
             : isSuccess
-                ? colors.success
-                : null,
+            ? colors.success
+            : null,
       ),
     );
   }
@@ -423,11 +423,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
             children: [
               // Header
               AccessibleSectionHeader.card(
-                leading: Icon(
-                  Icons.auto_awesome,
-                  color: accent,
-                  size: 22,
-                ),
+                leading: Icon(Icons.auto_awesome, color: accent, size: 22),
                 leadingSpacing: 10,
                 title: tr('Rotinas do PC'),
                 titleStyle: theme.textTheme.titleMedium?.copyWith(
@@ -439,9 +435,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   key: const Key('btn_new_routine'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: accent,
-                    side: BorderSide(
-                      color: accent.withValues(alpha: 0.6),
-                    ),
+                    side: BorderSide(color: accent.withValues(alpha: 0.6)),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 6,
@@ -475,17 +469,11 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.4),
-                    ),
+                    border: Border.all(color: accent.withValues(alpha: 0.4)),
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.push_pin_outlined,
-                        color: accent,
-                        size: 18,
-                      ),
+                      Icon(Icons.push_pin_outlined, color: accent, size: 18),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -508,7 +496,9 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
               // Body states
               if (widget.client == null)
                 AccessibleStatusRegion(
-                  announcement: tr('Nenhum PC conectado para carregar rotinas.'),
+                  announcement: tr(
+                    'Nenhum PC conectado para carregar rotinas.',
+                  ),
                   assertiveness: Assertiveness.assertive,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -526,18 +516,11 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.sync,
-                          size: 16,
-                          color: accent,
-                        ),
+                        Icon(Icons.sync, size: 16, color: accent),
                         const SizedBox(width: 8),
                         Text(
                           tr('Carregando rotinas…'),
-                          style: TextStyle(
-                            color: colors.muted,
-                            fontSize: 13,
-                          ),
+                          style: TextStyle(color: colors.muted, fontSize: 13),
                         ),
                       ],
                     ),
@@ -565,10 +548,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                         Expanded(
                           child: Text(
                             _error!,
-                            style: TextStyle(
-                              color: colors.muted,
-                              fontSize: 12,
-                            ),
+                            style: TextStyle(color: colors.muted, fontSize: 12),
                           ),
                         ),
                         TextButton(
@@ -600,11 +580,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   children: [
                     for (var i = 0; i < routines.length; i++) ...[
                       if (i > 0)
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: colors.border,
-                        ),
+                        Divider(height: 1, thickness: 1, color: colors.border),
                       _buildRoutineRow(
                         routines[i],
                         isBound: routines[i].id == _boundRoutineId,
@@ -625,10 +601,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                         'Confirmação exibida antes de executar rotinas. Ative o PIN no Centro de Segurança para proteção extra.',
                       ),
                 key: const Key('routines_pin_footer'),
-                style: TextStyle(
-                  color: colors.muted,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: colors.muted, fontSize: 12),
               ),
             ],
           ),
@@ -652,8 +625,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
     final badgeLabel = isBound
         ? tr('Atalho Android')
         : routine.isPreset
-            ? tr('Preset')
-            : tr('Personalizada');
+        ? tr('Preset')
+        : tr('Personalizada');
 
     return AccessibleSurface(
       key: Key('routine_row_${routine.id}'),
@@ -697,10 +670,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                       routine.description,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.muted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: colors.muted, fontSize: 12),
                     ),
                   ],
                 ],
@@ -818,10 +788,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
         icon: iconWidget,
         label: Text(
           tr('Executar'),
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       );
     }
@@ -834,18 +801,13 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         minimumSize: const Size(0, 36),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
       onPressed: isRunning ? null : () => _executeRoutine(routine),
       icon: iconWidget,
       label: Text(
         tr('Executar'),
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -886,171 +848,135 @@ class _RoutineInspectSheet extends StatelessWidget {
       minRatio: kWcagMinNormalTextContrast,
     );
     final onAccent = bestForegroundColor(accent);
-    return SafeArea(
-      child: Container(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(
-            top: BorderSide(color: colors.border, width: 1.5),
-            left: BorderSide(color: colors.border, width: 1.5),
-            right: BorderSide(color: colors.border, width: 1.5),
+    return RoutineSheetFrame(
+      children: [
+        Text(
+          routine.name,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: colors.foreground,
+            fontWeight: FontWeight.bold,
           ),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: SingleChildScrollView(
+        if (routine.description.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            routine.description,
+            style: TextStyle(color: colors.muted, fontSize: 13),
+          ),
+        ],
+        const SizedBox(height: 14),
+        RoutineStepsContainer(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
               Text(
-                routine.name,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: colors.foreground,
-                  fontWeight: FontWeight.bold,
+                tr('Passos ({count})', {'count': routine.steps.length}),
+                style: TextStyle(
+                  color: accent,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
                 ),
               ),
-              if (routine.description.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  routine.description,
-                  style: TextStyle(color: colors.muted, fontSize: 13),
-                ),
-              ],
-              const SizedBox(height: 14),
-              Container(
-                decoration: BoxDecoration(
-                  color: colors.elevated,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: colors.border),
-                ),
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 8),
+              for (var i = 0; i < routine.steps.length; i++) ...[
+                if (i > 0) Divider(height: 14, color: colors.border),
+                Row(
                   children: [
-                    Text(
-                      tr('Passos ({count})', {'count': routine.steps.length}),
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (var i = 0; i < routine.steps.length; i++) ...[
-                      if (i > 0)
-                        Divider(height: 14, color: colors.border),
-                      Row(
-                        children: [
-                          Icon(
-                            iconForRoutineStep(routine.steps[i].actionType),
-                            size: 16,
-                            color: accent,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${i + 1}. ${formatRoutineActionLabel(routine.steps[i])}',
-                              style: TextStyle(
-                                color: colors.foreground,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: onToggleBind,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: accent,
-                      side: BorderSide(color: colors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    icon: Icon(
-                      isBound ? Icons.push_pin : Icons.push_pin_outlined,
+                    Icon(
+                      iconForRoutineStep(routine.steps[i].actionType),
                       size: 16,
+                      color: accent,
                     ),
-                    label: Text(
-                      isBound
-                          ? tr('Remover Atalho Android')
-                          : tr('Definir como Atalho Android'),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: onEdit,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.foreground,
-                      side: BorderSide(color: colors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: Text(tr('Editar')),
-                  ),
-                  if (onDelete != null)
-                    OutlinedButton.icon(
-                      onPressed: onDelete,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: errorColor,
-                        side: BorderSide(color: errorColor),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${i + 1}. ${formatRoutineActionLabel(routine.steps[i])}',
+                        style: TextStyle(
+                          color: colors.foreground,
+                          fontSize: 13,
                         ),
                       ),
-                      icon: const Icon(Icons.delete_outline, size: 16),
-                      label: Text(tr('Excluir')),
                     ),
-                ],
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: onToggleBind,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent,
+                side: BorderSide(color: colors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: onAccent,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+              icon: Icon(
+                isBound ? Icons.push_pin : Icons.push_pin_outlined,
+                size: 16,
+              ),
+              label: Text(
+                isBound
+                    ? tr('Remover Atalho Android')
+                    : tr('Definir como Atalho Android'),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: onEdit,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.foreground,
+                side: BorderSide(color: colors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: Text(tr('Editar')),
+            ),
+            if (onDelete != null)
+              OutlinedButton.icon(
+                onPressed: onDelete,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: errorColor,
+                  side: BorderSide(color: errorColor),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-                onPressed: onExecute,
-                icon: Icon(
-                  (pinGuardEnabled || routine.requiresConfirmation)
-                      ? Icons.lock_outline
-                      : Icons.play_arrow_rounded,
-                  size: 18,
-                ),
-                label: Text(
-                  tr('Executar'),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
+                icon: const Icon(Icons.delete_outline, size: 16),
+                label: Text(tr('Excluir')),
               ),
-            ],
+          ],
+        ),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: accent,
+            foregroundColor: onAccent,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          onPressed: onExecute,
+          icon: Icon(
+            (pinGuardEnabled || routine.requiresConfirmation)
+                ? Icons.lock_outline
+                : Icons.play_arrow_rounded,
+            size: 18,
+          ),
+          label: Text(
+            tr('Executar'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
-      ),
+      ],
     );
   }
 }

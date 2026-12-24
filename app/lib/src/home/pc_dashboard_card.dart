@@ -219,7 +219,10 @@ class PcDashboardCard extends StatelessWidget {
         Container(
           width: 6,
           height: 6,
-          decoration: BoxDecoration(color: colors.danger, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: colors.danger,
+            shape: BoxShape.circle,
+          ),
         ),
       ),
       PcReachabilityStatus.offline => (
@@ -227,7 +230,10 @@ class PcDashboardCard extends StatelessWidget {
         Container(
           width: 6,
           height: 6,
-          decoration: BoxDecoration(color: colors.danger, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: colors.danger,
+            shape: BoxShape.circle,
+          ),
         ),
       ),
       PcReachabilityStatus.checking => (
@@ -337,8 +343,7 @@ class PcDashboardCard extends StatelessWidget {
       final online = status == 'Connected';
       final theme = Theme.of(context);
       final colors = CommandColors.of(context);
-      final endpoint =
-          currentUrl.isNotEmpty && currentUrl != 'Not Initialized'
+      final endpoint = currentUrl.isNotEmpty && currentUrl != 'Not Initialized'
           ? currentUrl
           : '127.0.0.1:4787';
 
@@ -524,8 +529,9 @@ class PcDashboardCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 6),

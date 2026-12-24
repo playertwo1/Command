@@ -45,7 +45,8 @@ public sealed class InstalledAppPickerTests
 
     private static Command.Actions.ActionContext Context(string id) => new(new DeckAction
     {
-        Type = "catalog_app", Parameters = new() { ["appId"] = id }
+        Type = "catalog_app",
+        Parameters = new() { ["appId"] = id }
     }, "button-1", (_, _) => Task.CompletedTask);
 
     [Fact]
@@ -99,8 +100,12 @@ public sealed class InstalledAppPickerTests
         var inventory = new FakeInventory(app);
         var launcher = new FakeLauncher();
         var selected = InstalledAppIds.Encode(app.Id);
-        var profile = new DeckProfile { Id = "p", Buttons = { new DeckButton
-            { Id = "b", Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = selected } } } } };
+        var profile = new DeckProfile
+        {
+            Id = "p",
+            Buttons = { new DeckButton
+            { Id = "b", Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = selected } } } }
+        };
         var persisted = System.Text.Json.JsonSerializer.Deserialize<DeckProfile>(System.Text.Json.JsonSerializer.Serialize(profile))!;
         Assert.Empty(launcher.Launched);
         await Provider(inventory, launcher).ExecuteAsync(Context(persisted.Buttons[0].Action!.Parameters["appId"]));
@@ -176,11 +181,15 @@ public sealed class InstalledAppPickerTests
     {
         var inventory = new FakeInventory();
         var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance);
-        var profile = new DeckProfile { Id = "installed-picker-regression", Buttons = { new DeckButton
+        var profile = new DeckProfile
+        {
+            Id = "installed-picker-regression",
+            Buttons = { new DeckButton
         {
             Id = "missing-app-button", Action = new DeckAction { Type = "catalog_app",
                 Parameters = new() { ["appId"] = InstalledAppIds.Encode("removed") } }
-        } } };
+        } }
+        };
         var cache = typeof(StreamDeckConfigService).GetField("_cache", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         cache.SetValue(config, new List<DeckProfile> { profile });
         var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, Array.Empty<IActionProvider>());
@@ -297,11 +306,15 @@ public sealed class InstalledAppPickerTests
         var launcher = new FakeLauncher();
         var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, new IActionProvider[] { Provider(inventory, launcher) });
         var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance);
-        var profile = new DeckProfile { Id = "paired-filter", Buttons =
+        var profile = new DeckProfile
+        {
+            Id = "paired-filter",
+            Buttons =
         {
             new DeckButton { Id = "good", Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = InstalledAppIds.Encode("good") } } },
             new DeckButton { Id = "evil", Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = InstalledAppIds.Encode("evil") } } },
-        } };
+        }
+        };
         typeof(StreamDeckConfigService).GetField("_cache", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(config, new List<DeckProfile> { profile });
         var controller = new StreamDeckController(config, executor,
@@ -328,10 +341,14 @@ public sealed class InstalledAppPickerTests
         var launcher = new FakeLauncher();
         var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, new IActionProvider[] { Provider(inventory, launcher) });
         var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance);
-        var profile = new DeckProfile { Id = "paired-host-filter", Buttons = { new DeckButton
+        var profile = new DeckProfile
+        {
+            Id = "paired-host-filter",
+            Buttons = { new DeckButton
         {
             Id = "evil", Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = InstalledAppIds.Encode("evil") } }
-        } } };
+        } }
+        };
         typeof(StreamDeckConfigService).GetField("_cache", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(config, new List<DeckProfile> { profile });
         var controller = new StreamDeckController(config, executor,
@@ -396,7 +413,7 @@ public sealed class InstalledAppPickerTests
             try
             {
                 return await controller.SaveProfile(new DeckProfile
-                    { Id = id, Buttons = { new DeckButton { Id = "b", Action = action } } });
+                { Id = id, Buttons = { new DeckButton { Id = "b", Action = action } } });
             }
             finally { config.DeleteProfile(id); }
         }

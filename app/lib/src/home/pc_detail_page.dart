@@ -174,7 +174,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                 child: LinearProgressIndicator(
                   value: (disk.usagePercent / 100.0).clamp(0.0, 1.0),
                   minHeight: 5,
-                  semanticsLabel: disk.name,
+                  semanticsLabel: '${tr('Disco')} ${disk.name}',
                   semanticsValue: '${disk.usagePercent.toStringAsFixed(0)}%',
                   backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(
@@ -286,7 +286,9 @@ class _PcDetailPageState extends State<PcDetailPage>
                 tooltip: tr('Exportar Diagnóstico'),
                 onPressed: () => showExportHealthReportSheet(
                   context: context,
-                  pc: overviewController.targetPc ?? overviewController.currentPc,
+                  pc:
+                      overviewController.targetPc ??
+                      overviewController.currentPc,
                   stats: signalR?.systemStats.value ?? SystemStats(),
                   topProcesses: overviewController.topProcesses,
                   latencyMs: overviewController.latencyMs,
@@ -460,7 +462,9 @@ class _PcDetailPageState extends State<PcDetailPage>
                 StatusDiagnosticsExportCard(
                   onExport: () => showExportHealthReportSheet(
                     context: context,
-                    pc: overviewController.targetPc ?? overviewController.currentPc,
+                    pc:
+                        overviewController.targetPc ??
+                        overviewController.currentPc,
                     stats: signalR?.systemStats.value ?? SystemStats(),
                     topProcesses: overviewController.topProcesses,
                     latencyMs: overviewController.latencyMs,

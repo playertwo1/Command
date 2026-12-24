@@ -43,10 +43,7 @@ class IntegrationSettingsScaffold extends StatelessWidget {
         onAction: onRetry,
       );
     } else {
-      body = ListView(
-        padding: padding,
-        children: children,
-      );
+      body = ListView(padding: padding, children: children);
     }
 
     return Scaffold(

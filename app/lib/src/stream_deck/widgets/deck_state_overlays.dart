@@ -151,7 +151,9 @@ class ZeroProfilesCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    tr('Escolha um modelo pronto, importe um backup ou crie seu primeiro perfil para começar.'),
+                    tr(
+                      'Escolha um modelo pronto, importe um backup ou crie seu primeiro perfil para começar.',
+                    ),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
@@ -159,32 +161,12 @@ class ZeroProfilesCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  _DeckOnboardingActionButtons(
                     alignment: WrapAlignment.center,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: onChooseTemplate,
-                        icon: const Icon(Icons.auto_awesome, size: 18),
-                        label: Text(tr('Escolher modelo')),
-                      ),
-                      if (onImport != null)
-                        OutlinedButton.icon(
-                          onPressed: importing ? null : onImport,
-                          icon: importing
-                              ? const ExcludeSemantics(
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                )
-                              : const Icon(Icons.upload_file, size: 18),
-                          label: Text(tr('Importar perfil')),
-                        ),
+                    onChooseTemplate: onChooseTemplate,
+                    onImport: onImport,
+                    importing: importing,
+                    trailingActions: [
                       OutlinedButton.icon(
                         onPressed: onCreateProfile,
                         icon: const Icon(Icons.add, size: 18),
@@ -240,9 +222,7 @@ class DeckErrorBanner extends StatelessWidget {
             color: colors.errorContainer,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              side: BorderSide(
-                color: colors.error.withValues(alpha: 0.35),
-              ),
+              side: BorderSide(color: colors.error.withValues(alpha: 0.35)),
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
@@ -289,8 +269,9 @@ class DeckErrorBanner extends StatelessWidget {
                       FilledButton.tonalIcon(
                         onPressed: onRefresh,
                         style: FilledButton.styleFrom(
-                          backgroundColor:
-                              colors.onErrorContainer.withValues(alpha: 0.16),
+                          backgroundColor: colors.onErrorContainer.withValues(
+                            alpha: 0.16,
+                          ),
                           foregroundColor: colors.onErrorContainer,
                         ),
                         icon: const Icon(Icons.refresh, size: 18),
@@ -340,44 +321,28 @@ class EmptyDeckHint extends StatelessWidget {
               children: [
                 Text(
                   tr('Seu deck está vazio'),
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  tr('Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.'),
-                  style: TextStyle(color: colors.onSurfaceVariant, height: 1.35),
+                  tr(
+                    'Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.',
+                  ),
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    height: 1.35,
+                  ),
                 ),
                 if (!editing) ...[
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  _DeckOnboardingActionButtons(
                     alignment: WrapAlignment.end,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: onChooseTemplate,
-                        icon: const Icon(Icons.auto_awesome, size: 18),
-                        label: Text(tr('Escolher modelo')),
-                      ),
-                      if (onImport != null)
-                        OutlinedButton.icon(
-                          onPressed: importing ? null : onImport,
-                          icon: importing
-                              ? const ExcludeSemantics(
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                )
-                              : const Icon(Icons.upload_file, size: 18),
-                          label: Text(tr('Importar perfil')),
-                        ),
+                    onChooseTemplate: onChooseTemplate,
+                    onImport: onImport,
+                    importing: importing,
+                    trailingActions: [
                       TextButton.icon(
                         onPressed: onEdit,
                         icon: const Icon(Icons.edit, size: 18),
@@ -391,6 +356,53 @@ class EmptyDeckHint extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DeckOnboardingActionButtons extends StatelessWidget {
+  final WrapAlignment alignment;
+  final VoidCallback onChooseTemplate;
+  final VoidCallback? onImport;
+  final bool importing;
+  final List<Widget> trailingActions;
+
+  const _DeckOnboardingActionButtons({
+    required this.alignment,
+    required this.onChooseTemplate,
+    required this.onImport,
+    required this.importing,
+    required this.trailingActions,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: alignment,
+      children: [
+        FilledButton.icon(
+          onPressed: onChooseTemplate,
+          icon: const Icon(Icons.auto_awesome, size: 18),
+          label: Text(tr('Escolher modelo')),
+        ),
+        if (onImport != null)
+          OutlinedButton.icon(
+            onPressed: importing ? null : onImport,
+            icon: importing
+                ? const ExcludeSemantics(
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : const Icon(Icons.upload_file, size: 18),
+            label: Text(tr('Importar perfil')),
+          ),
+        ...trailingActions,
+      ],
     );
   }
 }
@@ -413,20 +425,12 @@ class DeckEditModeBanner extends StatelessWidget {
         announceOnMount: false,
         child: Material(
           color: scheme.primary,
-          borderRadius: const BorderRadius.vertical(
-            bottom: Radius.circular(8),
-          ),
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(8)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 4,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 12,
-                color: scheme.onPrimary,
-              ),
+              style: TextStyle(fontSize: 12, color: scheme.onPrimary),
             ),
           ),
         ),

@@ -51,9 +51,7 @@ class ConfigSettingsSections extends StatelessWidget {
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const AppearanceSettingsPage(),
-            ),
+            MaterialPageRoute(builder: (_) => const AppearanceSettingsPage()),
           ),
         ),
         const Divider(height: 32),
@@ -68,7 +66,9 @@ class ConfigSettingsSections extends StatelessWidget {
           leading: const Icon(Icons.lock_outline),
           title: Text(tr('Backup Protegido por Senha')),
           subtitle: Text(
-            tr('Perfis, ícones, rotinas e permissões em um arquivo protegido por senha'),
+            tr(
+              'Perfis, ícones, rotinas e permissões em um arquivo protegido por senha',
+            ),
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: onOpenEncryptedBackup,
@@ -94,12 +94,10 @@ class ConfigSettingsSections extends StatelessWidget {
           title: Text(
             tr('Backup sem senha (.command)'),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-          children: const [
-            BackupButtons(dense: false),
-          ],
+          children: const [BackupButtons(dense: false)],
         ),
         const Divider(height: 32),
         ListTile(
@@ -112,9 +110,9 @@ class ConfigSettingsSections extends StatelessWidget {
             ),
           ),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const IntegrationsPage()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const IntegrationsPage())),
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -125,9 +123,7 @@ class ConfigSettingsSections extends StatelessWidget {
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const HealthAlertSettingsPage(),
-            ),
+            MaterialPageRoute(builder: (_) => const HealthAlertSettingsPage()),
           ),
         ),
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
@@ -153,13 +149,13 @@ class ConfigSettingsSections extends StatelessWidget {
             leading: const Icon(Icons.phone_in_talk_outlined),
             title: Text(tr('Pausar áudio do PC em ligações')),
             subtitle: Text(
-              tr('Pausar mídia ou mutar o PC automaticamente ao receber ligações'),
+              tr(
+                'Pausar mídia ou mutar o PC automaticamente ao receber ligações',
+              ),
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const CallAudioSettingsPage(),
-              ),
+              MaterialPageRoute(builder: (_) => const CallAudioSettingsPage()),
             ),
           ),
         if (!kIsWeb)
@@ -169,7 +165,9 @@ class ConfigSettingsSections extends StatelessWidget {
             secondary: const Icon(Icons.open_in_browser_outlined),
             title: Text(tr('Abrir links recebidos automaticamente')),
             subtitle: Text(
-              tr('Abre no navegador do celular assim que um link for enviado pelo PC'),
+              tr(
+                'Abre no navegador do celular assim que um link for enviado pelo PC',
+              ),
             ),
             value: autoOpenSharedUrls,
             onChanged: onAutoOpenSharedUrlsChanged,

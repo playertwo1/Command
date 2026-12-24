@@ -18,8 +18,8 @@ class PresenterTimerController extends ChangeNotifier {
   PresenterTimerController({
     DateTime Function()? now,
     Duration tickInterval = defaultTickInterval,
-  })  : _now = now ?? DateTime.now,
-        _tickInterval = tickInterval;
+  }) : _now = now ?? DateTime.now,
+       _tickInterval = tickInterval;
 
   bool get isRunning => _startedAt != null;
 

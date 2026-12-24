@@ -8,11 +8,8 @@ import 'package:command/src/stream_deck/backup/backup_restore_preview_dialog.dar
 import '../home/friendly_pc_error.dart';
 import 'local_backups_tab.dart';
 
-typedef SaveEncryptedBackupFile = Future<void> Function(
-  List<int> bytes,
-  String name, {
-  String mimeType,
-});
+typedef SaveEncryptedBackupFile =
+    Future<void> Function(List<int> bytes, String name, {String mimeType});
 
 typedef PickEncryptedBackupFile = Future<List<int>?> Function();
 
@@ -86,7 +83,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     final passphrase = _exportPassphraseCtrl.text.trim();
     if (passphrase.length < 6) {
       setState(() {
-        _exportError = tr('A senha do backup deve ter pelo menos 6 caracteres.');
+        _exportError = tr(
+          'A senha do backup deve ter pelo menos 6 caracteres.',
+        );
         _exportJsonResult = null;
       });
       return;
@@ -109,8 +108,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _exportError =
-              tr('Erro ao exportar backup: {e}', {'e': friendlyPcError(e)});
+          _exportError = tr('Erro ao exportar backup: {e}', {
+            'e': friendlyPcError(e),
+          });
           _isProcessing = false;
         });
       }
@@ -120,11 +120,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     try {
       final bytes = utf8.encode(jsonStr);
       final saver = widget.saveFile ?? saveBackupFile;
-      await saver(
-        bytes,
-        _backupFileName(),
-        mimeType: 'application/json',
-      );
+      await saver(bytes, _backupFileName(), mimeType: 'application/json');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -138,8 +134,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _exportError =
-              tr('Erro ao salvar arquivo de backup: {e}', {'e': e.toString()});
+          _exportError = tr('Erro ao salvar arquivo de backup: {e}', {
+            'e': e.toString(),
+          });
         });
       }
     } finally {
@@ -163,15 +160,13 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     try {
       final bytes = utf8.encode(jsonStr);
       final saver = widget.saveFile ?? saveBackupFile;
-      await saver(
-        bytes,
-        _backupFileName(),
-        mimeType: 'application/json',
-      );
+      await saver(bytes, _backupFileName(), mimeType: 'application/json');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('Arquivo de backup pronto para salvar ou compartilhar.')),
+            content: Text(
+              tr('Arquivo de backup pronto para salvar ou compartilhar.'),
+            ),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -179,7 +174,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _exportError = tr('Erro ao salvar arquivo de backup: {e}', {'e': e.toString()});
+          _exportError = tr('Erro ao salvar arquivo de backup: {e}', {
+            'e': e.toString(),
+          });
         });
       }
     } finally {
@@ -214,7 +211,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       final parsed = jsonDecode(text);
       if (parsed is! Map<String, dynamic>) {
         setState(() {
-          _restoreError = tr('O arquivo selecionado não é um backup criptografado válido.');
+          _restoreError = tr(
+            'O arquivo selecionado não é um backup criptografado válido.',
+          );
           _loadedFileSummary = null;
         });
         return;
@@ -224,10 +223,10 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       final sizeKb = (bytes.length / 1024).toStringAsFixed(1);
       setState(() {
         _restoreEnvelopeCtrl.text = text;
-        _loadedFileSummary = tr(
-          'Arquivo carregado (formato v{v} · {kb} KB)',
-          {'v': envelope.formatVersion, 'kb': sizeKb},
-        );
+        _loadedFileSummary = tr('Arquivo carregado (formato v{v} · {kb} KB)', {
+          'v': envelope.formatVersion,
+          'kb': sizeKb,
+        });
         _restoreError = null;
       });
     } on FormatException catch (e) {
@@ -240,7 +239,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _restoreError = tr('Não foi possível ler o arquivo de backup: {e}', {'e': e.toString()});
+          _restoreError = tr('Não foi possível ler o arquivo de backup: {e}', {
+            'e': e.toString(),
+          });
           _loadedFileSummary = null;
         });
       }
@@ -291,7 +292,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           if (mounted) {
             setState(() {
               _isProcessing = false;
-              _restoreError = candidate.errorMessage ??
+              _restoreError =
+                  candidate.errorMessage ??
                   tr('Falha na restauração do backup.');
             });
           }
@@ -362,7 +364,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       if (mounted) {
         setState(() {
           _isProcessing = false;
-          _restoreError = tr('Formato inválido ou erro de decodificação: {e}', {'e': friendlyPcError(e)});
+          _restoreError = tr('Formato inválido ou erro de decodificação: {e}', {
+            'e': friendlyPcError(e),
+          });
         });
       }
     }
@@ -401,10 +405,12 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       setState(() {
         _isRollingBack = false;
         if (result.success) {
-          _rollbackSuccessMessage =
-              tr('Configuração revertida para o ponto de segurança.');
+          _rollbackSuccessMessage = tr(
+            'Configuração revertida para o ponto de segurança.',
+          );
         } else {
-          _restoreError = result.errorMessage ??
+          _restoreError =
+              result.errorMessage ??
               tr('Falha ao reverter para o ponto de segurança.');
         }
       });
@@ -526,11 +532,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             tr(
               'Salve seus perfis, ícones, rotinas e permissões em um arquivo protegido por senha.',
             ),
-            style: TextStyle(
-              color: cmd.muted,
-              fontSize: 13.5,
-              height: 1.4,
-            ),
+            style: TextStyle(color: cmd.muted, fontSize: 13.5, height: 1.4),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -629,10 +631,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             collapsedShape: const Border(),
             title: Text(
               tr('Opções avançadas (texto JSON)'),
-              style: TextStyle(
-                color: cmd.muted,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: cmd.muted, fontSize: 13),
             ),
             children: [
               if (_exportJsonResult == null)
@@ -642,10 +641,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                     tr(
                       'Salve o backup primeiro para visualizar ou copiar o texto JSON.',
                     ),
-                    style: TextStyle(
-                      color: cmd.muted,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: cmd.muted, fontSize: 12),
                   ),
                 )
               else ...[
@@ -670,7 +666,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              tr('Texto JSON copiado para a área de transferência.'),
+                              tr(
+                                'Texto JSON copiado para a área de transferência.',
+                              ),
                             ),
                             duration: const Duration(seconds: 2),
                           ),
@@ -739,10 +737,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           Text(
             tr('Protegido pelo Guardião de PIN'),
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: cmd.muted,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: cmd.muted, fontSize: 12),
           ),
         ],
       ),
@@ -762,11 +757,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             tr(
               'Selecione um arquivo de backup e informe a senha para restaurar seus perfis e rotinas.',
             ),
-            style: TextStyle(
-              color: cmd.muted,
-              fontSize: 13.5,
-              height: 1.4,
-            ),
+            style: TextStyle(color: cmd.muted, fontSize: 13.5, height: 1.4),
           ),
           const SizedBox(height: 14),
           if (canPickBackup) ...[
@@ -776,7 +767,10 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                 foregroundColor: scheme.onSurface,
                 backgroundColor: cmd.elevated,
                 side: BorderSide(color: scheme.primary),
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 14,
+                  horizontal: 16,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -792,15 +786,24 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               const SizedBox(height: 8),
               Container(
                 key: const Key('loaded_backup_file_badge'),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: scheme.primary.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: scheme.primary.withValues(alpha: 0.5)),
+                  border: Border.all(
+                    color: scheme.primary.withValues(alpha: 0.5),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.description_outlined, color: scheme.primary, size: 18),
+                    Icon(
+                      Icons.description_outlined,
+                      color: scheme.primary,
+                      size: 18,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -914,10 +917,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             collapsedShape: const Border(),
             title: Text(
               tr('Opções avançadas (colar texto JSON)'),
-              style: TextStyle(
-                color: cmd.muted,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: cmd.muted, fontSize: 13),
             ),
             children: [
               TextField(
@@ -954,10 +954,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           Text(
             tr('Protegido pelo Guardião de PIN'),
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: cmd.muted,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: cmd.muted, fontSize: 12),
           ),
         ],
       ),
@@ -996,19 +993,26 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           const SizedBox(height: 10),
           _buildSummaryRow(
             Icons.dashboard_customize_outlined,
-            tr('Perfis restaurados: {count}', {'count': result.restoredProfilesCount}),
+            tr('Perfis restaurados: {count}', {
+              'count': result.restoredProfilesCount,
+            }),
           ),
           const SizedBox(height: 6),
           _buildSummaryRow(
             Icons.auto_fix_high_outlined,
-            tr('Rotinas restauradas: {count}', {'count': result.restoredRoutinesCount}),
+            tr('Rotinas restauradas: {count}', {
+              'count': result.restoredRoutinesCount,
+            }),
           ),
           const SizedBox(height: 6),
           _buildSummaryRow(
             Icons.admin_panel_settings_outlined,
-            tr('Permissões restauradas: {count}', {'count': result.restoredPermissionsCount}),
+            tr('Permissões restauradas: {count}', {
+              'count': result.restoredPermissionsCount,
+            }),
           ),
-          if (result.strippedPrivilegedCount > 0 || result.skippedActions.isNotEmpty) ...[
+          if (result.strippedPrivilegedCount > 0 ||
+              result.skippedActions.isNotEmpty) ...[
             Divider(height: 18, color: cmd.border),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1044,7 +1048,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                 Padding(
                   padding: const EdgeInsets.only(left: 26),
                   child: Text(
-                    tr('… e mais {n}.', {'n': result.skippedActions.length - 8}),
+                    tr('… e mais {n}.', {
+                      'n': result.skippedActions.length - 8,
+                    }),
                     style: TextStyle(color: cmd.muted, fontSize: 12),
                   ),
                 ),

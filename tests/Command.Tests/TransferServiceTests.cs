@@ -1237,5 +1237,84 @@ namespace Command.Tests
 
             Assert.Equal(0, _service.ActiveSessionLockCount);
         }
+
+        [Fact]
+        public async Task ListFilesAsync_ColdDirectory_HashesConcurrentlyWithBoundedParallelismAndPreservesOrder()
+        {
+            const int fileCount = 8;
+            var expectedNames = new List<string>();
+            for (int i = fileCount - 1; i >= 0; i--)
+            {
+                string name = $"file-{i:D2}.bin";
+                expectedNames.Add(name);
+                await File.WriteAllBytesAsync(Path.Combine(_testOutbound, name), Encoding.UTF8.GetBytes($"payload-{i}"));
+            }
+
+            int active = 0;
+            int peakConcurrency = 0;
+            int maxAllowed = Math.Clamp(Environment.ProcessorCount, 2, 4);
+
+            _service.HashComputerOverride = async (path, ct) =>
+            {
+                int current = Interlocked.Increment(ref active);
+                int prevPeak;
+                do
+                {
+                    prevPeak = Volatile.Read(ref peakConcurrency);
+                    if (current <= prevPeak) break;
+                }
+                while (Interlocked.CompareExchange(ref peakConcurrency, current, prevPeak) != prevPeak);
+
+                try
+                {
+                    await Task.Delay(35, ct);
+                    return await TransferService.ComputeFileSha256Async(path, ct);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref active);
+                }
+            };
+
+            var items = (await _service.ListFilesAsync("outbound", "pixel9")).ToList();
+
+            Assert.Equal(fileCount, items.Count);
+            Assert.Equal(expectedNames.OrderBy(n => n, StringComparer.OrdinalIgnoreCase), items.Select(i => i.Name));
+            Assert.True(peakConcurrency >= 2, $"Expected parallel hashing (peak >= 2), got {peakConcurrency}.");
+            Assert.InRange(peakConcurrency, 2, maxAllowed);
+            Assert.Equal(fileCount, _service.HashComputeCount);
+            Assert.Equal(fileCount, _service.HashCacheCount);
+        }
+
+        [Fact]
+        public async Task ListFilesAsync_WhenCancelledMidway_AbortsWithoutPoisoningCache()
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                await File.WriteAllBytesAsync(Path.Combine(_testOutbound, $"cancel-{i}.bin"), Encoding.UTF8.GetBytes($"data-{i}"));
+            }
+
+            using var cts = new CancellationTokenSource();
+            int started = 0;
+
+            _service.HashComputerOverride = async (path, ct) =>
+            {
+                if (Interlocked.Increment(ref started) >= 2)
+                {
+                    cts.Cancel();
+                }
+                await Task.Delay(500, ct);
+                return await TransferService.ComputeFileSha256Async(path, ct);
+            };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => _service.ListFilesAsync("outbound", "pixel9", cts.Token));
+
+            // Subsequent listing with normal hashing succeeds cleanly with all 6 entries.
+            _service.HashComputerOverride = null;
+            var items = (await _service.ListFilesAsync("outbound", "pixel9")).ToList();
+            Assert.Equal(6, items.Count);
+            Assert.Equal(6, _service.HashCacheCount);
+        }
     }
 }

@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
-/// Controle local de volume do dispositivo escolhido no perfil atual.
-/// Usa os endpoints tipados existentes do Mixer e fixa o cliente no PC atual.
+/// Controle local deslizante no deck: suporta o formato legado `mixer_slider`
+/// (`deviceKind` + `deviceId`) e alvos unificados `/api/v1/slider` (`targetKind`
+/// + `targetId`, incluindo brilho de monitor, áudio de app, OBS, Discord e luzes).
 class MixerSliderDeckButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
@@ -47,16 +49,36 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   int? _pendingVolume;
   Timer? _debounce;
   String? _signature;
+  String? _targetLabel;
+  String _unit = '%';
 
   Map<String, String> get _parameters =>
       widget.button.dynamicParameters ?? const <String, String>{};
+
+  bool get _isUnifiedSlider =>
+      widget.button.dynamicType == 'slider' ||
+      widget.button.dynamicType == 'display_brightness' ||
+      (_parameters['targetKind']?.isNotEmpty ?? false);
+
+  String get _targetKind {
+    if (widget.button.dynamicType == 'display_brightness') {
+      return 'display_brightness';
+    }
+    return _parameters['targetKind'] ?? '';
+  }
+
+  String get _targetId => _parameters['targetId'] ?? '';
 
   String get _deviceId => _parameters['deviceId'] ?? '';
 
   bool get _isInput => _parameters['deviceKind'] == 'input';
 
-  String _makeSignature() =>
-      '${PcStore.currentId}|${widget.button.id}|$_deviceId|${_isInput ? 'input' : 'output'}';
+  String _makeSignature() {
+    if (_isUnifiedSlider) {
+      return '${PcStore.currentId}|${widget.button.id}|unified|$_targetKind|$_targetId';
+    }
+    return '${PcStore.currentId}|${widget.button.id}|$_deviceId|${_isInput ? 'input' : 'output'}';
+  }
 
   @override
   void initState() {
@@ -85,6 +107,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       _pendingVolume = null;
       _closeOwnedClient();
       _volume = null;
+      _targetLabel = null;
       _loading = true;
       _failed = false;
       _loadDevice();
@@ -92,9 +115,18 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   }
 
   Future<void> _loadDevice() async {
-    final id = _deviceId;
     final requestSignature = _signature;
-    if (id.isEmpty) {
+    if (_isUnifiedSlider) {
+      if (_targetKind.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _failed = true;
+          });
+        }
+        return;
+      }
+    } else if (_deviceId.isEmpty) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -132,16 +164,55 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       _client = client;
       _ownsClient = ownsClient;
       _ownerPcId = ownerPcId;
-      final current = _isInput
-          ? await client.getInput(id)
-          : await client.getOutput(id);
-      if (!mounted || requestSignature != _signature) return;
-      setState(() {
-        _volume = current.volume.clamp(0, 100).toInt();
-        _muted = current.mute;
-        _loading = false;
-        _failed = false;
-      });
+
+      if (_isUnifiedSlider) {
+        final allTargets = await client.sliders.listTargets();
+        final targets = allTargets
+            .where((t) => t.category == _targetKind)
+            .toList();
+        if (!mounted || requestSignature != _signature) return;
+        SliderTarget? matched;
+        if (_targetId.isNotEmpty) {
+          final fullId = _targetId.contains(':')
+              ? _targetId
+              : '$_targetKind:$_targetId';
+          for (final t in targets) {
+            if (t.targetId == _targetId || t.targetId == fullId) {
+              matched = t;
+              break;
+            }
+          }
+        } else if (targets.isNotEmpty) {
+          matched = targets.first;
+        }
+        if (matched == null) {
+          setState(() {
+            _loading = false;
+            _failed = true;
+          });
+          return;
+        }
+        setState(() {
+          _volume = matched!.value.round().clamp(0, 100);
+          _muted = false;
+          _targetLabel = matched.label;
+          _unit = matched.unit.isEmpty ? '%' : matched.unit;
+          _loading = false;
+          _failed = false;
+        });
+      } else {
+        final current = _isInput
+            ? await client.getInput(_deviceId)
+            : await client.getOutput(_deviceId);
+        if (!mounted || requestSignature != _signature) return;
+        setState(() {
+          _volume = current.volume.clamp(0, 100).toInt();
+          _muted = current.mute;
+          _unit = '%';
+          _loading = false;
+          _failed = false;
+        });
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -177,15 +248,33 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
           break;
         }
         try {
-          final result = _isInput
-              ? await client.setInput(_deviceId, MixerData(volume: volume))
-              : await client.setOutput(_deviceId, MixerData(volume: volume));
-          if (mounted) {
-            setState(() {
-              _volume = result.volume.clamp(0, 100).toInt();
-              _muted = result.mute;
-              _failed = false;
-            });
+          if (_isUnifiedSlider) {
+            final effectiveId = _targetId.isNotEmpty
+                ? (_targetId.contains(':')
+                      ? _targetId
+                      : '$_targetKind:$_targetId')
+                : '$_targetKind:primary';
+            final updated = await client.sliders.setValue(
+              effectiveId,
+              volume.toDouble(),
+            );
+            if (mounted) {
+              setState(() {
+                _volume = updated.value.round().clamp(0, 100);
+                _failed = false;
+              });
+            }
+          } else {
+            final result = _isInput
+                ? await client.setInput(_deviceId, MixerData(volume: volume))
+                : await client.setOutput(_deviceId, MixerData(volume: volume));
+            if (mounted) {
+              setState(() {
+                _volume = result.volume.clamp(0, 100).toInt();
+                _muted = result.mute;
+                _failed = false;
+              });
+            }
           }
         } catch (_) {
           _pendingVolume = null;
@@ -199,6 +288,29 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
     }
   }
 
+  int? _resolveLiveSignalRValue(BuildContext context) {
+    if (!_isUnifiedSlider || _sending || _pendingVolume != null) return null;
+    try {
+      final signalR = Injector.get<SignalRService>();
+      final allStates = signalR.actionStates.watch(context);
+      final state = allStates['ReceiveSliderValue'];
+      if (state == null) return null;
+      final targetId = state['targetId']?.toString() ?? '';
+      final expectedFull = _targetId.isEmpty
+          ? null
+          : (_targetId.contains(':') ? _targetId : '$_targetKind:$_targetId');
+      if (expectedFull != null) {
+        if (targetId != expectedFull) return null;
+      } else if (!targetId.startsWith('$_targetKind:')) {
+        return null;
+      }
+      final value = (state['value'] as num?)?.round();
+      return value?.clamp(0, 100);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
@@ -208,16 +320,25 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
 
   @override
   Widget build(BuildContext context) {
-    final volume = (_volume ?? 0).clamp(0, 100).toInt().toDouble();
+    final liveValue = _resolveLiveSignalRValue(context);
+    final effectiveInt = liveValue ?? _volume ?? 0;
+    final volume = effectiveInt.clamp(0, 100).toInt().toDouble();
+    final fallbackLabel = _targetLabel?.trim().isNotEmpty == true
+        ? _targetLabel!.trim()
+        : (_isUnifiedSlider
+              ? tr('Controle deslizante')
+              : tr('Volume do dispositivo'));
     final label = widget.button.label?.trim().isNotEmpty == true
         ? widget.button.label!.trim()
-        : tr('Volume do dispositivo');
+        : fallbackLabel;
     final foreground = DeckTile.foregroundOf(context);
     final status = _failed
-        ? tr('Volume indisponível')
+        ? (_isUnifiedSlider
+              ? tr('Controle indisponível')
+              : tr('Volume indisponível'))
         : _loading
-        ? tr('Carregando volume…')
-        : '${volume.round()}%${_muted ? ' · ${tr('Mudo')}' : ''}';
+        ? tr('Carregando…')
+        : '${volume.round()}$_unit${_muted ? ' · ${tr('Mudo')}' : ''}';
 
     return DeckTile(
       color: parseHexColor(widget.button.backgroundColor),
@@ -263,8 +384,9 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
                       min: 0,
                       max: 100,
                       divisions: 100,
-                      valueLabel: '${volume.round()}%',
-                      semanticFormatterCallback: (value) => '${value.round()}%',
+                      valueLabel: '${volume.round()}$_unit',
+                      semanticFormatterCallback: (value) =>
+                          '${value.round()}$_unit',
                       onChanged: _failed ? null : _queueVolume,
                       onChangeEnd: _failed
                           ? null

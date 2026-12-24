@@ -83,11 +83,7 @@ class _RecordingWindowSystemClient extends CommandClient {
       action: action,
       confirmed: confirmed,
     ));
-    return WindowActionResult(
-      success: true,
-      handle: handle,
-      action: action,
-    );
+    return WindowActionResult(success: true, handle: handle, action: action);
   }
 }
 
@@ -125,8 +121,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final systemMenuBtn =
-            find.byKey(const ValueKey('desktop_system_menu_button'));
+        final systemMenuBtn = find.byKey(
+          const ValueKey('desktop_system_menu_button'),
+        );
         expect(systemMenuBtn, findsOneWidget);
 
         // 1) Task Manager -> Ctrl+Shift+Esc
@@ -164,7 +161,9 @@ void main() {
           find.byKey(const ValueKey('desktop_system_action_lock')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('confirm_system_power_lock')));
+        await tester.tap(
+          find.byKey(const ValueKey('confirm_system_power_lock')),
+        );
         await tester.pumpAndSettle();
         expect(
           mockClient.powerCalls,
@@ -214,8 +213,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final switcherBtn =
-            find.byKey(const ValueKey('desktop_window_switcher_button'));
+        final switcherBtn = find.byKey(
+          const ValueKey('desktop_window_switcher_button'),
+        );
         expect(switcherBtn, findsOneWidget);
 
         // Open window switcher sheet
@@ -254,7 +254,9 @@ void main() {
         // Close Spotify: confirm -> sends close with confirmed: true
         await tester.tap(find.byKey(const ValueKey('window_close_1002')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('confirm_close_window_1002')));
+        await tester.tap(
+          find.byKey(const ValueKey('confirm_close_window_1002')),
+        );
         await tester.pumpAndSettle();
         expect(
           mockClient.windowActionCalls,

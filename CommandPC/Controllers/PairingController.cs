@@ -283,6 +283,9 @@ namespace Command.Controllers
 
         private bool IsLoopbackBrowserRequest()
         {
+            if (Command.Services.ActionPolicy.IsUsbBridgeRequest(HttpContext)) return false;
+            if (User?.FindFirst("device_id") != null) return false;
+
             var ip = HttpContext?.Connection?.RemoteIpAddress;
             if (ip is null) return false;
             var normalizedIp = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
