@@ -120,7 +120,8 @@ Future<BackupImportResult?> runBackupImportFlow(
         context,
         message: tr('Importando botões seguros para o PC...'),
         icon: Icons.upload_file_rounded,
-        action: () => client.importBackupDetailed(bytes!, stripPrivileged: true),
+        action: () =>
+            client.importBackupDetailed(bytes!, stripPrivileged: true),
       );
     } catch (e) {
       if (context.mounted) {
@@ -155,7 +156,8 @@ Future<BackupImportResult?> runBackupImportFlow(
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              rb.errorMessage ?? tr('Falha ao reverter para o ponto de segurança.'),
+              rb.errorMessage ??
+                  tr('Falha ao reverter para o ponto de segurança.'),
             ),
           ),
         );
@@ -292,13 +294,16 @@ Future<void> _showImportReportDialog(
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
-              Text(tr('Botões convertidos: {n}', {'n': result.convertedButtons})),
+              Text(
+                tr('Botões convertidos: {n}', {'n': result.convertedButtons}),
+              ),
               if (result.strippedPrivileged > 0) ...[
                 const SizedBox(height: 4),
                 Text(
-                  tr('Botões privilegiados ignorados (use o PC para importar): {n}', {
-                    'n': result.strippedPrivileged,
-                  }),
+                  tr(
+                    'Botões privilegiados ignorados (use o PC para importar): {n}',
+                    {'n': result.strippedPrivileged},
+                  ),
                   style: TextStyle(color: muted),
                 ),
               ],
@@ -321,7 +326,9 @@ Future<void> _showImportReportDialog(
                   ),
                 if (result.skippedActions.length > 12)
                   Text(
-                    tr('… e mais {n}.', {'n': result.skippedActions.length - 12}),
+                    tr('… e mais {n}.', {
+                      'n': result.skippedActions.length - 12,
+                    }),
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
               ],

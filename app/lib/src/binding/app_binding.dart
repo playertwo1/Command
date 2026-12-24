@@ -8,33 +8,33 @@ import '../services/signalr_service.dart';
 class AppBinding extends ApplicationBindings {
   @override
   List<Bind<Object>> bindings() => [
-        Bind.lazySingleton<CommandClient>((i) => CommandClient(baseUrl: '')),
-        Bind.lazySingleton<ReconnectionFallbackService>(
-          (i) => ReconnectionFallbackService(),
-        ),
-        Bind.lazySingleton<SignalRService>(
-          (i) => SignalRService(
-            addressResolver: (pc) =>
-                Injector.get<ReconnectionFallbackService>()
-                    .resolveWorkingAddress(pc),
-            onPcResolved: (pc) {
-              configureCommandClientForPc(Injector.get<CommandClient>(), pc);
-            },
-          ),
-        ),
-        Bind.lazySingleton<PcConnections>(
-            (i) => PcConnections(Injector.get<SignalRService>())),
-        Bind.lazySingleton<PcReachabilityController>((i) {
-          final connections = Injector.get<PcConnections>();
-          final controller = PcReachabilityController(
-            connections: connections,
-            fallbackService: Injector.get<ReconnectionFallbackService>(),
-          );
-          connections.addLifecycleListener(
-            onSuspend: controller.suspend,
-            onResume: controller.resume,
-          );
-          return controller;
-        }),
-      ];
+    Bind.lazySingleton<CommandClient>((i) => CommandClient(baseUrl: '')),
+    Bind.lazySingleton<ReconnectionFallbackService>(
+      (i) => ReconnectionFallbackService(),
+    ),
+    Bind.lazySingleton<SignalRService>(
+      (i) => SignalRService(
+        addressResolver: (pc) => Injector.get<ReconnectionFallbackService>()
+            .resolveWorkingAddress(pc),
+        onPcResolved: (pc) {
+          configureCommandClientForPc(Injector.get<CommandClient>(), pc);
+        },
+      ),
+    ),
+    Bind.lazySingleton<PcConnections>(
+      (i) => PcConnections(Injector.get<SignalRService>()),
+    ),
+    Bind.lazySingleton<PcReachabilityController>((i) {
+      final connections = Injector.get<PcConnections>();
+      final controller = PcReachabilityController(
+        connections: connections,
+        fallbackService: Injector.get<ReconnectionFallbackService>(),
+      );
+      connections.addLifecycleListener(
+        onSuspend: controller.suspend,
+        onResume: controller.resume,
+      );
+      return controller;
+    }),
+  ];
 }

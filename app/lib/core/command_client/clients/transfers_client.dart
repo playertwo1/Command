@@ -10,7 +10,8 @@ class TransfersClient {
   final CommandHttpTransport _transport;
   final TransferUploadCoordinator uploads;
 
-  TransfersClient(this._transport) : uploads = TransferUploadCoordinator(_transport);
+  TransfersClient(this._transport)
+    : uploads = TransferUploadCoordinator(_transport);
 
   /// Lista os arquivos autorizados na pasta de saída do PC ('outbound').
   Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) async {
@@ -37,7 +38,9 @@ class TransfersClient {
       },
       options: _transport.deviceOptions(deviceId),
     );
-    return DirectoryBrowseResult.fromJson(response.data as Map<String, dynamic>);
+    return DirectoryBrowseResult.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
   /// Baixa um arquivo localizado em subpastas de uma raiz autorizada ('outbound', 'inbound' ou pasta de destino).
@@ -145,10 +148,7 @@ class TransfersClient {
     final encodedRoot = Uri.encodeComponent(rootId);
     final response = await _transport.dio.post(
       '/api/transfers/$encodedRoot/rename',
-      data: {
-        'relativePath': relativePath,
-        'newName': newName,
-      },
+      data: {'relativePath': relativePath, 'newName': newName},
       options: _transport.deviceOptions(deviceId),
     );
     return DirectoryBrowseItem.fromJson(
@@ -183,11 +183,14 @@ class TransfersClient {
       '/api/transfers/push',
       data: {
         'kind': kind,
-        if (filePath != null && filePath.trim().isNotEmpty) 'filePath': filePath.trim(),
+        if (filePath != null && filePath.trim().isNotEmpty)
+          'filePath': filePath.trim(),
         if (rootId != null && rootId.trim().isNotEmpty) 'rootId': rootId.trim(),
-        if (relativePath != null && relativePath.trim().isNotEmpty) 'relativePath': relativePath.trim(),
+        if (relativePath != null && relativePath.trim().isNotEmpty)
+          'relativePath': relativePath.trim(),
         if (url != null && url.trim().isNotEmpty) 'url': url.trim(),
-        if (deviceId != null && deviceId.trim().isNotEmpty) 'deviceId': deviceId.trim(),
+        if (deviceId != null && deviceId.trim().isNotEmpty)
+          'deviceId': deviceId.trim(),
       },
     );
     return SharePushPayload.fromJson(
@@ -210,8 +213,9 @@ class TransfersClient {
       ),
     );
     final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
-    final resolvedName =
-        (fileName != null && fileName.trim().isNotEmpty) ? fileName.trim() : 'file';
+    final resolvedName = (fileName != null && fileName.trim().isNotEmpty)
+        ? fileName.trim()
+        : 'file';
     return FileDownloadData(
       fileName: resolvedName,
       bytes: Uint8List.fromList(response.data!),
@@ -238,19 +242,18 @@ class TransfersClient {
     String? subPath,
     void Function(int sentBytes, int totalBytes)? onSendProgress,
     CancelToken? cancelToken,
-  }) =>
-      uploads.uploadInboundFile(
-        fileName: fileName,
-        bytes: bytes,
-        expectedSha256: expectedSha256,
-        requestId: requestId,
-        deviceId: deviceId,
-        rootId: rootId,
-        conflictPolicy: conflictPolicy,
-        subPath: subPath,
-        onSendProgress: onSendProgress,
-        cancelToken: cancelToken,
-      );
+  }) => uploads.uploadInboundFile(
+    fileName: fileName,
+    bytes: bytes,
+    expectedSha256: expectedSha256,
+    requestId: requestId,
+    deviceId: deviceId,
+    rootId: rootId,
+    conflictPolicy: conflictPolicy,
+    subPath: subPath,
+    onSendProgress: onSendProgress,
+    cancelToken: cancelToken,
+  );
 
   Future<ResumableUploadStatus> getResumableUploadStatus({
     required String uploadId,
@@ -258,14 +261,13 @@ class TransfersClient {
     String? rootId,
     String? deviceId,
     String? subPath,
-  }) =>
-      uploads.getResumableUploadStatus(
-        uploadId: uploadId,
-        fileName: fileName,
-        rootId: rootId,
-        deviceId: deviceId,
-        subPath: subPath,
-      );
+  }) => uploads.getResumableUploadStatus(
+    uploadId: uploadId,
+    fileName: fileName,
+    rootId: rootId,
+    deviceId: deviceId,
+    subPath: subPath,
+  );
 
   Future<ChunkUploadResponse> uploadChunk({
     required String uploadId,
@@ -281,22 +283,21 @@ class TransfersClient {
     String? subPath,
     void Function(int sentBytes, int totalBytes)? onSendProgress,
     CancelToken? cancelToken,
-  }) =>
-      uploads.uploadChunk(
-        uploadId: uploadId,
-        fileName: fileName,
-        offset: offset,
-        totalSize: totalSize,
-        isLastChunk: isLastChunk,
-        chunkBytes: chunkBytes,
-        expectedSha256: expectedSha256,
-        rootId: rootId,
-        requestId: requestId,
-        deviceId: deviceId,
-        subPath: subPath,
-        onSendProgress: onSendProgress,
-        cancelToken: cancelToken,
-      );
+  }) => uploads.uploadChunk(
+    uploadId: uploadId,
+    fileName: fileName,
+    offset: offset,
+    totalSize: totalSize,
+    isLastChunk: isLastChunk,
+    chunkBytes: chunkBytes,
+    expectedSha256: expectedSha256,
+    rootId: rootId,
+    requestId: requestId,
+    deviceId: deviceId,
+    subPath: subPath,
+    onSendProgress: onSendProgress,
+    cancelToken: cancelToken,
+  );
 
   Future<ChunkUploadResponse> uploadStream({
     required String sessionId,
@@ -311,21 +312,20 @@ class TransfersClient {
     String? subPath,
     void Function(int confirmed)? onProgress,
     void Function(UploadPhase phase)? onPhase,
-  }) =>
-      uploads.uploadStream(
-        sessionId: sessionId,
-        deviceId: deviceId,
-        fileName: fileName,
-        length: length,
-        openRead: openRead,
-        rootId: rootId,
-        cancelToken: cancelToken,
-        confirmedOffset: confirmedOffset,
-        conflictPolicy: conflictPolicy,
-        subPath: subPath,
-        onProgress: onProgress,
-        onPhase: onPhase,
-      );
+  }) => uploads.uploadStream(
+    sessionId: sessionId,
+    deviceId: deviceId,
+    fileName: fileName,
+    length: length,
+    openRead: openRead,
+    rootId: rootId,
+    cancelToken: cancelToken,
+    confirmedOffset: confirmedOffset,
+    conflictPolicy: conflictPolicy,
+    subPath: subPath,
+    onProgress: onProgress,
+    onPhase: onPhase,
+  );
 
   Future<void> cancelStreamUpload(String sessionId, String deviceId) =>
       uploads.cancelStreamUpload(sessionId, deviceId);
@@ -342,18 +342,17 @@ class TransfersClient {
     String? deviceId,
     String? subPath,
     CancelToken? cancelToken,
-  }) =>
-      uploads.uploadFileResumable(
-        fileName: fileName,
-        bytes: bytes,
-        uploadId: uploadId,
-        chunkSize: chunkSize,
-        onProgress: onProgress,
-        expectedSha256: expectedSha256,
-        rootId: rootId,
-        requestId: requestId,
-        deviceId: deviceId,
-        subPath: subPath,
-        cancelToken: cancelToken,
-      );
+  }) => uploads.uploadFileResumable(
+    fileName: fileName,
+    bytes: bytes,
+    uploadId: uploadId,
+    chunkSize: chunkSize,
+    onProgress: onProgress,
+    expectedSha256: expectedSha256,
+    rootId: rootId,
+    requestId: requestId,
+    deviceId: deviceId,
+    subPath: subPath,
+    cancelToken: cancelToken,
+  );
 }

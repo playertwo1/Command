@@ -115,15 +115,73 @@ class _FakeSignalRService extends SignalRService {
 }
 
 final Uint8List _onePixelPng = Uint8List.fromList([
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 class _FakeCommandClient extends CommandClient {
@@ -143,7 +201,9 @@ class _FakeCommandClient extends CommandClient {
   bool shouldThrowScreenshotLocked = false;
 
   @override
-  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => const [];
+  Future<List<MediaSession>> getMediaSessions({
+    bool includeThumbnails = true,
+  }) async => const [];
 
   @override
   Future<List<AllowedApp>> getApps() async => const [];
@@ -430,9 +490,7 @@ void main() {
           pcId: 'pc1',
           routine: workRoutine,
         );
-        final client = _FakeCommandClient(
-          initialRoutines: const [workRoutine],
-        );
+        final client = _FakeCommandClient(initialRoutines: const [workRoutine]);
         final shortcutService = _FakeShortcutService();
         final notifications = MobileNotificationService(
           adapter: _FakeNotificationAdapter(),
@@ -565,7 +623,10 @@ void main() {
         // 2. Tap Run -> enter valid PIN -> executes routine
         await tester.tap(find.byKey(const Key('btn_run_routine_r1')));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byKey(const Key('field_pin_verify')), '1234');
+        await tester.enterText(
+          find.byKey(const Key('field_pin_verify')),
+          '1234',
+        );
         await tester.tap(find.text('Autorizar'));
         await tester.pumpAndSettle();
 
@@ -618,9 +679,7 @@ void main() {
 
         final signalR = _FakeSignalRService()
           ..connectionStatus.value = 'Disconnected';
-        final overview = PcOverviewController(
-          signalRServiceOverride: signalR,
-        );
+        final overview = PcOverviewController(signalRServiceOverride: signalR);
         addTearDown(overview.dispose);
 
         await tester.pumpWidget(

@@ -16,12 +16,11 @@ class PresenterPlatformControls {
   void Function(PresenterVolumeKey key)? _onVolumeKey;
   bool _disposed = false;
 
-  PresenterPlatformControls({
-    MethodChannel? channel,
-    bool? supportedPlatform,
-  })  : _channel = channel ?? const MethodChannel(channelName),
-        _supportedPlatform = supportedPlatform ??
-            (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+  PresenterPlatformControls({MethodChannel? channel, bool? supportedPlatform})
+    : _channel = channel ?? const MethodChannel(channelName),
+      _supportedPlatform =
+          supportedPlatform ??
+          (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     if (_supportedPlatform) {
       _channel.setMethodCallHandler(_handleMethodCall);
     }
@@ -47,7 +46,9 @@ class PresenterPlatformControls {
   Future<void> setKeepScreenOn(bool enabled) async {
     if (_disposed || !_supportedPlatform) return;
     try {
-      await _channel.invokeMethod<void>('setKeepScreenOn', {'enabled': enabled});
+      await _channel.invokeMethod<void>('setKeepScreenOn', {
+        'enabled': enabled,
+      });
     } on MissingPluginException {
       // Ignored on platforms/tests without Android presenter channel.
     } on PlatformException {
@@ -58,10 +59,9 @@ class PresenterPlatformControls {
   Future<void> setVolumeKeyIntercept(bool enabled) async {
     if (_disposed || !_supportedPlatform) return;
     try {
-      await _channel.invokeMethod<void>(
-        'setVolumeKeyIntercept',
-        {'enabled': enabled},
-      );
+      await _channel.invokeMethod<void>('setVolumeKeyIntercept', {
+        'enabled': enabled,
+      });
     } on MissingPluginException {
       // Ignored on platforms/tests without Android presenter channel.
     } on PlatformException {

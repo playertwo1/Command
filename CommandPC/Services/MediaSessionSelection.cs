@@ -147,104 +147,32 @@ namespace Command.Services
     {
         private const int RPC_E_WRONG_THREAD = unchecked((int)0x8001010E);
 
-        public static async Task<MediaCommandResult> RunAsync(
-            MediaSelection selection, string command, ILogger logger)
-        {
-            switch (selection.Status)
+        public static Task<MediaCommandResult> RunAsync(
+            MediaSelection selection, string command, ILogger logger) =>
+            ExecuteAsync(selection, $"comando '{command}'", logger, async (session, id) =>
             {
-                case MediaSelectionStatus.NoSessions:
-                    logger.LogWarning("Mídia: comando '{Command}' ignorado — nenhuma sessão de mídia ativa.", command);
-                    return Fail(MediaErrors.NoSession);
-                case MediaSelectionStatus.NotFound:
-                    logger.LogWarning("Mídia: comando '{Command}' ignorado — a sessão pedida não existe mais; não vou escolher outra.", command);
-                    return Fail(MediaErrors.NotFound);
-                case MediaSelectionStatus.Ambiguous:
-                    logger.LogWarning("Mídia: comando '{Command}' ignorado — {N} sessões indistinguíveis; é preciso escolher.", command, selection.Candidates);
-                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
-            }
-
-            var session = selection.Session!;
-            string? id = null;
-            try
-            {
-                id = session.Id;
                 if (!await session.SendAsync(command).ConfigureAwait(false))
                 {
                     logger.LogWarning("Mídia: '{Id}' recusou o comando '{Command}'.", id, command);
                     return Fail(MediaErrors.Rejected, id);
                 }
 
-                logger.LogInformation("Sent command {command} to session {sessionId}", command, id);
+                logger.LogInformation("Sent command {Command} to session {SessionId}", command, id);
                 // Estado logo depois do comando, para o cliente corrigir o palpite otimista.
                 return new MediaCommandResult { Success = true, SessionId = id, Playing = session.IsPlaying };
-            }
-            // Proxy do manager preso a outra thread: o RunAsync do serviço precisa ver isto
-            // para recriar o manager.
-            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
-#pragma warning disable CA1031 // Sessao WinRT pode encerrar durante o comando; retorna SessionGone com log
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante o comando '{Command}'.", id, command);
-                return Fail(MediaErrors.SessionGone, id);
-            }
-#pragma warning restore CA1031
-        }
+            });
 
-        public static async Task<MediaCommandResult> SeekAsync(
+        public static Task<MediaCommandResult> SeekAsync(
             MediaSelection selection, double positionSeconds, ILogger logger)
         {
             if (!double.IsFinite(positionSeconds) || positionSeconds < 0)
             {
                 logger.LogWarning("Mídia: seek ignorado — posição inválida ({Position}).", positionSeconds);
-                return Fail(MediaErrors.InvalidPosition);
+                return Task.FromResult(Fail(MediaErrors.InvalidPosition));
             }
 
-            switch (selection.Status)
-            {
-                case MediaSelectionStatus.NoSessions:
-                    logger.LogWarning("Mídia: seek ignorado — nenhuma sessão de mídia ativa.");
-                    return Fail(MediaErrors.NoSession);
-                case MediaSelectionStatus.NotFound:
-                    logger.LogWarning("Mídia: seek ignorado — a sessão pedida não existe mais; não vou escolher outra.");
-                    return Fail(MediaErrors.NotFound);
-                case MediaSelectionStatus.Ambiguous:
-                    logger.LogWarning("Mídia: seek ignorado — {N} sessões indistinguíveis; é preciso escolher.", selection.Candidates);
-                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
-            }
-
-            var session = selection.Session!;
-            string? id = null;
-            try
-            {
-                id = session.Id;
-                var clamped = Math.Max(0.0, positionSeconds);
-                var duration = session.DurationSeconds;
-                if (double.IsFinite(duration) && duration > 0)
-                    clamped = Math.Min(clamped, duration);
-
-                if (!await session.SeekAsync(clamped).ConfigureAwait(false))
-                {
-                    logger.LogWarning("Mídia: '{Id}' recusou seek para {Position}s.", id, clamped);
-                    return Fail(MediaErrors.Rejected, id);
-                }
-
-                logger.LogInformation("Seeked session {sessionId} to {positionSeconds}s", id, clamped);
-                return new MediaCommandResult
-                {
-                    Success = true,
-                    SessionId = id,
-                    Playing = session.IsPlaying,
-                    Position = clamped
-                };
-            }
-            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
-#pragma warning disable CA1031 // Falha de sessão de mídia do SMTC vira resultado de erro, nunca derruba o serviço
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante o seek.", id);
-                return Fail(MediaErrors.SessionGone, id);
-            }
-#pragma warning restore CA1031
+            return ExecuteAsync(selection, "seek", logger,
+                (session, id) => SeekSessionAsync(session, id, positionSeconds, logger));
         }
 
         public static string? NormalizeRepeatMode(string? mode) => mode?.Trim().ToLowerInvariant() switch
@@ -255,24 +183,10 @@ namespace Command.Services
             _ => null
         };
 
-        public static async Task<MediaCommandResult> SetShuffleAsync(
-            MediaSelection selection, bool enabled, ILogger logger)
-        {
-            switch (selection.Status)
+        public static Task<MediaCommandResult> SetShuffleAsync(
+            MediaSelection selection, bool enabled, ILogger logger) =>
+            ExecuteAsync(selection, "shuffle", logger, async (session, id) =>
             {
-                case MediaSelectionStatus.NoSessions:
-                    return Fail(MediaErrors.NoSession);
-                case MediaSelectionStatus.NotFound:
-                    return Fail(MediaErrors.NotFound);
-                case MediaSelectionStatus.Ambiguous:
-                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
-            }
-
-            var session = selection.Session!;
-            string? id = null;
-            try
-            {
-                id = session.Id;
                 if (!await session.SetShuffleAsync(enabled).ConfigureAwait(false))
                 {
                     logger.LogWarning("Mídia: '{Id}' recusou shuffle={Enabled}.", id, enabled);
@@ -286,41 +200,19 @@ namespace Command.Services
                     Playing = session.IsPlaying,
                     Shuffle = session.IsShuffleActive ?? enabled
                 };
-            }
-            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
-#pragma warning disable CA1031 // Sessao WinRT pode encerrar durante shuffle
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante shuffle.", id);
-                return Fail(MediaErrors.SessionGone, id);
-            }
-#pragma warning restore CA1031
-        }
+            });
 
-        public static async Task<MediaCommandResult> SetRepeatModeAsync(
+        public static Task<MediaCommandResult> SetRepeatModeAsync(
             MediaSelection selection, string? mode, ILogger logger)
         {
             var normalized = NormalizeRepeatMode(mode);
             if (normalized == null)
             {
-                return Fail(MediaErrors.InvalidRepeatMode);
+                return Task.FromResult(Fail(MediaErrors.InvalidRepeatMode));
             }
 
-            switch (selection.Status)
+            return ExecuteAsync(selection, "repeat", logger, async (session, id) =>
             {
-                case MediaSelectionStatus.NoSessions:
-                    return Fail(MediaErrors.NoSession);
-                case MediaSelectionStatus.NotFound:
-                    return Fail(MediaErrors.NotFound);
-                case MediaSelectionStatus.Ambiguous:
-                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
-            }
-
-            var session = selection.Session!;
-            string? id = null;
-            try
-            {
-                id = session.Id;
                 if (!await session.SetRepeatModeAsync(normalized).ConfigureAwait(false))
                 {
                     logger.LogWarning("Mídia: '{Id}' recusou repeat={Mode}.", id, normalized);
@@ -334,39 +226,87 @@ namespace Command.Services
                     Playing = session.IsPlaying,
                     RepeatMode = session.RepeatMode ?? normalized
                 };
-            }
-            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
-#pragma warning disable CA1031 // Sessao WinRT pode encerrar durante repeat
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante repeat.", id);
-                return Fail(MediaErrors.SessionGone, id);
-            }
-#pragma warning restore CA1031
+            });
         }
 
-        public static async Task<MediaCommandResult> SkipRelativeAsync(
+        public static Task<MediaCommandResult> SkipRelativeAsync(
             MediaSelection selection, double deltaSeconds, ILogger logger)
         {
             if (!double.IsFinite(deltaSeconds))
             {
-                return Fail(MediaErrors.InvalidPosition);
+                return Task.FromResult(Fail(MediaErrors.InvalidPosition));
             }
 
+            return ExecuteAsync(selection, "skip", logger, (session, id) =>
+            {
+                var currentPos = double.IsFinite(session.PositionSeconds) ? session.PositionSeconds : 0.0;
+                var target = Math.Max(0.0, currentPos + deltaSeconds);
+                return SeekSessionAsync(session, id, target, logger);
+            });
+        }
+
+        private static async Task<MediaCommandResult> SeekSessionAsync(
+            IMediaSession session, string id, double positionSeconds, ILogger logger)
+        {
+            var clamped = Math.Max(0.0, positionSeconds);
+            var duration = session.DurationSeconds;
+            if (double.IsFinite(duration) && duration > 0)
+            {
+                clamped = Math.Min(clamped, duration);
+            }
+
+            if (!await session.SeekAsync(clamped).ConfigureAwait(false))
+            {
+                logger.LogWarning("Mídia: '{Id}' recusou seek para {Position}s.", id, clamped);
+                return Fail(MediaErrors.Rejected, id);
+            }
+
+            logger.LogInformation("Seeked session {SessionId} to {PositionSeconds}s", id, clamped);
+            return new MediaCommandResult
+            {
+                Success = true,
+                SessionId = id,
+                Playing = session.IsPlaying,
+                Position = clamped
+            };
+        }
+
+        private static async Task<MediaCommandResult> ExecuteAsync(
+            MediaSelection selection,
+            string actionDescription,
+            ILogger logger,
+            Func<IMediaSession, string, Task<MediaCommandResult>> action)
+        {
             switch (selection.Status)
             {
                 case MediaSelectionStatus.NoSessions:
+                    logger.LogWarning("Mídia: {Action} ignorado — nenhuma sessão de mídia ativa.", actionDescription);
                     return Fail(MediaErrors.NoSession);
                 case MediaSelectionStatus.NotFound:
+                    logger.LogWarning("Mídia: {Action} ignorado — a sessão pedida não existe mais; não vou escolher outra.", actionDescription);
                     return Fail(MediaErrors.NotFound);
                 case MediaSelectionStatus.Ambiguous:
+                    logger.LogWarning("Mídia: {Action} ignorado — {N} sessões indistinguíveis; é preciso escolher.", actionDescription, selection.Candidates);
                     return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
             }
 
             var session = selection.Session!;
-            var currentPos = double.IsFinite(session.PositionSeconds) ? session.PositionSeconds : 0.0;
-            var target = Math.Max(0.0, currentPos + deltaSeconds);
-            return await SeekAsync(selection, target, logger).ConfigureAwait(false);
+            string? id = null;
+            try
+            {
+                id = session.Id;
+                return await action(session, id).ConfigureAwait(false);
+            }
+            // Proxy do manager preso a outra thread: o RunAsync do serviço precisa ver isto
+            // para recriar o manager.
+            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Sessao WinRT pode encerrar durante o comando; retorna SessionGone com log
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante {Action}.", id, actionDescription);
+                return Fail(MediaErrors.SessionGone, id);
+            }
+#pragma warning restore CA1031
         }
 
         private static MediaCommandResult Fail(string error, string? id = null, int candidates = 0) =>

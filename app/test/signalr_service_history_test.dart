@@ -9,9 +9,14 @@ Map<String, dynamic> _sampleJson(
   double? cpuTempC = 58.0,
   double? gpuTempC = 52.0,
 }) {
-  final ts = DateTime.utc(2026, 10, 17, 19, 0, 0).add(
-    Duration(seconds: secondOffset),
-  );
+  final ts = DateTime.utc(
+    2026,
+    10,
+    17,
+    19,
+    0,
+    0,
+  ).add(Duration(seconds: secondOffset));
   return {
     'timestampUtc': ts.toIso8601String(),
     'cpu': cpu ?? secondOffset.toDouble(),
@@ -101,10 +106,7 @@ void main() {
 
         // Tick races with same timestamp t=60
         service.handleReceiveSystemStats([
-          _statsPayload(
-            cpuUsage: 60.5,
-            history: [_sampleJson(60, cpu: 60.5)],
-          ),
+          _statsPayload(cpuUsage: 60.5, history: [_sampleJson(60, cpu: 60.5)]),
         ]);
 
         expect(service.systemStats.value.history.length, 60);

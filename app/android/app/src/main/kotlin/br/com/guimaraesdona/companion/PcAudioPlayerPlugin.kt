@@ -163,7 +163,7 @@ class PcAudioPlayerPlugin(
                 val code = response?.code
                 val errorCode = when (code) {
                     409 -> "STREAM_BUSY"
-                    503 -> "AUDIO_STREAM_UNAVAILABLE"
+                    503 -> "AUDIO_UNAVAILABLE"
                     else -> "AUDIO_STREAM_ERROR"
                 }
                 stopStream()
@@ -172,6 +172,7 @@ class PcAudioPlayerPlugin(
                         "onAudioError",
                         mapOf(
                             "code" to errorCode,
+                            "statusCode" to code,
                             "message" to (t.message ?: "Audio stream failed"),
                         ),
                     )

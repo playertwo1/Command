@@ -116,7 +116,7 @@ namespace Command.Controllers
         [HttpGet("{id}/preview")]
         public ActionResult<BackupRestorePreviewDto> PreviewRestore(string id)
         {
-            var isLocal = ActionPolicy.IsLocal(HttpContext?.Connection?.RemoteIpAddress);
+            var isLocal = ActionPolicy.IsLocal(HttpContext);
             var preview = _stagedRestore.PreviewSnapshot(id, isLocalRequest: isLocal);
             if (!preview.Success && string.Equals(preview.ErrorCode, "SNAPSHOT_NOT_FOUND", StringComparison.Ordinal))
             {
@@ -130,7 +130,7 @@ namespace Command.Controllers
         {
             if (!CanEdit) return ViewerForbidden();
 
-            var isLocal = ActionPolicy.IsLocal(HttpContext?.Connection?.RemoteIpAddress);
+            var isLocal = ActionPolicy.IsLocal(HttpContext);
             var result = _stagedRestore.RestoreFromSnapshot(
                 id,
                 isLocalRequest: isLocal,
@@ -145,7 +145,7 @@ namespace Command.Controllers
         {
             if (!CanEdit) return ViewerForbidden();
 
-            var isLocal = ActionPolicy.IsLocal(HttpContext?.Connection?.RemoteIpAddress);
+            var isLocal = ActionPolicy.IsLocal(HttpContext);
             var result = _stagedRestore.RollbackToSnapshot(
                 request?.SnapshotId,
                 isLocalRequest: isLocal,

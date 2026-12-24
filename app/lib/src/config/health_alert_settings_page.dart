@@ -9,7 +9,8 @@ class HealthAlertSettingsPage extends StatefulWidget {
   const HealthAlertSettingsPage({super.key, this.service});
 
   @override
-  State<HealthAlertSettingsPage> createState() => _HealthAlertSettingsPageState();
+  State<HealthAlertSettingsPage> createState() =>
+      _HealthAlertSettingsPageState();
 }
 
 class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
@@ -86,7 +87,9 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            tr('Configure os limites para disparo de alertas visuais no painel móvel.'),
+            tr(
+              'Configure os limites para disparo de alertas visuais no painel móvel.',
+            ),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -215,7 +218,13 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
               children: [
                 Icon(icon, size: 18, color: activeColor),
                 const SizedBox(width: 8),
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
               ],
             ),
             Text(

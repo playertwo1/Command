@@ -23,12 +23,7 @@ const hotkeyPresets = <({String keys, String label})>[
   (keys: 'PrtSc', label: 'Print'),
 ];
 
-enum HotkeyCategory {
-  navigation,
-  function,
-  media,
-  alphanumeric,
-}
+enum HotkeyCategory { navigation, function, media, alphanumeric }
 
 typedef HotkeyOption = ({String key, String label});
 
@@ -551,25 +546,24 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
   }
 
   String _categoryLabel(HotkeyCategory category) => switch (category) {
-        HotkeyCategory.navigation => tr('Navegação'),
-        HotkeyCategory.function => tr('Função'),
-        HotkeyCategory.media => tr('Mídia'),
-        HotkeyCategory.alphanumeric => tr('Letras e números'),
-      };
+    HotkeyCategory.navigation => tr('Navegação'),
+    HotkeyCategory.function => tr('Função'),
+    HotkeyCategory.media => tr('Mídia'),
+    HotkeyCategory.alphanumeric => tr('Letras e números'),
+  };
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final currentOptions = hotkeyCategories[_category]!;
-    final dropdownKeyValue =
-        currentOptions.any((o) => o.key == _baseKey) ? _baseKey : null;
+    final dropdownKeyValue = currentOptions.any((o) => o.key == _baseKey)
+        ? _baseKey
+        : null;
 
     final recordingPreview = _heldRecordingModifiers.isEmpty
         ? tr('Pressione a combinação de teclas…')
-        : '${[
-            for (final mod in hotkeyModifiers)
-              if (_heldRecordingModifiers.contains(mod)) mod,
-          ].join('+')} + …';
+        : '${[for (final mod in hotkeyModifiers)
+            if (_heldRecordingModifiers.contains(mod)) mod].join('+')} + …';
     final statusAnnouncement = _recording
         ? tr('Pressione a combinação de teclas…')
         : (_rawValue.isEmpty ? tr('Nenhum atalho definido') : _rawValue);
@@ -614,8 +608,8 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
                           _recording
                               ? recordingPreview
                               : (_rawValue.isEmpty
-                                  ? tr('Nenhum atalho definido')
-                                  : _rawValue),
+                                    ? tr('Nenhum atalho definido')
+                                    : _rawValue),
                           style: TextStyle(
                             fontFamily: _recording || _rawValue.isEmpty
                                 ? null
@@ -692,9 +686,9 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
           // Chips de modificadores
           Text(
             tr('Modificadores'),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 6),
           Wrap(
@@ -716,9 +710,9 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
           // Seletor categorizado de teclas
           Text(
             tr('Escolher tecla'),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 6),
           Wrap(
@@ -766,9 +760,9 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
           // Atalhos comuns (presets)
           Text(
             tr('Atalhos comuns'),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 6),
           Wrap(
@@ -794,9 +788,9 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
               title: Text(
                 tr('Sintaxe avançada (SendKeys)'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               children: [
                 Padding(
@@ -807,8 +801,9 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
                     decoration: InputDecoration(
                       labelText: tr('Teclas (SendKeys)'),
                       hintText: '^C',
-                      helperText:
-                          tr('^ = Ctrl, + = Shift, % = Alt, # = Win, {ENTER}, {F5}…'),
+                      helperText: tr(
+                        '^ = Ctrl, + = Shift, % = Alt, # = Win, {ENTER}, {F5}…',
+                      ),
                       border: const OutlineInputBorder(),
                       isDense: true,
                     ),
@@ -821,8 +816,12 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
 
           EditorHint(
             widget.args.remote
-                ? tr('No celular, apenas teclas da lista permitida podem ser salvas.')
-                : tr('Use os chips e o seletor para atalhos reservados pelo sistema (ex.: Alt+Tab, Win+D, Ctrl+W).'),
+                ? tr(
+                    'No celular, apenas teclas da lista permitida podem ser salvas.',
+                  )
+                : tr(
+                    'Use os chips e o seletor para atalhos reservados pelo sistema (ex.: Alt+Tab, Win+D, Ctrl+W).',
+                  ),
           ),
         ],
       ),

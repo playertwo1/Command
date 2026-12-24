@@ -47,8 +47,10 @@ class MixerDeviceCard extends StatelessWidget {
               if (isDefault) {
                 return Container(
                   margin: const EdgeInsets.only(right: 4),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: colorScheme.primaryContainer,
                     borderRadius: BorderRadius.circular(12),
@@ -96,8 +98,12 @@ class MixerDeviceCard extends StatelessWidget {
                 color: device.mute ? CommandColors.of(context).danger : null,
               ),
               tooltip: device.mute
-                  ? tr('Desmutar {name}', {'name': device.title ?? item.id ?? tr('Desconhecido')})
-                  : tr('Mutar {name}', {'name': device.title ?? item.id ?? tr('Desconhecido')}),
+                  ? tr('Desmutar {name}', {
+                      'name': device.title ?? item.id ?? tr('Desconhecido'),
+                    })
+                  : tr('Mutar {name}', {
+                      'name': device.title ?? item.id ?? tr('Desconhecido'),
+                    }),
               toggled: device.mute,
               onPressed: () => controller.toggleMute(
                 item.id!,
@@ -113,11 +119,8 @@ class MixerDeviceCard extends StatelessWidget {
           label: device.title ?? item.id ?? tr('Desconhecido'),
           initialVolume: device.volume,
           isMuted: device.mute,
-          onVolumeChange: (val) => controller.setVolume(
-            item.id!,
-            val,
-            isInput: isInput,
-          ),
+          onVolumeChange: (val) =>
+              controller.setVolume(item.id!, val, isInput: isInput),
           showLabel: false,
         ),
         children: [
@@ -198,9 +201,11 @@ class MixerList extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.all(32),
                   child: Center(
-                    child: Text(isInput
-                        ? tr('Nenhum dispositivo de entrada encontrado.')
-                        : tr('Nenhum dispositivo de saída encontrado.')),
+                    child: Text(
+                      isInput
+                          ? tr('Nenhum dispositivo de entrada encontrado.')
+                          : tr('Nenhum dispositivo de saída encontrado.'),
+                    ),
                   ),
                 ),
               ],

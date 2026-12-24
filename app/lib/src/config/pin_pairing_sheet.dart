@@ -84,13 +84,15 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
     super.initState();
     _hostController = TextEditingController(text: widget.initialHost ?? '');
     _httpPort = widget.initialHttpPort ?? int.parse(Constants.defaultPort);
-    _discoveredDevices =
-        List<DiscoveredCommandDevice>.from(widget.discoveredDevices);
+    _discoveredDevices = List<DiscoveredCommandDevice>.from(
+      widget.discoveredDevices,
+    );
     final hasInitialHost =
         widget.initialHost != null && widget.initialHost!.trim().isNotEmpty;
     final hasExplicitDiscoverer = widget.discoverDevices != null;
-    final isWidgetTestBinding =
-        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    final isWidgetTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('Test');
     if (!hasInitialHost &&
         _discoveredDevices.isEmpty &&
         (hasExplicitDiscoverer || (!kIsWeb && !isWidgetTestBinding))) {
@@ -113,7 +115,8 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
     final requestId = ++_discoveryRequestId;
     setState(() => _discovering = true);
     try {
-      final discover = widget.discoverDevices ??
+      final discover =
+          widget.discoverDevices ??
           () => MdnsDiscoveryService().discoverDevices();
       final devices = await discover();
       if (!mounted || requestId != _discoveryRequestId) return;
@@ -165,10 +168,13 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
       return;
     }
 
-    final normalizedPin =
-        _pinController.text.replaceAll(RegExp(r'[\s-]+'), '').trim();
+    final normalizedPin = _pinController.text
+        .replaceAll(RegExp(r'[\s-]+'), '')
+        .trim();
     if (!RegExp(r'^\d{6}$').hasMatch(normalizedPin)) {
-      setState(() => _errorText = tr('Digite o PIN de 6 dígitos exibido no PC.'));
+      setState(
+        () => _errorText = tr('Digite o PIN de 6 dígitos exibido no PC.'),
+      );
       return;
     }
 
@@ -200,7 +206,8 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
     } else {
       setState(() {
         _submitting = false;
-        _errorText = result.errorMessage ??
+        _errorText =
+            result.errorMessage ??
             tr(
               'Não foi possível parear com o PIN. Verifique o IP e se o código ainda está ativo no PC.',
             );
@@ -211,7 +218,11 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
   Future<void> _submitPastedUri() async {
     final rawUri = _uriController.text.trim();
     if (rawUri.isEmpty) {
-      setState(() => _errorText = tr('Cole o código copiado da janela de pareamento do PC.'));
+      setState(
+        () => _errorText = tr(
+          'Cole o código copiado da janela de pareamento do PC.',
+        ),
+      );
       return;
     }
 
@@ -234,7 +245,8 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
     } else {
       setState(() {
         _submitting = false;
-        _errorText = result.errorMessage ??
+        _errorText =
+            result.errorMessage ??
             tr(
               'Não foi possível autorizar o controle remoto. O QR pode ter expirado ou o certificado não corresponde.',
             );
@@ -316,9 +328,9 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
               onSelectionChanged: _submitting
                   ? null
                   : (selection) => setState(() {
-                        _mode = selection.first;
-                        _errorText = null;
-                      }),
+                      _mode = selection.first;
+                      _errorText = null;
+                    }),
             ),
             const SizedBox(height: 12),
             if (_mode == _PinPairingMode.pin) ...[
@@ -343,7 +355,9 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                                   height: 14,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    semanticsLabel: tr('Buscando PCs na rede...'),
+                                    semanticsLabel: tr(
+                                      'Buscando PCs na rede...',
+                                    ),
                                   ),
                                 )
                               : const Icon(Icons.refresh),
@@ -396,10 +410,10 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                           onPressed: _submitting
                               ? null
                               : () => setState(() {
-                                    _hostController.text = dev.ip;
-                                    _httpPort = dev.port;
-                                    _errorText = null;
-                                  }),
+                                  _hostController.text = dev.ip;
+                                  _httpPort = dev.port;
+                                  _errorText = null;
+                                }),
                         ),
                     ],
                   ),
@@ -478,7 +492,9 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                 minLines: 2,
                 maxLines: 4,
                 decoration: InputDecoration(
-                  labelText: tr('Código de pareamento (command://control-pair)'),
+                  labelText: tr(
+                    'Código de pareamento (command://control-pair)',
+                  ),
                   hintText: 'command://control-pair?ip=...',
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(

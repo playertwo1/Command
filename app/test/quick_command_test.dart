@@ -22,7 +22,9 @@ void main() {
       expect(orbit!.actionType, 'app.launch');
       expect(orbit.targetId, 'orbit');
 
-      final notepadOpen1 = QuickCommandParser.parseLocalIntent('abrir bloco de notas');
+      final notepadOpen1 = QuickCommandParser.parseLocalIntent(
+        'abrir bloco de notas',
+      );
       expect(notepadOpen1, isNotNull);
       expect(notepadOpen1!.actionType, 'app.launch');
       expect(notepadOpen1.targetId, 'test_notepad');
@@ -32,12 +34,16 @@ void main() {
       expect(notepadOpen2!.actionType, 'app.launch');
       expect(notepadOpen2.targetId, 'test_notepad');
 
-      final notepadKill1 = QuickCommandParser.parseLocalIntent('fechar bloco de notas');
+      final notepadKill1 = QuickCommandParser.parseLocalIntent(
+        'fechar bloco de notas',
+      );
       expect(notepadKill1, isNotNull);
       expect(notepadKill1!.actionType, 'app.kill');
       expect(notepadKill1.targetId, 'test_notepad');
 
-      final notepadKill2 = QuickCommandParser.parseLocalIntent('encerrar notepad');
+      final notepadKill2 = QuickCommandParser.parseLocalIntent(
+        'encerrar notepad',
+      );
       expect(notepadKill2, isNotNull);
       expect(notepadKill2!.actionType, 'app.kill');
       expect(notepadKill2.targetId, 'test_notepad');
@@ -54,15 +60,25 @@ void main() {
     });
 
     test('retorna null para comandos que não estão na lista local', () {
-      expect(QuickCommandParser.parseLocalIntent('qual o uso de cpu agora?'), isNull);
-      expect(QuickCommandParser.parseLocalIntent('pesquisar na internet'), isNull);
+      expect(
+        QuickCommandParser.parseLocalIntent('qual o uso de cpu agora?'),
+        isNull,
+      );
+      expect(
+        QuickCommandParser.parseLocalIntent('pesquisar na internet'),
+        isNull,
+      );
       expect(QuickCommandParser.parseLocalIntent(''), isNull);
     });
 
     test('reconhece intenções em inglês e aliases com títulos localizados', () {
       AppLanguage.choice.value = 'en';
 
-      for (final phrase in ['open obsidian', 'Open Obsidian', 'launch   obsidian']) {
+      for (final phrase in [
+        'open obsidian',
+        'Open Obsidian',
+        'launch   obsidian',
+      ]) {
         final action = QuickCommandParser.parseLocalIntent(phrase);
         expect(action, isNotNull, reason: 'Should parse "$phrase"');
         expect(action!.actionType, 'app.launch');
@@ -130,77 +146,84 @@ void main() {
   });
 
   group('LocalQuickCommandBar widget tests', () {
-    testWidgets('renderiza input e processa comando local com confirmação obrigatória', (tester) async {
-      QuickCommandAction? executedAction;
+    testWidgets(
+      'renderiza input e processa comando local com confirmação obrigatória',
+      (tester) async {
+        QuickCommandAction? executedAction;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: LocalQuickCommandBar(
-                targetPcName: 'BOOKFAEL',
-                onTriggerAction: (action) async {
-                  executedAction = action;
-                },
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: LocalQuickCommandBar(
+                  targetPcName: 'BOOKFAEL',
+                  onTriggerAction: (action) async {
+                    executedAction = action;
+                  },
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byType(TextField), findsOneWidget);
+        expect(find.byType(TextField), findsOneWidget);
 
-      // Digita comando local
-      await tester.enterText(find.byType(TextField), 'abrir obsidian');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
+        // Digita comando local
+        await tester.enterText(find.byType(TextField), 'abrir obsidian');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
 
-      // Diálogo de confirmação deve ser exibido
-      expect(find.text('Confirmar Ação Rápida'), findsOneWidget);
-      expect(find.text('Abrir Obsidian'), findsOneWidget);
-      expect(find.text('PC-alvo: BOOKFAEL'), findsOneWidget);
-      expect(find.text('Cancelar'), findsOneWidget);
-      expect(find.text('Executar Agora'), findsOneWidget);
+        // Diálogo de confirmação deve ser exibido
+        expect(find.text('Confirmar Ação Rápida'), findsOneWidget);
+        expect(find.text('Abrir Obsidian'), findsOneWidget);
+        expect(find.text('PC-alvo: BOOKFAEL'), findsOneWidget);
+        expect(find.text('Cancelar'), findsOneWidget);
+        expect(find.text('Executar Agora'), findsOneWidget);
 
-      // Clica em Cancelar
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
+        // Clica em Cancelar
+        await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
 
-      expect(executedAction, isNull);
-      expect(find.text('Confirmar Ação Rápida'), findsNothing);
+        expect(executedAction, isNull);
+        expect(find.text('Confirmar Ação Rápida'), findsNothing);
 
-      // Digita novamente e agora executa
-      await tester.enterText(find.byType(TextField), 'abrir obsidian');
-      await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
-      await tester.pumpAndSettle();
+        // Digita novamente e agora executa
+        await tester.enterText(find.byType(TextField), 'abrir obsidian');
+        await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Executar Agora'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Executar Agora'));
+        await tester.pumpAndSettle();
 
-      expect(executedAction, isNotNull);
-      expect(executedAction!.targetId, 'obsidian');
-      expect(executedAction!.actionType, 'app.launch');
-      expect(find.textContaining('executada com sucesso'), findsOneWidget);
-    });
+        expect(executedAction, isNotNull);
+        expect(executedAction!.targetId, 'obsidian');
+        expect(executedAction!.actionType, 'app.launch');
+        expect(find.textContaining('executada com sucesso'), findsOneWidget);
+      },
+    );
 
     testWidgets('recusa comando fora da lista local', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
-            body: Center(
-              child: LocalQuickCommandBar(targetPcName: 'BOOKFAEL'),
-            ),
+            body: Center(child: LocalQuickCommandBar(targetPcName: 'BOOKFAEL')),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), 'diagnosticar gargalo no pc');
+      await tester.enterText(
+        find.byType(TextField),
+        'diagnosticar gargalo no pc',
+      );
       await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Comando não reconhecido localmente'), findsOneWidget);
+      expect(
+        find.textContaining('Comando não reconhecido localmente'),
+        findsOneWidget,
+      );
       expect(find.text('Confirmar Ação Rápida'), findsNothing);
     });
 
@@ -231,7 +254,9 @@ void main() {
       expect(find.textContaining('executada com sucesso'), findsNothing);
     });
 
-    testWidgets('executa comando em inglês e chips de sugestão localizados', (tester) async {
+    testWidgets('executa comando em inglês e chips de sugestão localizados', (
+      tester,
+    ) async {
       AppLanguage.choice.value = 'en';
       QuickCommandAction? executedAction;
 
@@ -275,43 +300,46 @@ void main() {
       expect(find.text('Action "Take Screenshot" completed!'), findsOneWidget);
     });
 
-    testWidgets('expõe labelText persistente na árvore de semântica mesmo após digitar', (tester) async {
-      final handle = tester.ensureSemantics();
-      AppLanguage.choice.value = 'en';
+    testWidgets(
+      'expõe labelText persistente na árvore de semântica mesmo após digitar',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        AppLanguage.choice.value = 'en';
 
-      try {
-        await tester.pumpWidget(
-          const MaterialApp(
-            home: Scaffold(
-              body: Center(
-                child: LocalQuickCommandBar(targetPcName: 'WORKSTATION'),
+        try {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: LocalQuickCommandBar(targetPcName: 'WORKSTATION'),
+                ),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        expect(find.byType(LabeledTextField), findsOneWidget);
-        final field = tester.widget<TextField>(find.byType(TextField));
-        expect(field.decoration?.labelText, 'Quick command');
-        expect(
-          field.decoration?.hintText,
-          'Quick command (e.g. open obsidian, take screenshot)...',
-        );
+          expect(find.byType(LabeledTextField), findsOneWidget);
+          final field = tester.widget<TextField>(find.byType(TextField));
+          expect(field.decoration?.labelText, 'Quick command');
+          expect(
+            field.decoration?.hintText,
+            'Quick command (e.g. open obsidian, take screenshot)...',
+          );
 
-        await tester.enterText(find.byType(TextField), 'open obsidian');
-        await tester.pump();
+          await tester.enterText(find.byType(TextField), 'open obsidian');
+          await tester.pump();
 
-        final editable = find.descendant(
-          of: find.byType(LabeledTextField),
-          matching: find.byType(EditableText),
-        );
-        final semantics = tester.getSemantics(editable);
-        expect(semantics.label, contains('Quick command'));
-        expect(semantics.flagsCollection.isTextField, isTrue);
-      } finally {
-        handle.dispose();
-      }
-    });
+          final editable = find.descendant(
+            of: find.byType(LabeledTextField),
+            matching: find.byType(EditableText),
+          );
+          final semantics = tester.getSemantics(editable);
+          expect(semantics.label, contains('Quick command'));
+          expect(semantics.flagsCollection.isTextField, isTrue);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 }

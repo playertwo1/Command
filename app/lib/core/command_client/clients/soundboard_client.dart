@@ -10,8 +10,10 @@ class SoundboardClient {
   /// Busca sons no MyInstants (proxiado pelo backend).
   Future<List<SoundResult>> searchSounds(String query) async {
     try {
-      final r = await _transport.dio.get('/api/Soundboard/search',
-          queryParameters: {'q': query});
+      final r = await _transport.dio.get(
+        '/api/Soundboard/search',
+        queryParameters: {'q': query},
+      );
       return (r.data as List)
           .map((e) => SoundResult.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
@@ -36,8 +38,10 @@ class SoundboardClient {
 
   /// Toca um som no PC (sai pelo dispositivo configurado — cabo/monitor).
   Future<void> playSound(String id, String url, String title) async {
-    await _transport.dio.post('/api/Soundboard/play',
-        data: {'id': id, 'url': url, 'title': title});
+    await _transport.dio.post(
+      '/api/Soundboard/play',
+      data: {'id': id, 'url': url, 'title': title},
+    );
   }
 
   /// Para tudo que estiver tocando na soundboard.
@@ -65,7 +69,9 @@ class SoundboardClient {
   }) async {
     try {
       final r = await _transport.dio.get('/api/Soundboard/config');
-      return SoundboardConfig.fromJson(Map<String, dynamic>.from(r.data as Map));
+      return SoundboardConfig.fromJson(
+        Map<String, dynamic>.from(r.data as Map),
+      );
     } catch (e) {
       _transport.logWarning('getSoundboardConfig', e);
       if (throwOnError) rethrow;
@@ -80,11 +86,14 @@ class SoundboardClient {
     bool? monitorEnabled,
     int? volume,
   }) async {
-    await _transport.dio.post('/api/Soundboard/config', data: {
-      'cableDeviceId': cableDeviceId,
-      'monitorDeviceId': monitorDeviceId,
-      'monitorEnabled': monitorEnabled,
-      'volume': volume,
-    });
+    await _transport.dio.post(
+      '/api/Soundboard/config',
+      data: {
+        'cableDeviceId': cableDeviceId,
+        'monitorDeviceId': monitorDeviceId,
+        'monitorEnabled': monitorEnabled,
+        'volume': volume,
+      },
+    );
   }
 }
