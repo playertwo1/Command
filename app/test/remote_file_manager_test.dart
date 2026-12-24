@@ -6,7 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:crypto/crypto.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/home/status_transfer_card.dart';
+import 'package:command/src/transfers/remote_file_manager_controller.dart';
+import 'package:command/src/transfers/remote_file_manager_dialogs.dart';
 import 'package:command/src/transfers/remote_file_manager_page.dart';
+import 'package:command/src/transfers/remote_file_manager_widgets.dart';
 
 class MockCommandClient extends Mock implements CommandClient {}
 
@@ -493,6 +497,215 @@ void main() {
 
       expect(find.byType(Wrap), findsOneWidget);
       expect(find.text(folders.last), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Delete confirmation button uses CommandColors.danger and onDanger tokens',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => showDeleteItemDialog(context, 'notes.txt'),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      final deleteButton = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('confirm_delete_item_button')),
+      );
+      final element = tester.element(
+        find.byKey(const ValueKey('confirm_delete_item_button')),
+      );
+      final colors = CommandColors.of(element);
+      expect(
+        deleteButton.style?.backgroundColor?.resolve({}),
+        equals(colors.danger),
+      );
+      expect(
+        deleteButton.style?.foregroundColor?.resolve({}),
+        equals(colors.onDanger),
+      );
+    },
+  );
+
+  testWidgets(
+    'Downloaded row consolidates trailing into <= 48dp overflow menu on 360dp phone',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final fileBytes = Uint8List.fromList(utf8.encode('conteudo'));
+      final expectedSha = sha256.convert(fileBytes).toString();
+
+      when(
+        () => mockClient.listDestinations(),
+      ).thenAnswer((_) async => const []);
+      when(
+        () => mockClient.browseDirectory(
+          'inbound',
+          subPath: null,
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer(
+        (_) async => DirectoryBrowseResult(
+          rootId: 'inbound',
+          currentPath: '',
+          items: [
+            DirectoryBrowseItem(
+              name: 'relatorio_financeiro_anual_2026.pdf',
+              relativePath: 'relatorio_financeiro_anual_2026.pdf',
+              sizeBytes: fileBytes.length,
+              modifiedAtUtc: DateTime.utc(2026, 10, 17, 14, 30),
+              extension: '.pdf',
+              isDirectory: false,
+            ),
+          ],
+        ),
+      );
+      when(
+        () => mockClient.downloadNestedFile(
+          'relatorio_financeiro_anual_2026.pdf',
+          rootId: 'inbound',
+          deviceId: any(named: 'deviceId'),
+          onReceiveProgress: any(named: 'onReceiveProgress'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).thenAnswer(
+        (_) async => FileDownloadData(
+          fileName: 'relatorio_financeiro_anual_2026.pdf',
+          bytes: fileBytes,
+          checksumSha256: expectedSha,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(
+            client: mockClient,
+            initialRootId: 'inbound',
+            saveFile: (name, bytes) async => '/tmp/$name',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.download_outlined));
+      await tester.pumpAndSettle();
+
+      final overflowFinder = find.byKey(
+        const ValueKey(
+          'downloaded_row_overflow_relatorio_financeiro_anual_2026.pdf',
+        ),
+      );
+      expect(overflowFinder, findsOneWidget);
+      expect(tester.getSize(overflowFinder).width, lessThanOrEqualTo(48));
+      // Checkmark is still visible inline in subtitle
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+
+      await tester.tap(overflowFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Compartilhar'), findsOneWidget);
+      expect(find.text('Renomear'), findsOneWidget);
+      expect(find.text('Excluir'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('RemoteFileUploadBanner displays real UploadPhase labels', (
+    tester,
+  ) async {
+    final progress = TransferProgressState(totalBytes: 1000);
+    progress.transferredBytes = 500;
+    progress.bytesPerSecond = 2 * 1024 * 1024;
+
+    Widget buildBanner(UploadPhase phase) => MaterialApp(
+      home: Scaffold(
+        body: RemoteFileUploadBanner(
+          uploadingFileName: 'backup.zip',
+          progress: progress,
+          phase: phase,
+          onCancel: () {},
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildBanner(UploadPhase.connecting));
+    expect(find.text('Conectando ao PC…'), findsOneWidget);
+
+    await tester.pumpWidget(buildBanner(UploadPhase.sending));
+    expect(find.text('50% · 2.0 MB/s'), findsOneWidget);
+
+    await tester.pumpWidget(buildBanner(UploadPhase.validating));
+    expect(find.text('Validando integridade no PC…'), findsOneWidget);
+  });
+
+  testWidgets(
+    'StatusTransferCard download button maintains >= 48dp height at 200% text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StatusTransferCard(
+                targetPcName: 'Workstation',
+                outboundFiles: [
+                  TransferItem(
+                    name: 'demo.pdf',
+                    sizeBytes: 4096,
+                    sha256: 'abcdef1234567890',
+                    modifiedAtUtc: DateTime.utc(2026, 10, 17),
+                  ),
+                ],
+                loading: false,
+                error: null,
+                pendingDownloads: const {},
+                uploadingInbound: false,
+                onOpenRemoteFileManager: () {},
+                onRefresh: () {},
+                onDownloadFile: (_) {},
+                onPickAndSendFile: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final downloadBtn = find.ancestor(
+        of: find.text('Baixar'),
+        matching: find.byType(OutlinedButton),
+      );
+      expect(downloadBtn, findsOneWidget);
+      expect(tester.getSize(downloadBtn).height, greaterThanOrEqualTo(48));
       expect(tester.takeException(), isNull);
     },
   );

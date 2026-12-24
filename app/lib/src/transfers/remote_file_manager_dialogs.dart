@@ -78,22 +78,30 @@ Future<String?> showRenameItemDialog(
 Future<bool> showDeleteItemDialog(BuildContext context, String itemName) async {
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(tr('Mover para a Lixeira')),
-      content: Text(
-        tr('Mover "{name}" para a Lixeira do PC?', {'name': itemName}),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(tr('Cancelar')),
+    builder: (ctx) {
+      final colors = CommandColors.of(ctx);
+      return AlertDialog(
+        title: Text(tr('Mover para a Lixeira')),
+        content: Text(
+          tr('Mover "{name}" para a Lixeira do PC?', {'name': itemName}),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(tr('Excluir')),
-        ),
-      ],
-    ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm_delete_item_button'),
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.danger,
+              foregroundColor: colors.onDanger,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr('Excluir')),
+          ),
+        ],
+      );
+    },
   );
   return confirmed == true;
 }

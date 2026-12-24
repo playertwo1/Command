@@ -319,6 +319,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                         if (_controller.canUpload)
                           PopupMenuItem<String>(
                             value: 'create_folder',
+                            enabled: !_controller.isCreatingFolder,
                             child: Row(
                               children: [
                                 const Icon(
@@ -349,7 +350,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                         key: const ValueKey('create_folder_button'),
                         icon: const Icon(Icons.create_new_folder_outlined),
                         tooltip: tr('Nova pasta'),
-                        onPressed: _promptCreateFolder,
+                        onPressed: _controller.isCreatingFolder
+                            ? null
+                            : _promptCreateFolder,
                       ),
                       IconButton(
                         icon: const Icon(Icons.upload_file_outlined),
@@ -380,6 +383,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                 RemoteFileUploadBanner(
                   uploadingFileName: _controller.uploadingFileName,
                   progress: _controller.uploadProgress,
+                  phase: _controller.uploadPhase,
                   onCancel: _controller.cancelUpload,
                 ),
               Expanded(child: _buildBodyContent()),
@@ -436,6 +440,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           canUpload: _controller.canUpload,
           isDownloaded: _controller.savedFilePaths.containsKey(fileKey),
           isDownloading: _controller.downloadingPaths.contains(fileKey),
+          isBusy: _controller.isItemBusy(fileKey),
           downloadProgress: _controller.downloadProgress[fileKey],
           onOpenFolder: () =>
               unawaited(_controller.navigateToSubfolder(item.relativePath)),

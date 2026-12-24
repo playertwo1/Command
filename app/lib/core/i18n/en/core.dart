@@ -216,4 +216,9 @@ const Map<String, String> enCore = {
   'Captura de tela do PC para anotação': 'PC screenshot for annotation',
   'Transmissão ao vivo da tela do PC': 'Live PC screen stream',
   'Logotipo do Command': 'Command logo',
+  // Transferências e gerenciador remoto
+  'Preparando retomada…': 'Preparing resume…',
+  'Preparando arquivo para envio…': 'Preparing file for upload…',
+  'Validando integridade no PC…': 'Validating integrity on PC…',
+  'Processando...': 'Processing...',
 };

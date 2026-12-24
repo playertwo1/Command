@@ -36,50 +36,71 @@ Color fileColorFor(String ext, CommandColors colors, ColorScheme scheme) =>
       _ => colors.muted,
     };
 
-/// Overflow popup menu for renaming or deleting a remote file/folder.
+/// Overflow popup menu for remote file/folder actions.
 class RemoteFileItemActionsMenu extends StatelessWidget {
   const RemoteFileItemActionsMenu({
     super.key,
-    required this.onRename,
-    required this.onDelete,
+    this.onShare,
+    this.onRename,
+    this.onDelete,
+    this.enabled = true,
   });
 
-  final VoidCallback onRename;
-  final VoidCallback onDelete;
+  final VoidCallback? onShare;
+  final VoidCallback? onRename;
+  final VoidCallback? onDelete;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
     return PopupMenuButton<String>(
+      enabled: enabled,
       tooltip: tr('Mais ações'),
       icon: const Icon(Icons.more_vert, size: 20),
       onSelected: (action) {
-        if (action == 'rename') {
-          onRename();
+        if (action == 'share') {
+          onShare?.call();
+        } else if (action == 'rename') {
+          onRename?.call();
         } else if (action == 'delete') {
-          onDelete();
+          onDelete?.call();
         }
       },
       itemBuilder: (_) => [
-        PopupMenuItem<String>(
-          value: 'rename',
-          child: Row(
-            children: [
-              const Icon(Icons.drive_file_rename_outline, size: 18),
-              const SizedBox(width: 8),
-              Text(tr('Renomear')),
-            ],
+        if (onShare != null)
+          PopupMenuItem<String>(
+            value: 'share',
+            child: Row(
+              children: [
+                const Icon(Icons.share_outlined, size: 18),
+                const SizedBox(width: 8),
+                Text(tr('Compartilhar')),
+              ],
+            ),
           ),
-        ),
-        PopupMenuItem<String>(
-          value: 'delete',
-          child: Row(
-            children: [
-              const Icon(Icons.delete_outline, size: 18),
-              const SizedBox(width: 8),
-              Text(tr('Excluir')),
-            ],
+        if (onRename != null)
+          PopupMenuItem<String>(
+            value: 'rename',
+            child: Row(
+              children: [
+                const Icon(Icons.drive_file_rename_outline, size: 18),
+                const SizedBox(width: 8),
+                Text(tr('Renomear')),
+              ],
+            ),
           ),
-        ),
+        if (onDelete != null)
+          PopupMenuItem<String>(
+            value: 'delete',
+            child: Row(
+              children: [
+                Icon(Icons.delete_outline, size: 18, color: colors.danger),
+                const SizedBox(width: 8),
+                Text(tr('Excluir'), style: TextStyle(color: colors.danger)),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -91,11 +112,13 @@ class RemoteFileUploadBanner extends StatelessWidget {
     super.key,
     required this.uploadingFileName,
     required this.progress,
+    this.phase,
     required this.onCancel,
   });
 
   final String? uploadingFileName;
   final TransferProgressState? progress;
+  final UploadPhase? phase;
   final VoidCallback onCancel;
 
   @override
@@ -108,9 +131,23 @@ class RemoteFileUploadBanner extends StatelessWidget {
       if (pct != null) '$pct%',
       if (speed.isNotEmpty) speed,
     ];
-    final statusText = statusParts.isEmpty
-        ? tr('Enviando...')
-        : statusParts.join(' · ');
+    final statusText = switch (phase) {
+      UploadPhase.connecting => tr('Conectando ao PC…'),
+      UploadPhase.resuming => tr('Preparando retomada…'),
+      UploadPhase.legacyPreparing => tr('Preparando arquivo para envio…'),
+      UploadPhase.validating => tr('Validando integridade no PC…'),
+      UploadPhase.done => tr('Concluído'),
+      UploadPhase.sending ||
+      null => statusParts.isEmpty ? tr('Enviando...') : statusParts.join(' · '),
+    };
+    final double? progressValue = switch (phase) {
+      UploadPhase.connecting ||
+      UploadPhase.resuming ||
+      UploadPhase.legacyPreparing ||
+      UploadPhase.validating => null,
+      UploadPhase.done => 1.0,
+      UploadPhase.sending || null => progress?.fraction,
+    };
     final bannerTitle = uploadingFileName ?? tr('Enviando arquivos...');
 
     return AccessibleStatusRegion(
@@ -170,7 +207,7 @@ class RemoteFileUploadBanner extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             LinearProgressIndicator(
-              value: progress?.fraction,
+              value: progressValue,
               minHeight: 4,
               borderRadius: BorderRadius.circular(4),
               semanticsLabel: tr('Progresso do envio'),
@@ -307,6 +344,7 @@ class RemoteFileRowTile extends StatelessWidget {
     required this.canUpload,
     required this.isDownloaded,
     required this.isDownloading,
+    this.isBusy = false,
     required this.downloadProgress,
     required this.onOpenFolder,
     required this.onDownload,
@@ -320,6 +358,7 @@ class RemoteFileRowTile extends StatelessWidget {
   final bool canUpload;
   final bool isDownloaded;
   final bool isDownloading;
+  final bool isBusy;
   final TransferProgressState? downloadProgress;
   final VoidCallback onOpenFolder;
   final VoidCallback onDownload;
@@ -332,6 +371,7 @@ class RemoteFileRowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = CommandColors.of(context);
+    final isCompactMobile = MediaQuery.sizeOf(context).width < 600;
 
     if (item.isDirectory) {
       return ListTile(
@@ -350,12 +390,25 @@ class RemoteFileRowTile extends StatelessWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (canUpload)
-              RemoteFileItemActionsMenu(onRename: onRename, onDelete: onDelete),
+            if (isBusy)
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: tr('Processando...'),
+                ),
+              )
+            else if (canUpload)
+              RemoteFileItemActionsMenu(
+                onRename: onRename,
+                onDelete: onDelete,
+                enabled: !isBusy,
+              ),
             Icon(Icons.chevron_right, color: colors.muted),
           ],
         ),
-        onTap: onOpenFolder,
+        onTap: isBusy ? null : onOpenFolder,
       );
     }
 
@@ -366,6 +419,59 @@ class RemoteFileRowTile extends StatelessWidget {
       downloadProgress?.bytesPerSecond,
     );
 
+    final Widget trailing;
+    if (isBusy) {
+      trailing = SizedBox(
+        width: 40,
+        height: 40,
+        child: Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              semanticsLabel: tr('Processando...'),
+            ),
+          ),
+        ),
+      );
+    } else if (isDownloading) {
+      trailing = IconButton(
+        icon: const Icon(Icons.close, size: 20),
+        tooltip: tr('Cancelar download'),
+        onPressed: onCancelDownload,
+      );
+    } else if (isDownloaded && isCompactMobile) {
+      // Consolidate downloaded row trailing actions into a single <= 48dp overflow menu on narrow phones.
+      trailing = RemoteFileItemActionsMenu(
+        key: ValueKey('downloaded_row_overflow_${item.relativePath}'),
+        onShare: onShare,
+        onRename: canUpload ? onRename : null,
+        onDelete: canUpload ? onDelete : null,
+      );
+    } else {
+      trailing = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isDownloaded) ...[
+            IconButton(
+              icon: Icon(Icons.share_outlined, color: scheme.primary),
+              tooltip: tr('Compartilhar'),
+              onPressed: onShare,
+            ),
+            Icon(Icons.check_circle, color: colors.success, size: 20),
+          ] else
+            IconButton(
+              icon: const Icon(Icons.download_outlined),
+              tooltip: tr('Baixar'),
+              onPressed: onDownload,
+            ),
+          if (canUpload)
+            RemoteFileItemActionsMenu(onRename: onRename, onDelete: onDelete),
+        ],
+      );
+    }
+
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: iconColor.withValues(alpha: 0.15),
@@ -373,6 +479,8 @@ class RemoteFileRowTile extends StatelessWidget {
       ),
       title: Text(
         item.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w500),
       ),
       subtitle: isDownloading
@@ -397,36 +505,23 @@ class RemoteFileRowTile extends StatelessWidget {
                 ),
               ],
             )
-          : Text(
-              '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
-              style: TextStyle(fontSize: 12, color: colors.muted),
+          : Row(
+              children: [
+                if (isDownloaded && isCompactMobile) ...[
+                  Icon(Icons.check_circle, color: colors.success, size: 14),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Text(
+                    '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: colors.muted),
+                  ),
+                ),
+              ],
             ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isDownloading)
-            IconButton(
-              icon: const Icon(Icons.close, size: 20),
-              tooltip: tr('Cancelar download'),
-              onPressed: onCancelDownload,
-            )
-          else if (isDownloaded) ...[
-            IconButton(
-              icon: Icon(Icons.share_outlined, color: scheme.primary),
-              tooltip: tr('Compartilhar'),
-              onPressed: onShare,
-            ),
-            Icon(Icons.check_circle, color: colors.success, size: 20),
-          ] else
-            IconButton(
-              icon: const Icon(Icons.download_outlined),
-              tooltip: tr('Baixar'),
-              onPressed: onDownload,
-            ),
-          if (canUpload && !isDownloading)
-            RemoteFileItemActionsMenu(onRename: onRename, onDelete: onDelete),
-        ],
-      ),
+      trailing: trailing,
     );
   }
 }

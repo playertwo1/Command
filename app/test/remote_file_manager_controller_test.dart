@@ -7,15 +7,19 @@ import 'package:command/src/transfers/async_sha256.dart';
 import 'package:command/src/transfers/remote_file_manager_controller.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeFileManagerClient extends CommandClient {
   _FakeFileManagerClient() : super(baseUrl: 'http://127.0.0.1:4787');
 
   final List<String> browseCalls = [];
   final List<String> uploadStreamFiles = [];
+  final List<String> uploadStreamSessions = [];
+  final List<String> uploadStreamDeviceIds = [];
   final List<String> uploadResumableFiles = [];
   final List<String> uploadInboundFiles = [];
   final List<String> cancelledStreamSessions = [];
+  final List<String> cancelledStreamDeviceIds = [];
   final List<String> createdFolders = [];
   final List<String> renamedItems = [];
   final List<String> deletedItems = [];
@@ -33,6 +37,17 @@ class _FakeFileManagerClient extends CommandClient {
     void Function(int)? onProgress,
   )?
   onUploadStream;
+  Future<void> Function(
+    String sessionId,
+    String deviceId,
+    CancelToken? cancelToken,
+    void Function(int)? onProgress,
+    void Function(UploadPhase)? onPhase,
+  )?
+  onUploadStreamDetailed;
+  Future<void> Function()? onCreateFolderDelay;
+  Future<void> Function()? onRenameDelay;
+  Future<void> Function()? onDeleteDelay;
 
   @override
   Future<List<DestinationFolder>> listDestinations() async => const [
@@ -92,7 +107,17 @@ class _FakeFileManagerClient extends CommandClient {
     void Function(UploadPhase phase)? onPhase,
   }) async {
     uploadStreamFiles.add(fileName);
-    if (onUploadStream != null) {
+    uploadStreamSessions.add(sessionId);
+    uploadStreamDeviceIds.add(deviceId);
+    if (onUploadStreamDetailed != null) {
+      await onUploadStreamDetailed!(
+        sessionId,
+        deviceId,
+        cancelToken,
+        onProgress,
+        onPhase,
+      );
+    } else if (onUploadStream != null) {
       await onUploadStream!(sessionId, cancelToken, onProgress);
     } else {
       onProgress?.call(length);
@@ -109,6 +134,7 @@ class _FakeFileManagerClient extends CommandClient {
   @override
   Future<void> cancelStreamUpload(String sessionId, String deviceId) async {
     cancelledStreamSessions.add(sessionId);
+    cancelledStreamDeviceIds.add(deviceId);
   }
 
   @override
@@ -161,6 +187,9 @@ class _FakeFileManagerClient extends CommandClient {
     required String name,
     String? deviceId,
   }) async {
+    if (onCreateFolderDelay != null) {
+      await onCreateFolderDelay!();
+    }
     createdFolders.add('$rootId/${subPath ?? ''}/$name');
     return DirectoryBrowseItem(
       name: name,
@@ -179,6 +208,9 @@ class _FakeFileManagerClient extends CommandClient {
     required String newName,
     String? deviceId,
   }) async {
+    if (onRenameDelay != null) {
+      await onRenameDelay!();
+    }
     renamedItems.add('$relativePath->$newName');
     return DirectoryBrowseItem(
       name: newName,
@@ -454,6 +486,152 @@ void main() {
         final deleteRes = await controller.deleteItem(item);
         expect(deleteRes.success, isTrue);
         expect(client.deletedItems, ['old.txt']);
+      },
+    );
+
+    test(
+      'defers isUploading until after file picker resolves with non-empty files',
+      () async {
+        final pickerCompleter = Completer<List<PlatformFile>>();
+        final client = _FakeFileManagerClient();
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+          pickFiles: () => pickerCompleter.future,
+        );
+        addTearDown(controller.dispose);
+
+        final uploadFuture = controller.uploadFiles();
+        // While OS file picker is open, upload banner MUST NOT activate
+        expect(controller.isUploading, isFalse);
+
+        // Concurrent uploadFiles call while picker is open is ignored
+        final duplicate = await controller.uploadFiles();
+        expect(duplicate, isNull);
+
+        // Cancelling picker (empty list) never activates isUploading
+        pickerCompleter.complete(const []);
+        final outcome = await uploadFuture;
+        expect(outcome?.uploadedCount, 0);
+        expect(controller.isUploading, isFalse);
+      },
+    );
+
+    test(
+      'blocks duplicate createFolder, renameItem, and deleteItem while busy',
+      () async {
+        final createGate = Completer<void>();
+        final renameGate = Completer<void>();
+        final client = _FakeFileManagerClient();
+        client.onCreateFolderDelay = () => createGate.future;
+        client.onRenameDelay = () => renameGate.future;
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+        );
+        addTearDown(controller.dispose);
+
+        final item = DirectoryBrowseItem(
+          name: 'doc.txt',
+          relativePath: 'doc.txt',
+          isDirectory: false,
+          sizeBytes: 10,
+          extension: '.txt',
+          modifiedAtUtc: DateTime.utc(2026, 1, 1),
+        );
+
+        final firstCreate = controller.createFolder('NewDir');
+        expect(controller.isCreatingFolder, isTrue);
+        final secondCreate = await controller.createFolder('NewDir2');
+        expect(secondCreate.success, isFalse);
+        createGate.complete();
+        expect((await firstCreate).success, isTrue);
+        expect(controller.isCreatingFolder, isFalse);
+        expect(client.createdFolders, ['inbound//NewDir']);
+
+        final firstRename = controller.renameItem(item, 'doc2.txt');
+        expect(controller.isItemBusy(controller.fileKey(item)), isTrue);
+        final duplicateDelete = await controller.deleteItem(item);
+        expect(duplicateDelete.success, isFalse);
+        renameGate.complete();
+        expect((await firstRename).success, isTrue);
+        expect(controller.isItemBusy(controller.fileKey(item)), isFalse);
+        expect(client.renamedItems, ['doc.txt->doc2.txt']);
+        expect(client.deletedItems, isEmpty);
+      },
+    );
+
+    test(
+      'sends hyphenated UUID v4 X-Upload-Session, persisted X-Device-Id, and tracks UploadPhase',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final tempDir = await Directory.systemTemp.createTemp('rfm_uuid_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final diskFile = File('${tempDir.path}/clip.mp4');
+        await diskFile.writeAsBytes(
+          Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]),
+        );
+
+        final observedPhases = <UploadPhase?>[];
+        final client = _FakeFileManagerClient()
+          ..onUploadStreamDetailed =
+              (sessionId, deviceId, cancelToken, onProgress, onPhase) async {
+                onPhase?.call(UploadPhase.connecting);
+                onPhase?.call(UploadPhase.sending);
+                onProgress?.call(4);
+                onPhase?.call(UploadPhase.validating);
+                onProgress?.call(8);
+                onPhase?.call(UploadPhase.done);
+              };
+
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+          pickFiles: () async => [
+            PlatformFile(
+              name: 'clip.mp4',
+              size: 8,
+              path: diskFile.path,
+              bytes: null,
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+        controller.addListener(() {
+          observedPhases.add(controller.uploadPhase);
+        });
+
+        await controller.uploadFiles();
+        await controller.uploadFiles();
+
+        final uuidV4Pattern = RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          caseSensitive: false,
+        );
+        expect(client.uploadStreamSessions, hasLength(2));
+        expect(
+          uuidV4Pattern.hasMatch(client.uploadStreamSessions[0]),
+          isTrue,
+          reason: 'X-Upload-Session must be a valid hyphenated UUID v4',
+        );
+        expect(
+          client.uploadStreamSessions[0],
+          isNot(client.uploadStreamSessions[1]),
+        );
+
+        // X-Device-Id is a persisted UUID v4 reused across uploads
+        expect(client.uploadStreamDeviceIds, hasLength(2));
+        expect(uuidV4Pattern.hasMatch(client.uploadStreamDeviceIds[0]), isTrue);
+        expect(
+          client.uploadStreamDeviceIds[0],
+          client.uploadStreamDeviceIds[1],
+        );
+
+        // UploadPhase transitions were observed
+        expect(observedPhases, contains(UploadPhase.connecting));
+        expect(observedPhases, contains(UploadPhase.sending));
+        expect(observedPhases, contains(UploadPhase.validating));
+        expect(observedPhases, contains(UploadPhase.done));
       },
     );
   });

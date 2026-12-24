@@ -6,6 +6,8 @@ import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
 import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../home/friendly_pc_error.dart';
 import 'async_sha256.dart';
@@ -125,6 +127,7 @@ class CrudOutcome {
 /// cancellation, and CRUD operations independently of [BuildContext].
 class RemoteFileManagerController extends ChangeNotifier {
   static const int resumableThresholdBytes = 4 * 1024 * 1024;
+  static const String _persistedDeviceIdKey = 'transfer_device_id';
 
   final CommandClient client;
   final String? deviceId;
@@ -137,14 +140,20 @@ class RemoteFileManagerController extends ChangeNotifier {
   List<DirectoryBrowseItem> _items = [];
   List<DestinationFolder> _destinations = [];
   bool _isLoading = false;
+  bool _isPickingFiles = false;
   bool _isUploading = false;
+  bool _isCreatingFolder = false;
   String? _uploadingFileName;
   TransferProgressState? _uploadProgress;
+  UploadPhase? _uploadPhase;
   CancelToken? _uploadCancelToken;
   String? _activeStreamSessionId;
+  String? _activeStreamDeviceId;
+  String? _resolvedDeviceId;
   bool _uploadCancelled = false;
   String? _errorMessage;
   final Set<String> _downloadingPaths = {};
+  final Set<String> _busyItemKeys = {};
   final Map<String, TransferProgressState> _downloadProgress = {};
   final Map<String, CancelToken> _downloadCancelTokens = {};
   final Map<String, String> _savedFilePaths = {};
@@ -166,12 +175,42 @@ class RemoteFileManagerController extends ChangeNotifier {
   List<DestinationFolder> get destinations => _destinations;
   bool get isLoading => _isLoading;
   bool get isUploading => _isUploading;
+  bool get isCreatingFolder => _isCreatingFolder;
   String? get uploadingFileName => _uploadingFileName;
   TransferProgressState? get uploadProgress => _uploadProgress;
+  UploadPhase? get uploadPhase => _uploadPhase;
   String? get errorMessage => _errorMessage;
   Set<String> get downloadingPaths => _downloadingPaths;
+  Set<String> get busyItemKeys => Set.unmodifiable(_busyItemKeys);
   Map<String, TransferProgressState> get downloadProgress => _downloadProgress;
   Map<String, String> get savedFilePaths => _savedFilePaths;
+
+  bool isItemBusy(String key) => _busyItemKeys.contains(key);
+
+  Future<String> _resolveTransferDeviceId() async {
+    final explicit = deviceId?.trim();
+    if (explicit != null && explicit.isNotEmpty) {
+      return explicit;
+    }
+    if (_resolvedDeviceId != null) {
+      return _resolvedDeviceId!;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existing = prefs.getString(_persistedDeviceIdKey)?.trim();
+      if (existing != null && existing.isNotEmpty) {
+        _resolvedDeviceId = existing;
+        return existing;
+      }
+      final created = const Uuid().v4();
+      await prefs.setString(_persistedDeviceIdKey, created);
+      _resolvedDeviceId = created;
+      return created;
+    } catch (_) {
+      _resolvedDeviceId ??= const Uuid().v4();
+      return _resolvedDeviceId!;
+    }
+  }
 
   bool get canUpload => _rootId.toLowerCase() != 'outbound';
 
@@ -357,10 +396,13 @@ class RemoteFileManagerController extends ChangeNotifier {
     }
     final sessionId = _activeStreamSessionId;
     if (sessionId != null) {
+      final cancelDeviceId =
+          _activeStreamDeviceId ??
+          deviceId ??
+          _resolvedDeviceId ??
+          const Uuid().v4();
       unawaited(
-        client
-            .cancelStreamUpload(sessionId, deviceId ?? 'mobile')
-            .catchError((_) {}),
+        client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
       );
     }
   }
@@ -438,15 +480,32 @@ class RemoteFileManagerController extends ChangeNotifier {
   }
 
   Future<UploadOutcome?> uploadFiles() async {
-    if (!canUpload || _isUploading) return null;
+    if (!canUpload || _isUploading || _isPickingFiles) return null;
+
+    _isPickingFiles = true;
+    List<PlatformFile> pickedFiles;
+    try {
+      final pickFn = pickFiles ?? _defaultPickFiles;
+      pickedFiles = await pickFn();
+    } catch (e) {
+      return UploadOutcome(errorMessage: friendlyPcError(e));
+    } finally {
+      _isPickingFiles = false;
+    }
+
+    if (_disposed || pickedFiles.isEmpty) {
+      return const UploadOutcome();
+    }
 
     final cancelToken = CancelToken();
     _uploadCancelled = false;
     _isUploading = true;
     _uploadCancelToken = cancelToken;
-    _uploadingFileName = null;
+    _uploadingFileName = pickedFiles.first.name;
     _uploadProgress = null;
+    _uploadPhase = null;
     _activeStreamSessionId = null;
+    _activeStreamDeviceId = null;
     _notify();
 
     final subPath = _currentPath.isEmpty ? null : _currentPath;
@@ -455,12 +514,6 @@ class RemoteFileManagerController extends ChangeNotifier {
     String? lastUploadedName;
 
     try {
-      final pickFn = pickFiles ?? _defaultPickFiles;
-      final pickedFiles = await pickFn();
-      if (_disposed || pickedFiles.isEmpty) {
-        return const UploadOutcome();
-      }
-
       for (final picked in pickedFiles) {
         if (_uploadCancelled || cancelToken.isCancelled || _disposed) break;
 
@@ -479,22 +532,30 @@ class RemoteFileManagerController extends ChangeNotifier {
             totalBytes: stat.size,
             clock: _clock,
           );
-          final sessionId =
-              'rfm_${DateTime.now().microsecondsSinceEpoch}_${picked.name.hashCode}';
+          final sessionId = const Uuid().v4();
+          final streamDeviceId = await _resolveTransferDeviceId();
+          if (_uploadCancelled || cancelToken.isCancelled || _disposed) break;
           _uploadingFileName = picked.name;
           _uploadProgress = progress;
+          _uploadPhase = UploadPhase.connecting;
           _activeStreamSessionId = sessionId;
+          _activeStreamDeviceId = streamDeviceId;
           _notify();
 
           await client.uploadStream(
             sessionId: sessionId,
-            deviceId: deviceId ?? 'mobile',
+            deviceId: streamDeviceId,
             fileName: picked.name,
             length: stat.size,
             openRead: (start, end) => file.openRead(start, end),
             rootId: _rootId,
             subPath: subPath,
             cancelToken: cancelToken,
+            onPhase: (phase) {
+              if (_disposed) return;
+              _uploadPhase = phase;
+              _notify();
+            },
             onProgress: (confirmed) {
               if (_disposed) return;
               if (progress.update(confirmed, stat.size)) {
@@ -503,6 +564,7 @@ class RemoteFileManagerController extends ChangeNotifier {
             },
           );
           _activeStreamSessionId = null;
+          _activeStreamDeviceId = null;
           uploadedCount++;
           lastUploadedName = picked.name;
           continue;
@@ -526,6 +588,7 @@ class RemoteFileManagerController extends ChangeNotifier {
         );
         _uploadingFileName = picked.name;
         _uploadProgress = progress;
+        _uploadPhase = UploadPhase.sending;
         _notify();
 
         final expectedSha = await computeSha256Hex(bytes);
@@ -618,14 +681,18 @@ class RemoteFileManagerController extends ChangeNotifier {
       _isUploading = false;
       _uploadingFileName = null;
       _uploadProgress = null;
+      _uploadPhase = null;
       _uploadCancelToken = null;
       _activeStreamSessionId = null;
+      _activeStreamDeviceId = null;
       _notify();
     }
   }
 
   Future<CrudOutcome> createFolder(String name) async {
-    if (!canUpload) return const CrudOutcome();
+    if (!canUpload || _isCreatingFolder) return const CrudOutcome();
+    _isCreatingFolder = true;
+    _notify();
     try {
       await client.createDirectory(
         _rootId,
@@ -646,6 +713,9 @@ class RemoteFileManagerController extends ChangeNotifier {
           'error': friendlyPcError(e),
         }),
       );
+    } finally {
+      _isCreatingFolder = false;
+      _notify();
     }
   }
 
@@ -653,7 +723,10 @@ class RemoteFileManagerController extends ChangeNotifier {
     DirectoryBrowseItem item,
     String newName,
   ) async {
-    if (!canUpload) return const CrudOutcome();
+    final key = fileKey(item);
+    if (!canUpload || _busyItemKeys.contains(key)) return const CrudOutcome();
+    _busyItemKeys.add(key);
+    _notify();
     try {
       await client.renameItem(
         _rootId,
@@ -674,11 +747,17 @@ class RemoteFileManagerController extends ChangeNotifier {
           'error': friendlyPcError(e),
         }),
       );
+    } finally {
+      _busyItemKeys.remove(key);
+      _notify();
     }
   }
 
   Future<CrudOutcome> deleteItem(DirectoryBrowseItem item) async {
-    if (!canUpload) return const CrudOutcome();
+    final key = fileKey(item);
+    if (!canUpload || _busyItemKeys.contains(key)) return const CrudOutcome();
+    _busyItemKeys.add(key);
+    _notify();
     try {
       await client.deleteItem(
         _rootId,
@@ -698,6 +777,9 @@ class RemoteFileManagerController extends ChangeNotifier {
           'error': friendlyPcError(e),
         }),
       );
+    } finally {
+      _busyItemKeys.remove(key);
+      _notify();
     }
   }
 
@@ -713,10 +795,13 @@ class RemoteFileManagerController extends ChangeNotifier {
     }
     final sessionId = _activeStreamSessionId;
     if (sessionId != null) {
+      final cancelDeviceId =
+          _activeStreamDeviceId ??
+          deviceId ??
+          _resolvedDeviceId ??
+          const Uuid().v4();
       unawaited(
-        client
-            .cancelStreamUpload(sessionId, deviceId ?? 'mobile')
-            .catchError((_) {}),
+        client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
       );
     }
     super.dispose();
