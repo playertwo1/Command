@@ -91,13 +91,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     try {
       final client = _client;
       final host = client.currentBaseUrl;
-      final data = force && url == '/api/installed-apps'
-          ? await client.postJson('/api/installed-apps/refresh')
-          : await client.getJson(url);
-      final list = (data is List ? data : const [])
-          .map(FieldOption.fromJson)
-          .where((o) => o.value.isNotEmpty)
-          .toList();
+      final list = force && url == '/api/installed-apps'
+          ? await client.refreshInstalledApps()
+          : await client.getActionOptions(url);
       if (mounted && host == client.currentBaseUrl) {
         setState(() => _options[url] = list);
       }

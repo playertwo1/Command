@@ -36,10 +36,7 @@ class ActionCatalog {
   Future<void> _fetch() async {
     try {
       final raw = await Injector.get<CommandClient>().getActionSchema();
-      final list = raw
-          .map(ActionSchema.fromJson)
-          .where((s) => s.type.isNotEmpty)
-          .toList();
+      final list = raw.where((s) => s.type.isNotEmpty).toList();
       if (list.isEmpty) return;
       schemas.value = list;
 

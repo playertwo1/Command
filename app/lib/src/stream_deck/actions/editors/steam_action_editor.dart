@@ -34,11 +34,8 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
 
   Future<void> _load() async {
     try {
-      final data = await _client.getJson('/api/steam/games');
-      final list = (data is List ? data : const [])
-          .whereType<Map>()
-          .map((m) => ('${m['value']}', '${m['label']}'))
-          .toList();
+      final options = await _client.getSteamGames();
+      final list = options.map((o) => (o.value, o.label)).toList();
       if (mounted) {
         setState(() {
           _games = list;
@@ -61,8 +58,7 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
     _emit();
     widget.args.suggestLabel(game.$2);
     try {
-      final data = await _client.getJson('/api/steam/icon/${game.$1}');
-      final icon = (data as Map?)?['iconBase64'] as String?;
+      final icon = await _client.getSteamGameIcon(game.$1);
       if (icon != null && mounted) widget.args.suggestIcon(icon);
     } catch (_) {
       // Jogo sem capa no cache da Steam: fica o ícone escolhido no painel.

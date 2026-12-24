@@ -25,7 +25,8 @@ class _FakeCommandClient extends CommandClient {
   }
 
   @override
-  Future<dynamic> getJson(String path) async => const [];
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async =>
+      const [];
 
   @override
   Future<List<Map<String, String>>> getDiscordGuilds() async => const [];

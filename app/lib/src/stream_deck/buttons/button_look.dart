@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../actions/action_catalog.dart';
+import '../actions/action_schema.dart';
 import 'button_icons.dart';
 import 'colors.dart';
 

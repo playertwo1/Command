@@ -24,7 +24,7 @@ class _HoldKeyFakeClient extends CommandClient {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => const [];
+  Future<List<ActionSchema>> getActionSchema() async => const [];
 
   @override
   Future<void> saveLayout(int rows, int columns) async {}
@@ -180,7 +180,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: StreamDeckPage(isFullscreen: false, onToggleFullscreen: () {}),
+            body: StreamDeckPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+            ),
           ),
         ),
       );

@@ -1,4 +1,5 @@
 import '../command_http_transport.dart';
+import '../models/action_schema_models.dart';
 import '../models/app_catalog_models.dart';
 
 class AppsJobsClient {
@@ -11,6 +12,26 @@ class AppsJobsClient {
     final response = await _transport.dio.get('/api/apps');
     return (response.data as List)
         .map((e) => AllowedApp.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Lista aplicativos em execução com janela aberta no PC (`GET /api/system/apps`).
+  Future<List<FieldOption>> getSystemApps() async {
+    final response = await _transport.dio.get('/api/system/apps');
+    final data = response.data;
+    return (data is List ? data : const [])
+        .map(FieldOption.fromJson)
+        .where((o) => o.value.isNotEmpty)
+        .toList();
+  }
+
+  /// Atualiza o catálogo de aplicativos instalados no PC (`POST /api/installed-apps/refresh`).
+  Future<List<FieldOption>> refreshInstalledApps() async {
+    final response = await _transport.dio.post('/api/installed-apps/refresh');
+    final data = response.data;
+    return (data is List ? data : const [])
+        .map(FieldOption.fromJson)
+        .where((o) => o.value.isNotEmpty)
         .toList();
   }
 

@@ -12,7 +12,7 @@ class _FakeDeckClient extends CommandClient {
   _FakeDeckClient(this.profiles) : super(baseUrl: 'http://example.invalid');
 
   List<DeckProfile> profiles;
-  List<Map<String, dynamic>> schema = [];
+  List<ActionSchema> schema = [];
   final List<DeckProfile> savedProfiles = [];
   final List<String> deletedProfileIds = [];
   final List<List<String>> reorderCalls = [];
@@ -21,10 +21,14 @@ class _FakeDeckClient extends CommandClient {
   Future<List<DeckProfile>> getProfiles() async => List.of(profiles);
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => schema;
+  Future<List<ActionSchema>> getActionSchema() async => schema;
 
   @override
-  Future<dynamic> getJson(String path) async => const [];
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async =>
+      const [];
+
+  @override
+  Future<List<FieldOption>> getSystemApps() async => const [];
 
   @override
   Future<void> saveLayout(int rows, int columns) async {}
@@ -226,14 +230,14 @@ void main() {
                 useCustomGrid: true,
               ),
             ])
-            ..schema = [
-              {
-                'type': 'open_profile',
-                'title': 'Abrir pasta',
-                'category': 'Deck',
-                'editor': 'open_profile',
-                'fields': const [],
-              },
+            ..schema = const [
+              ActionSchema(
+                type: 'open_profile',
+                title: 'Abrir pasta',
+                category: 'Deck',
+                editor: 'open_profile',
+                fields: [],
+              ),
             ];
       _setupServices(client);
       addTearDown(GetIt.I.reset);

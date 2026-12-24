@@ -211,17 +211,17 @@ class CommandClient {
       streamDeck.getStarterTemplates();
   Future<DeckProfile> applyStarterTemplate(String templateId) =>
       streamDeck.applyStarterTemplate(templateId);
-  Future<List<Map<String, dynamic>>> getActionSchema() async =>
-      (await streamDeck.getActionSchema()).map((e) => e.toJson()).toList();
+  Future<List<ActionSchema>> getActionSchema() => streamDeck.getActionSchema();
+  Future<List<FieldOption>> getActionOptions(String optionsSource) =>
+      streamDeck.getActionOptions(optionsSource);
+  Future<List<FieldOption>> getSteamGames() => streamDeck.getSteamGames();
+  Future<String?> getSteamGameIcon(String appId) =>
+      streamDeck.getSteamGameIcon(appId);
+  Future<List<FieldOption>> getSystemApps() => appsJobs.getSystemApps();
+  Future<List<FieldOption>> refreshInstalledApps() =>
+      appsJobs.refreshInstalledApps();
   Future<Map<String, dynamic>?> getActionState(String type) async =>
       (await streamDeck.getActionState(type))?.toJson();
-  @Deprecated('Use typed domain client methods instead.')
-  Future<dynamic> getJson(String path) => transport.getJson(path);
-  @Deprecated('Use typed domain client methods instead.')
-  Future<dynamic> postJson(String path, [Object? body]) =>
-      transport.postJson(path, body);
-  @Deprecated('Use typed domain client methods instead.')
-  Future<dynamic> deleteJson(String path) => transport.deleteJson(path);
   Future<void> executeAction(DeckAction action) =>
       streamDeck.executeAction(action);
   Future<Map<String, int>> getLayout() => streamDeck.getLayout();
