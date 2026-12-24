@@ -115,23 +115,46 @@ namespace Command.Services
 
                 case "var_equals":
                 case "variable_equals":
-                    return TryEvaluateVariableEquals(condition.Target, condition.Value);
+                    {
+                        var (varName, expected) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableEquals(varName, expected);
+                    }
+
+                case "var_not_equals":
+                case "variable_not_equals":
+                    {
+                        var (varName, expected) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        var eq = TryEvaluateVariableEquals(varName, expected);
+                        return eq.HasValue ? !eq.Value : null;
+                    }
 
                 case "var_gt":
                 case "variable_gt":
-                    return TryEvaluateVariableNumeric(condition.Target, condition.Value, (a, b) => a > b);
+                    {
+                        var (varName, threshold) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableNumeric(varName, threshold, (a, b) => a > b);
+                    }
 
                 case "var_gte":
                 case "variable_gte":
-                    return TryEvaluateVariableNumeric(condition.Target, condition.Value, (a, b) => a >= b);
+                    {
+                        var (varName, threshold) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableNumeric(varName, threshold, (a, b) => a >= b);
+                    }
 
                 case "var_lt":
                 case "variable_lt":
-                    return TryEvaluateVariableNumeric(condition.Target, condition.Value, (a, b) => a < b);
+                    {
+                        var (varName, threshold) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableNumeric(varName, threshold, (a, b) => a < b);
+                    }
 
                 case "var_lte":
                 case "variable_lte":
-                    return TryEvaluateVariableNumeric(condition.Target, condition.Value, (a, b) => a <= b);
+                    {
+                        var (varName, threshold) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableNumeric(varName, threshold, (a, b) => a <= b);
+                    }
 
                 case "var_truthy":
                 case "variable_truthy":
@@ -146,6 +169,25 @@ namespace Command.Services
                 default:
                     return null;
             }
+        }
+
+        private static (string? Name, string? Operand) ResolveVariableNameAndOperand(string? target, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(target))
+            {
+                return (target.Trim(), value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                int eqIdx = value.IndexOf('=');
+                if (eqIdx > 0)
+                {
+                    return (value[..eqIdx].Trim(), value[(eqIdx + 1)..]);
+                }
+            }
+
+            return (null, null);
         }
 
         private bool? TryEvaluateVariableEquals(string? name, string? expected)

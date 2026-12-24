@@ -194,6 +194,9 @@ namespace Command.Services
     {
         private readonly bool _isDirectPcm16Stereo48k;
         private readonly bool _isDirectFloat32Stereo48k;
+        private readonly bool _isResampling;
+        private readonly int _sourceSampleRate;
+        private readonly int _sourceBlockAlign;
         private readonly BufferedWaveProvider? _buffered;
         private readonly ISampleProvider? _sampleProvider;
         private readonly float[] _floatScratch;
@@ -202,6 +205,9 @@ namespace Command.Services
         public PcmStreamConverter(WaveFormat sourceFormat)
         {
             if (sourceFormat == null) throw new ArgumentNullException(nameof(sourceFormat));
+
+            _sourceSampleRate = sourceFormat.SampleRate;
+            _sourceBlockAlign = Math.Max(1, sourceFormat.BlockAlign);
 
             _isDirectPcm16Stereo48k =
                 sourceFormat.Encoding == WaveFormatEncoding.Pcm
@@ -245,6 +251,7 @@ namespace Command.Services
 
             if (sourceFormat.SampleRate != AudioStreamService.TargetSampleRate)
             {
+                _isResampling = true;
                 provider = new WdlResamplingSampleProvider(provider, AudioStreamService.TargetSampleRate);
             }
 
@@ -313,9 +320,28 @@ namespace Command.Services
 
         private void DrainPipeline(ref int totalOutBytes)
         {
-            int read;
-            while ((read = _sampleProvider!.Read(_floatScratch, 0, _floatScratch.Length)) > 0)
+            while (true)
             {
+                int samplesToRead = _floatScratch.Length;
+                if (_isResampling)
+                {
+                    int availableInputFrames = _buffered!.BufferedBytes / _sourceBlockAlign;
+                    // Leave a small margin so WdlResampler.ResamplePrepare never underflows
+                    // BufferedWaveProvider mid-chunk and injects boundary clicks.
+                    int safeInputFrames = availableInputFrames - 2;
+                    if (safeInputFrames <= 0) break;
+
+                    int maxOutFrames = (int)((long)safeInputFrames * AudioStreamService.TargetSampleRate / _sourceSampleRate);
+                    if (maxOutFrames <= 0) break;
+
+                    samplesToRead = Math.Min(_floatScratch.Length, maxOutFrames * AudioStreamService.TargetChannels);
+                    samplesToRead -= samplesToRead % AudioStreamService.TargetChannels;
+                    if (samplesToRead <= 0) break;
+                }
+
+                int read = _sampleProvider!.Read(_floatScratch, 0, samplesToRead);
+                if (read <= 0) break;
+
                 int needed = totalOutBytes + (read * sizeof(short));
                 EnsureOutputCapacity(needed);
                 var shorts = MemoryMarshal.Cast<byte, short>(_outputBuffer.AsSpan(totalOutBytes, read * sizeof(short)));

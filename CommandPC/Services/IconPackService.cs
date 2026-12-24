@@ -133,6 +133,18 @@ namespace Command.Services
             if (archive.Entries.Count > MaxEntriesPerPack)
                 throw new ArgumentException($"Pacote excede o limite de {MaxEntriesPerPack} entradas.", nameof(archiveStream));
 
+            foreach (var entry in archive.Entries)
+            {
+                var normalized = entry.FullName.Replace('\\', '/');
+                if (normalized.StartsWith('/') ||
+                    (normalized.Length >= 2 && normalized[1] == ':') ||
+                    Path.IsPathRooted(entry.FullName) ||
+                    normalized.Split('/').Any(seg => seg == ".."))
+                {
+                    throw new ArgumentException($"Entrada de arquivo inválida (path traversal): {entry.FullName}", nameof(archiveStream));
+                }
+            }
+
             string packName = string.IsNullOrWhiteSpace(fallbackName)
                 ? "Icon Pack"
                 : Path.GetFileNameWithoutExtension(fallbackName.Trim());

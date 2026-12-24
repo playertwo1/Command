@@ -432,19 +432,13 @@ class _TriggersPageState extends State<TriggersPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                t.name,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                            Switch(
-                              value: t.enabled,
-                              onChanged: (v) => _toggleEnabled(t, v),
-                            ),
-                          ],
+                        LabeledSwitchRow(
+                          label: t.name.trim().isNotEmpty
+                              ? t.name
+                              : _eventLabel(t.eventType),
+                          labelStyle: Theme.of(context).textTheme.titleMedium,
+                          value: t.enabled,
+                          onChanged: (v) => _toggleEnabled(t, v),
                         ),
                         const SizedBox(height: 4),
                         Text(

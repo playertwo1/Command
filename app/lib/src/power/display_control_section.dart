@@ -140,7 +140,10 @@ class _DisplayControlSectionState extends State<DisplayControlSection> {
                   ),
                 ],
               ),
-              Slider(
+              LabeledSlider(
+                label: monitor.name.trim().isNotEmpty
+                    ? monitor.name
+                    : tr('Brilho'),
                 value:
                     (_localBrightness[monitor.id] ??
                             monitor.brightness.toDouble())
@@ -148,8 +151,9 @@ class _DisplayControlSectionState extends State<DisplayControlSection> {
                 min: 0,
                 max: 100,
                 divisions: 100,
-                label:
+                valueLabel:
                     '${(_localBrightness[monitor.id] ?? monitor.brightness.toDouble()).round()}%',
+                semanticFormatterCallback: (v) => '${v.round()}%',
                 onChanged: (v) =>
                     setState(() => _localBrightness[monitor.id] = v),
                 onChangeEnd: (v) => _setBrightness(monitor.id, v),
