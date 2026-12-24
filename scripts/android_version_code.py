@@ -10,6 +10,7 @@ então o workflow `Command Release` e um build local da mesma versão geram o me
 código. O Android recusa atualizar um APK por outro com versionCode menor; o último
 publicado com a numeração antiga (1000 + execução ou manual) foi 1017, na 1.15.0.
 """
+
 import re
 import sys
 
@@ -31,7 +32,9 @@ def version_code(version: str) -> int:
             f"versionCode {code} de {version} não supera o último publicado ({LAST_LEGACY_CODE})"
         )
     if code > MAX_VERSION_CODE:
-        raise ValueError(f"versionCode {code} acima do limite do Android ({MAX_VERSION_CODE})")
+        raise ValueError(
+            f"versionCode {code} acima do limite do Android ({MAX_VERSION_CODE})"
+        )
     return code
 
 
