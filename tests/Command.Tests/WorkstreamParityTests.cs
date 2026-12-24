@@ -1,18 +1,24 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Actions;
 using Command.Actions.Providers;
 using Command.Controllers;
+using Command.Hubs;
 using Command.Lib;
 using Command.Lib.Input;
 using Command.Models;
 using Command.Services;
 using Command.Services.Transfers;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using NAudio.Wave;
 using Xunit;
 
@@ -461,6 +467,238 @@ namespace Command.Tests
             public CommandJob? GetJob(string id) => null;
 
             public void ClearHistory(string? deviceId = null) { }
+        }
+
+        // ============================================================
+        // Wave 1: Audio Stream PcmStreamConverter & Pooled Chunker
+        // ============================================================
+
+        [Fact]
+        public void PcmStreamConverter_Float32Stereo48k_MatchesLegacyConversionAndClamps()
+        {
+            var format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+            float[] samples = { 0f, 0.5f, -0.5f, 1.0f, -1.0f, 1.5f, -1.5f, 0.25f };
+            byte[] input = new byte[samples.Length * sizeof(float)];
+            Buffer.BlockCopy(samples, 0, input, 0, input.Length);
+
+            var converter = new PcmStreamConverter(format);
+            byte[] converted = converter.Convert(input, input.Length).ToArray();
+            byte[] legacy = PcmAudioConverter.ConvertToTargetPcm16(input, input.Length, format);
+
+            Assert.Equal(samples.Length * sizeof(short), converted.Length);
+            Assert.Equal(legacy.Length, converted.Length);
+
+            for (int i = 0; i < samples.Length; i++)
+            {
+                short actual = BitConverter.ToInt16(converted, i * 2);
+                short expected = BitConverter.ToInt16(legacy, i * 2);
+                Assert.InRange(Math.Abs(actual - expected), 0, 1);
+            }
+        }
+
+        [Fact]
+        public void PcmStreamConverter_Surround51_DownmixesToStereo48k()
+        {
+            var format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 6);
+            const int frames = 480; // 10 ms at 48 kHz
+            float[] samples = new float[frames * 6];
+            for (int f = 0; f < frames; f++)
+            {
+                samples[f * 6 + 0] = 0.5f; // FL
+                samples[f * 6 + 1] = -0.5f; // FR
+                samples[f * 6 + 2] = 0.2f; // C
+            }
+            byte[] input = new byte[samples.Length * sizeof(float)];
+            Buffer.BlockCopy(samples, 0, input, 0, input.Length);
+
+            var converter = new PcmStreamConverter(format);
+            byte[] output = converter.Convert(input, input.Length).ToArray();
+
+            Assert.Equal(frames * 2 * sizeof(short), output.Length);
+            short left = BitConverter.ToInt16(output, 0);
+            short right = BitConverter.ToInt16(output, 2);
+            Assert.True(left > 0, $"Expected positive left sample, got {left}");
+            Assert.True(right < 0, $"Expected negative right sample, got {right}");
+        }
+
+        [Fact]
+        public void PcmStreamConverter_44100HzSine_ContinuousAcross10msChunksWithoutClicks()
+        {
+            const int sourceRate = 44100;
+            var format = WaveFormat.CreateIeeeFloatWaveFormat(sourceRate, 2);
+            var converter = new PcmStreamConverter(format);
+
+            const double freq = 440.0;
+            const int chunkFrames = 441; // 10 ms
+            const int numChunks = 10;
+            var allOut = new List<short>();
+
+            int sampleIndex = 0;
+            for (int c = 0; c < numChunks; c++)
+            {
+                float[] chunk = new float[chunkFrames * 2];
+                for (int f = 0; f < chunkFrames; f++)
+                {
+                    float val = (float)(0.5 * Math.Sin(2.0 * Math.PI * freq * sampleIndex / sourceRate));
+                    chunk[f * 2] = val;
+                    chunk[f * 2 + 1] = val;
+                    sampleIndex++;
+                }
+
+                byte[] bytes = new byte[chunk.Length * sizeof(float)];
+                Buffer.BlockCopy(chunk, 0, bytes, 0, bytes.Length);
+
+                var pcm = converter.Convert(bytes, bytes.Length);
+                for (int i = 0; i + 3 < pcm.Length; i += 4)
+                {
+                    allOut.Add(BitConverter.ToInt16(pcm.Slice(i, 2)));
+                }
+            }
+
+            // 100 ms at 48 kHz ~= 4800 stereo frames (allow slight filter latency)
+            Assert.InRange(allOut.Count, 4600, 4900);
+
+            // After initial filter warmup, adjacent left-channel samples should not have sharp click discontinuities.
+            // Max delta for 440 Hz sine at 48 kHz with amplitude 0.5*32767 is ~944.
+            int maxDelta = 0;
+            for (int i = 200; i < allOut.Count - 1; i++)
+            {
+                int delta = Math.Abs(allOut[i] - allOut[i - 1]);
+                if (delta > maxDelta) maxDelta = delta;
+            }
+            Assert.True(maxDelta < 2500, $"Expected smooth resampled sine without chunk-boundary clicks, got maxDelta={maxDelta}");
+        }
+
+        [Fact]
+        public void PcmFrameChunker_PooledPush_EmitsExactFramesAndAllowsPoolReturn()
+        {
+            var chunker = new PcmFrameChunker(100);
+            var emitted = new List<byte[]>();
+
+            byte[] input = Enumerable.Range(0, 250).Select(i => (byte)(i % 251)).ToArray();
+            chunker.Push(input.AsSpan(), ArrayPool<byte>.Shared, frame =>
+            {
+                var copy = new byte[100];
+                Buffer.BlockCopy(frame, 0, copy, 0, 100);
+                emitted.Add(copy);
+                ArrayPool<byte>.Shared.Return(frame);
+            });
+
+            Assert.Equal(2, emitted.Count);
+            Assert.Equal(input.Take(100).ToArray(), emitted[0]);
+            Assert.Equal(input.Skip(100).Take(100).ToArray(), emitted[1]);
+        }
+
+        // ============================================================
+        // Wave 1: HeldKeyTracker Lease, Renew, Cross-Transport & Hub
+        // ============================================================
+
+        [Fact]
+        public async Task HeldKeyTracker_LeaseAutoExpires_EmitsKeyUpAndStopsRepeat()
+        {
+            int downs = 0;
+            int ups = 0;
+            using var tracker = new HeldKeyTracker(
+                keyDown: _ => Interlocked.Increment(ref downs),
+                keyUp: _ => Interlocked.Increment(ref ups),
+                repeatSettingsProvider: () => (50, 25),
+                leaseTimeout: TimeSpan.FromMilliseconds(140));
+
+            Assert.True(tracker.Hold("dev-1", "btn-1", new KeyStroke(KeyModifiers.None, 0x41, '\0'), repeat: true));
+            Assert.Equal(1, tracker.ActiveCount);
+
+            await Task.Delay(320);
+
+            Assert.Equal(0, tracker.ActiveCount);
+            Assert.Equal(1, Volatile.Read(ref ups));
+
+            int downsAfterExpire = Volatile.Read(ref downs);
+            await Task.Delay(120);
+            Assert.Equal(downsAfterExpire, Volatile.Read(ref downs));
+        }
+
+        [Fact]
+        public async Task HeldKeyTracker_RenewAndRepeatedHold_ExtendLeaseWithoutDuplicateKeyDown()
+        {
+            int downs = 0;
+            int ups = 0;
+            using var tracker = new HeldKeyTracker(
+                keyDown: _ => Interlocked.Increment(ref downs),
+                keyUp: _ => Interlocked.Increment(ref ups),
+                repeatSettingsProvider: () => (500, 50),
+                leaseTimeout: TimeSpan.FromMilliseconds(180));
+
+            var stroke = new KeyStroke(KeyModifiers.None, 0x42, '\0');
+            Assert.True(tracker.Hold("dev-1", "btn-1", stroke, repeat: false));
+            Assert.Equal(1, Volatile.Read(ref downs));
+
+            await Task.Delay(90);
+            Assert.True(tracker.Renew("dev-1", "btn-1"));
+
+            await Task.Delay(90);
+            // Repeated Hold with same stroke also renews without duplicate KeyDown
+            Assert.True(tracker.Hold("dev-1", "btn-1", stroke, repeat: false));
+
+            await Task.Delay(90);
+            Assert.Equal(1, tracker.ActiveCount);
+            Assert.Equal(1, Volatile.Read(ref downs));
+            Assert.Equal(0, Volatile.Read(ref ups));
+
+            Assert.True(tracker.Release("dev-1", "btn-1"));
+            Assert.Equal(0, tracker.ActiveCount);
+            Assert.Equal(1, Volatile.Read(ref ups));
+        }
+
+        [Fact]
+        public async Task DeckHub_OnDisconnected_ReleasesDeviceHoldsOnlyWhenLastConnectionCloses()
+        {
+            int ups = 0;
+            using var tracker = new HeldKeyTracker(
+                keyDown: _ => { },
+                keyUp: _ => Interlocked.Increment(ref ups),
+                leaseTimeout: TimeSpan.FromSeconds(10));
+
+            var registry = new ConnectedDeviceRegistry();
+            registry.RegisterConnection("conn-1", "dev-pixel");
+            registry.RegisterConnection("conn-2", "dev-pixel");
+
+            Assert.True(tracker.Hold("dev-pixel", "btn-hold", new KeyStroke(KeyModifiers.None, 0x20, '\0'), repeat: false));
+            Assert.Equal(1, tracker.ActiveCount);
+
+            var servicesMock = new Mock<IServiceProvider>();
+            servicesMock.Setup(sp => sp.GetService(typeof(ConnectedDeviceRegistry))).Returns(registry);
+            servicesMock.Setup(sp => sp.GetService(typeof(HeldKeyTracker))).Returns(tracker);
+
+            static HubCallerContext MakeContext(string connId, string deviceId)
+            {
+                var ctx = new Mock<HubCallerContext>();
+                ctx.SetupGet(c => c.ConnectionId).Returns(connId);
+                ctx.SetupGet(c => c.User).Returns(new ClaimsPrincipal(
+                    new ClaimsIdentity(new[] { new Claim("device_id", deviceId) })));
+                return ctx.Object;
+            }
+
+            var hub1 = new DeckHub(servicesMock.Object, NullLogger<DeckHub>.Instance)
+            {
+                Context = MakeContext("conn-1", "dev-pixel")
+            };
+            await hub1.OnDisconnectedAsync(null);
+
+            // Second connection for dev-pixel is still connected, so device-owned hold stays active.
+            Assert.True(registry.IsConnected("dev-pixel"));
+            Assert.Equal(1, tracker.ActiveCount);
+            Assert.Equal(0, Volatile.Read(ref ups));
+
+            var hub2 = new DeckHub(servicesMock.Object, NullLogger<DeckHub>.Instance)
+            {
+                Context = MakeContext("conn-2", "dev-pixel")
+            };
+            await hub2.OnDisconnectedAsync(null);
+
+            // Last connection closed -> device-owned holds are released.
+            Assert.False(registry.IsConnected("dev-pixel"));
+            Assert.Equal(0, tracker.ActiveCount);
+            Assert.Equal(1, Volatile.Read(ref ups));
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
@@ -46,30 +47,35 @@ namespace Command.Services
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var ct = linkedCts.Token;
 
-            var channel = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(MaxQueuedFrames)
-            {
-                SingleReader = true,
-                SingleWriter = false,
-                FullMode = BoundedChannelFullMode.DropOldest,
-            });
+            var channel = Channel.CreateBounded<byte[]>(
+                new BoundedChannelOptions(MaxQueuedFrames)
+                {
+                    SingleReader = true,
+                    SingleWriter = false,
+                    FullMode = BoundedChannelFullMode.DropOldest,
+                },
+                itemDropped: static dropped => ArrayPool<byte>.Shared.Return(dropped));
 
             WasapiLoopbackCapture? capture = null;
             try
             {
                 capture = new WasapiLoopbackCapture();
-                var sourceFormat = capture.WaveFormat;
+                var converter = new PcmStreamConverter(capture.WaveFormat);
                 var chunker = new PcmFrameChunker(ChunkBytes);
 
                 capture.DataAvailable += (_, args) =>
                 {
                     if (args.BytesRecorded <= 0 || ct.IsCancellationRequested) return;
-                    var pcm16 = PcmAudioConverter.ConvertToTargetPcm16(args.Buffer, args.BytesRecorded, sourceFormat);
-                    if (pcm16.Length == 0) return;
+                    var pcm16 = converter.Convert(args.Buffer, args.BytesRecorded);
+                    if (pcm16.IsEmpty) return;
 
-                    foreach (var frame in chunker.Push(pcm16))
+                    chunker.Push(pcm16, ArrayPool<byte>.Shared, frame =>
                     {
-                        channel.Writer.TryWrite(frame);
-                    }
+                        if (!channel.Writer.TryWrite(frame))
+                        {
+                            ArrayPool<byte>.Shared.Return(frame);
+                        }
+                    });
                 };
 
                 capture.RecordingStopped += (_, _) =>
@@ -86,12 +92,19 @@ namespace Command.Services
                 {
                     await foreach (var frame in channel.Reader.ReadAllAsync(ct))
                     {
-                        if (webSocket.State != WebSocketState.Open) break;
-                        await webSocket.SendAsync(
-                            new ArraySegment<byte>(frame),
-                            WebSocketMessageType.Binary,
-                            endOfMessage: true,
-                            ct);
+                        try
+                        {
+                            if (webSocket.State != WebSocketState.Open) break;
+                            await webSocket.SendAsync(
+                                new ArraySegment<byte>(frame, 0, ChunkBytes),
+                                WebSocketMessageType.Binary,
+                                endOfMessage: true,
+                                ct);
+                        }
+                        finally
+                        {
+                            ArrayPool<byte>.Shared.Return(frame);
+                        }
                     }
                 }
                 catch (OperationCanceledException)
@@ -124,6 +137,10 @@ namespace Command.Services
                 }
 
                 channel.Writer.TryComplete();
+                while (channel.Reader.TryRead(out var leftover))
+                {
+                    ArrayPool<byte>.Shared.Return(leftover);
+                }
 
                 if (webSocket.State == WebSocketState.Open || webSocket.State == WebSocketState.CloseReceived)
                 {
@@ -169,66 +186,155 @@ namespace Command.Services
     }
 
     /// <summary>
-    /// Converte buffers de captura WASAPI (tipicamente IEEE float 32-bit, qualquer taxa/canais)
-    /// em PCM 16-bit estéreo 48 kHz para transmissão ao cliente Android.
+    /// Conversor com estado reutilizado durante toda uma sessão de streaming de áudio.
+    /// Evita realocar o pipeline NAudio a cada callback WASAPI (10 ms) e preserva o estado
+    /// do filtro de resampling (WdlResamplingSampleProvider) entre chunks.
     /// </summary>
-    public static class PcmAudioConverter
+    public sealed class PcmStreamConverter
     {
-        public static byte[] ConvertToTargetPcm16(byte[] buffer, int bytesRecorded, WaveFormat sourceFormat)
-        {
-            if (buffer == null || bytesRecorded <= 0 || sourceFormat == null)
-            {
-                return Array.Empty<byte>();
-            }
+        private readonly bool _isDirectPcm16Stereo48k;
+        private readonly bool _isDirectFloat32Stereo48k;
+        private readonly BufferedWaveProvider? _buffered;
+        private readonly ISampleProvider? _sampleProvider;
+        private readonly float[] _floatScratch;
+        private byte[] _outputBuffer;
 
-            if (sourceFormat.Encoding == WaveFormatEncoding.Pcm
+        public PcmStreamConverter(WaveFormat sourceFormat)
+        {
+            if (sourceFormat == null) throw new ArgumentNullException(nameof(sourceFormat));
+
+            _isDirectPcm16Stereo48k =
+                sourceFormat.Encoding == WaveFormatEncoding.Pcm
                 && sourceFormat.BitsPerSample == AudioStreamService.TargetBitsPerSample
                 && sourceFormat.SampleRate == AudioStreamService.TargetSampleRate
-                && sourceFormat.Channels == AudioStreamService.TargetChannels)
+                && sourceFormat.Channels == AudioStreamService.TargetChannels;
+
+            _isDirectFloat32Stereo48k =
+                sourceFormat.Encoding == WaveFormatEncoding.IeeeFloat
+                && sourceFormat.BitsPerSample == 32
+                && sourceFormat.SampleRate == AudioStreamService.TargetSampleRate
+                && sourceFormat.Channels == AudioStreamService.TargetChannels;
+
+            if (_isDirectPcm16Stereo48k || _isDirectFloat32Stereo48k)
             {
-                var copy = new byte[bytesRecorded];
-                Buffer.BlockCopy(buffer, 0, copy, 0, bytesRecorded);
-                return copy;
+                _floatScratch = Array.Empty<float>();
+                _outputBuffer = _isDirectFloat32Stereo48k ? new byte[AudioStreamService.ChunkBytes * 2] : Array.Empty<byte>();
+                return;
             }
 
-            var buffered = new BufferedWaveProvider(sourceFormat)
+            int bufferLength = Math.Max(sourceFormat.AverageBytesPerSecond, 65536);
+            int align = Math.Max(1, sourceFormat.BlockAlign);
+            bufferLength -= bufferLength % align;
+            if (bufferLength < align) bufferLength = align * 1024;
+
+            _buffered = new BufferedWaveProvider(sourceFormat)
             {
-                BufferLength = Math.Max(bytesRecorded * 2, 4096),
+                BufferLength = bufferLength,
                 ReadFully = false,
             };
-            buffered.AddSamples(buffer, 0, bytesRecorded);
 
-            ISampleProvider sampleProvider = buffered.ToSampleProvider();
-
+            ISampleProvider provider = _buffered.ToSampleProvider();
             if (sourceFormat.Channels == 1)
             {
-                sampleProvider = new MonoToStereoSampleProvider(sampleProvider);
+                provider = new MonoToStereoSampleProvider(provider);
             }
             else if (sourceFormat.Channels > 2)
             {
-                sampleProvider = new MultiChannelToStereoSampleProvider(sampleProvider);
+                provider = new MultiChannelToStereoSampleProvider(provider);
             }
 
             if (sourceFormat.SampleRate != AudioStreamService.TargetSampleRate)
             {
-                sampleProvider = new WdlResamplingSampleProvider(sampleProvider, AudioStreamService.TargetSampleRate);
+                provider = new WdlResamplingSampleProvider(provider, AudioStreamService.TargetSampleRate);
             }
 
-            var output = new List<byte>(bytesRecorded);
-            var floatBuf = new float[2048];
-            int read;
-            while ((read = sampleProvider.Read(floatBuf, 0, floatBuf.Length)) > 0)
+            _sampleProvider = provider;
+            _floatScratch = new float[2048];
+            _outputBuffer = new byte[AudioStreamService.ChunkBytes * 2];
+        }
+
+        public ReadOnlySpan<byte> Convert(byte[] buffer, int bytesRecorded)
+        {
+            if (buffer == null || bytesRecorded <= 0)
             {
+                return ReadOnlySpan<byte>.Empty;
+            }
+
+            if (_isDirectPcm16Stereo48k)
+            {
+                return buffer.AsSpan(0, bytesRecorded);
+            }
+
+            if (_isDirectFloat32Stereo48k)
+            {
+                int sampleCount = bytesRecorded / sizeof(float);
+                if (sampleCount <= 0) return ReadOnlySpan<byte>.Empty;
+
+                int outBytes = sampleCount * sizeof(short);
+                EnsureOutputCapacity(outBytes);
+
+                var floats = MemoryMarshal.Cast<byte, float>(buffer.AsSpan(0, sampleCount * sizeof(float)));
+                var shorts = MemoryMarshal.Cast<byte, short>(_outputBuffer.AsSpan(0, outBytes));
+                for (int i = 0; i < sampleCount; i++)
+                {
+                    float clamped = Math.Clamp(floats[i], -1.0f, 1.0f);
+                    shorts[i] = (short)Math.Round(clamped * short.MaxValue);
+                }
+
+                return _outputBuffer.AsSpan(0, outBytes);
+            }
+
+            int totalOutBytes = 0;
+            int offset = 0;
+            int maxSegment = _buffered!.BufferLength;
+            while (offset < bytesRecorded)
+            {
+                int space = _buffered.BufferLength - _buffered.BufferedBytes;
+                int toAdd = Math.Min(bytesRecorded - offset, Math.Max(space, maxSegment));
+                if (space <= 0)
+                {
+                    DrainPipeline(ref totalOutBytes);
+                    space = _buffered.BufferLength - _buffered.BufferedBytes;
+                    if (space <= 0)
+                    {
+                        _buffered.ClearBuffer();
+                        space = _buffered.BufferLength;
+                    }
+                    toAdd = Math.Min(bytesRecorded - offset, space);
+                }
+
+                _buffered.AddSamples(buffer, offset, toAdd);
+                offset += toAdd;
+                DrainPipeline(ref totalOutBytes);
+            }
+
+            return _outputBuffer.AsSpan(0, totalOutBytes);
+        }
+
+        private void DrainPipeline(ref int totalOutBytes)
+        {
+            int read;
+            while ((read = _sampleProvider!.Read(_floatScratch, 0, _floatScratch.Length)) > 0)
+            {
+                int needed = totalOutBytes + (read * sizeof(short));
+                EnsureOutputCapacity(needed);
+                var shorts = MemoryMarshal.Cast<byte, short>(_outputBuffer.AsSpan(totalOutBytes, read * sizeof(short)));
                 for (int i = 0; i < read; i++)
                 {
-                    float clamped = Math.Clamp(floatBuf[i], -1.0f, 1.0f);
-                    short sample = (short)Math.Round(clamped * short.MaxValue);
-                    output.Add((byte)(sample & 0xFF));
-                    output.Add((byte)((sample >> 8) & 0xFF));
+                    float clamped = Math.Clamp(_floatScratch[i], -1.0f, 1.0f);
+                    shorts[i] = (short)Math.Round(clamped * short.MaxValue);
                 }
+                totalOutBytes = needed;
             }
+        }
 
-            return output.ToArray();
+        private void EnsureOutputCapacity(int requiredBytes)
+        {
+            if (_outputBuffer.Length < requiredBytes)
+            {
+                int newSize = Math.Max(requiredBytes, _outputBuffer.Length * 2);
+                _outputBuffer = new byte[newSize];
+            }
         }
 
         private sealed class MultiChannelToStereoSampleProvider : ISampleProvider
@@ -266,6 +372,25 @@ namespace Command.Services
 
                 return framesRead * 2;
             }
+        }
+    }
+
+    /// <summary>
+    /// Converte buffers de captura WASAPI (tipicamente IEEE float 32-bit, qualquer taxa/canais)
+    /// em PCM 16-bit estéreo 48 kHz para transmissão ao cliente Android.
+    /// </summary>
+    public static class PcmAudioConverter
+    {
+        public static byte[] ConvertToTargetPcm16(byte[] buffer, int bytesRecorded, WaveFormat sourceFormat)
+        {
+            if (buffer == null || bytesRecorded <= 0 || sourceFormat == null)
+            {
+                return Array.Empty<byte>();
+            }
+
+            var converter = new PcmStreamConverter(sourceFormat);
+            var span = converter.Convert(buffer, bytesRecorded);
+            return span.IsEmpty ? Array.Empty<byte>() : span.ToArray();
         }
     }
 
@@ -310,6 +435,44 @@ namespace Command.Services
             }
 
             return frames;
+        }
+
+        /// <summary>
+        /// Emite frames completos em buffers alugados de <paramref name="pool"/> sem alocar
+        /// arrays ou listas intermediárias. O chamador assume a propriedade de devolver cada
+        /// buffer recebido em <paramref name="onFrame"/> ao pool.
+        /// </summary>
+        public void Push(ReadOnlySpan<byte> data, ArrayPool<byte> pool, Action<byte[]> onFrame)
+        {
+            if (pool == null) throw new ArgumentNullException(nameof(pool));
+            if (onFrame == null) throw new ArgumentNullException(nameof(onFrame));
+            if (data.IsEmpty) return;
+
+            int offset = 0;
+            while (offset < data.Length)
+            {
+                int needed = _chunkSize - _buffered;
+                int toCopy = Math.Min(needed, data.Length - offset);
+                data.Slice(offset, toCopy).CopyTo(_accumulator.AsSpan(_buffered, toCopy));
+                _buffered += toCopy;
+                offset += toCopy;
+
+                if (_buffered == _chunkSize)
+                {
+                    var frame = pool.Rent(_chunkSize);
+                    Buffer.BlockCopy(_accumulator, 0, frame, 0, _chunkSize);
+                    _buffered = 0;
+                    try
+                    {
+                        onFrame(frame);
+                    }
+                    catch
+                    {
+                        pool.Return(frame);
+                        throw;
+                    }
+                }
+            }
         }
     }
 }

@@ -334,6 +334,136 @@ namespace Command.Tests
             Assert.True(reductionPercent >= 92.0, $"Expected >= 92.0% reduction, got {reductionPercent:F2}% ({fullFrameBytes} -> {deltaFrameBytes} bytes).");
         }
 
+        [Fact]
+        public async Task SystemMonitorService_DiskCache_ThrottlesTo30SecondsAcross60Ticks()
+        {
+            var now = new DateTime(2026, 10, 17, 19, 0, 0, DateTimeKind.Utc);
+            int probeCalls = 0;
+
+            var monitor = new SystemMonitorService(
+                NullLogger<SystemMonitorService>.Instance,
+                new FakeHubContext(),
+                new MediaControlService(NullLogger<MediaControlService>.Instance),
+                sensorProvider: null,
+                diskSampler: () =>
+                {
+                    int call = Interlocked.Increment(ref probeCalls);
+                    return new List<DiskVolumeDto>
+                    {
+                        new() { Name = "C:", Label = $"Pass-{call}", TotalGB = 500, AvailableGB = 200, UsagePercent = 60 }
+                    };
+                },
+                utcNow: () => now);
+
+            for (int tick = 0; tick < 60; tick++)
+            {
+                _ = monitor.GetCachedDisksAndTriggerRefresh();
+                var pending = monitor.ActiveDiskRefreshTask;
+                if (pending != null)
+                {
+                    await pending.WaitAsync(TimeSpan.FromSeconds(2));
+                }
+                now = now.AddSeconds(1);
+            }
+
+            Assert.Equal(2, probeCalls);
+            var latest = monitor.GetCachedDisksAndTriggerRefresh();
+            Assert.Single(latest);
+            Assert.Equal("Pass-2", latest[0].Label);
+        }
+
+        [Fact]
+        public async Task SystemMonitorService_DiskCache_DoesNotBlockWhenProbeStallsAndPreventsOverlap()
+        {
+            var now = new DateTime(2026, 10, 17, 19, 0, 0, DateTimeKind.Utc);
+            var probeEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var releaseProbe = new ManualResetEventSlim(false);
+            int probeCalls = 0;
+
+            var monitor = new SystemMonitorService(
+                NullLogger<SystemMonitorService>.Instance,
+                new FakeHubContext(),
+                new MediaControlService(NullLogger<MediaControlService>.Instance),
+                sensorProvider: null,
+                diskSampler: () =>
+                {
+                    Interlocked.Increment(ref probeCalls);
+                    probeEntered.TrySetResult();
+                    releaseProbe.Wait(TimeSpan.FromSeconds(5));
+                    return new List<DiskVolumeDto>
+                    {
+                        new() { Name = "C:", Label = "Ready", TotalGB = 512, AvailableGB = 256, UsagePercent = 50 }
+                    };
+                },
+                utcNow: () => now);
+
+            // First call starts background refresh and returns immediately without blocking.
+            var initial = monitor.GetCachedDisksAndTriggerRefresh();
+            Assert.Empty(initial);
+            await probeEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+            // Even if clock advances past interval while probe is in flight, no overlapping probe starts.
+            now = now.AddMinutes(2);
+            var whileStalled = monitor.GetCachedDisksAndTriggerRefresh();
+            Assert.Empty(whileStalled);
+            Assert.Equal(1, probeCalls);
+
+            releaseProbe.Set();
+            var pending = monitor.ActiveDiskRefreshTask;
+            if (pending != null)
+            {
+                await pending.WaitAsync(TimeSpan.FromSeconds(2));
+            }
+
+            var populated = monitor.GetCachedDisksAndTriggerRefresh();
+            Assert.Single(populated);
+            Assert.Equal("Ready", populated[0].Label);
+        }
+
+        [Fact]
+        public async Task SystemMonitorService_DiskCache_RetainsLastGoodSnapshotOnError()
+        {
+            var now = new DateTime(2026, 10, 17, 19, 0, 0, DateTimeKind.Utc);
+            int probeCalls = 0;
+
+            var monitor = new SystemMonitorService(
+                NullLogger<SystemMonitorService>.Instance,
+                new FakeHubContext(),
+                new MediaControlService(NullLogger<MediaControlService>.Instance),
+                sensorProvider: null,
+                diskSampler: () =>
+                {
+                    int call = Interlocked.Increment(ref probeCalls);
+                    if (call == 1)
+                    {
+                        return new List<DiskVolumeDto>
+                        {
+                            new() { Name = "C:", Label = "Healthy", TotalGB = 1000, AvailableGB = 500, UsagePercent = 50 }
+                        };
+                    }
+                    throw new InvalidOperationException("Simulated I/O failure");
+                },
+                utcNow: () => now);
+
+            _ = monitor.GetCachedDisksAndTriggerRefresh();
+            if (monitor.ActiveDiskRefreshTask is { } firstTask)
+            {
+                await firstTask.WaitAsync(TimeSpan.FromSeconds(2));
+            }
+
+            now = now.AddSeconds(35);
+            _ = monitor.GetCachedDisksAndTriggerRefresh();
+            if (monitor.ActiveDiskRefreshTask is { } secondTask)
+            {
+                await secondTask.WaitAsync(TimeSpan.FromSeconds(2));
+            }
+
+            Assert.Equal(2, probeCalls);
+            var retained = monitor.GetCachedDisksAndTriggerRefresh();
+            Assert.Single(retained);
+            Assert.Equal("Healthy", retained[0].Label);
+        }
+
         private class FakeHubContext : IHubContext<DeckHub>
         {
             private readonly IClientProxy _allProxy;

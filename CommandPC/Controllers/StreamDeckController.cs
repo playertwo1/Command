@@ -141,7 +141,7 @@ namespace Command.Controllers
             if (_heldKeys == null)
                 return StatusCode(503);
 
-            var owner = User.FindFirst("device_id")?.Value ?? "http";
+            var owner = ResolveHoldOwner();
             var keyId = $"{request.ProfileId}:{request.ButtonId}";
 
             if (string.Equals(request.State, "up", System.StringComparison.OrdinalIgnoreCase))
@@ -150,8 +150,18 @@ namespace Command.Controllers
                 return Ok();
             }
 
+            if (string.Equals(request.State, "renew", System.StringComparison.OrdinalIgnoreCase))
+            {
+                _heldKeys.Renew(owner, keyId);
+                return Ok();
+            }
+
             if (!string.Equals(request.State, "down", System.StringComparison.OrdinalIgnoreCase))
                 return BadRequest();
+
+            // Renovação via "down" repetido para clientes legados ou fallback HTTP sem duplicar KeyDown.
+            if (_heldKeys.Renew(owner, keyId))
+                return Ok();
 
             if (!_configService.TryGetButton(request.ProfileId, request.ButtonId, out var button))
                 return NotFound();
@@ -173,6 +183,21 @@ namespace Command.Controllers
             {
                 return BadRequest();
             }
+        }
+
+        private string ResolveHoldOwner()
+        {
+            var claim = User?.FindFirst("device_id")?.Value;
+            if (!string.IsNullOrWhiteSpace(claim)) return claim.Trim();
+
+            if (Request?.Headers != null &&
+                Request.Headers.TryGetValue("X-Device-Id", out var header) &&
+                !string.IsNullOrWhiteSpace(header))
+            {
+                return header.ToString().Trim();
+            }
+
+            return "http";
         }
 
         [HttpPost("profiles/reorder")]

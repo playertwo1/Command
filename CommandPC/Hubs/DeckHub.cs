@@ -271,10 +271,19 @@ namespace Command.Hubs
             return Task.CompletedTask;
         }
 
+        private string? ResolveHoldOwner()
+        {
+            var deviceId = ResolveDeviceId();
+            if (!string.IsNullOrWhiteSpace(deviceId)) return deviceId;
+
+            var connectionId = Context?.ConnectionId;
+            return string.IsNullOrWhiteSpace(connectionId) ? null : connectionId.Trim();
+        }
+
         public Task<bool> HoldKey(string profileId, string buttonId)
         {
-            var connectionId = Context?.ConnectionId;
-            if (string.IsNullOrWhiteSpace(connectionId)) return Task.FromResult(false);
+            var owner = ResolveHoldOwner();
+            if (string.IsNullOrWhiteSpace(owner)) return Task.FromResult(false);
             if (_services.GetService(typeof(Services.StreamDeckConfigService)) is not Services.StreamDeckConfigService cfg ||
                 _services.GetService(typeof(Services.HeldKeyTracker)) is not Services.HeldKeyTracker tracker)
             {
@@ -295,7 +304,7 @@ namespace Command.Hubs
             {
                 var strokes = Lib.Input.KeySequence.Parse(keys);
                 if (strokes.Count == 0) return Task.FromResult(false);
-                return Task.FromResult(tracker.Hold(connectionId, $"{profileId}:{buttonId}", strokes[0], button.HoldRepeat));
+                return Task.FromResult(tracker.Hold(owner, $"{profileId}:{buttonId}", strokes[0], button.HoldRepeat));
             }
             catch (FormatException)
             {
@@ -303,14 +312,24 @@ namespace Command.Hubs
             }
         }
 
-        public Task<bool> ReleaseKey(string profileId, string buttonId)
+        public Task<bool> RenewHoldKey(string profileId, string buttonId)
         {
-            var connectionId = Context?.ConnectionId;
-            if (string.IsNullOrWhiteSpace(connectionId)) return Task.FromResult(false);
+            var owner = ResolveHoldOwner();
+            if (string.IsNullOrWhiteSpace(owner)) return Task.FromResult(false);
             if (_services.GetService(typeof(Services.HeldKeyTracker)) is not Services.HeldKeyTracker tracker)
                 return Task.FromResult(false);
 
-            return Task.FromResult(tracker.Release(connectionId, $"{profileId}:{buttonId}"));
+            return Task.FromResult(tracker.Renew(owner, $"{profileId}:{buttonId}"));
+        }
+
+        public Task<bool> ReleaseKey(string profileId, string buttonId)
+        {
+            var owner = ResolveHoldOwner();
+            if (string.IsNullOrWhiteSpace(owner)) return Task.FromResult(false);
+            if (_services.GetService(typeof(Services.HeldKeyTracker)) is not Services.HeldKeyTracker tracker)
+                return Task.FromResult(false);
+
+            return Task.FromResult(tracker.Release(owner, $"{profileId}:{buttonId}"));
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
@@ -318,11 +337,17 @@ namespace Command.Hubs
             Interlocked.Decrement(ref _connectedCount);
             if (!string.IsNullOrWhiteSpace(Context?.ConnectionId))
             {
+                var deviceId = ResolveDeviceId();
+                var registry = GetDeviceRegistry();
                 _clipboardAutoSyncConnections.TryRemove(Context.ConnectionId, out _);
-                GetDeviceRegistry().UnregisterConnection(Context.ConnectionId);
+                registry.UnregisterConnection(Context.ConnectionId);
                 if (_services.GetService(typeof(Services.HeldKeyTracker)) is Services.HeldKeyTracker tracker)
                 {
                     tracker.ReleaseOwner(Context.ConnectionId);
+                    if (!string.IsNullOrWhiteSpace(deviceId) && !registry.IsConnected(deviceId))
+                    {
+                        tracker.ReleaseOwner(deviceId);
+                    }
                 }
             }
             await base.OnDisconnectedAsync(exception);
