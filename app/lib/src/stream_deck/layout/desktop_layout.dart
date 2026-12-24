@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../widgets/button_transfer_dialog.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
@@ -14,6 +16,7 @@ import 'package:command/src/stream_deck/widgets/share_profile_dialog.dart';
 import 'package:command/src/stream_deck/widgets/share_push_dialog.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SteamDeckDesktopLayout extends StatefulWidget {
@@ -34,13 +37,178 @@ class SteamDeckDesktopLayout extends StatefulWidget {
 
 class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   DeckButton? _selectedButton;
-  final _panelKey = GlobalKey<ButtonPropertyPanelState>();
+  DeckButton? _clipboardButton;
+  var _panelKey = GlobalKey<ButtonPropertyPanelState>();
+  final _editorFocusNode = FocusNode(debugLabel: 'DeckDesktopEditor');
+  int _clipboardPasteSeq = 0;
+
+  @override
+  void dispose() {
+    _editorFocusNode.dispose();
+    super.dispose();
+  }
+
+  static DeckButton _cloneButton(DeckButton button) => DeckButton.fromJson(
+        jsonDecode(jsonEncode(button.toJson())) as Map<String, dynamic>,
+      );
+
+  String _nextButtonId() {
+    _clipboardPasteSeq++;
+    return '${DateTime.now().microsecondsSinceEpoch}_$_clipboardPasteSeq';
+  }
+
+  bool _shouldIgnoreShortcut() {
+    if (!mounted) return true;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return true;
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext != null) {
+      if (focusContext.widget is EditableText ||
+          focusContext.findAncestorWidgetOfExactType<EditableText>() != null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _reconcileSelection({
+    int? preferredRow,
+    int? preferredCol,
+    String? preferredId,
+  }) {
+    if (!mounted) return;
+    final profile = widget.controller.currentProfile.value;
+    if (profile == null) {
+      setState(() {
+        _selectedButton = null;
+        _panelKey = GlobalKey<ButtonPropertyPanelState>();
+      });
+      return;
+    }
+
+    DeckButton? next;
+    final lookupId = preferredId ?? _selectedButton?.id;
+    if (lookupId != null && lookupId.isNotEmpty) {
+      next = profile.buttons.where((b) => b.id == lookupId).firstOrNull;
+    }
+    final targetRow = preferredRow ?? _selectedButton?.row;
+    final targetCol = preferredCol ?? _selectedButton?.column;
+    if (next == null && targetRow != null && targetCol != null) {
+      next = profile.buttons
+          .where((b) => b.row == targetRow && b.column == targetCol)
+          .firstOrNull;
+    }
+
+    setState(() {
+      _selectedButton = next;
+      _panelKey = GlobalKey<ButtonPropertyPanelState>();
+    });
+  }
+
+  Future<void> _handleUndo() async {
+    if (!widget.controller.canUndo.value) return;
+    await _guardDirty(() async {
+      final ok = await widget.controller.undo();
+      if (ok && mounted) {
+        _reconcileSelection();
+      }
+    });
+  }
+
+  Future<void> _handleRedo() async {
+    if (!widget.controller.canRedo.value) return;
+    await _guardDirty(() async {
+      final ok = await widget.controller.redo();
+      if (ok && mounted) {
+        _reconcileSelection();
+      }
+    });
+  }
+
+  void _handleCopy() {
+    final selected = _selectedButton;
+    if (selected == null || selected.id.isEmpty) return;
+    _clipboardButton = _cloneButton(selected);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(tr('Botão copiado.'))),
+    );
+  }
+
+  Future<void> _handleCut() async {
+    final selected = _selectedButton;
+    if (selected == null || selected.id.isEmpty) return;
+    await _guardDirty(() async {
+      _clipboardButton = _cloneButton(selected);
+      final err = await widget.controller.updateButton(DeckButton(
+        id: '',
+        row: selected.row,
+        column: selected.column,
+        label: '',
+        backgroundColor: '',
+      ));
+      if (!mounted) return;
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+        return;
+      }
+      _reconcileSelection();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Botão recortado.')),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: tr('Desfazer'),
+          onPressed: _handleUndo,
+        ),
+      ));
+    });
+  }
+
+  Future<void> _handlePaste() async {
+    final clip = _clipboardButton;
+    final selected = _selectedButton;
+    final profile = widget.controller.currentProfile.value;
+    if (clip == null || selected == null || profile == null) return;
+    await _guardDirty(() async {
+      final pasted = _cloneButton(clip).copyWith(
+        id: _nextButtonId(),
+        row: selected.row,
+        column: selected.column,
+      );
+      final err = await widget.controller.updateButton(pasted);
+      if (!mounted) return;
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+        return;
+      }
+      _reconcileSelection(
+        preferredId: pasted.id,
+        preferredRow: pasted.row,
+        preferredCol: pasted.column,
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Botão colado.'))),
+      );
+    });
+  }
+
+  Future<void> _handleDelete() async {
+    final selected = _selectedButton;
+    if (selected == null || selected.id.isEmpty) return;
+    await _guardDirty(() async {
+      await _clearWithUndo(selected);
+      if (mounted) {
+        _reconcileSelection();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final profiles = widget.controller.profiles.watch(context);
     final currentProfile = widget.controller.currentProfile.watch(context);
     final isLoading = widget.controller.isLoading.watch(context);
+    final canUndo = widget.controller.canUndo.watch(context);
+    final canRedo = widget.controller.canRedo.watch(context);
     final lay = Injector.get<SignalRService>().deckLayout.watch(context);
     final gridCols = ((lay['columns'] as num?)?.toInt() ?? 5).clamp(1, 10);
     final gridRows = ((lay['rows'] as num?)?.toInt() ?? 3).clamp(1, 10);
@@ -52,7 +220,64 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       );
     }
 
-    return Scaffold(
+    return Shortcuts(
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            _UndoDeckIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
+            _UndoDeckIntent(),
+        SingleActivator(LogicalKeyboardKey.keyY, control: true):
+            _RedoDeckIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true):
+            _RedoDeckIntent(),
+        SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
+            _RedoDeckIntent(),
+        SingleActivator(LogicalKeyboardKey.keyC, control: true):
+            _CopyButtonIntent(),
+        SingleActivator(LogicalKeyboardKey.keyC, meta: true):
+            _CopyButtonIntent(),
+        SingleActivator(LogicalKeyboardKey.keyX, control: true):
+            _CutButtonIntent(),
+        SingleActivator(LogicalKeyboardKey.keyX, meta: true):
+            _CutButtonIntent(),
+        SingleActivator(LogicalKeyboardKey.keyV, control: true):
+            _PasteButtonIntent(),
+        SingleActivator(LogicalKeyboardKey.keyV, meta: true):
+            _PasteButtonIntent(),
+        SingleActivator(LogicalKeyboardKey.delete): _DeleteButtonIntent(),
+        SingleActivator(LogicalKeyboardKey.backspace): _DeleteButtonIntent(),
+      },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          _UndoDeckIntent: _GuardedDeckAction<_UndoDeckIntent>(
+            shouldIgnore: _shouldIgnoreShortcut,
+            onInvoke: _handleUndo,
+          ),
+          _RedoDeckIntent: _GuardedDeckAction<_RedoDeckIntent>(
+            shouldIgnore: _shouldIgnoreShortcut,
+            onInvoke: _handleRedo,
+          ),
+          _CopyButtonIntent: _GuardedDeckAction<_CopyButtonIntent>(
+            shouldIgnore: _shouldIgnoreShortcut,
+            onInvoke: _handleCopy,
+          ),
+          _CutButtonIntent: _GuardedDeckAction<_CutButtonIntent>(
+            shouldIgnore: _shouldIgnoreShortcut,
+            onInvoke: _handleCut,
+          ),
+          _PasteButtonIntent: _GuardedDeckAction<_PasteButtonIntent>(
+            shouldIgnore: _shouldIgnoreShortcut,
+            onInvoke: _handlePaste,
+          ),
+          _DeleteButtonIntent: _GuardedDeckAction<_DeleteButtonIntent>(
+            shouldIgnore: _shouldIgnoreShortcut,
+            onInvoke: _handleDelete,
+          ),
+        },
+        child: Focus(
+          focusNode: _editorFocusNode,
+          autofocus: true,
+          child: Scaffold(
       body: Row(
         children: [
           // Left Sidebar: Profiles
@@ -264,6 +489,18 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                           ),
                         ),
                         IconButton(
+                          key: const ValueKey('deck-undo-button'),
+                          icon: const Icon(Icons.undo),
+                          tooltip: tr('Desfazer'),
+                          onPressed: canUndo ? _handleUndo : null,
+                        ),
+                        IconButton(
+                          key: const ValueKey('deck-redo-button'),
+                          icon: const Icon(Icons.redo),
+                          tooltip: tr('Refazer'),
+                          onPressed: canRedo ? _handleRedo : null,
+                        ),
+                        IconButton(
                           icon: const Icon(Icons.extension_outlined),
                           tooltip: tr('Integrações'),
                           onPressed: () => Navigator.of(context).push(
@@ -384,6 +621,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           ),
         ],
       ),
+    ),
+        ),
+      ),
     );
   }
 
@@ -422,21 +662,26 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     );
   }
 
-  /// Limpa imediatamente e permite restaurar o conteúdo anterior pelo aviso.
-  void _clearWithUndo(DeckButton previous) {
-    widget.controller.updateButton(DeckButton(
+  /// Limpa imediatamente e permite restaurar o conteúdo anterior pelo histórico.
+  Future<void> _clearWithUndo(DeckButton previous) async {
+    final err = await widget.controller.updateButton(DeckButton(
       id: '',
       row: previous.row,
       column: previous.column,
       label: '',
       backgroundColor: '',
     ));
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(tr('Botão removido.')),
       duration: const Duration(seconds: 6),
       action: SnackBarAction(
         label: tr('Desfazer'),
-        onPressed: () => widget.controller.updateButton(previous),
+        onPressed: _handleUndo,
       ),
     ));
   }
@@ -537,12 +782,18 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         _selectedButton?.row == row && _selectedButton?.column == col;
 
     void select(DeckButton b) {
+      _editorFocusNode.requestFocus();
       if (_selectedButton?.id == b.id &&
           _selectedButton?.row == b.row &&
           _selectedButton?.column == b.column) {
         return;
       }
-      _guardDirty(() => setState(() => _selectedButton = b));
+      _guardDirty(() {
+        setState(() {
+          _selectedButton = b;
+          _panelKey = GlobalKey<ButtonPropertyPanelState>();
+        });
+      });
     }
 
     return DragTarget<DeckButton>(
@@ -635,14 +886,34 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Excluir perfil?')),
         content: Text(tr(
-            'Excluir "{name}"? Não dá para desfazer.', {'name': profile.name})),
+          'Excluir "{name}"? Você poderá desfazer esta ação.',
+          {'name': profile.name},
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancelar'))),
           TextButton(
-            onPressed: () {
-              widget.controller.deleteProfile(profile.id);
+            onPressed: () async {
               Navigator.pop(ctx);
+              final err = await widget.controller.deleteProfile(profile.id);
+              if (!mounted) return;
+              if (err != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(err)),
+                );
+                return;
+              }
+              _reconcileSelection();
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(
+                  tr('Perfil "{name}" excluído.', {'name': profile.name}),
+                ),
+                duration: const Duration(seconds: 6),
+                action: SnackBarAction(
+                  label: tr('Desfazer'),
+                  onPressed: _handleUndo,
+                ),
+              ));
             },
             style: TextButton.styleFrom(foregroundColor: CommandColors.of(ctx).danger),
             child: Text(tr('Excluir')),
@@ -677,5 +948,52 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         },
       );
     });
+  }
+}
+
+class _UndoDeckIntent extends Intent {
+  const _UndoDeckIntent();
+}
+
+class _RedoDeckIntent extends Intent {
+  const _RedoDeckIntent();
+}
+
+class _CopyButtonIntent extends Intent {
+  const _CopyButtonIntent();
+}
+
+class _CutButtonIntent extends Intent {
+  const _CutButtonIntent();
+}
+
+class _PasteButtonIntent extends Intent {
+  const _PasteButtonIntent();
+}
+
+class _DeleteButtonIntent extends Intent {
+  const _DeleteButtonIntent();
+}
+
+class _GuardedDeckAction<T extends Intent> extends Action<T> {
+  final bool Function() shouldIgnore;
+  final VoidCallback onInvoke;
+
+  _GuardedDeckAction({
+    required this.shouldIgnore,
+    required this.onInvoke,
+  });
+
+  @override
+  bool isEnabled(T intent) => !shouldIgnore();
+
+  @override
+  bool consumesKey(T intent) => !shouldIgnore();
+
+  @override
+  Object? invoke(T intent) {
+    if (shouldIgnore()) return null;
+    onInvoke();
+    return null;
   }
 }
