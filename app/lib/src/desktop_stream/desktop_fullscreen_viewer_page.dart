@@ -5,6 +5,7 @@ import 'package:command/core/core.dart';
 import 'desktop_fullscreen_overlays.dart';
 import 'desktop_stream_controller.dart';
 import 'desktop_stream_video_surface.dart';
+import 'desktop_window_switcher_sheet.dart';
 import 'live_screen_viewport_controller.dart';
 import '../home/friendly_pc_error.dart';
 import '../remote_input/keyboard_input_queue.dart';
@@ -560,6 +561,120 @@ class _DesktopFullScreenViewerPageState
     Navigator.of(context).pop();
   }
 
+  void _openWindowSwitcher() {
+    final client = widget.client;
+    if (client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    unawaited(
+      showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => DesktopWindowSwitcherSheet(
+          client: client,
+          onStatusMessage: (message, {bool isError = false}) =>
+              _setStatusMessage(message, isError: isError),
+        ),
+      ),
+    );
+  }
+
+  void _handleSystemAction(DesktopSystemMenuAction action) {
+    switch (action) {
+      case DesktopSystemMenuAction.taskManager:
+        _sendKeyboardKey('Ctrl+Shift+Esc');
+      case DesktopSystemMenuAction.showDesktop:
+        _sendKeyboardKey('Win+D');
+      case DesktopSystemMenuAction.lockPc:
+        unawaited(
+          _confirmAndExecutePowerAction(
+            action: 'lock',
+            dialogTitle: tr('Confirmar bloqueio do PC'),
+            dialogBody: tr(
+              'Deseja bloquear a sessão atual do Windows neste PC?',
+            ),
+            confirmLabel: tr('Bloquear PC'),
+            successMessage: tr('PC bloqueado com sucesso.'),
+          ),
+        );
+      case DesktopSystemMenuAction.displayOff:
+        unawaited(
+          _confirmAndExecutePowerAction(
+            action: 'display_off',
+            dialogTitle: tr('Confirmar desligamento da tela'),
+            dialogBody: tr(
+              'Deseja desligar a tela do PC sem bloquear ou suspender a sessão?',
+            ),
+            confirmLabel: tr('Desligar tela'),
+            successMessage: tr('Tela do PC desligada.'),
+          ),
+        );
+    }
+  }
+
+  Future<void> _confirmAndExecutePowerAction({
+    required String action,
+    required String dialogTitle,
+    required String dialogBody,
+    required String confirmLabel,
+    required String successMessage,
+  }) async {
+    final client = widget.client;
+    if (client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogTitle),
+        content: Text(dialogBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            key: ValueKey('confirm_system_power_$action'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final result = await client.executePowerAction(
+        action: action,
+        confirmed: true,
+      );
+      if (!mounted) return;
+      if (result.success) {
+        _setStatusMessage(result.message ?? successMessage, isError: false);
+      } else {
+        _setStatusMessage(
+          result.errorMessage ?? tr('Falha ao executar ação do sistema'),
+          isError: true,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _setStatusMessage(
+        '${tr("Falha ao executar ação do sistema")}: ${friendlyPcError(e)}',
+        isError: true,
+      );
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -790,6 +905,8 @@ class _DesktopFullScreenViewerPageState
                               onSelectPreset: _handleSelectPreset,
                               onTogglePlayback: _handleTogglePlayback,
                               onToggleAudio: _handleToggleAudio,
+                              onOpenWindowSwitcher: _openWindowSwitcher,
+                              onSelectSystemAction: _handleSystemAction,
                             ),
                           ),
                           ValueListenableBuilder<DesktopStreamControlState>(
