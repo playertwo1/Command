@@ -26,7 +26,8 @@ class PairingSession {
 
   factory PairingSession.fromJson(Map<String, dynamic> json) {
     final expiresRaw = json['expiresAtUtc']?.toString() ?? '';
-    final parsedExpires = DateTime.tryParse(expiresRaw)?.toUtc() ??
+    final parsedExpires =
+        DateTime.tryParse(expiresRaw)?.toUtc() ??
         DateTime.now().toUtc().add(const Duration(minutes: 2));
     return PairingSession(
       sessionId: json['sessionId']?.toString() ?? '',
@@ -69,11 +70,12 @@ class PairingSessionStatus {
     return PairingSessionStatus(
       sessionId: json['sessionId']?.toString() ?? '',
       status: (json['status']?.toString() ?? 'pending').toLowerCase(),
-      expiresAtUtc: DateTime.tryParse(expiresRaw)?.toUtc() ??
-          DateTime.now().toUtc(),
+      expiresAtUtc:
+          DateTime.tryParse(expiresRaw)?.toUtc() ?? DateTime.now().toUtc(),
       deviceId: json['deviceId']?.toString(),
-      pairedAtUtc:
-          pairedRaw != null ? DateTime.tryParse(pairedRaw)?.toUtc() : null,
+      pairedAtUtc: pairedRaw != null
+          ? DateTime.tryParse(pairedRaw)?.toUtc()
+          : null,
     );
   }
 }

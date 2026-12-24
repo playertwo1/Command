@@ -109,7 +109,7 @@ namespace Command.Services
                 // Ignora arquivos de log e temporários
                 if (file.Extension.Equals(".log", StringComparison.OrdinalIgnoreCase) ||
                     file.Extension.Equals(".tmp", StringComparison.OrdinalIgnoreCase) ||
-                    file.Name.StartsWith("."))
+                    file.Name.StartsWith('.'))
                 {
                     continue;
                 }
@@ -164,7 +164,7 @@ namespace Command.Services
             if (isSecret) return LegacyItemType.Secret;
             string lower = relativePath.ToLowerInvariant();
             if (lower.Contains("profile")) return LegacyItemType.Profile;
-            if (lower.EndsWith(".json") || lower.EndsWith(".xml") || lower.EndsWith(".yaml") || lower.EndsWith(".yml"))
+            if (lower.EndsWith(".json", StringComparison.Ordinal) || lower.EndsWith(".xml", StringComparison.Ordinal) || lower.EndsWith(".yaml", StringComparison.Ordinal) || lower.EndsWith(".yml", StringComparison.Ordinal))
                 return LegacyItemType.Configuration;
             return LegacyItemType.GeneralData;
         }

@@ -172,7 +172,9 @@ void main() {
   });
 
   group('PowerControlCard Widget Tests', () {
-    testWidgets('renderiza botões e exige confirmação para bloquear PC', (tester) async {
+    testWidgets('renderiza botões e exige confirmação para bloquear PC', (
+      tester,
+    ) async {
       final client = FakePowerClient();
       int dockModeCalls = 0;
 
@@ -206,7 +208,9 @@ void main() {
       expect(find.text('Confirmar Controle de Sessão'), findsOneWidget);
       expect(find.textContaining('PC-alvo: PC Sala'), findsOneWidget);
       expect(
-        find.text('Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.'),
+        find.text(
+          'Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Cancelar'), findsOneWidget);
@@ -236,7 +240,9 @@ void main() {
       expect(dockModeCalls, 1);
     });
 
-    testWidgets('confirmação para suspender PC chama ação sleep', (tester) async {
+    testWidgets('confirmação para suspender PC chama ação sleep', (
+      tester,
+    ) async {
       final client = FakePowerClient();
 
       await tester.pumpWidget(
@@ -263,16 +269,15 @@ void main() {
       expect(client.lastConfirmed, isTrue);
     });
 
-    testWidgets('desligar e reiniciar exigem confirmação e nomeiam o PC', (tester) async {
+    testWidgets('desligar e reiniciar exigem confirmação e nomeiam o PC', (
+      tester,
+    ) async {
       final client = FakePowerClient();
 
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PowerControlCard(
-              client: client,
-              targetPcName: 'PC Sala',
-            ),
+            body: PowerControlCard(client: client, targetPcName: 'PC Sala'),
           ),
         ),
       );
@@ -311,7 +316,9 @@ void main() {
       expect(client.lastConfirmed, isTrue);
     });
 
-    testWidgets('card de PCs mostra status de Wake-on-LAN por dispositivo', (tester) async {
+    testWidgets('card de PCs mostra status de Wake-on-LAN por dispositivo', (
+      tester,
+    ) async {
       final desktop = SavedPc(
         id: 'pc-desktop',
         name: 'Desktop',
@@ -350,122 +357,144 @@ void main() {
       expect(find.text('Configurar WoL'), findsOneWidget);
     });
 
-    testWidgets('primeira configuração valida interface, rejeita MAC inválido e confirma MAC salvo', (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final client = FakePowerClient();
-      WakeOnLanConfig? savedConfig;
-      const pc = SavedPc(
-        id: 'pc-1',
-        name: 'Desktop',
-        ip: '192.168.1.100',
-        port: '4787',
-      );
+    testWidgets(
+      'primeira configuração valida interface, rejeita MAC inválido e confirma MAC salvo',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final client = FakePowerClient();
+        WakeOnLanConfig? savedConfig;
+        const pc = SavedPc(
+          id: 'pc-1',
+          name: 'Desktop',
+          ip: '192.168.1.100',
+          port: '4787',
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: PowerControlCard(
-                client: client,
-                targetPc: pc,
-                onWakeConfigSaved: (cfg) => savedConfig = cfg,
-                wolSender: (packet, ip, port) async => packet.length,
-                wolProbe: () async => true,
-                wolPollInterval: Duration.zero,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: client,
+                  targetPc: pc,
+                  onWakeConfigSaved: (cfg) => savedConfig = cfg,
+                  wolSender: (packet, ip, port) async => packet.length,
+                  wolProbe: () async => true,
+                  wolPollInterval: Duration.zero,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.textContaining('WoL não configurado'), findsOneWidget);
+        expect(find.textContaining('WoL não configurado'), findsOneWidget);
 
-      // Toca no único botão Wake-on-LAN (sem segundo botão)
-      await tester.tap(find.text('Wake-on-LAN (Ligar PC)'));
-      await tester.pumpAndSettle();
+        // Toca no único botão Wake-on-LAN (sem segundo botão)
+        await tester.tap(find.text('Wake-on-LAN (Ligar PC)'));
+        await tester.pumpAndSettle();
 
-      expect(find.textContaining('Configurar Wake-on-LAN · Desktop'), findsOneWidget);
-      expect(find.textContaining('Interface: Ethernet'), findsOneWidget);
+        expect(
+          find.textContaining('Configurar Wake-on-LAN · Desktop'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Interface: Ethernet'), findsOneWidget);
 
-      // Tenta salvar MAC inválido -> bloqueia
-      await tester.enterText(find.byKey(const ValueKey('wol-mac-input')), '00:00:00:00:00:00');
-      await tester.tap(find.text('Confirmar MAC'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('MAC inválido'), findsOneWidget);
-      expect(savedConfig, isNull);
+        // Tenta salvar MAC inválido -> bloqueia
+        await tester.enterText(
+          find.byKey(const ValueKey('wol-mac-input')),
+          '00:00:00:00:00:00',
+        );
+        await tester.tap(find.text('Confirmar MAC'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('MAC inválido'), findsOneWidget);
+        expect(savedConfig, isNull);
 
-      // Informa MAC válido e confirma
-      await tester.enterText(find.byKey(const ValueKey('wol-mac-input')), '02-aa-bb-cc-dd-ee');
-      await tester.tap(find.text('Confirmar MAC'));
-      await tester.pumpAndSettle();
+        // Informa MAC válido e confirma
+        await tester.enterText(
+          find.byKey(const ValueKey('wol-mac-input')),
+          '02-aa-bb-cc-dd-ee',
+        );
+        await tester.tap(find.text('Confirmar MAC'));
+        await tester.pumpAndSettle();
 
-      expect(savedConfig, isNotNull);
-      expect(savedConfig!.macAddress, '02:AA:BB:CC:DD:EE');
-      expect(find.textContaining('WoL configurado: 02:AA:BB:CC:DD:EE'), findsOneWidget);
-    });
+        expect(savedConfig, isNotNull);
+        expect(savedConfig!.macAddress, '02:AA:BB:CC:DD:EE');
+        expect(
+          find.textContaining('WoL configurado: 02:AA:BB:CC:DD:EE'),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('diferencia pedido enviado, PC voltou a responder e sem confirmação com retry manual', (tester) async {
-      final client = FakePowerClient();
-      final sent = <Uint8List>[];
-      bool shouldRespond = false;
+    testWidgets(
+      'diferencia pedido enviado, PC voltou a responder e sem confirmação com retry manual',
+      (tester) async {
+        final client = FakePowerClient();
+        final sent = <Uint8List>[];
+        bool shouldRespond = false;
 
-      final pc = SavedPc(
-        id: 'pc-desktop',
-        name: 'Desktop',
-        ip: '192.168.1.100',
-        port: '4787',
-        wolConfig: WakeOnLanConfig(
-          macAddress: '02:11:22:33:44:55',
-          broadcastIp: '192.168.1.255',
-          interfaceType: 'ethernet',
-          expectedLocalIp: '192.168.1.100',
-          confirmedAt: DateTime.utc(2026, 12, 4),
-        ),
-      );
+        final pc = SavedPc(
+          id: 'pc-desktop',
+          name: 'Desktop',
+          ip: '192.168.1.100',
+          port: '4787',
+          wolConfig: WakeOnLanConfig(
+            macAddress: '02:11:22:33:44:55',
+            broadcastIp: '192.168.1.255',
+            interfaceType: 'ethernet',
+            expectedLocalIp: '192.168.1.100',
+            confirmedAt: DateTime.utc(2026, 12, 4),
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: PowerControlCard(
-                client: client,
-                targetPc: pc,
-                wolMaxAttempts: 2,
-                wolPollInterval: Duration.zero,
-                localIpProvider: () async => '192.168.1.10',
-                wolSender: (packet, ip, port) async {
-                  sent.add(packet);
-                  return packet.length;
-                },
-                wolProbe: () async => shouldRespond,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: client,
+                  targetPc: pc,
+                  wolMaxAttempts: 2,
+                  wolPollInterval: Duration.zero,
+                  localIpProvider: () async => '192.168.1.10',
+                  wolSender: (packet, ip, port) async {
+                    sent.add(packet);
+                    return packet.length;
+                  },
+                  wolProbe: () async => shouldRespond,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // 1) Timeout -> "Sem confirmação" + passos de diagnóstico + botão "Tentar novamente"
-      await tester.tap(find.text('Wake-on-LAN (Ligar PC)'));
-      await tester.pumpAndSettle();
+        // 1) Timeout -> "Sem confirmação" + passos de diagnóstico + botão "Tentar novamente"
+        await tester.tap(find.text('Wake-on-LAN (Ligar PC)'));
+        await tester.pumpAndSettle();
 
-      expect(sent.length, 1);
-      expect(find.text('Sem confirmação'), findsOneWidget);
-      expect(find.textContaining('BIOS/UEFI'), findsOneWidget);
-      expect(find.text('Tentar novamente'), findsOneWidget);
+        expect(sent.length, 1);
+        expect(find.text('Sem confirmação'), findsOneWidget);
+        expect(find.textContaining('BIOS/UEFI'), findsOneWidget);
+        expect(find.text('Tentar novamente'), findsOneWidget);
 
-      // 2) Retry manual agora com PC respondendo -> "PC voltou a responder"
-      shouldRespond = true;
-      await tester.ensureVisible(find.byKey(const ValueKey('wol-retry-button')));
-      await tester.tap(find.byKey(const ValueKey('wol-retry-button')));
-      await tester.pumpAndSettle();
+        // 2) Retry manual agora com PC respondendo -> "PC voltou a responder"
+        shouldRespond = true;
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('wol-retry-button')),
+        );
+        await tester.tap(find.byKey(const ValueKey('wol-retry-button')));
+        await tester.pumpAndSettle();
 
-      expect(sent.length, 2);
-      expect(find.text('PC voltou a responder'), findsOneWidget);
-    });
+        expect(sent.length, 2);
+        expect(find.text('PC voltou a responder'), findsOneWidget);
+      },
+    );
 
-    testWidgets('cancela verificação em andamento ao trocar de PC-alvo', (tester) async {
+    testWidgets('cancela verificação em andamento ao trocar de PC-alvo', (
+      tester,
+    ) async {
       final probeGate = Completer<bool>();
       final desktop = SavedPc(
         id: 'pc-desktop',
@@ -523,7 +552,10 @@ void main() {
       await tester.pump();
 
       expect(find.text('Pedido enviado'), findsNothing);
-      expect(find.textContaining('WoL não configurado para Notebook'), findsOneWidget);
+      expect(
+        find.textContaining('WoL não configurado para Notebook'),
+        findsOneWidget,
+      );
 
       // Mesmo se o probe antigo completar depois, não contamina o Notebook
       probeGate.complete(true);
@@ -531,255 +563,286 @@ void main() {
       expect(find.text('PC voltou a responder'), findsNothing);
     });
 
-    testWidgets('Desligar tela usa diálogo próprio, cancela sem chamada e reporta comando enviado', (tester) async {
-      final client = FakePowerClient(
-        customActionResult: const PowerActionResult(
-          success: true,
-          action: 'display_off',
-          status: 'succeeded',
-          message: 'Comando para desligar a tela enviado.',
-        ),
-      );
+    testWidgets(
+      'Desligar tela usa diálogo próprio, cancela sem chamada e reporta comando enviado',
+      (tester) async {
+        final client = FakePowerClient(
+          customActionResult: const PowerActionResult(
+            success: true,
+            action: 'display_off',
+            status: 'succeeded',
+            message: 'Comando para desligar a tela enviado.',
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: PowerControlCard(
-                client: client,
-                targetPcName: 'Notebook Sala',
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: client,
+                  targetPcName: 'Notebook Sala',
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final btn = find.byKey(const ValueKey('power-display-off-button'));
-      expect(btn, findsOneWidget);
-      await tester.ensureVisible(btn);
-      await tester.tap(btn);
-      await tester.pumpAndSettle();
+        final btn = find.byKey(const ValueKey('power-display-off-button'));
+        expect(btn, findsOneWidget);
+        await tester.ensureVisible(btn);
+        await tester.tap(btn);
+        await tester.pumpAndSettle();
 
-      expect(find.text('Desligar tela do PC'), findsOneWidget);
-      expect(find.textContaining('PC-alvo: Notebook Sala'), findsOneWidget);
-      expect(find.textContaining('sem bloquear a sessão'), findsOneWidget);
-      expect(find.textContaining('Confirmar Controle de Sessão'), findsNothing);
+        expect(find.text('Desligar tela do PC'), findsOneWidget);
+        expect(find.textContaining('PC-alvo: Notebook Sala'), findsOneWidget);
+        expect(find.textContaining('sem bloquear a sessão'), findsOneWidget);
+        expect(
+          find.textContaining('Confirmar Controle de Sessão'),
+          findsNothing,
+        );
 
-      // Cancela -> nenhuma chamada
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-      expect(client.executeCalls, 0);
+        // Cancela -> nenhuma chamada
+        await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
+        expect(client.executeCalls, 0);
 
-      // Confirma -> chama display_off
-      await tester.tap(btn);
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.widgetWithText(ElevatedButton, 'Desligar tela'),
-        ),
-      );
-      await tester.pumpAndSettle();
+        // Confirma -> chama display_off
+        await tester.tap(btn);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.widgetWithText(ElevatedButton, 'Desligar tela'),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(client.executeCalls, 1);
-      expect(client.lastAction, 'display_off');
-      expect(client.lastConfirmed, isTrue);
-      expect(find.textContaining('Comando para desligar a tela enviado'), findsOneWidget);
-    });
+        expect(client.executeCalls, 1);
+        expect(client.lastAction, 'display_off');
+        expect(client.lastConfirmed, isTrue);
+        expect(
+          find.textContaining('Comando para desligar a tela enviado'),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('Ao fechar a tampa exibe estados incompatíveis e confirma ativação/restauração no notebook', (tester) async {
-      // 1) Desktop sem tampa -> switch ausente
-      final desktopClient = FakePowerClient(
-        lidStatusResponse: const LidPowerPolicyStatus(
-          lidPresent: false,
-          canModify: false,
-          state: 'unsupported_no_lid',
-        ),
-      );
+    testWidgets(
+      'Ao fechar a tampa exibe estados incompatíveis e confirma ativação/restauração no notebook',
+      (tester) async {
+        // 1) Desktop sem tampa -> switch ausente
+        final desktopClient = FakePowerClient(
+          lidStatusResponse: const LidPowerPolicyStatus(
+            lidPresent: false,
+            canModify: false,
+            state: 'unsupported_no_lid',
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: PowerControlCard(
-                client: desktopClient,
-                targetPcName: 'Desktop',
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: desktopClient,
+                  targetPcName: 'Desktop',
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Ao fechar a tampa'), findsOneWidget);
-      expect(find.text('Somente na tomada'), findsOneWidget);
-      expect(find.textContaining('PC sem tampa'), findsOneWidget);
-      expect(find.byKey(const ValueKey('lid-policy-switch')), findsNothing);
+        expect(find.text('Ao fechar a tampa'), findsOneWidget);
+        expect(find.text('Somente na tomada'), findsOneWidget);
+        expect(find.textContaining('PC sem tampa'), findsOneWidget);
+        expect(find.byKey(const ValueKey('lid-policy-switch')), findsNothing);
 
-      // 2) Host antigo -> switch ausente e aviso específico
-      final oldClient = FakePowerClient(
-        lidStatusResponse: const LidPowerPolicyStatus(
-          lidPresent: false,
-          canModify: false,
-          state: 'unsupported_old_backend',
-          errorMessage: 'Este PC está com uma versão antiga do Command.',
-        ),
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: PowerControlCard(
-                client: oldClient,
-                targetPcName: 'PC Antigo',
+        // 2) Host antigo -> switch ausente e aviso específico
+        final oldClient = FakePowerClient(
+          lidStatusResponse: const LidPowerPolicyStatus(
+            lidPresent: false,
+            canModify: false,
+            state: 'unsupported_old_backend',
+            errorMessage: 'Este PC está com uma versão antiga do Command.',
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: oldClient,
+                  targetPcName: 'PC Antigo',
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('versão antiga do Command'), findsOneWidget);
-      expect(find.byKey(const ValueKey('lid-policy-switch')), findsNothing);
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('versão antiga do Command'), findsOneWidget);
+        expect(find.byKey(const ValueKey('lid-policy-switch')), findsNothing);
 
-      // 3) Notebook compatível -> ativa e restaura com confirmação
-      final notebookClient = FakePowerClient();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: PowerControlCard(
-                client: notebookClient,
-                targetPcName: 'Notebook',
+        // 3) Notebook compatível -> ativa e restaura com confirmação
+        final notebookClient = FakePowerClient();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: notebookClient,
+                  targetPcName: 'Notebook',
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final lidSwitch = find.byKey(const ValueKey('lid-policy-switch'));
-      expect(lidSwitch, findsOneWidget);
-      await tester.ensureVisible(lidSwitch);
-      await tester.tap(lidSwitch);
-      await tester.pumpAndSettle();
+        final lidSwitch = find.byKey(const ValueKey('lid-policy-switch'));
+        expect(lidSwitch, findsOneWidget);
+        await tester.ensureVisible(lidSwitch);
+        await tester.tap(lidSwitch);
+        await tester.pumpAndSettle();
 
-      expect(find.text('Manter PC ligado com a tampa fechada'), findsOneWidget);
-      expect(find.textContaining('somente na tomada'), findsOneWidget);
-      expect(find.textContaining('bolsa ou mochila fechada'), findsOneWidget);
+        expect(
+          find.text('Manter PC ligado com a tampa fechada'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('somente na tomada'), findsOneWidget);
+        expect(find.textContaining('bolsa ou mochila fechada'), findsOneWidget);
 
-      // Cancela sem chamada
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-      expect(notebookClient.setLidCalls, 0);
+        // Cancela sem chamada
+        await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
+        expect(notebookClient.setLidCalls, 0);
 
-      // Confirma ativação
-      await tester.tap(lidSwitch);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ativar na tomada'));
-      await tester.pumpAndSettle();
+        // Confirma ativação
+        await tester.tap(lidSwitch);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ativar na tomada'));
+        await tester.pumpAndSettle();
 
-      expect(notebookClient.setLidCalls, 1);
-      expect(notebookClient.lastLidKeepAwake, isTrue);
-      expect(notebookClient.lastLidConfirmed, isTrue);
-      expect(find.textContaining('Ao desativar, restaura: Suspender'), findsOneWidget);
-      expect(find.textContaining('bolsa fechada'), findsOneWidget);
+        expect(notebookClient.setLidCalls, 1);
+        expect(notebookClient.lastLidKeepAwake, isTrue);
+        expect(notebookClient.lastLidConfirmed, isTrue);
+        expect(
+          find.textContaining('Ao desativar, restaura: Suspender'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('bolsa fechada'), findsOneWidget);
 
-      // Desativa -> restaura política anterior
-      await tester.tap(lidSwitch);
-      await tester.pumpAndSettle();
-      expect(find.text('Restaurar política da tampa'), findsOneWidget);
-      await tester.tap(find.text('Restaurar agora'));
-      await tester.pumpAndSettle();
+        // Desativa -> restaura política anterior
+        await tester.tap(lidSwitch);
+        await tester.pumpAndSettle();
+        expect(find.text('Restaurar política da tampa'), findsOneWidget);
+        await tester.tap(find.text('Restaurar agora'));
+        await tester.pumpAndSettle();
 
-      expect(notebookClient.setLidCalls, 2);
-      expect(notebookClient.lastLidKeepAwake, isFalse);
-      expect(find.textContaining('Na tomada: Suspender'), findsOneWidget);
-    });
+        expect(notebookClient.setLidCalls, 2);
+        expect(notebookClient.lastLidKeepAwake, isFalse);
+        expect(find.textContaining('Na tomada: Suspender'), findsOneWidget);
+      },
+    );
 
-    testWidgets('exige PIN em energia, desligar tela e política da tampa quando guard está ativo',
-        (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final guard = BiometricGuardService();
-      await guard.setPin('4321');
-      await guard.setGuardEnabled(true);
+    testWidgets(
+      'exige PIN em energia, desligar tela e política da tampa quando guard está ativo',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final guard = BiometricGuardService();
+        await guard.setPin('4321');
+        await guard.setGuardEnabled(true);
 
-      final client = FakePowerClient();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: PowerControlCard(
-                client: client,
-                targetPcName: 'Notebook Principal',
-                guardService: guard,
+        final client = FakePowerClient();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: client,
+                  targetPcName: 'Notebook Principal',
+                  guardService: guard,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // 1) Desligar PC: cancelar PIN bloqueia execução; PIN correto executa
-      await tester.tap(find.text('Desligar PC'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Desligar agora'));
-      await tester.pumpAndSettle();
+        // 1) Desligar PC: cancelar PIN bloqueia execução; PIN correto executa
+        await tester.tap(find.text('Desligar PC'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Desligar agora'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Guardião de Segurança'), findsOneWidget);
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-      expect(client.executeCalls, 0);
+        expect(find.text('Guardião de Segurança'), findsOneWidget);
+        await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
+        expect(client.executeCalls, 0);
 
-      await tester.tap(find.text('Desligar PC'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Desligar agora'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('field_pin_verify')), '4321');
-      await tester.tap(find.text('Autorizar'));
-      await tester.pumpAndSettle();
-      expect(client.executeCalls, 1);
-      expect(client.lastAction, 'shutdown');
+        await tester.tap(find.text('Desligar PC'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Desligar agora'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('field_pin_verify')),
+          '4321',
+        );
+        await tester.tap(find.text('Autorizar'));
+        await tester.pumpAndSettle();
+        expect(client.executeCalls, 1);
+        expect(client.lastAction, 'shutdown');
 
-      // 2) Desligar tela: exige PIN
-      await tester.tap(find.byKey(const ValueKey('power-display-off-button')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Desligar tela'),
-        ),
-      );
-      await tester.pumpAndSettle();
+        // 2) Desligar tela: exige PIN
+        await tester.tap(
+          find.byKey(const ValueKey('power-display-off-button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Desligar tela'),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Guardião de Segurança'), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('field_pin_verify')), '4321');
-      await tester.tap(find.text('Autorizar'));
-      await tester.pumpAndSettle();
-      expect(client.executeCalls, 2);
-      expect(client.lastAction, 'display_off');
+        expect(find.text('Guardião de Segurança'), findsOneWidget);
+        await tester.enterText(
+          find.byKey(const Key('field_pin_verify')),
+          '4321',
+        );
+        await tester.tap(find.text('Autorizar'));
+        await tester.pumpAndSettle();
+        expect(client.executeCalls, 2);
+        expect(client.lastAction, 'display_off');
 
-      // 3) Política da tampa: exige PIN
-      final lidSwitch = find.byKey(const ValueKey('lid-policy-switch'));
-      await tester.ensureVisible(lidSwitch);
-      await tester.tap(lidSwitch);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ativar na tomada'));
-      await tester.pumpAndSettle();
+        // 3) Política da tampa: exige PIN
+        final lidSwitch = find.byKey(const ValueKey('lid-policy-switch'));
+        await tester.ensureVisible(lidSwitch);
+        await tester.tap(lidSwitch);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ativar na tomada'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Guardião de Segurança'), findsOneWidget);
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-      expect(client.setLidCalls, 0);
+        expect(find.text('Guardião de Segurança'), findsOneWidget);
+        await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
+        expect(client.setLidCalls, 0);
 
-      await tester.tap(lidSwitch);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ativar na tomada'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('field_pin_verify')), '4321');
-      await tester.tap(find.text('Autorizar'));
-      await tester.pumpAndSettle();
-      expect(client.setLidCalls, 1);
-    });
+        await tester.tap(lidSwitch);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ativar na tomada'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('field_pin_verify')),
+          '4321',
+        );
+        await tester.tap(find.text('Autorizar'));
+        await tester.pumpAndSettle();
+        expect(client.setLidCalls, 1);
+      },
+    );
   });
 }

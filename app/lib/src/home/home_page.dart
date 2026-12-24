@@ -48,14 +48,12 @@ class HomePage extends StatefulWidget {
       switch (action) {
         AndroidShortcutAction.captureScreen ||
         AndroidShortcutAction.wolSetup ||
-        AndroidShortcutAction.openActions =>
-          1,
+        AndroidShortcutAction.openActions => 1,
         AndroidShortcutAction.deckButton => 2,
         AndroidShortcutAction.openAudio => 3,
         AndroidShortcutAction.statusPc ||
         AndroidShortcutAction.workMode ||
-        AndroidShortcutAction.wakeOnLan =>
-          0,
+        AndroidShortcutAction.wakeOnLan => 0,
       };
 
   @override
@@ -103,7 +101,8 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     _ownsController = widget.controller == null;
     controller = widget.controller ?? HomeController();
-    _shortcutService = widget.shortcutService ?? AndroidShortcutService.instance;
+    _shortcutService =
+        widget.shortcutService ?? AndroidShortcutService.instance;
     _hardwareVolumeService =
         widget.hardwareVolumeService ?? HardwareVolumeService.instance;
     _notificationService =
@@ -258,13 +257,17 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _initAndroidBridges() {
     _sharePushHandler = SharePushHandler(
       clientProvider: () =>
-          widget.client ?? overviewController.client ?? Injector.get<CommandClient>(),
+          widget.client ??
+          overviewController.client ??
+          Injector.get<CommandClient>(),
       notificationService: _notificationService,
     );
 
     _notificationService.onNotificationTap = (payload) {
       if (payload != null &&
-          payload.startsWith(MobileNotificationService.sharePushPayloadPrefix)) {
+          payload.startsWith(
+            MobileNotificationService.sharePushPayloadPrefix,
+          )) {
         unawaited(_handleSharePushNotification(payloadUri: payload));
         return;
       }
@@ -274,7 +277,9 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     };
     _notificationService.onSharePushAction = (actionId, payload) {
       if (payload != null &&
-          payload.startsWith(MobileNotificationService.sharePushPayloadPrefix)) {
+          payload.startsWith(
+            MobileNotificationService.sharePushPayloadPrefix,
+          )) {
         unawaited(
           _handleSharePushNotification(payloadUri: payload, actionId: actionId),
         );
@@ -408,10 +413,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     // No navegador (configurador no PC), abre direto no editor de deck.
     if (kIsWeb) {
-      return StreamDeckPage(
-        onToggleFullscreen: () {},
-        isFullscreen: false,
-      );
+      return StreamDeckPage(onToggleFullscreen: () {}, isFullscreen: false);
     }
     final pageBody = Watch((context) {
       final deckOnly = ThemeController.instance.deckOnly.value;
@@ -565,10 +567,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
 }
 
 class _HomeAudioTab extends StatelessWidget {
-  const _HomeAudioTab({
-    required this.controller,
-    required this.isCertMismatch,
-  });
+  const _HomeAudioTab({required this.controller, required this.isCertMismatch});
 
   final HomeController controller;
   final ReadonlySignal<bool> isCertMismatch;
@@ -576,7 +575,8 @@ class _HomeAudioTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Watch((context) {
-      final isAudioLoading = controller.isLoading.value &&
+      final isAudioLoading =
+          controller.isLoading.value &&
           controller.outputs.value.isEmpty &&
           controller.inputs.value.isEmpty;
       final err = controller.error.value ?? '';
@@ -639,7 +639,26 @@ class _HomeChromeLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final compactLandscape = size.width > size.height && size.height < 600;
+    final compactRail = size.height < 420 || textScale > 1.15;
+    final destinationPadding = compactRail
+        ? const EdgeInsets.symmetric(vertical: 2)
+        : null;
+
+    NavigationRailDestination railDestination({
+      required IconData icon,
+      required IconData selectedIcon,
+      required String label,
+    }) {
+      return NavigationRailDestination(
+        padding: destinationPadding,
+        icon: Tooltip(message: label, child: Icon(icon)),
+        selectedIcon: Tooltip(message: label, child: Icon(selectedIcon)),
+        label: Text(label),
+      );
+    }
+
     return Scaffold(
       body: compactLandscape
           ? Row(
@@ -654,37 +673,54 @@ class _HomeChromeLayout extends StatelessWidget {
                     builder: (context, selectedIndex, _) {
                       return SafeArea(
                         right: false,
-                        child: NavigationRail(
-                          selectedIndex: selectedIndex,
-                          onDestinationSelected: onSelectTab,
-                          labelType: NavigationRailLabelType.all,
-                          destinations: [
-                            NavigationRailDestination(
-                              icon: const Icon(Icons.home_outlined),
-                              selectedIcon: const Icon(Icons.home),
-                              label: Text(tr('Início')),
-                            ),
-                            NavigationRailDestination(
-                              icon: const Icon(Icons.bolt_outlined),
-                              selectedIcon: const Icon(Icons.bolt),
-                              label: Text(tr('Ações')),
-                            ),
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.grid_view),
-                              selectedIcon: Icon(Icons.grid_view_rounded),
-                              label: Text('Deck'),
-                            ),
-                            NavigationRailDestination(
-                              icon: const Icon(Icons.volume_up_outlined),
-                              selectedIcon: const Icon(Icons.volume_up),
-                              label: Text(tr('Áudio')),
-                            ),
-                            NavigationRailDestination(
-                              icon: const Icon(Icons.timeline_outlined),
-                              selectedIcon: const Icon(Icons.timeline),
-                              label: Text(tr('Atividade')),
-                            ),
-                          ],
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            return SingleChildScrollView(
+                              key: const Key('home_navigation_rail_scroll'),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: IntrinsicHeight(
+                                  child: NavigationRail(
+                                    selectedIndex: selectedIndex,
+                                    onDestinationSelected: onSelectTab,
+                                    minWidth: compactRail ? 64 : null,
+                                    labelType: compactRail
+                                        ? NavigationRailLabelType.selected
+                                        : NavigationRailLabelType.all,
+                                    destinations: [
+                                      railDestination(
+                                        icon: Icons.home_outlined,
+                                        selectedIcon: Icons.home,
+                                        label: tr('Início'),
+                                      ),
+                                      railDestination(
+                                        icon: Icons.bolt_outlined,
+                                        selectedIcon: Icons.bolt,
+                                        label: tr('Ações'),
+                                      ),
+                                      railDestination(
+                                        icon: Icons.grid_view,
+                                        selectedIcon: Icons.grid_view_rounded,
+                                        label: 'Deck',
+                                      ),
+                                      railDestination(
+                                        icon: Icons.volume_up_outlined,
+                                        selectedIcon: Icons.volume_up,
+                                        label: tr('Áudio'),
+                                      ),
+                                      railDestination(
+                                        icon: Icons.timeline_outlined,
+                                        selectedIcon: Icons.timeline,
+                                        label: tr('Atividade'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       );
                     },

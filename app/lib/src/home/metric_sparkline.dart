@@ -34,7 +34,8 @@ class MetricSparkline extends StatelessWidget {
     this.semanticLabel,
   });
 
-  String _formatValue(double value) => '${value.toStringAsFixed(fractionDigits)}$unit';
+  String _formatValue(double value) =>
+      '${value.toStringAsFixed(fractionDigits)}$unit';
 
   String _resolveSemanticLabel() {
     if (semanticLabel != null) {
@@ -46,7 +47,9 @@ class MetricSparkline extends StatelessWidget {
 
     if (values.isEmpty) {
       return hasMetric
-          ? tr('Gráfico de {metric} (60s): sem dados', {'metric': trimmedMetric})
+          ? tr('Gráfico de {metric} (60s): sem dados', {
+              'metric': trimmedMetric,
+            })
           : tr('Gráfico (60s): sem dados');
     }
 
@@ -141,7 +144,9 @@ class _SparklinePainter extends CustomPainter {
       final clamped = val.clamp(minY, maxY);
       final normalized = (clamped - minY) / range;
       // Inverte o eixo Y: 100% no topo (y=0), 0% na base (y=size.height)
-      return size.height - (normalized * (size.height - strokeWidth)) - (strokeWidth / 2);
+      return size.height -
+          (normalized * (size.height - strokeWidth)) -
+          (strokeWidth / 2);
     }
 
     if (values.length == 1) {

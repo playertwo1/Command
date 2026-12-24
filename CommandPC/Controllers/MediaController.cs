@@ -39,7 +39,7 @@ namespace Command.Controllers
         [HttpGet("sessions/{id}")]
         public async Task<IActionResult> GetSession(string id, [FromQuery] bool includeThumbnails = true)
         {
-            _logger.LogDebug("GetSession called for {id} (includeThumbnails={IncludeThumbnails})", id, includeThumbnails);
+            _logger.LogDebug("GetSession called for {Id} (includeThumbnails={IncludeThumbnails})", id, includeThumbnails);
             var session = await _mediaService.GetSessionByIdAsync(id, includeThumbnails);
             if (session != null)
                 return Ok(session);
@@ -49,7 +49,7 @@ namespace Command.Controllers
         [HttpPost("sessions/{id}/command")]
         public async Task<IActionResult> SendCommand(string id, [FromBody] MediaCommandData command)
         {
-            _logger.LogDebug("SendCommand called for {id}: {command}", id, command.Command);
+            _logger.LogDebug("SendCommand called for {Id}: {Command}", id, command.Command);
             var result = await _mediaService.SendCommandAsync(id, command.Command);
 
             if (result.Success)
@@ -93,7 +93,7 @@ namespace Command.Controllers
                 return BadRequest(new { error = MediaErrors.InvalidPosition, candidates = 0 });
             }
 
-            _logger.LogDebug("Seek called for {id}: {positionSeconds}s", id, seek.PositionSeconds);
+            _logger.LogDebug("Seek called for {Id}: {PositionSeconds}s", id, seek.PositionSeconds);
             var result = await _mediaService.SendSeekAsync(id, seek.PositionSeconds);
 
             if (result.Success)

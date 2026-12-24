@@ -256,6 +256,7 @@ class _TimerDeckButtonState extends State<TimerDeckButton> {
                       child: LinearProgressIndicator(
                         value: progress.clamp(0.0, 1.0),
                         minHeight: 3,
+                        semanticsLabel: tr('Timer'),
                         backgroundColor: fg.withValues(alpha: 0.15),
                         valueColor: AlwaysStoppedAnimation(
                           fg.withValues(alpha: 0.8),

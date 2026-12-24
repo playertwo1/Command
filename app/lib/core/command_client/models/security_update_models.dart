@@ -19,16 +19,13 @@ class DevicePermissionModel {
     return DevicePermissionModel(
       deviceId: (json['deviceId'] ?? json['DeviceId'] ?? '').toString(),
       role: (json['role'] ?? json['Role'] ?? 'operator').toString(),
-      updatedAtUtc: (json['updatedAtUtc'] ?? json['UpdatedAtUtc'] ?? '').toString(),
+      updatedAtUtc: (json['updatedAtUtc'] ?? json['UpdatedAtUtc'] ?? '')
+          .toString(),
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'deviceId': deviceId,
-      'role': role,
-      'updatedAtUtc': updatedAtUtc,
-    };
+    return {'deviceId': deviceId, 'role': role, 'updatedAtUtc': updatedAtUtc};
   }
 
   DevicePermissionModel copyWith({
@@ -68,7 +65,8 @@ class SecurityAuditEntryModel {
       actionType: (json['actionType'] ?? json['ActionType'] ?? '').toString(),
       allowed: json['allowed'] == true || json['Allowed'] == true,
       reason: json['reason']?.toString() ?? json['Reason']?.toString(),
-      timestampUtc: (json['timestampUtc'] ?? json['TimestampUtc'] ?? '').toString(),
+      timestampUtc: (json['timestampUtc'] ?? json['TimestampUtc'] ?? '')
+          .toString(),
     );
   }
 
@@ -115,12 +113,17 @@ class EncryptedBackupEnvelopeModel {
       ),
       app: (json['app'] ?? json['App'] ?? 'Command').toString(),
       version: (json['version'] ?? json['Version'] ?? '1.0.0').toString(),
-      createdAtUtc: (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '').toString(),
+      createdAtUtc: (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '')
+          .toString(),
       saltBase64: (json['saltBase64'] ?? json['SaltBase64'] ?? '').toString(),
-      nonceBase64: (json['nonceBase64'] ?? json['NonceBase64'] ?? '').toString(),
+      nonceBase64: (json['nonceBase64'] ?? json['NonceBase64'] ?? '')
+          .toString(),
       tagBase64: (json['tagBase64'] ?? json['TagBase64'] ?? '').toString(),
-      ciphertextBase64: (json['ciphertextBase64'] ?? json['CiphertextBase64'] ?? '').toString(),
-      plaintextSha256: (json['plaintextSha256'] ?? json['PlaintextSha256'] ?? '').toString(),
+      ciphertextBase64:
+          (json['ciphertextBase64'] ?? json['CiphertextBase64'] ?? '')
+              .toString(),
+      plaintextSha256:
+          (json['plaintextSha256'] ?? json['PlaintextSha256'] ?? '').toString(),
     );
   }
 
@@ -172,10 +175,12 @@ class EncryptedBackupRestoreResultModel {
     this.rolledBack = false,
   });
 
-  factory EncryptedBackupRestoreResultModel.fromJson(Map<String, dynamic> json) {
+  factory EncryptedBackupRestoreResultModel.fromJson(
+    Map<String, dynamic> json,
+  ) {
     final rawPrivilegedButtons =
         (json['privilegedButtons'] ?? json['PrivilegedButtons']) as List? ??
-            const [];
+        const [];
     final rawSkipped =
         (json['skippedActions'] ?? json['SkippedActions']) as List? ?? const [];
     final rawSafetyId = json['safetySnapshotId'] ?? json['SafetySnapshotId'];
@@ -193,7 +198,8 @@ class EncryptedBackupRestoreResultModel {
       strippedPrivilegedCount: parseJsonInt(
         json['strippedPrivilegedCount'] ?? json['StrippedPrivilegedCount'],
       ),
-      canStripPrivileged: json['canStripPrivileged'] == true ||
+      canStripPrivileged:
+          json['canStripPrivileged'] == true ||
           json['CanStripPrivileged'] == true,
       privilegedCount: parseJsonInt(
         json['privilegedCount'] ?? json['PrivilegedCount'],
@@ -214,8 +220,8 @@ class EncryptedBackupRestoreResultModel {
           json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
       safetySnapshotId:
           rawSafetyId != null && rawSafetyId.toString().trim().isNotEmpty
-              ? rawSafetyId.toString().trim()
-              : null,
+          ? rawSafetyId.toString().trim()
+          : null,
       rolledBack: json['rolledBack'] == true || json['RolledBack'] == true,
     );
   }
@@ -283,43 +289,59 @@ class BackupRestorePreviewModel {
   factory BackupRestorePreviewModel.fromJson(Map<String, dynamic> json) {
     final rawAdded =
         (json['addedProfileNames'] ?? json['AddedProfileNames']) as List? ??
-            const [];
+        const [];
     final rawReplaced =
         (json['replacedProfileNames'] ?? json['ReplacedProfileNames'])
-                as List? ??
-            const [];
+            as List? ??
+        const [];
     final rawPriv =
         (json['privilegedButtons'] ?? json['PrivilegedButtons']) as List? ??
-            const [];
+        const [];
     return BackupRestorePreviewModel(
       success: json['success'] == true || json['Success'] == true,
-      profilesAdded:
-          parseJsonInt(json['profilesAdded'] ?? json['ProfilesAdded']),
-      profilesReplaced:
-          parseJsonInt(json['profilesReplaced'] ?? json['ProfilesReplaced']),
-      routinesAdded:
-          parseJsonInt(json['routinesAdded'] ?? json['RoutinesAdded']),
-      routinesReplaced:
-          parseJsonInt(json['routinesReplaced'] ?? json['RoutinesReplaced']),
-      permissionsAdded:
-          parseJsonInt(json['permissionsAdded'] ?? json['PermissionsAdded']),
+      profilesAdded: parseJsonInt(
+        json['profilesAdded'] ?? json['ProfilesAdded'],
+      ),
+      profilesReplaced: parseJsonInt(
+        json['profilesReplaced'] ?? json['ProfilesReplaced'],
+      ),
+      routinesAdded: parseJsonInt(
+        json['routinesAdded'] ?? json['RoutinesAdded'],
+      ),
+      routinesReplaced: parseJsonInt(
+        json['routinesReplaced'] ?? json['RoutinesReplaced'],
+      ),
+      permissionsAdded: parseJsonInt(
+        json['permissionsAdded'] ?? json['PermissionsAdded'],
+      ),
       permissionsReplaced: parseJsonInt(
-          json['permissionsReplaced'] ?? json['PermissionsReplaced']),
-      addedProfileNames:
-          rawAdded.where((e) => e != null).map((e) => e.toString()).toList(),
-      replacedProfileNames:
-          rawReplaced.where((e) => e != null).map((e) => e.toString()).toList(),
+        json['permissionsReplaced'] ?? json['PermissionsReplaced'],
+      ),
+      addedProfileNames: rawAdded
+          .where((e) => e != null)
+          .map((e) => e.toString())
+          .toList(),
+      replacedProfileNames: rawReplaced
+          .where((e) => e != null)
+          .map((e) => e.toString())
+          .toList(),
       format: (json['format'] ?? json['Format'] ?? 'command').toString(),
-      convertedButtons:
-          parseJsonInt(json['convertedButtons'] ?? json['ConvertedButtons']),
-      canStripPrivileged: json['canStripPrivileged'] == true ||
+      convertedButtons: parseJsonInt(
+        json['convertedButtons'] ?? json['ConvertedButtons'],
+      ),
+      canStripPrivileged:
+          json['canStripPrivileged'] == true ||
           json['CanStripPrivileged'] == true,
-      privilegedCount:
-          parseJsonInt(json['privilegedCount'] ?? json['PrivilegedCount']),
-      safeButtonCount:
-          parseJsonInt(json['safeButtonCount'] ?? json['SafeButtonCount']),
-      privilegedButtons:
-          rawPriv.where((e) => e != null).map((e) => e.toString()).toList(),
+      privilegedCount: parseJsonInt(
+        json['privilegedCount'] ?? json['PrivilegedCount'],
+      ),
+      safeButtonCount: parseJsonInt(
+        json['safeButtonCount'] ?? json['SafeButtonCount'],
+      ),
+      privilegedButtons: rawPriv
+          .where((e) => e != null)
+          .map((e) => e.toString())
+          .toList(),
       errorCode: json['errorCode']?.toString() ?? json['ErrorCode']?.toString(),
       errorMessage:
           json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
@@ -358,16 +380,16 @@ class LocalBackupScheduleSettingsModel {
           json['runOnStartup'] == true || json['RunOnStartup'] == true,
       lastRunAtUtc:
           rawLastRun != null && rawLastRun.toString().trim().isNotEmpty
-              ? rawLastRun.toString().trim()
-              : null,
+          ? rawLastRun.toString().trim()
+          : null,
       nextRunAtUtc:
           rawNextRun != null && rawNextRun.toString().trim().isNotEmpty
-              ? rawNextRun.toString().trim()
-              : null,
+          ? rawNextRun.toString().trim()
+          : null,
       lastError:
           rawLastError != null && rawLastError.toString().trim().isNotEmpty
-              ? rawLastError.toString().trim()
-              : null,
+          ? rawLastError.toString().trim()
+          : null,
     );
   }
 
@@ -425,14 +447,15 @@ class LocalBackupSnapshotModel {
     final rawNote = json['note'] ?? json['Note'];
     return LocalBackupSnapshotModel(
       id: (json['id'] ?? json['Id'] ?? '').toString(),
-      createdAtUtc:
-          (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '').toString(),
+      createdAtUtc: (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '')
+          .toString(),
       kind: (json['kind'] ?? json['Kind'] ?? 'manual').toString(),
       sizeBytes: parseJsonInt(json['sizeBytes'] ?? json['SizeBytes']),
       profileCount: parseJsonInt(json['profileCount'] ?? json['ProfileCount']),
       routineCount: parseJsonInt(json['routineCount'] ?? json['RoutineCount']),
-      permissionCount:
-          parseJsonInt(json['permissionCount'] ?? json['PermissionCount']),
+      permissionCount: parseJsonInt(
+        json['permissionCount'] ?? json['PermissionCount'],
+      ),
       isPinned: json['isPinned'] == true || json['IsPinned'] == true,
       note: rawNote != null && rawNote.toString().trim().isNotEmpty
           ? rawNote.toString().trim()
@@ -461,17 +484,20 @@ class LocalBackupCatalogModel {
     return LocalBackupCatalogModel(
       settings: rawSettings is Map
           ? LocalBackupScheduleSettingsModel.fromJson(
-              Map<String, dynamic>.from(rawSettings))
+              Map<String, dynamic>.from(rawSettings),
+            )
           : const LocalBackupScheduleSettingsModel(),
       snapshots: rawSnapshots
           .whereType<Map>()
-          .map((m) =>
-              LocalBackupSnapshotModel.fromJson(Map<String, dynamic>.from(m)))
+          .map(
+            (m) =>
+                LocalBackupSnapshotModel.fromJson(Map<String, dynamic>.from(m)),
+          )
           .toList(),
       latestSafetySnapshotId:
           rawSafety != null && rawSafety.toString().trim().isNotEmpty
-              ? rawSafety.toString().trim()
-              : null,
+          ? rawSafety.toString().trim()
+          : null,
     );
   }
 }
@@ -497,13 +523,20 @@ class UpdateStatusModel {
 
   factory UpdateStatusModel.fromJson(Map<String, dynamic> json) {
     return UpdateStatusModel(
-      currentVersion: (json['currentVersion'] ?? json['CurrentVersion'] ?? '').toString(),
+      currentVersion: (json['currentVersion'] ?? json['CurrentVersion'] ?? '')
+          .toString(),
       channel: (json['channel'] ?? json['Channel'] ?? 'stable').toString(),
-      updateAvailable: json['updateAvailable'] == true || json['UpdateAvailable'] == true,
-      latestVersion: json['latestVersion']?.toString() ?? json['LatestVersion']?.toString(),
-      isVelopackReady: json['isVelopackReady'] == true || json['IsVelopackReady'] == true,
-      binarySha256: json['binarySha256']?.toString() ?? json['BinarySha256']?.toString(),
-      checkedAtUtc: (json['checkedAtUtc'] ?? json['CheckedAtUtc'] ?? '').toString(),
+      updateAvailable:
+          json['updateAvailable'] == true || json['UpdateAvailable'] == true,
+      latestVersion:
+          json['latestVersion']?.toString() ??
+          json['LatestVersion']?.toString(),
+      isVelopackReady:
+          json['isVelopackReady'] == true || json['IsVelopackReady'] == true,
+      binarySha256:
+          json['binarySha256']?.toString() ?? json['BinarySha256']?.toString(),
+      checkedAtUtc: (json['checkedAtUtc'] ?? json['CheckedAtUtc'] ?? '')
+          .toString(),
     );
   }
 
@@ -547,8 +580,10 @@ class SystemStabilityModel {
       bridgeUptimeSeconds: parseJsonDouble(
         json['bridgeUptimeSeconds'] ?? json['BridgeUptimeSeconds'],
       ),
-      healthStatus: (json['healthStatus'] ?? json['HealthStatus'] ?? 'Healthy').toString(),
-      timestampUtc: (json['timestampUtc'] ?? json['TimestampUtc'] ?? '').toString(),
+      healthStatus: (json['healthStatus'] ?? json['HealthStatus'] ?? 'Healthy')
+          .toString(),
+      timestampUtc: (json['timestampUtc'] ?? json['TimestampUtc'] ?? '')
+          .toString(),
     );
   }
 
@@ -598,16 +633,15 @@ class PairedDeviceModel {
           ? rawPlatform.toString().trim()
           : null,
       role: (json['role'] ?? json['Role'] ?? 'FullControl').toString(),
-      createdAtUtc:
-          (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '').toString(),
+      createdAtUtc: (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '')
+          .toString(),
       lastSeenAtUtc:
           rawLastSeen != null && rawLastSeen.toString().trim().isNotEmpty
-              ? rawLastSeen.toString().trim()
-              : null,
+          ? rawLastSeen.toString().trim()
+          : null,
       isSessionActive:
           json['isSessionActive'] == true || json['IsSessionActive'] == true,
-      isConnected:
-          json['isConnected'] == true || json['IsConnected'] == true,
+      isConnected: json['isConnected'] == true || json['IsConnected'] == true,
     );
   }
 

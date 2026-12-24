@@ -49,11 +49,7 @@ Future<bool> confirmProtectedPowerAction({
             const SizedBox(height: 10),
             Text(
               description,
-              style: TextStyle(
-                color: cmd.muted,
-                fontSize: 13,
-                height: 1.3,
-              ),
+              style: TextStyle(color: cmd.muted, fontSize: 13, height: 1.3),
             ),
             if (warningText != null) ...[
               const SizedBox(height: 8),
@@ -67,10 +63,7 @@ Future<bool> confirmProtectedPowerAction({
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              tr('Cancelar'),
-              style: TextStyle(color: cmd.muted),
-            ),
+            child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(

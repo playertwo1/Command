@@ -12,9 +12,12 @@ class DiscordButtonRenderer extends ButtonRenderer {
   void init(ButtonLook look) {
     try {
       final sr = Injector.get<SignalRService>();
-      Injector.get<CommandClient>().getDiscordState().then((s) {
-        if (s != null) sr.discordState.value = Map<String, dynamic>.from(s);
-      }).catchError((_) {});
+      Injector.get<CommandClient>()
+          .getDiscordState()
+          .then((s) {
+            if (s != null) sr.discordState.value = Map<String, dynamic>.from(s);
+          })
+          .catchError((_) {});
     } catch (_) {}
   }
 
@@ -33,9 +36,12 @@ class DiscordButtonRenderer extends ButtonRenderer {
       label = tr('Ensurdecer');
     } else if (op == 'joinchannel') {
       final channel = params['channelId'];
-      active = channel != null && channel.isNotEmpty && ds['channelId'] == channel;
+      active =
+          channel != null && channel.isNotEmpty && ds['channelId'] == channel;
       icon = active ? Icons.headset : Icons.login;
-      label = (params['channelName']?.isNotEmpty ?? false) ? params['channelName']! : tr('Canal');
+      label = (params['channelName']?.isNotEmpty ?? false)
+          ? params['channelName']!
+          : tr('Canal');
     } else if (op == 'disconnect' || op == 'leavechannel') {
       icon = Icons.call_end;
       label = tr('Sair');
@@ -51,16 +57,24 @@ class DiscordButtonRenderer extends ButtonRenderer {
       label = active ? 'PTT' : tr('Voz');
     } else if (op.startsWith('usermute')) {
       icon = Icons.person_off;
-      label = (params['userName']?.isNotEmpty ?? false) ? params['userName']! : tr('Mutar');
+      label = (params['userName']?.isNotEmpty ?? false)
+          ? params['userName']!
+          : tr('Mutar');
     } else if (op == 'uservolume') {
       icon = Icons.person;
-      label = (params['userName']?.isNotEmpty ?? false) ? params['userName']! : 'Vol';
+      label = (params['userName']?.isNotEmpty ?? false)
+          ? params['userName']!
+          : 'Vol';
     } else {
       active = ds['mute'] == true;
       icon = active ? Icons.mic_off : Icons.mic;
       label = tr('Mutar');
     }
-    return look.tile(active: active, icon: Icon(icon, size: 30), label: look.ownLabel ?? label);
+    return look.tile(
+      active: active,
+      icon: Icon(icon, size: 30),
+      label: look.ownLabel ?? label,
+    );
   }
 
   @override
@@ -73,7 +87,9 @@ class DiscordButtonRenderer extends ButtonRenderer {
     } else if (op.contains('deaf')) {
       cur['deaf'] = !(cur['deaf'] == true);
     } else if (op.contains('voicemode') || op.contains('ptt')) {
-      cur['voiceMode'] = cur['voiceMode'] == 'PUSH_TO_TALK' ? 'VOICE_ACTIVITY' : 'PUSH_TO_TALK';
+      cur['voiceMode'] = cur['voiceMode'] == 'PUSH_TO_TALK'
+          ? 'VOICE_ACTIVITY'
+          : 'PUSH_TO_TALK';
     } else {
       return;
     }

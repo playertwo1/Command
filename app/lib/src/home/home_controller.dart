@@ -32,7 +32,7 @@ class HomeController {
   DateTime? _lastMediaRefreshAt;
   bool _disposed = false;
   final Map<String, ({String trackKey, String? thumbnailBase64})>
-      _mediaThumbnailCache = {};
+  _mediaThumbnailCache = {};
   final Set<String> _inFlightThumbnailKeys = {};
   final Map<String, int> _lastVolumeUpdateTimestamps = {};
   void Function()? _volumeSubDispose;
@@ -48,12 +48,12 @@ class HomeController {
     SignalRService? signalR,
     MobileNotificationService? notificationService,
     AndroidMediaSessionBridge? mediaSessionBridge,
-  })  : _client = client ?? Injector.get<CommandClient>(),
-        _signalR = signalR ?? Injector.get<SignalRService>(),
-        _notifications =
-            notificationService ?? MobileNotificationService.instance,
-        _mediaSessionBridge =
-            mediaSessionBridge ?? AndroidMediaSessionBridge.instance {
+  }) : _client = client ?? Injector.get<CommandClient>(),
+       _signalR = signalR ?? Injector.get<SignalRService>(),
+       _notifications =
+           notificationService ?? MobileNotificationService.instance,
+       _mediaSessionBridge =
+           mediaSessionBridge ?? AndroidMediaSessionBridge.instance {
     // Subscribe to SignalR volume updates and refresh when they arrive.
     // Guarda o dispose da assinatura pra cancelar no dispose() — senao o callback
     // continua vivo e dispara fetch num controller ja descartado (leak + erro).
@@ -242,7 +242,9 @@ class HomeController {
 
       // Debug: Print first input device
       if (res.isNotEmpty) {
-        debugPrint('DEBUG: First input device title: ${res.first.device.title}');
+        debugPrint(
+          'DEBUG: First input device title: ${res.first.device.title}',
+        );
       } else {
         debugPrint('DEBUG: No input devices found');
       }
@@ -383,7 +385,8 @@ class HomeController {
 
     final existingDevice = list[index].device;
     final patchedMaster = MixerMaster(
-      id: existingDevice.id ??
+      id:
+          existingDevice.id ??
           (data['id'] is String ? data['id'] as String : deviceId),
       title: rawTitle is String && rawTitle.isNotEmpty
           ? rawTitle
@@ -442,8 +445,11 @@ class HomeController {
     await setVolume(targetId, nextVolume);
   }
 
-  Future<void> toggleMute(String id, bool currentMute,
-      {bool isInput = false}) async {
+  Future<void> toggleMute(
+    String id,
+    bool currentMute, {
+    bool isInput = false,
+  }) async {
     try {
       final data = MixerData(mute: !currentMute);
       final updated = isInput
@@ -459,8 +465,11 @@ class HomeController {
   }
 
   Future<void> setChannelVolume(
-      String deviceId, int sessionId, int volume,
-      {bool isInput = false}) async {
+    String deviceId,
+    int sessionId,
+    int volume, {
+    bool isInput = false,
+  }) async {
     try {
       final data = MixerData(session: sessionId, volume: volume);
       final updated = isInput
@@ -476,8 +485,11 @@ class HomeController {
   }
 
   Future<void> toggleChannelMute(
-      String deviceId, int sessionId, bool currentMute,
-      {bool isInput = false}) async {
+    String deviceId,
+    int sessionId,
+    bool currentMute, {
+    bool isInput = false,
+  }) async {
     try {
       final data = MixerData(session: sessionId, mute: !currentMute);
       final updated = isInput
@@ -705,8 +717,9 @@ class HomeController {
     mediaSessions.value = {
       ...mediaSessions.value,
       sid: known.copyWith(
-        playbackStatus:
-            playing is bool ? (playing ? 'Playing' : 'Paused') : null,
+        playbackStatus: playing is bool
+            ? (playing ? 'Playing' : 'Paused')
+            : null,
         position: position is num ? position.toDouble() : null,
         positionUpdatedAtUtc: position is num ? DateTime.now().toUtc() : null,
         isShuffleActive: shuffle is bool ? shuffle : null,
@@ -715,8 +728,9 @@ class HomeController {
     };
   }
 
-  static const Duration _mediaRefreshCoalesceWindow =
-      Duration(milliseconds: 400);
+  static const Duration _mediaRefreshCoalesceWindow = Duration(
+    milliseconds: 400,
+  );
 
   String _mediaTrackKey(MediaSession session) =>
       '${session.id ?? ''}\u0000${session.title ?? ''}\u0000${session.artist ?? ''}\u0000${session.albumTitle ?? ''}';
@@ -789,7 +803,8 @@ class HomeController {
           }
         }
         debugPrint(
-            'DEBUG: Media session ID: ${session.id} - Title: ${session.title}');
+          'DEBUG: Media session ID: ${session.id} - Title: ${session.title}',
+        );
       }
 
       _mediaThumbnailCache.removeWhere((id, _) => !sessionMap.containsKey(id));
@@ -850,7 +865,9 @@ class HomeController {
     final previous = mediaSessions.value[sessionId];
     var clamped = positionSeconds.isFinite ? positionSeconds : 0.0;
     if (clamped < 0) clamped = 0.0;
-    if (previous != null && previous.duration > 0 && clamped > previous.duration) {
+    if (previous != null &&
+        previous.duration > 0 &&
+        clamped > previous.duration) {
       clamped = previous.duration;
     }
 
@@ -867,8 +884,9 @@ class HomeController {
     try {
       final result = await _client.seekMediaSession(sessionId, clamped);
       final applied = result['sessionId'] as String? ?? sessionId;
-      final appliedPosition =
-          result['position'] is num ? (result['position'] as num).toDouble() : clamped;
+      final appliedPosition = result['position'] is num
+          ? (result['position'] as num).toDouble()
+          : clamped;
       final playing = result['playing'];
       final known = mediaSessions.value[applied];
       if (known != null) {
@@ -877,8 +895,9 @@ class HomeController {
           applied: known.copyWith(
             position: appliedPosition,
             positionUpdatedAtUtc: DateTime.now().toUtc(),
-            playbackStatus:
-                playing is bool ? (playing ? 'Playing' : 'Paused') : null,
+            playbackStatus: playing is bool
+                ? (playing ? 'Playing' : 'Paused')
+                : null,
           ),
         };
       }
@@ -887,10 +906,7 @@ class HomeController {
     } catch (e) {
       debugPrint('DEBUG ERROR (seek media session): $e');
       if (previous != null && mediaSessions.value.containsKey(sessionId)) {
-        mediaSessions.value = {
-          ...mediaSessions.value,
-          sessionId: previous,
-        };
+        mediaSessions.value = {...mediaSessions.value, sessionId: previous};
       }
       unawaited(fetchMediaSessions());
       return describeMediaCommandError(e);
@@ -917,7 +933,8 @@ class HomeController {
           mediaSessions.value = {
             ...mediaSessions.value,
             applied: known.copyWith(
-                playbackStatus: playing ? 'Playing' : 'Paused'),
+              playbackStatus: playing ? 'Playing' : 'Paused',
+            ),
           };
         }
       }
@@ -944,7 +961,9 @@ class HomeController {
     try {
       final result = await _client.setMediaShuffle(sessionId, enabled);
       final applied = result['sessionId'] as String? ?? sessionId;
-      final shuffle = result['shuffle'] is bool ? result['shuffle'] as bool : enabled;
+      final shuffle = result['shuffle'] is bool
+          ? result['shuffle'] as bool
+          : enabled;
       final known = mediaSessions.value[applied];
       if (known != null) {
         mediaSessions.value = {
@@ -995,7 +1014,10 @@ class HomeController {
     }
   }
 
-  Future<String?> skipMediaSession(String sessionId, double deltaSeconds) async {
+  Future<String?> skipMediaSession(
+    String sessionId,
+    double deltaSeconds,
+  ) async {
     final previous = mediaSessions.value[sessionId];
     try {
       final result = await _client.skipMediaSession(sessionId, deltaSeconds);

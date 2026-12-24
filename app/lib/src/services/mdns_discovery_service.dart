@@ -50,7 +50,9 @@ class MdnsDiscoveryService {
   static const String serviceType = '_command._tcp.local';
   static const int mdnsPort = 5353;
   static const int legacyDiscoveryPort = 7573;
-  static final InternetAddress mdnsMulticastIpv4 = InternetAddress('224.0.0.251');
+  static final InternetAddress mdnsMulticastIpv4 = InternetAddress(
+    '224.0.0.251',
+  );
 
   /// Descobre dispositivos Command anunciados via mDNS ou fallback UDP.
   ///
@@ -68,7 +70,8 @@ class MdnsDiscoveryService {
     Timer? timeoutTimer;
 
     try {
-      socket = socketOverride ??
+      socket =
+          socketOverride ??
           await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
       socket.broadcastEnabled = true;
 
@@ -101,7 +104,11 @@ class MdnsDiscoveryService {
       final legacyPayload = utf8.encode('DroidDeckDiscoveryRequest');
       for (final target in broadcastTargets) {
         try {
-          socket.send(legacyPayload, InternetAddress(target), legacyDiscoveryPort);
+          socket.send(
+            legacyPayload,
+            InternetAddress(target),
+            legacyDiscoveryPort,
+          );
           // Também envia query mDNS em broadcast caso o switch descarte multicast puro
           socket.send(queryPacket, InternetAddress(target), mdnsPort);
         } catch (e) {
@@ -239,7 +246,10 @@ class MdnsDiscoveryService {
   }
 
   /// Decodifica registros mDNS de resposta (PTR, SRV, TXT, A).
-  static DiscoveredCommandDevice? parseMdnsResponse(Uint8List bytes, String fallbackIp) {
+  static DiscoveredCommandDevice? parseMdnsResponse(
+    Uint8List bytes,
+    String fallbackIp,
+  ) {
     if (bytes.length < 12) return null;
 
     final reader = _ByteReader(bytes);
@@ -393,7 +403,8 @@ class _ByteReader {
 
   int readUint32() {
     if (remaining < 4) return 0;
-    final val = (_bytes[_offset] << 24) |
+    final val =
+        (_bytes[_offset] << 24) |
         (_bytes[_offset + 1] << 16) |
         (_bytes[_offset + 2] << 8) |
         _bytes[_offset + 3];

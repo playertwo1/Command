@@ -20,37 +20,46 @@ class RemoteInputClient {
 
     if (statusCode == 423) {
       throw RemoteInputLockedException(
-          reason ?? 'Sessão do Windows bloqueada ou sem display ativo.');
+        reason ?? 'Sessão do Windows bloqueada ou sem display ativo.',
+      );
     } else if (statusCode == 403) {
       throw RemoteInputForbiddenException(
-          reason ?? 'Dispositivo sem permissão para controle remoto (ViewerOnly).');
+        reason ??
+            'Dispositivo sem permissão para controle remoto (ViewerOnly).',
+      );
     } else if (statusCode == 409) {
       if (reason != null && reason.toUpperCase() == 'NO_ACTIVE_SESSION') {
         throw RemoteInputSessionExpiredException(reason);
       }
       throw RemoteInputConflictException(
-          reason ?? 'Outro dispositivo já está controlando esta sessão.',
-          activeDeviceId);
+        reason ?? 'Outro dispositivo já está controlando esta sessão.',
+        activeDeviceId,
+      );
     } else if (statusCode == 413) {
       throw RemoteInputTextTooLargeException(
-          reason ?? 'Texto excede o limite máximo permitido de 500 caracteres.');
+        reason ?? 'Texto excede o limite máximo permitido de 500 caracteres.',
+      );
     } else if (statusCode == 429) {
       throw RemoteInputRateLimitException(
-          reason ?? 'Taxa de eventos remotos excedeu o limite seguro (rate limit).');
+        reason ??
+            'Taxa de eventos remotos excedeu o limite seguro (rate limit).',
+      );
     }
     throw e;
   }
 
   /// Inicia uma sessão de controle remoto (Fase R1).
-  Future<RemoteControlSessionInfo> startRemoteInputSession(
-      {String? deviceId}) async {
+  Future<RemoteControlSessionInfo> startRemoteInputSession({
+    String? deviceId,
+  }) async {
     try {
       final response = await _transport.dio.post(
         '/api/v1/input/session/start',
         options: _transport.deviceOptions(deviceId),
       );
       return RemoteControlSessionInfo.fromJson(
-          Map<String, dynamic>.from(response.data as Map));
+        Map<String, dynamic>.from(response.data as Map),
+      );
     } on DioException catch (e) {
       _handleRemoteInputDioException(e);
     }
@@ -69,15 +78,17 @@ class RemoteInputClient {
   }
 
   /// Obtém o estado atual da sessão de controle remoto (Fase R1).
-  Future<RemoteControlSessionInfo> getRemoteInputSession(
-      {String? deviceId}) async {
+  Future<RemoteControlSessionInfo> getRemoteInputSession({
+    String? deviceId,
+  }) async {
     try {
       final response = await _transport.dio.get(
         '/api/v1/input/session',
         options: _transport.deviceOptions(deviceId),
       );
       return RemoteControlSessionInfo.fromJson(
-          Map<String, dynamic>.from(response.data as Map));
+        Map<String, dynamic>.from(response.data as Map),
+      );
     } on DioException catch (e) {
       _handleRemoteInputDioException(e);
     }
@@ -123,8 +134,11 @@ class RemoteInputClient {
   }
 
   /// Envia rolagem de roda do mouse (deltaX, deltaY) (Fase R1).
-  Future<void> sendMouseScroll(int deltaX, int deltaY,
-      {String? deviceId}) async {
+  Future<void> sendMouseScroll(
+    int deltaX,
+    int deltaY, {
+    String? deviceId,
+  }) async {
     try {
       await _transport.dio.post(
         '/api/v1/input/scroll',

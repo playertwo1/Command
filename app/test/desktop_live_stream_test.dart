@@ -21,10 +21,7 @@ class MockStreamHttpClient extends http.BaseClient {
   final List<Uri> requestedUris = [];
   bool closed = false;
 
-  MockStreamHttpClient({
-    this.statusCode = 200,
-    required this.responseStream,
-  });
+  MockStreamHttpClient({this.statusCode = 200, required this.responseStream});
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -76,7 +73,9 @@ class MockRemoteInputClient extends CommandClient {
   Completer<void>? keyGate;
 
   @override
-  Future<RemoteControlSessionInfo> startRemoteInputSession({String? deviceId}) async {
+  Future<RemoteControlSessionInfo> startRemoteInputSession({
+    String? deviceId,
+  }) async {
     calls.add('startRemoteInputSession');
     if (throwOnStart && startException != null) {
       throw startException!;
@@ -156,8 +155,16 @@ void main() {
     });
 
     test('extractJpegDimensions returns null for invalid bytes', () {
-      expect(ScreenCoordinateMapper.extractJpegDimensions(Uint8List(0)), isNull);
-      expect(ScreenCoordinateMapper.extractJpegDimensions(Uint8List.fromList([1, 2, 3])), isNull);
+      expect(
+        ScreenCoordinateMapper.extractJpegDimensions(Uint8List(0)),
+        isNull,
+      );
+      expect(
+        ScreenCoordinateMapper.extractJpegDimensions(
+          Uint8List.fromList([1, 2, 3]),
+        ),
+        isNull,
+      );
     });
 
     test('mapContainerToNormalized with exact aspect ratio', () {
@@ -171,57 +178,63 @@ void main() {
       expect(norm.dy, closeTo(0.5, 0.001));
     });
 
-    test('mapContainerToNormalized with pillarbox (black bars on left and right)', () {
-      // Container 400x100, imagem 1:1 -> imagem fica 100x100 centralizada de X=150 a X=250
-      final blackBarLeft = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(50, 50),
-        containerSize: const Size(400, 100),
-        imageAspectRatio: 1.0,
-      );
-      expect(blackBarLeft, isNull);
+    test(
+      'mapContainerToNormalized with pillarbox (black bars on left and right)',
+      () {
+        // Container 400x100, imagem 1:1 -> imagem fica 100x100 centralizada de X=150 a X=250
+        final blackBarLeft = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(50, 50),
+          containerSize: const Size(400, 100),
+          imageAspectRatio: 1.0,
+        );
+        expect(blackBarLeft, isNull);
 
-      final blackBarRight = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(350, 50),
-        containerSize: const Size(400, 100),
-        imageAspectRatio: 1.0,
-      );
-      expect(blackBarRight, isNull);
+        final blackBarRight = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(350, 50),
+          containerSize: const Size(400, 100),
+          imageAspectRatio: 1.0,
+        );
+        expect(blackBarRight, isNull);
 
-      final center = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(200, 50),
-        containerSize: const Size(400, 100),
-        imageAspectRatio: 1.0,
-      );
-      expect(center, isNotNull);
-      expect(center!.dx, closeTo(0.5, 0.001));
-      expect(center.dy, closeTo(0.5, 0.001));
-    });
+        final center = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(200, 50),
+          containerSize: const Size(400, 100),
+          imageAspectRatio: 1.0,
+        );
+        expect(center, isNotNull);
+        expect(center!.dx, closeTo(0.5, 0.001));
+        expect(center.dy, closeTo(0.5, 0.001));
+      },
+    );
 
-    test('mapContainerToNormalized with letterbox (black bars on top and bottom)', () {
-      // Container 100x400, imagem 1:1 -> imagem fica 100x100 centralizada de Y=150 a Y=250
-      final blackBarTop = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(50, 50),
-        containerSize: const Size(100, 400),
-        imageAspectRatio: 1.0,
-      );
-      expect(blackBarTop, isNull);
+    test(
+      'mapContainerToNormalized with letterbox (black bars on top and bottom)',
+      () {
+        // Container 100x400, imagem 1:1 -> imagem fica 100x100 centralizada de Y=150 a Y=250
+        final blackBarTop = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(50, 50),
+          containerSize: const Size(100, 400),
+          imageAspectRatio: 1.0,
+        );
+        expect(blackBarTop, isNull);
 
-      final blackBarBottom = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(50, 350),
-        containerSize: const Size(100, 400),
-        imageAspectRatio: 1.0,
-      );
-      expect(blackBarBottom, isNull);
+        final blackBarBottom = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(50, 350),
+          containerSize: const Size(100, 400),
+          imageAspectRatio: 1.0,
+        );
+        expect(blackBarBottom, isNull);
 
-      final center = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(50, 200),
-        containerSize: const Size(100, 400),
-        imageAspectRatio: 1.0,
-      );
-      expect(center, isNotNull);
-      expect(center!.dx, closeTo(0.5, 0.001));
-      expect(center.dy, closeTo(0.5, 0.001));
-    });
+        final center = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(50, 200),
+          containerSize: const Size(100, 400),
+          imageAspectRatio: 1.0,
+        );
+        expect(center, isNotNull);
+        expect(center!.dx, closeTo(0.5, 0.001));
+        expect(center.dy, closeTo(0.5, 0.001));
+      },
+    );
 
     test('mapContainerToNormalized returns null on invalid dimensions', () {
       final result = ScreenCoordinateMapper.mapContainerToNormalized(
@@ -232,121 +245,130 @@ void main() {
       expect(result, isNull);
     });
 
-    test('mapContainerToNormalized inverts identity, zoomed, and panned transforms', () {
-      const container = Size(400, 200);
-      const aspect = 2.0; // exact fit
+    test(
+      'mapContainerToNormalized inverts identity, zoomed, and panned transforms',
+      () {
+        const container = Size(400, 200);
+        const aspect = 2.0; // exact fit
 
-      // Identity transform matches unzoomed mapping.
-      final identityResult = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(100, 50),
-        containerSize: container,
-        imageAspectRatio: aspect,
-        viewportTransform: Matrix4.identity(),
-      );
-      expect(identityResult, isNotNull);
-      expect(identityResult!.dx, closeTo(0.25, 0.001));
-      expect(identityResult.dy, closeTo(0.25, 0.001));
+        // Identity transform matches unzoomed mapping.
+        final identityResult = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(100, 50),
+          containerSize: container,
+          imageAspectRatio: aspect,
+          viewportTransform: Matrix4.identity(),
+        );
+        expect(identityResult, isNotNull);
+        expect(identityResult!.dx, closeTo(0.25, 0.001));
+        expect(identityResult.dy, closeTo(0.25, 0.001));
 
-      // 2x zoom centered at (200, 100) -> tx = -200, ty = -100.
-      // Screen (0, 0) corresponds to unzoomed (100, 50) -> normalized (0.25, 0.25).
-      final zoomed = Matrix4.identity()
-        ..storage[0] = 2.0
-        ..storage[5] = 2.0
-        ..storage[12] = -200.0
-        ..storage[13] = -100.0;
-      final zoomedOrigin = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: Offset.zero,
-        containerSize: container,
-        imageAspectRatio: aspect,
-        viewportTransform: zoomed,
-      );
-      expect(zoomedOrigin, isNotNull);
-      expect(zoomedOrigin!.dx, closeTo(0.25, 0.001));
-      expect(zoomedOrigin.dy, closeTo(0.25, 0.001));
+        // 2x zoom centered at (200, 100) -> tx = -200, ty = -100.
+        // Screen (0, 0) corresponds to unzoomed (100, 50) -> normalized (0.25, 0.25).
+        final zoomed = Matrix4.identity()
+          ..storage[0] = 2.0
+          ..storage[5] = 2.0
+          ..storage[12] = -200.0
+          ..storage[13] = -100.0;
+        final zoomedOrigin = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: Offset.zero,
+          containerSize: container,
+          imageAspectRatio: aspect,
+          viewportTransform: zoomed,
+        );
+        expect(zoomedOrigin, isNotNull);
+        expect(zoomedOrigin!.dx, closeTo(0.25, 0.001));
+        expect(zoomedOrigin.dy, closeTo(0.25, 0.001));
 
-      // Panned 2x zoom: tx = -300, ty = -50.
-      // Screen (100, 150) -> unzoomed ((100 + 300)/2, (150 + 50)/2) = (200, 100) -> (0.5, 0.5).
-      final panned = Matrix4.identity()
-        ..storage[0] = 2.0
-        ..storage[5] = 2.0
-        ..storage[12] = -300.0
-        ..storage[13] = -50.0;
-      final pannedCenter = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(100, 150),
-        containerSize: container,
-        imageAspectRatio: aspect,
-        viewportTransform: panned,
-      );
-      expect(pannedCenter, isNotNull);
-      expect(pannedCenter!.dx, closeTo(0.5, 0.001));
-      expect(pannedCenter.dy, closeTo(0.5, 0.001));
-    });
+        // Panned 2x zoom: tx = -300, ty = -50.
+        // Screen (100, 150) -> unzoomed ((100 + 300)/2, (150 + 50)/2) = (200, 100) -> (0.5, 0.5).
+        final panned = Matrix4.identity()
+          ..storage[0] = 2.0
+          ..storage[5] = 2.0
+          ..storage[12] = -300.0
+          ..storage[13] = -50.0;
+        final pannedCenter = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(100, 150),
+          containerSize: container,
+          imageAspectRatio: aspect,
+          viewportTransform: panned,
+        );
+        expect(pannedCenter, isNotNull);
+        expect(pannedCenter!.dx, closeTo(0.5, 0.001));
+        expect(pannedCenter.dy, closeTo(0.5, 0.001));
+      },
+    );
 
-    test('mapContainerToNormalized rejects black margins after inversion in pillarbox and letterbox', () {
-      // Pillarbox: 400x200 container, 1:1 image -> unzoomed frame is [100..300] x [0..200].
-      // 1.5x zoom centered at (200, 100) -> tx = -100, ty = -50.
-      // Rendered image occupies screen [50..350]. Tap at x=20 is still in left black bar.
-      final pillarZoom = Matrix4.identity()
-        ..storage[0] = 1.5
-        ..storage[5] = 1.5
-        ..storage[12] = -100.0
-        ..storage[13] = -50.0;
-      expect(
-        ScreenCoordinateMapper.mapContainerToNormalized(
-          localPosition: const Offset(20, 100),
+    test(
+      'mapContainerToNormalized rejects black margins after inversion in pillarbox and letterbox',
+      () {
+        // Pillarbox: 400x200 container, 1:1 image -> unzoomed frame is [100..300] x [0..200].
+        // 1.5x zoom centered at (200, 100) -> tx = -100, ty = -50.
+        // Rendered image occupies screen [50..350]. Tap at x=20 is still in left black bar.
+        final pillarZoom = Matrix4.identity()
+          ..storage[0] = 1.5
+          ..storage[5] = 1.5
+          ..storage[12] = -100.0
+          ..storage[13] = -50.0;
+        expect(
+          ScreenCoordinateMapper.mapContainerToNormalized(
+            localPosition: const Offset(20, 100),
+            containerSize: const Size(400, 200),
+            imageAspectRatio: 1.0,
+            viewportTransform: pillarZoom,
+          ),
+          isNull,
+        );
+        final pillarInside = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(50, 100),
           containerSize: const Size(400, 200),
           imageAspectRatio: 1.0,
           viewportTransform: pillarZoom,
-        ),
-        isNull,
-      );
-      final pillarInside = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(50, 100),
-        containerSize: const Size(400, 200),
-        imageAspectRatio: 1.0,
-        viewportTransform: pillarZoom,
-      );
-      expect(pillarInside, isNotNull);
-      expect(pillarInside!.dx, closeTo(0.0, 0.001));
-      expect(pillarInside.dy, closeTo(0.5, 0.001));
+        );
+        expect(pillarInside, isNotNull);
+        expect(pillarInside!.dx, closeTo(0.0, 0.001));
+        expect(pillarInside.dy, closeTo(0.5, 0.001));
 
-      // Letterbox: 200x400 container, 1:1 image -> unzoomed frame is [0..200] x [100..300].
-      // 1.5x zoom centered at (100, 200) -> tx = -50, ty = -100.
-      // Rendered image occupies screen y in [50..350]. Tap at y=20 is in top black bar.
-      final letterZoom = Matrix4.identity()
-        ..storage[0] = 1.5
-        ..storage[5] = 1.5
-        ..storage[12] = -50.0
-        ..storage[13] = -100.0;
-      expect(
-        ScreenCoordinateMapper.mapContainerToNormalized(
-          localPosition: const Offset(100, 20),
+        // Letterbox: 200x400 container, 1:1 image -> unzoomed frame is [0..200] x [100..300].
+        // 1.5x zoom centered at (100, 200) -> tx = -50, ty = -100.
+        // Rendered image occupies screen y in [50..350]. Tap at y=20 is in top black bar.
+        final letterZoom = Matrix4.identity()
+          ..storage[0] = 1.5
+          ..storage[5] = 1.5
+          ..storage[12] = -50.0
+          ..storage[13] = -100.0;
+        expect(
+          ScreenCoordinateMapper.mapContainerToNormalized(
+            localPosition: const Offset(100, 20),
+            containerSize: const Size(200, 400),
+            imageAspectRatio: 1.0,
+            viewportTransform: letterZoom,
+          ),
+          isNull,
+        );
+        final letterInside = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(100, 350),
           containerSize: const Size(200, 400),
           imageAspectRatio: 1.0,
           viewportTransform: letterZoom,
-        ),
-        isNull,
-      );
-      final letterInside = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(100, 350),
-        containerSize: const Size(200, 400),
-        imageAspectRatio: 1.0,
-        viewportTransform: letterZoom,
-      );
-      expect(letterInside, isNotNull);
-      expect(letterInside!.dx, closeTo(0.5, 0.001));
-      expect(letterInside.dy, closeTo(1.0, 0.001));
-    });
+        );
+        expect(letterInside, isNotNull);
+        expect(letterInside!.dx, closeTo(0.5, 0.001));
+        expect(letterInside.dy, closeTo(1.0, 0.001));
+      },
+    );
 
-    test('mapContainerToNormalized safely returns null for singular matrices', () {
-      final result = ScreenCoordinateMapper.mapContainerToNormalized(
-        localPosition: const Offset(100, 100),
-        containerSize: const Size(400, 200),
-        imageAspectRatio: 2.0,
-        viewportTransform: Matrix4.zero(),
-      );
-      expect(result, isNull);
-    });
+    test(
+      'mapContainerToNormalized safely returns null for singular matrices',
+      () {
+        final result = ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(100, 100),
+          containerSize: const Size(400, 200),
+          imageAspectRatio: 2.0,
+          viewportTransform: Matrix4.zero(),
+        );
+        expect(result, isNull);
+      },
+    );
   });
 
   group('DesktopStreamController Tests', () {
@@ -368,127 +390,165 @@ void main() {
       controller.dispose();
     });
 
-    test('Parses MJPEG stream chunks and updates latestFrame and FPS', () async {
-      final controller = DesktopStreamController();
-      final streamController = StreamController<List<int>>();
+    test(
+      'Parses MJPEG stream chunks and updates latestFrame and FPS',
+      () async {
+        final controller = DesktopStreamController();
+        final streamController = StreamController<List<int>>();
 
-      final mockClient = MockStreamHttpClient(
-        statusCode: 200,
-        responseStream: streamController.stream,
-      );
+        final mockClient = MockStreamHttpClient(
+          statusCode: 200,
+          responseStream: streamController.stream,
+        );
 
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        apiKey: 'test-api-key',
-        clientOverride: mockClient,
-      );
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          apiKey: 'test-api-key',
+          clientOverride: mockClient,
+        );
 
-      expect(controller.isPlaying, isTrue);
+        expect(controller.isPlaying, isTrue);
 
-      // Simula envio de chunks contendo frame JPEG
-      streamController.add([0xFF, 0xD8, 0x00, 0x01]);
-      streamController.add([0x02, 0xFF, 0xD9]);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+        // Simula envio de chunks contendo frame JPEG
+        streamController.add([0xFF, 0xD8, 0x00, 0x01]);
+        streamController.add([0x02, 0xFF, 0xD9]);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
 
-      expect(controller.latestFrame, isNotNull);
-      expect(controller.latestFrame!.length, equals(7));
-      expect(controller.fps, equals(1));
+        expect(controller.latestFrame, isNotNull);
+        expect(controller.latestFrame!.length, equals(7));
+        expect(controller.fps, equals(1));
 
-      await controller.stop();
-      expect(controller.isPlaying, isFalse);
-      await streamController.close();
-      controller.dispose();
-    });
+        await controller.stop();
+        expect(controller.isPlaying, isFalse);
+        await streamController.close();
+        controller.dispose();
+      },
+    );
 
-    test('fragmented markers and a burst retain only the newest preview', () async {
-      final source = StreamController<List<int>>();
-      final controller = DesktopStreamController(initialPreset: StreamQualityPreset.fluid);
-      var updates = 0;
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
-      );
-      controller.addListener(() => updates++);
+    test(
+      'fragmented markers and a burst retain only the newest preview',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController(
+          initialPreset: StreamQualityPreset.fluid,
+        );
+        var updates = 0;
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
+        controller.addListener(() => updates++);
 
-      source.add([0, 0, 0, 0xFF]);
-      source.add([0xD8, 1, 0xFF, 0xD9, 0xFF, 0xD8, 2, 0xFF, 0xD9]);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, [0xFF, 0xD8, 2, 0xFF, 0xD9]);
-      expect(controller.fps, 2);
-      expect(updates, 1);
+        source.add([0, 0, 0, 0xFF]);
+        source.add([0xD8, 1, 0xFF, 0xD9, 0xFF, 0xD8, 2, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, [0xFF, 0xD8, 2, 0xFF, 0xD9]);
+        expect(controller.fps, 2);
+        expect(updates, 1);
 
-      await controller.stop();
-      expect(controller.latestFrame, isNull);
-      expect(source.hasListener, isFalse);
-      await source.close();
-      controller.dispose();
-    });
+        await controller.stop();
+        expect(controller.latestFrame, isNull);
+        expect(source.hasListener, isFalse);
+        await source.close();
+        controller.dispose();
+      },
+    );
 
-    test('switching preset closes previous stream without orphan connection and passes maxShortSide for fluid', () async {
-      final firstSource = StreamController<List<int>>();
-      final secondSource = StreamController<List<int>>();
-      final firstClient = MockStreamHttpClient(statusCode: 200, responseStream: firstSource.stream);
-      final secondClient = MockStreamHttpClient(statusCode: 200, responseStream: secondSource.stream);
+    test(
+      'switching preset closes previous stream without orphan connection and passes maxShortSide for fluid',
+      () async {
+        final firstSource = StreamController<List<int>>();
+        final secondSource = StreamController<List<int>>();
+        final firstClient = MockStreamHttpClient(
+          statusCode: 200,
+          responseStream: firstSource.stream,
+        );
+        final secondClient = MockStreamHttpClient(
+          statusCode: 200,
+          responseStream: secondSource.stream,
+        );
 
-      final controller = DesktopStreamController(initialPreset: StreamQualityPreset.medium);
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: firstClient,
-      );
-      expect(firstSource.hasListener, isTrue);
-      expect(firstClient.requestedUris.single.queryParameters['fps'], '10');
-      expect(firstClient.requestedUris.single.queryParameters.containsKey('maxShortSide'), isFalse);
+        final controller = DesktopStreamController(
+          initialPreset: StreamQualityPreset.medium,
+        );
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: firstClient,
+        );
+        expect(firstSource.hasListener, isTrue);
+        expect(firstClient.requestedUris.single.queryParameters['fps'], '10');
+        expect(
+          firstClient.requestedUris.single.queryParameters.containsKey(
+            'maxShortSide',
+          ),
+          isFalse,
+        );
 
-      controller.setPreset(StreamQualityPreset.fluid);
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: secondClient,
-      );
+        controller.setPreset(StreamQualityPreset.fluid);
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: secondClient,
+        );
 
-      expect(firstSource.hasListener, isFalse);
-      expect(firstClient.closed, isTrue);
-      expect(secondSource.hasListener, isTrue);
-      expect(secondClient.requestedUris.single.queryParameters['fps'], '20');
-      expect(secondClient.requestedUris.single.queryParameters['maxShortSide'], '720');
+        expect(firstSource.hasListener, isFalse);
+        expect(firstClient.closed, isTrue);
+        expect(secondSource.hasListener, isTrue);
+        expect(secondClient.requestedUris.single.queryParameters['fps'], '20');
+        expect(
+          secondClient.requestedUris.single.queryParameters['maxShortSide'],
+          '720',
+        );
 
-      await controller.stop();
-      expect(secondSource.hasListener, isFalse);
-      expect(secondClient.closed, isTrue);
-      await firstSource.close();
-      await secondSource.close();
-      controller.dispose();
-    });
+        await controller.stop();
+        expect(secondSource.hasListener, isFalse);
+        expect(secondClient.closed, isTrue);
+        await firstSource.close();
+        await secondSource.close();
+        controller.dispose();
+      },
+    );
 
-    test('decodePreview decodes latest JPEG and counts distinct rendered frames separately', () async {
-      final source = StreamController<List<int>>();
-      final controller = DesktopStreamController(
-        initialPreset: StreamQualityPreset.fluid,
-        decodePreview: true,
-      );
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
-      );
+    test(
+      'decodePreview decodes latest JPEG and counts distinct rendered frames separately',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController(
+          initialPreset: StreamQualityPreset.fluid,
+          decodePreview: true,
+        );
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
 
-      source.add(dummyJpeg);
-      for (var i = 0; i < 20 && controller.previewImage == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+        source.add(dummyJpeg);
+        for (var i = 0; i < 20 && controller.previewImage == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
 
-      final firstImage = controller.previewImage;
-      expect(firstImage, isNotNull);
-      expect(controller.fps, 1);
-      expect(controller.renderedFps, 0);
+        final firstImage = controller.previewImage;
+        expect(firstImage, isNotNull);
+        expect(controller.fps, 1);
+        expect(controller.renderedFps, 0);
 
-      controller.markRendered(firstImage!);
-      controller.markRendered(firstImage); // Mesmo ui.Image não deve contar duas vezes
-      expect(controller.renderedFps, 1);
+        controller.markRendered(firstImage!);
+        controller.markRendered(
+          firstImage,
+        ); // Mesmo ui.Image não deve contar duas vezes
+        expect(controller.renderedFps, 1);
 
-      await controller.stop();
-      expect(controller.renderedFps, 0);
-      await source.close();
-      controller.dispose();
-    });
+        await controller.stop();
+        expect(controller.renderedFps, 0);
+        await source.close();
+        controller.dispose();
+      },
+    );
 
     test('Handles 409 conflict when another client is streaming', () async {
       final controller = DesktopStreamController();
@@ -507,191 +567,254 @@ void main() {
       controller.dispose();
     });
 
-    test('Formats stream onError and send exceptions via friendlyPcError', () async {
-      final controller = DesktopStreamController();
-      final streamController = StreamController<List<int>>();
-      final mockClient = MockStreamHttpClient(
-        responseStream: streamController.stream,
-      );
+    test(
+      'Formats stream onError and send exceptions via friendlyPcError',
+      () async {
+        final controller = DesktopStreamController();
+        final streamController = StreamController<List<int>>();
+        final mockClient = MockStreamHttpClient(
+          responseStream: streamController.stream,
+        );
 
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: mockClient,
-      );
-      streamController.addError(const SocketException('Connection reset by peer'));
-      await Future<void>.delayed(Duration.zero);
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: mockClient,
+        );
+        streamController.addError(
+          const SocketException('Connection reset by peer'),
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(controller.isPlaying, isFalse);
-      expect(controller.errorMessage, contains('O PC não respondeu'));
-      expect(controller.errorMessage, isNot(contains('SocketException')));
+        expect(controller.isPlaying, isFalse);
+        expect(controller.errorMessage, contains('O PC não respondeu'));
+        expect(controller.errorMessage, isNot(contains('SocketException')));
 
-      final failingClient = _ThrowingStreamHttpClient(
-        http.ClientException('Failed host lookup'),
-      );
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: failingClient,
-      );
+        final failingClient = _ThrowingStreamHttpClient(
+          http.ClientException('Failed host lookup'),
+        );
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: failingClient,
+        );
 
-      expect(controller.isPlaying, isFalse);
-      expect(controller.errorMessage, contains('O PC não respondeu'));
-      expect(controller.errorMessage, isNot(contains('ClientException')));
+        expect(controller.isPlaying, isFalse);
+        expect(controller.errorMessage, contains('O PC não respondeu'));
+        expect(controller.errorMessage, isNot(contains('ClientException')));
 
-      await streamController.close();
-      controller.dispose();
-    });
+        await streamController.close();
+        controller.dispose();
+      },
+    );
 
-    test('extracts frames when SOI and EOI markers are split across chunk boundaries', () async {
-      final source = StreamController<List<int>>();
-      final controller = DesktopStreamController();
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
-      );
+    test(
+      'extracts frames when SOI and EOI markers are split across chunk boundaries',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController();
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
 
-      // Split SOI: trailing 0xFF followed by 0xD8, and split EOI: trailing 0xFF followed by 0xD9
-      source.add([0x10, 0x20, 0xFF]);
-      source.add([0xD8, 0xAA, 0xBB, 0xFF]);
-      source.add([0xD9]);
-      await Future<void>.delayed(Duration.zero);
+        // Split SOI: trailing 0xFF followed by 0xD8, and split EOI: trailing 0xFF followed by 0xD9
+        source.add([0x10, 0x20, 0xFF]);
+        source.add([0xD8, 0xAA, 0xBB, 0xFF]);
+        source.add([0xD9]);
+        await Future<void>.delayed(Duration.zero);
 
-      expect(controller.latestFrame, equals([0xFF, 0xD8, 0xAA, 0xBB, 0xFF, 0xD9]));
-      expect(controller.fps, equals(1));
+        expect(
+          controller.latestFrame,
+          equals([0xFF, 0xD8, 0xAA, 0xBB, 0xFF, 0xD9]),
+        );
+        expect(controller.fps, equals(1));
 
-      // Minimal 4-byte frame split right between SOI and EOI, then split inside EOI
-      source.add([0xFF, 0xD8]);
-      source.add([0xFF]);
-      source.add([0xD9]);
-      await Future<void>.delayed(Duration.zero);
+        // Minimal 4-byte frame split right between SOI and EOI, then split inside EOI
+        source.add([0xFF, 0xD8]);
+        source.add([0xFF]);
+        source.add([0xD9]);
+        await Future<void>.delayed(Duration.zero);
 
-      expect(controller.latestFrame, equals([0xFF, 0xD8, 0xFF, 0xD9]));
-      expect(controller.fps, equals(2));
+        expect(controller.latestFrame, equals([0xFF, 0xD8, 0xFF, 0xD9]));
+        expect(controller.fps, equals(2));
 
-      await controller.stop();
-      await source.close();
-      controller.dispose();
-    });
+        await controller.stop();
+        await source.close();
+        controller.dispose();
+      },
+    );
 
-    test('discards orphan bytes before, between, and after valid frames', () async {
-      final source = StreamController<List<int>>();
-      final controller = DesktopStreamController();
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
-      );
+    test(
+      'discards orphan bytes before, between, and after valid frames',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController();
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
 
-      // Pure orphan chunks without SOI
-      source.add([0x01, 0x02, 0x03, 0x04]);
-      source.add([0xFF, 0x00, 0x05]);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, isNull);
-      expect(controller.fps, equals(0));
+        // Pure orphan chunks without SOI
+        source.add([0x01, 0x02, 0x03, 0x04]);
+        source.add([0xFF, 0x00, 0x05]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, isNull);
+        expect(controller.fps, equals(0));
 
-      // Valid frame surrounded by orphan bytes, ending with trailing 0xFF that starts next frame
-      source.add([0x09, 0x08, 0xFF, 0xD8, 0x11, 0xFF, 0xD9, 0x00, 0x07, 0xFF]);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x11, 0xFF, 0xD9]));
-      expect(controller.fps, equals(1));
+        // Valid frame surrounded by orphan bytes, ending with trailing 0xFF that starts next frame
+        source.add([
+          0x09,
+          0x08,
+          0xFF,
+          0xD8,
+          0x11,
+          0xFF,
+          0xD9,
+          0x00,
+          0x07,
+          0xFF,
+        ]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, equals([0xFF, 0xD8, 0x11, 0xFF, 0xD9]));
+        expect(controller.fps, equals(1));
 
-      source.add([0xD8, 0x22, 0xFF, 0xD9, 0x99, 0x88]);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x22, 0xFF, 0xD9]));
-      expect(controller.fps, equals(2));
+        source.add([0xD8, 0x22, 0xFF, 0xD9, 0x99, 0x88]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, equals([0xFF, 0xD8, 0x22, 0xFF, 0xD9]));
+        expect(controller.fps, equals(2));
 
-      await controller.stop();
-      await source.close();
-      controller.dispose();
-    });
+        await controller.stop();
+        await source.close();
+        controller.dispose();
+      },
+    );
 
-    test('discards oversized incomplete and complete frames above 16 MiB and recovers', () async {
-      final source = StreamController<List<int>>();
-      final controller = DesktopStreamController();
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
-      );
+    test(
+      'discards oversized incomplete and complete frames above 16 MiB and recovers',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController();
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
 
-      // 1) Incomplete frame exceeding 16 MiB without EOI is discarded
-      final fillChunk = Uint8List(1024 * 1024)..fillRange(0, 1024 * 1024, 0x42);
-      source.add([0xFF, 0xD8]);
-      for (var i = 0; i < 16; i++) {
-        source.add(fillChunk);
-      }
-      source.add([0x42]); // pushes incomplete frame to 16 MiB + 3 bytes
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, isNull);
-      expect(controller.fps, equals(0));
+        // 1) Incomplete frame exceeding 16 MiB without EOI is discarded
+        final fillChunk = Uint8List(1024 * 1024)
+          ..fillRange(0, 1024 * 1024, 0x42);
+        source.add([0xFF, 0xD8]);
+        for (var i = 0; i < 16; i++) {
+          source.add(fillChunk);
+        }
+        source.add([0x42]); // pushes incomplete frame to 16 MiB + 3 bytes
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, isNull);
+        expect(controller.fps, equals(0));
 
-      // Stream recovers cleanly on the next valid frame
-      source.add([0xFF, 0xD8, 0x33, 0xFF, 0xD9]);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x33, 0xFF, 0xD9]));
-      expect(controller.fps, equals(1));
+        // Stream recovers cleanly on the next valid frame
+        source.add([0xFF, 0xD8, 0x33, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, equals([0xFF, 0xD8, 0x33, 0xFF, 0xD9]));
+        expect(controller.fps, equals(1));
 
-      // 2) Complete frame exceeding 16 MiB with EOI + trailing valid frame in same chunk
-      source.add([0xFF, 0xD8]);
-      for (var i = 0; i < 16; i++) {
-        source.add(fillChunk);
-      }
-      source.add([0x42, 0xFF, 0xD9, 0xFF, 0xD8, 0x44, 0xFF, 0xD9]);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x44, 0xFF, 0xD9]));
-      expect(controller.fps, equals(2));
+        // 2) Complete frame exceeding 16 MiB with EOI + trailing valid frame in same chunk
+        source.add([0xFF, 0xD8]);
+        for (var i = 0; i < 16; i++) {
+          source.add(fillChunk);
+        }
+        source.add([0x42, 0xFF, 0xD9, 0xFF, 0xD8, 0x44, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, equals([0xFF, 0xD8, 0x44, 0xFF, 0xD9]));
+        expect(controller.fps, equals(2));
 
-      await controller.stop();
-      await source.close();
-      controller.dispose();
-    });
+        await controller.stop();
+        await source.close();
+        controller.dispose();
+      },
+    );
 
-    test('multi-frame burst notifies once per chunk and parser resets across start calls', () async {
-      final firstSource = StreamController<List<int>>();
-      final secondSource = StreamController<List<int>>();
-      final controller = DesktopStreamController();
-      var notifications = 0;
+    test(
+      'multi-frame burst notifies once per chunk and parser resets across start calls',
+      () async {
+        final firstSource = StreamController<List<int>>();
+        final secondSource = StreamController<List<int>>();
+        final controller = DesktopStreamController();
+        var notifications = 0;
 
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: firstSource.stream),
-      );
-      controller.addListener(() => notifications++);
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: firstSource.stream,
+          ),
+        );
+        controller.addListener(() => notifications++);
 
-      // 3 complete frames in a single chunk + start of an incomplete 4th frame
-      firstSource.add([
-        0xFF, 0xD8, 0x01, 0xFF, 0xD9,
-        0xFF, 0xD8, 0x02, 0xFF, 0xD9,
-        0xFF, 0xD8, 0x03, 0xFF, 0xD9,
-        0xFF, 0xD8, 0x04,
-      ]);
-      await Future<void>.delayed(Duration.zero);
+        // 3 complete frames in a single chunk + start of an incomplete 4th frame
+        firstSource.add([
+          0xFF,
+          0xD8,
+          0x01,
+          0xFF,
+          0xD9,
+          0xFF,
+          0xD8,
+          0x02,
+          0xFF,
+          0xD9,
+          0xFF,
+          0xD8,
+          0x03,
+          0xFF,
+          0xD9,
+          0xFF,
+          0xD8,
+          0x04,
+        ]);
+        await Future<void>.delayed(Duration.zero);
 
-      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x03, 0xFF, 0xD9]));
-      expect(controller.fps, equals(3));
-      expect(notifications, equals(1));
+        expect(controller.latestFrame, equals([0xFF, 0xD8, 0x03, 0xFF, 0xD9]));
+        expect(controller.fps, equals(3));
+        expect(notifications, equals(1));
 
-      // Restart stream: incomplete 4th frame from previous stream must not complete with new stream's EOI
-      await controller.start(
-        baseUrl: 'http://127.0.0.1:5000',
-        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: secondSource.stream),
-      );
-      secondSource.add([0x05, 0xFF, 0xD9]);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, isNull);
-      expect(controller.fps, equals(0));
+        // Restart stream: incomplete 4th frame from previous stream must not complete with new stream's EOI
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: secondSource.stream,
+          ),
+        );
+        secondSource.add([0x05, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, isNull);
+        expect(controller.fps, equals(0));
 
-      secondSource.add([0xFF, 0xD8, 0x06, 0xFF, 0xD9]);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x06, 0xFF, 0xD9]));
-      expect(controller.fps, equals(1));
+        secondSource.add([0xFF, 0xD8, 0x06, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.latestFrame, equals([0xFF, 0xD8, 0x06, 0xFF, 0xD9]));
+        expect(controller.fps, equals(1));
 
-      await controller.stop();
-      await firstSource.close();
-      await secondSource.close();
-      controller.dispose();
-    });
+        await controller.stop();
+        await firstSource.close();
+        await secondSource.close();
+        controller.dispose();
+      },
+    );
   });
 
   group('DesktopLiveStreamViewer Widget Tests', () {
-    testWidgets('Renders live stream card with play button and quality menu', (tester) async {
+    testWidgets('Renders live stream card with play button and quality menu', (
+      tester,
+    ) async {
       final controller = DesktopStreamController();
 
       await tester.pumpWidget(
@@ -715,7 +838,9 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('Shows FPS badge and pause button when playing', (tester) async {
+    testWidgets('Shows FPS badge and pause button when playing', (
+      tester,
+    ) async {
       final controller = DesktopStreamController();
 
       await tester.pumpWidget(
@@ -745,37 +870,40 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('Tapping on fullscreen button navigates to DesktopFullScreenViewerPage', (tester) async {
-      final controller = DesktopStreamController();
-      final mockClient = MockRemoteInputClient();
+    testWidgets(
+      'Tapping on fullscreen button navigates to DesktopFullScreenViewerPage',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
 
-      controller.setStreamStateForTesting(
-        isPlaying: true,
-        frame: dummyJpeg,
-        fps: 10,
-      );
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: DesktopLiveStreamViewer(
-              controller: controller,
-              baseUrl: 'http://192.168.1.100:5000',
-              client: mockClient,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+                client: mockClient,
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.byIcon(Icons.fullscreen));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.fullscreen));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
-      expect(find.byIcon(Icons.touch_app), findsWidgets);
+        expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
+        expect(find.byIcon(Icons.touch_app), findsWidgets);
 
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    });
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
 
     testWidgets(
       'Preview surface is non-focusable when paused, and when playing shows >= 3.0:1 focus ring and opens fullscreen on Enter and Space',
@@ -834,10 +962,12 @@ void main() {
         // Focus via Tab traversal until the preview surface has focus.
         final previewFocus = Focus.of(
           tester.element(
-            find.descendant(
-              of: surfaceFinder,
-              matching: find.byType(GestureDetector),
-            ).first,
+            find
+                .descendant(
+                  of: surfaceFinder,
+                  matching: find.byType(GestureDetector),
+                )
+                .first,
           ),
         );
         for (var i = 0; i < 10 && !previewFocus.hasFocus; i++) {
@@ -879,59 +1009,62 @@ void main() {
       },
     );
 
-    testWidgets(
-      'Preview surface opens fullscreen on Space when focused',
-      (tester) async {
-        final controller = DesktopStreamController();
-        final mockClient = MockRemoteInputClient();
-        controller.setStreamStateForTesting(
-          isPlaying: true,
-          frame: dummyJpeg,
-          fps: 10,
-        );
+    testWidgets('Preview surface opens fullscreen on Space when focused', (
+      tester,
+    ) async {
+      final controller = DesktopStreamController();
+      final mockClient = MockRemoteInputClient();
+      controller.setStreamStateForTesting(
+        isPlaying: true,
+        frame: dummyJpeg,
+        fps: 10,
+      );
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-            home: Scaffold(
-              body: DesktopLiveStreamViewer(
-                controller: controller,
-                baseUrl: 'http://192.168.1.100:5000',
-                client: mockClient,
-              ),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+          home: Scaffold(
+            body: DesktopLiveStreamViewer(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
             ),
           ),
-        );
+        ),
+      );
 
-        final surfaceFinder = find.byKey(
-          const ValueKey('desktop_live_stream_preview_surface'),
-        );
-        final previewFocus = Focus.of(
-          tester.element(
-            find.descendant(
-              of: surfaceFinder,
-              matching: find.byType(GestureDetector),
-            ).first,
-          ),
-        );
-        for (var i = 0; i < 10 && !previewFocus.hasFocus; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-        }
-        expect(previewFocus.hasFocus, isTrue);
+      final surfaceFinder = find.byKey(
+        const ValueKey('desktop_live_stream_preview_surface'),
+      );
+      final previewFocus = Focus.of(
+        tester.element(
+          find
+              .descendant(
+                of: surfaceFinder,
+                matching: find.byType(GestureDetector),
+              )
+              .first,
+        ),
+      );
+      for (var i = 0; i < 10 && !previewFocus.hasFocus; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(previewFocus.hasFocus, isTrue);
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.space);
-        await tester.pumpAndSettle();
-        expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
 
-        await tester.pumpWidget(const SizedBox());
-        controller.dispose();
-      },
-    );
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    });
   });
 
   group('DesktopFullScreenViewerPage Tap-to-Click Tests', () {
-    testWidgets('Tapping on preview sends click with normalized coordinates', (tester) async {
+    testWidgets('Tapping on preview sends click with normalized coordinates', (
+      tester,
+    ) async {
       final controller = DesktopStreamController();
       final mockClient = MockRemoteInputClient();
 
@@ -956,7 +1089,9 @@ void main() {
       expect(mockClient.calls, contains('startRemoteInputSession'));
 
       // Toca no centro da tela
-      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+      final detector = find.byKey(
+        const ValueKey('desktop_preview_gesture_detector'),
+      );
       expect(detector, findsOneWidget);
       final center = tester.getCenter(detector);
       await tester.tapAt(center);
@@ -973,7 +1108,9 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('Long press sends right click with normalized coordinates', (tester) async {
+    testWidgets('Long press sends right click with normalized coordinates', (
+      tester,
+    ) async {
       final controller = DesktopStreamController();
       final mockClient = MockRemoteInputClient();
 
@@ -996,7 +1133,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+      final detector = find.byKey(
+        const ValueKey('desktop_preview_gesture_detector'),
+      );
       expect(detector, findsOneWidget);
       final center = tester.getCenter(detector);
       await tester.longPressAt(center);
@@ -1010,129 +1149,152 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('Toggling mode switches between touch-to-click and zoom/pan without swapping viewer', (tester) async {
-      final controller = DesktopStreamController();
-      final mockClient = MockRemoteInputClient();
+    testWidgets(
+      'Toggling mode switches between touch-to-click and zoom/pan without swapping viewer',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
 
-      controller.setStreamStateForTesting(
-        isPlaying: true,
-        frame: dummyJpeg,
-        fps: 10,
-        aspectRatio: 1.0,
-      );
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 1.0,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: DesktopFullScreenViewerPage(
-            controller: controller,
-            baseUrl: 'http://192.168.1.100:5000',
-            client: mockClient,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpAndSettle();
-      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
-      expect(detector, findsOneWidget);
-      expect(find.byType(InteractiveViewer), findsNothing);
+        await tester.pumpAndSettle();
+        final detector = find.byKey(
+          const ValueKey('desktop_preview_gesture_detector'),
+        );
+        expect(detector, findsOneWidget);
+        expect(find.byType(InteractiveViewer), findsNothing);
 
-      // Alterna para modo Zoom/Navegação mantendo o mesmo viewer unificado
-      await tester.tap(find.byKey(const ValueKey('desktop_mode_toggle_button')));
-      await tester.pumpAndSettle();
+        // Alterna para modo Zoom/Navegação mantendo o mesmo viewer unificado
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_mode_toggle_button')),
+        );
+        await tester.pumpAndSettle();
 
-      expect(detector, findsOneWidget);
-      expect(find.byType(InteractiveViewer), findsNothing);
-      expect(find.byIcon(Icons.pan_tool_outlined), findsOneWidget);
+        expect(detector, findsOneWidget);
+        expect(find.byType(InteractiveViewer), findsNothing);
+        expect(find.byIcon(Icons.pan_tool_outlined), findsOneWidget);
 
-      // Toques no modo Zoom/Navegação não disparam cliques remotos
-      await tester.tapAt(tester.getCenter(detector));
-      await tester.pump();
-      expect(mockClient.clickCalls, isEmpty);
+        // Toques no modo Zoom/Navegação não disparam cliques remotos
+        await tester.tapAt(tester.getCenter(detector));
+        await tester.pump();
+        expect(mockClient.clickCalls, isEmpty);
 
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    });
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
 
-    testWidgets('Pinch zoom in Direct Touch maps inverted tap coordinates and resets via 100% chip', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(400, 400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+    testWidgets(
+      'Pinch zoom in Direct Touch maps inverted tap coordinates and resets via 100% chip',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final controller = DesktopStreamController();
-      final mockClient = MockRemoteInputClient();
-      controller.setStreamStateForTesting(
-        isPlaying: true,
-        frame: dummyJpeg,
-        fps: 10,
-        aspectRatio: 1.0,
-      );
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 1.0,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: DesktopFullScreenViewerPage(
-            controller: controller,
-            baseUrl: 'http://192.168.1.100:5000',
-            client: mockClient,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
-      final rect = tester.getRect(detector);
-      final center = rect.center;
+        final detector = find.byKey(
+          const ValueKey('desktop_preview_gesture_detector'),
+        );
+        final rect = tester.getRect(detector);
+        final center = rect.center;
 
-      // Two-finger pinch out around center (two steps so scale exceeds 1.5x after breaking touch slop).
-      final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 1);
-      final f2 = await tester.startGesture(center + const Offset(30, 0), pointer: 2);
-      await tester.pump();
-      await f1.moveBy(const Offset(-30, 0));
-      await f2.moveBy(const Offset(30, 0));
-      await tester.pump();
-      await f1.moveBy(const Offset(-30, 0));
-      await f2.moveBy(const Offset(30, 0));
-      await tester.pump();
-      await f1.up();
-      await f2.up();
-      await tester.pumpAndSettle();
+        // Two-finger pinch out around center (two steps so scale exceeds 1.5x after breaking touch slop).
+        final f1 = await tester.startGesture(
+          center - const Offset(30, 0),
+          pointer: 1,
+        );
+        final f2 = await tester.startGesture(
+          center + const Offset(30, 0),
+          pointer: 2,
+        );
+        await tester.pump();
+        await f1.moveBy(const Offset(-30, 0));
+        await f2.moveBy(const Offset(30, 0));
+        await tester.pump();
+        await f1.moveBy(const Offset(-30, 0));
+        await f2.moveBy(const Offset(30, 0));
+        await tester.pump();
+        await f1.up();
+        await f2.up();
+        await tester.pumpAndSettle();
 
-      // Pinch must not emit clicks, and zoom reset chip appears.
-      expect(mockClient.clickCalls, isEmpty);
-      final resetChip = find.byKey(const ValueKey('desktop_zoom_reset_chip'));
-      expect(resetChip, findsOneWidget);
+        // Pinch must not emit clicks, and zoom reset chip appears.
+        expect(mockClient.clickCalls, isEmpty);
+        final resetChip = find.byKey(const ValueKey('desktop_zoom_reset_chip'));
+        expect(resetChip, findsOneWidget);
 
-      final transformWidget = tester.widget<Transform>(
-        find.byKey(const ValueKey('desktop_viewport_transform')),
-      );
-      final scale = transformWidget.transform.storage[0];
-      expect(scale, greaterThan(1.5));
+        final transformWidget = tester.widget<Transform>(
+          find.byKey(const ValueKey('desktop_viewport_transform')),
+        );
+        final scale = transformWidget.transform.storage[0];
+        expect(scale, greaterThan(1.5));
 
-      // Tapping at top-left quadrant while zoomed around center maps closer to (0.5, 0.5)
-      // than an unzoomed tap at the same screen offset.
-      final tapPoint = Offset(rect.left + rect.width * 0.25, rect.top + rect.height * 0.25);
-      await tester.tapAt(tapPoint);
-      await tester.pump(const Duration(milliseconds: 400));
+        // Tapping at top-left quadrant while zoomed around center maps closer to (0.5, 0.5)
+        // than an unzoomed tap at the same screen offset.
+        final tapPoint = Offset(
+          rect.left + rect.width * 0.25,
+          rect.top + rect.height * 0.25,
+        );
+        await tester.tapAt(tapPoint);
+        await tester.pump(const Duration(milliseconds: 400));
 
-      expect(mockClient.clickCalls, hasLength(1));
-      expect(mockClient.clickCalls.last['normalizedX'], greaterThan(0.32));
-      expect(mockClient.clickCalls.last['normalizedX'], lessThan(0.45));
-      expect(mockClient.clickCalls.last['normalizedY'], greaterThan(0.32));
-      expect(mockClient.clickCalls.last['normalizedY'], lessThan(0.45));
+        expect(mockClient.clickCalls, hasLength(1));
+        expect(mockClient.clickCalls.last['normalizedX'], greaterThan(0.32));
+        expect(mockClient.clickCalls.last['normalizedX'], lessThan(0.45));
+        expect(mockClient.clickCalls.last['normalizedY'], greaterThan(0.32));
+        expect(mockClient.clickCalls.last['normalizedY'], lessThan(0.45));
 
-      // Tapping 100% chip resets transform to identity and hides the chip.
-      await tester.tap(resetChip);
-      await tester.pumpAndSettle();
-      expect(resetChip, findsNothing);
+        // Tapping 100% chip resets transform to identity and hides the chip.
+        await tester.tap(resetChip);
+        await tester.pumpAndSettle();
+        expect(resetChip, findsNothing);
 
-      final resetTransform = tester.widget<Transform>(
-        find.byKey(const ValueKey('desktop_viewport_transform')),
-      );
-      expect(resetTransform.transform.storage[0], closeTo(1.0, 0.001));
+        final resetTransform = tester.widget<Transform>(
+          find.byKey(const ValueKey('desktop_viewport_transform')),
+        );
+        expect(resetTransform.transform.storage[0], closeTo(1.0, 0.001));
 
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    });
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
 
-    testWidgets('Container resize and aspectRatio change reset zoom to 1.0', (tester) async {
+    testWidgets('Container resize and aspectRatio change reset zoom to 1.0', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(400, 400));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -1160,8 +1322,14 @@ void main() {
         final center = tester.getCenter(
           find.byKey(const ValueKey('desktop_preview_gesture_detector')),
         );
-        final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 10);
-        final f2 = await tester.startGesture(center + const Offset(30, 0), pointer: 11);
+        final f1 = await tester.startGesture(
+          center - const Offset(30, 0),
+          pointer: 10,
+        );
+        final f2 = await tester.startGesture(
+          center + const Offset(30, 0),
+          pointer: 11,
+        );
         await tester.pump();
         await f1.moveBy(const Offset(-30, 0));
         await f2.moveBy(const Offset(30, 0));
@@ -1172,15 +1340,23 @@ void main() {
       }
 
       await pinchZoomIn();
-      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('desktop_zoom_reset_chip')),
+        findsOneWidget,
+      );
 
       // Resize container -> resets zoom to 1.0.
       await tester.binding.setSurfaceSize(const Size(600, 300));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('desktop_zoom_reset_chip')),
+        findsNothing,
+      );
       expect(
         tester
-            .widget<Transform>(find.byKey(const ValueKey('desktop_viewport_transform')))
+            .widget<Transform>(
+              find.byKey(const ValueKey('desktop_viewport_transform')),
+            )
             .transform
             .storage[0],
         closeTo(1.0, 0.001),
@@ -1188,14 +1364,22 @@ void main() {
 
       // Zoom again, then change stream aspectRatio -> resets zoom to 1.0.
       await pinchZoomIn();
-      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('desktop_zoom_reset_chip')),
+        findsOneWidget,
+      );
 
       controller.setStreamStateForTesting(aspectRatio: 16 / 9);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('desktop_zoom_reset_chip')),
+        findsNothing,
+      );
       expect(
         tester
-            .widget<Transform>(find.byKey(const ValueKey('desktop_viewport_transform')))
+            .widget<Transform>(
+              find.byKey(const ValueKey('desktop_viewport_transform')),
+            )
             .transform
             .storage[0],
         closeTo(1.0, 0.001),
@@ -1205,76 +1389,85 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('desktop_mode_toggle_button exposes hasToggledState and updates isToggled', (tester) async {
-      final handle = tester.ensureSemantics();
-      try {
-        final controller = DesktopStreamController();
-        final mockClient = MockRemoteInputClient();
+    testWidgets(
+      'desktop_mode_toggle_button exposes hasToggledState and updates isToggled',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final controller = DesktopStreamController();
+          final mockClient = MockRemoteInputClient();
 
-        controller.setStreamStateForTesting(
-          isPlaying: true,
-          frame: dummyJpeg,
-          fps: 10,
-          aspectRatio: 1.0,
-        );
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            frame: dummyJpeg,
+            fps: 10,
+            aspectRatio: 1.0,
+          );
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: DesktopFullScreenViewerPage(
-              controller: controller,
-              baseUrl: 'http://192.168.1.100:5000',
-              client: mockClient,
+          await tester.pumpWidget(
+            MaterialApp(
+              home: DesktopFullScreenViewerPage(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+                client: mockClient,
+              ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        final modeButton = find.byKey(const ValueKey('desktop_mode_toggle_button'));
-        expect(
-          tester.getSemantics(modeButton),
-          matchesSemantics(
-            hasToggledState: true,
-            isToggled: true,
-            isButton: true,
-            hasEnabledState: true,
-            isEnabled: true,
-            isFocusable: true,
-            hasFocusAction: true,
-            hasTapAction: true,
-            label: tr('Toque-para-clicar ativo'),
-          ),
-        );
+          final modeButton = find.byKey(
+            const ValueKey('desktop_mode_toggle_button'),
+          );
+          expect(
+            tester.getSemantics(modeButton),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: true,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Toque-para-clicar ativo'),
+            ),
+          );
 
-        await tester.tap(modeButton);
-        await tester.pumpAndSettle();
+          await tester.tap(modeButton);
+          await tester.pumpAndSettle();
 
-        expect(
-          tester.getSemantics(modeButton),
-          matchesSemantics(
-            hasToggledState: true,
-            isToggled: false,
-            isButton: true,
-            hasEnabledState: true,
-            isEnabled: true,
-            isFocusable: true,
-            hasFocusAction: true,
-            hasTapAction: true,
-            label: tr('Zoom/Navegação ativo'),
-          ),
-        );
+          expect(
+            tester.getSemantics(modeButton),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: false,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Zoom/Navegação ativo'),
+            ),
+          );
 
-        await tester.pumpWidget(const SizedBox());
-        controller.dispose();
-      } finally {
-        handle.dispose();
-      }
-    });
+          await tester.pumpWidget(const SizedBox());
+          controller.dispose();
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
 
-    testWidgets('Shows lock message banner when remote input is locked', (tester) async {
+    testWidgets('Shows lock message banner when remote input is locked', (
+      tester,
+    ) async {
       final controller = DesktopStreamController();
       final mockClient = MockRemoteInputClient()
         ..throwOnClick = true
-        ..clickException = const RemoteInputLockedException('Sessão bloqueada ou UAC.');
+        ..clickException = const RemoteInputLockedException(
+          'Sessão bloqueada ou UAC.',
+        );
 
       controller.setStreamStateForTesting(
         isPlaying: true,
@@ -1295,7 +1488,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+      final detector = find.byKey(
+        const ValueKey('desktop_preview_gesture_detector'),
+      );
       expect(detector, findsOneWidget);
       final center = tester.getCenter(detector);
       await tester.tapAt(center);
@@ -1308,36 +1503,39 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('Exiting DesktopFullScreenViewerPage stops controller stream and ends session', (tester) async {
-      final controller = DesktopStreamController();
-      final mockClient = MockRemoteInputClient();
+    testWidgets(
+      'Exiting DesktopFullScreenViewerPage stops controller stream and ends session',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
 
-      controller.setStreamStateForTesting(
-        isPlaying: true,
-        frame: dummyJpeg,
-        fps: 10,
-      );
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: DesktopFullScreenViewerPage(
-            controller: controller,
-            baseUrl: 'http://192.168.1.100:5000',
-            client: mockClient,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpAndSettle();
-      expect(controller.isPlaying, isTrue);
+        await tester.pumpAndSettle();
+        expect(controller.isPlaying, isTrue);
 
-      // Destrói o widget da página (simulando pop/saída da tela)
-      await tester.pumpWidget(const SizedBox());
+        // Destrói o widget da página (simulando pop/saída da tela)
+        await tester.pumpWidget(const SizedBox());
 
-      expect(controller.isPlaying, isFalse);
-      expect(mockClient.calls, contains('endRemoteInputSession'));
-      controller.dispose();
-    });
+        expect(controller.isPlaying, isFalse);
+        expect(mockClient.calls, contains('endRemoteInputSession'));
+        controller.dispose();
+      },
+    );
   });
 
   group('DesktopFullScreenViewerPage Inline Keyboard Panel Tests', () {
@@ -1668,7 +1866,9 @@ void main() {
         final controller = DesktopStreamController();
         final mockClient = MockRemoteInputClient()
           ..throwOnStart = true
-          ..startException = const RemoteInputLockedException('Temporarily locked');
+          ..startException = const RemoteInputLockedException(
+            'Temporarily locked',
+          );
         controller.setStreamStateForTesting(
           isPlaying: true,
           frame: dummyJpeg,
@@ -1836,7 +2036,9 @@ void main() {
         await tester.tap(find.byKey(const Key('modifier-Ctrl')));
         await tester.pump();
         expect(
-          tester.widget<FilterChip>(find.byKey(const Key('modifier-Ctrl'))).selected,
+          tester
+              .widget<FilterChip>(find.byKey(const Key('modifier-Ctrl')))
+              .selected,
           isTrue,
         );
 
@@ -1868,7 +2070,9 @@ void main() {
         await tester.tap(keyboardButton);
         await tester.pumpAndSettle();
         expect(
-          tester.widget<FilterChip>(find.byKey(const Key('modifier-Ctrl'))).selected,
+          tester
+              .widget<FilterChip>(find.byKey(const Key('modifier-Ctrl')))
+              .selected,
           isFalse,
         );
 
@@ -2094,7 +2298,10 @@ void main() {
         expect(controller.renderedFps, 1);
 
         final semNode = tester.getSemantics(rawImageFinder);
-        expect(semNode.label, contains(tr('Transmissão ao vivo da tela do PC')));
+        expect(
+          semNode.label,
+          contains(tr('Transmissão ao vivo da tela do PC')),
+        );
 
         await tester.pumpWidget(const SizedBox());
         controller.dispose();
@@ -2138,7 +2345,10 @@ void main() {
         expect(controller.renderedFps, 1);
 
         final semNode = tester.getSemantics(rawImageFinder);
-        expect(semNode.label, contains(tr('Transmissão ao vivo da tela do PC')));
+        expect(
+          semNode.label,
+          contains(tr('Transmissão ao vivo da tela do PC')),
+        );
 
         await tester.pumpWidget(const SizedBox());
         controller.dispose();
@@ -2290,10 +2500,7 @@ void main() {
           final controller = DesktopStreamController();
           addTearDown(controller.dispose);
           controller.setDisplays(twoDisplays);
-          controller.setStreamStateForTesting(
-            isPlaying: true,
-            fps: 30,
-          );
+          controller.setStreamStateForTesting(isPlaying: true, fps: 30);
 
           await tester.pumpWidget(
             MaterialApp(
@@ -2317,13 +2524,16 @@ void main() {
           expect(tester.takeException(), isNull);
 
           final titleRect = tester.getRect(find.text('Tela ao Vivo'));
-          final fullscreenRect =
-              tester.getRect(find.byTooltip('Tela Cheia com Toque'));
+          final fullscreenRect = tester.getRect(
+            find.byTooltip('Tela Cheia com Toque'),
+          );
           final fpsRect = tester.getRect(find.text('30 FPS'));
-          final displaySelectorRect = tester
-              .getRect(find.byKey(const Key('live-stream-display-selector')));
-          final qualityRect =
-              tester.getRect(find.byTooltip('Qualidade do Stream'));
+          final displaySelectorRect = tester.getRect(
+            find.byKey(const Key('live-stream-display-selector')),
+          );
+          final qualityRect = tester.getRect(
+            find.byTooltip('Qualidade do Stream'),
+          );
 
           // Row 1 holds title and fullscreen button on the same horizontal band.
           expect(
@@ -2354,10 +2564,7 @@ void main() {
         final controller = DesktopStreamController();
         addTearDown(controller.dispose);
         controller.setDisplays(twoDisplays);
-        controller.setStreamStateForTesting(
-          isPlaying: true,
-          fps: 30,
-        );
+        controller.setStreamStateForTesting(isPlaying: true, fps: 30);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -2382,10 +2589,12 @@ void main() {
 
         final titleRect = tester.getRect(find.text('Tela ao Vivo'));
         final fpsRect = tester.getRect(find.text('30 FPS'));
-        final qualityRect =
-            tester.getRect(find.byTooltip('Qualidade do Stream'));
-        final fullscreenRect =
-            tester.getRect(find.byTooltip('Tela Cheia com Toque'));
+        final qualityRect = tester.getRect(
+          find.byTooltip('Qualidade do Stream'),
+        );
+        final fullscreenRect = tester.getRect(
+          find.byTooltip('Tela Cheia com Toque'),
+        );
 
         expect((titleRect.center.dy - fpsRect.center.dy).abs(), lessThan(20));
         expect(
@@ -2464,19 +2673,27 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 25));
 
         expect(controller.stats.fps, equals(1));
+        expect(controller.stats.receivedFps, equals(1));
         expect(controller.stats.width, equals(1));
         expect(controller.stats.height, equals(1));
         expect(controller.stats.hasResolution, isTrue);
-        expect(controller.stats.bitrateBps, equals(dummyJpeg.length * 8));
-        expect(controller.stats.avgFrameIntervalMs, isNull);
+        expect(controller.stats.resolutionLabel, equals('1x1'));
+        expect(
+          controller.stats.bitrateKbps,
+          equals((dummyJpeg.length * 8) ~/ 1000),
+        );
+        expect(controller.stats.frameIntervalMs, equals(0));
+        expect(controller.stats.transport, equals('MJPEG'));
 
         source.add(dummyJpeg);
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
         expect(controller.stats.fps, equals(2));
-        expect(controller.stats.bitrateBps, equals(dummyJpeg.length * 2 * 8));
-        expect(controller.stats.avgFrameIntervalMs, isNotNull);
-        expect(controller.stats.avgFrameIntervalMs!, greaterThanOrEqualTo(15));
+        expect(
+          controller.stats.bitrateKbps,
+          equals((dummyJpeg.length * 2 * 8) ~/ 1000),
+        );
+        expect(controller.stats.frameIntervalMs, greaterThanOrEqualTo(15));
         expect(emittedStats, isNotEmpty);
 
         await controller.stop();
@@ -2526,7 +2743,17 @@ void main() {
     testWidgets(
       'Fullscreen audio button toggles PC audio while playing and hides when stopped',
       (tester) async {
-        final controller = DesktopStreamController();
+        const audioChannel = MethodChannel('command/pc_audio_stream');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(audioChannel, (_) async => null);
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(audioChannel, null);
+        });
+
+        final controller = DesktopStreamController(
+          audioSupportedForTesting: true,
+        );
         final mockClient = MockRemoteInputClient();
         controller.setStreamStateForTesting(
           isPlaying: true,
@@ -2547,7 +2774,7 @@ void main() {
         await tester.pump();
 
         final audioButton = find.byKey(
-          const ValueKey('desktop_audio_toggle_button'),
+          const ValueKey('desktop_fullscreen_audio_toggle_button'),
         );
         expect(audioButton, findsOneWidget);
         expect(find.byIcon(Icons.volume_off), findsOneWidget);
@@ -2557,6 +2784,11 @@ void main() {
         await tester.pump();
 
         expect(controller.audioEnabled, isTrue);
+
+        await controller.handleAudioMethodCall(
+          const MethodCall('onAudioConnected'),
+        );
+        await tester.pump();
         expect(find.byIcon(Icons.volume_up), findsOneWidget);
 
         await tester.tap(audioButton);
@@ -2576,15 +2808,12 @@ void main() {
     );
 
     testWidgets(
-      'Tapping FPS badge toggles diagnostics HUD with live metrics and placeholder dashes when unknown',
+      'Tapping FPS badge toggles diagnostics HUD with live metrics and placeholder dash when unknown',
       (tester) async {
         final controller = DesktopStreamController(
           initialPreset: StreamQualityPreset.high,
         );
-        controller.setStreamStateForTesting(
-          isPlaying: true,
-          fps: 0,
-        );
+        controller.setStreamStateForTesting(isPlaying: true, fps: 0);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -2600,43 +2829,34 @@ void main() {
           const ValueKey('desktop_stats_toggle_button'),
         );
         final statsOverlay = find.byKey(
-          const ValueKey('desktop_stats_overlay'),
+          const ValueKey('desktop_stream_diagnostics_hud'),
         );
 
         expect(statsToggle, findsOneWidget);
         expect(statsOverlay, findsNothing);
 
-        // Open diagnostics HUD before any frame arrives -> shows placeholder dashes.
+        // Open diagnostics HUD before any frame arrives -> shows unknown resolution dash.
         await tester.tap(statsToggle);
         await tester.pump();
 
         expect(statsOverlay, findsOneWidget);
-        expect(find.text('Diagnóstico do Stream'), findsOneWidget);
-        expect(find.text('--'), findsNWidgets(3));
-        expect(find.text('Alta (15 FPS)'), findsOneWidget);
-        expect(find.text('Mudo'), findsOneWidget);
+        expect(find.text('MJPEG · —'), findsOneWidget);
+        expect(find.text('FPS: 0 rx / 0 ren'), findsOneWidget);
 
-        // Publish live metrics and toggle audio enabled state.
+        // Publish live metrics.
         controller.setStreamStateForTesting(
           isPlaying: true,
           frame: dummyJpeg,
           fps: 15,
           renderedFps: 14,
-          bitrateBps: 1500000,
-          avgFrameIntervalMs: 66.4,
-        );
-        await tester.pump();
-        await tester.tap(
-          find.byKey(const ValueKey('desktop_audio_toggle_button')),
+          bitrateKbps: 1500,
+          frameIntervalMs: 66,
         );
         await tester.pump();
 
-        expect(find.text('15 FPS'), findsWidgets);
-        expect(find.text('14 FPS'), findsOneWidget);
-        expect(find.text('1×1'), findsOneWidget);
-        expect(find.text('1.5 Mbps'), findsOneWidget);
-        expect(find.text('66 ms'), findsOneWidget);
-        expect(find.text('Ativo'), findsOneWidget);
+        expect(find.text('MJPEG · 1x1'), findsOneWidget);
+        expect(find.text('FPS: 15 rx / 14 ren'), findsOneWidget);
+        expect(find.textContaining('1.5 Mbps · 66 ms'), findsOneWidget);
 
         // Close diagnostics HUD by tapping FPS pill again.
         await tester.tap(statsToggle);
@@ -2658,8 +2878,8 @@ void main() {
           isPlaying: true,
           frame: dummyJpeg,
           fps: 12,
-          bitrateBps: 640000,
-          avgFrameIntervalMs: 83.0,
+          bitrateKbps: 640,
+          frameIntervalMs: 83,
         );
 
         await tester.pumpWidget(
@@ -2673,17 +2893,16 @@ void main() {
         );
         await tester.pump();
 
-        // Open diagnostics HUD.
+        // Open diagnostics HUD via FPS badge.
         await tester.tap(
           find.byKey(const ValueKey('desktop_stats_toggle_button')),
         );
         await tester.pump();
 
         final overlayFinder = find.byKey(
-          const ValueKey('desktop_stats_overlay'),
+          const ValueKey('desktop_stream_diagnostics_hud'),
         );
         expect(overlayFinder, findsOneWidget);
-        expect(tester.widget<IgnorePointer>(overlayFinder).ignoring, isTrue);
 
         // Tapping directly over the HUD passes through to the video canvas.
         final overlayRect = tester.getRect(overlayFinder);

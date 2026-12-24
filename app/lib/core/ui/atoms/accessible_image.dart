@@ -26,14 +26,14 @@ class AccessibleImage extends StatelessWidget {
     this.fit,
     this.gaplessPlayback = false,
     this.errorBuilder,
-  })  : _assetName = name,
-        _bytes = null,
-        assert(
-          decorative
-              ? semanticLabel == null
-              : (semanticLabel != null && semanticLabel != ''),
-          'AccessibleImage requires either a non-empty semanticLabel or decorative: true (never both).',
-        );
+  }) : _assetName = name,
+       _bytes = null,
+       assert(
+         decorative
+             ? semanticLabel == null
+             : (semanticLabel != null && semanticLabel != ''),
+         'AccessibleImage requires either a non-empty semanticLabel or decorative: true (never both).',
+       );
 
   const AccessibleImage.memory(
     Uint8List bytes, {
@@ -45,14 +45,14 @@ class AccessibleImage extends StatelessWidget {
     this.fit,
     this.gaplessPlayback = false,
     this.errorBuilder,
-  })  : _assetName = null,
-        _bytes = bytes,
-        assert(
-          decorative
-              ? semanticLabel == null
-              : (semanticLabel != null && semanticLabel != ''),
-          'AccessibleImage requires either a non-empty semanticLabel or decorative: true (never both).',
-        );
+  }) : _assetName = null,
+       _bytes = bytes,
+       assert(
+         decorative
+             ? semanticLabel == null
+             : (semanticLabel != null && semanticLabel != ''),
+         'AccessibleImage requires either a non-empty semanticLabel or decorative: true (never both).',
+       );
 
   @override
   Widget build(BuildContext context) {

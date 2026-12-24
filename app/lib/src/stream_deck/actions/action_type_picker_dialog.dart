@@ -22,12 +22,12 @@ class ActionTypeOption {
   });
 
   factory ActionTypeOption.fromSchema(ActionSchema schema) => ActionTypeOption(
-        type: schema.type,
-        title: schema.title,
-        iconData: schema.iconData,
-        category: schema.category,
-        description: schema.description,
-      );
+    type: schema.type,
+    title: schema.title,
+    iconData: schema.iconData,
+    category: schema.category,
+    description: schema.description,
+  );
 }
 
 /// Pure search and grouping logic for [ActionTypePickerDialog].
@@ -38,8 +38,9 @@ class ActionTypePickerLogic {
         PickerListLogic.normalize(schema.category).contains(normalizedQuery) ||
         PickerListLogic.normalize(schema.type).contains(normalizedQuery) ||
         (schema.description != null &&
-            PickerListLogic.normalize(schema.description!)
-                .contains(normalizedQuery));
+            PickerListLogic.normalize(
+              schema.description!,
+            ).contains(normalizedQuery));
   }
 
   static bool matchesNone(String noneLabel, String normalizedQuery) {
@@ -60,9 +61,7 @@ class ActionTypePickerLogic {
     final grouped = <String, List<ActionTypeOption>>{};
 
     if (matchesNone(noneLabel, q)) {
-      grouped[''] = [
-        ActionTypeOption(type: 'none', title: noneLabel),
-      ];
+      grouped[''] = [ActionTypeOption(type: 'none', title: noneLabel)];
     }
 
     for (final schema in schemas) {
@@ -84,19 +83,23 @@ class ActionTypePickerDialog extends StatelessWidget {
   final List<ActionSchema> schemas;
   final String currentType;
   final String? title;
+  final bool? scriptsEnabled;
 
   static const searchFieldKey = Key('action_type_picker_search');
+  static const scriptDisabledBadgeKey = Key('script_disabled_picker_badge');
 
   const ActionTypePickerDialog({
     super.key,
     required this.schemas,
     required this.currentType,
     this.title,
+    this.scriptsEnabled,
   });
 
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final colors = CommandColors.of(context);
 
     return SearchableGroupedPickerDialog<ActionTypeOption>(
       title: title ?? tr('Escolher ação'),
@@ -114,36 +117,48 @@ class ActionTypePickerDialog extends StatelessWidget {
       onSelect: (option) {
         Navigator.of(context).pop(option.type);
       },
-      itemBuilder: (
-        itemContext,
-        option, {
-        required isCursorSelected,
-        required itemKey,
-        required onSelect,
-      }) {
-        final isCurrent = option.type == currentType;
-        return Semantics(
-          checked: isCurrent,
-          child: ListTile(
-            key: itemKey,
-            dense: true,
-            selected: isCursorSelected,
-            leading: Icon(
-              option.iconData ?? Icons.block,
-              size: 20,
-              color: option.iconData == null ? muted : null,
-            ),
-            title: Text(
-              option.title,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: isCurrent
-                ? const ExcludeSemantics(child: Icon(Icons.check, size: 18))
-                : null,
-            onTap: onSelect,
-          ),
-        );
-      },
+      itemBuilder:
+          (
+            itemContext,
+            option, {
+            required isCursorSelected,
+            required itemKey,
+            required onSelect,
+          }) {
+            final isCurrent = option.type == currentType;
+            final isDisabledScript =
+                option.type.toLowerCase() == 'script' &&
+                scriptsEnabled == false;
+            return Semantics(
+              checked: isCurrent,
+              child: ListTile(
+                key: itemKey,
+                dense: true,
+                selected: isCursorSelected,
+                leading: Icon(
+                  option.iconData ?? Icons.block,
+                  size: 20,
+                  color: option.iconData == null ? muted : null,
+                ),
+                title: Text(option.title, overflow: TextOverflow.ellipsis),
+                subtitle: isDisabledScript
+                    ? Text(
+                        tr('Desativado no PC'),
+                        key: ActionTypePickerDialog.scriptDisabledBadgeKey,
+                        style: TextStyle(
+                          color: colors.warning,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
+                    : null,
+                trailing: isCurrent
+                    ? const ExcludeSemantics(child: Icon(Icons.check, size: 18))
+                    : null,
+                onTap: onSelect,
+              ),
+            );
+          },
     );
   }
 }

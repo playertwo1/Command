@@ -53,10 +53,9 @@ class HealthReportGenerator {
     return '***.***.***.***';
   }
 
-  static String _cleanText(String text, {required bool sanitize}) =>
-      sanitize
-          ? ConnectionEventLog.sanitizeText(text)
-          : ConnectionEventLog.stripSecrets(text);
+  static String _cleanText(String text, {required bool sanitize}) => sanitize
+      ? ConnectionEventLog.sanitizeText(text)
+      : ConnectionEventLog.stripSecrets(text);
 
   static Map<String, dynamic> _buildPcNetworkDiagnosticsJson(
     HealthReportInput input,
@@ -124,10 +123,7 @@ class HealthReportGenerator {
 
   static Map<String, dynamic> _buildPcServerLogsJson(HealthReportInput input) {
     if (!input.includePcServerLogs) {
-      return {
-        'included': false,
-        'available': input.pcServerLogs != null,
-      };
+      return {'included': false, 'available': input.pcServerLogs != null};
     }
     final logs = input.pcServerLogs;
     final sanitize = input.sanitize;
@@ -204,34 +200,43 @@ class HealthReportGenerator {
         'netUpKbps': stats?.netUp,
         'netDownKbps': stats?.netDown,
       },
-      'disks': stats?.disks
-              .map((d) => {
-                    'name': d.name,
-                    'label': d.label,
-                    'totalGb': d.totalGb,
-                    'availableGb': d.availableGb,
-                    'usagePercent': d.usagePercent,
-                  })
+      'disks':
+          stats?.disks
+              .map(
+                (d) => {
+                  'name': d.name,
+                  'label': d.label,
+                  'totalGb': d.totalGb,
+                  'availableGb': d.availableGb,
+                  'usagePercent': d.usagePercent,
+                },
+              )
               .toList() ??
           [],
       'services': const <Map<String, dynamic>>[],
       'topProcesses': {
-        'byMemory': input.topProcesses?.byMemory
-                .map((p) => {
-                      'pid': p.pid,
-                      'name': p.name,
-                      'memoryMb': p.memoryMb,
-                      'cpuPercent': p.cpuPercent,
-                    })
+        'byMemory':
+            input.topProcesses?.byMemory
+                .map(
+                  (p) => {
+                    'pid': p.pid,
+                    'name': p.name,
+                    'memoryMb': p.memoryMb,
+                    'cpuPercent': p.cpuPercent,
+                  },
+                )
                 .toList() ??
             [],
-        'byCpu': input.topProcesses?.byCpu
-                .map((p) => {
-                      'pid': p.pid,
-                      'name': p.name,
-                      'memoryMb': p.memoryMb,
-                      'cpuPercent': p.cpuPercent,
-                    })
+        'byCpu':
+            input.topProcesses?.byCpu
+                .map(
+                  (p) => {
+                    'pid': p.pid,
+                    'name': p.name,
+                    'memoryMb': p.memoryMb,
+                    'cpuPercent': p.cpuPercent,
+                  },
+                )
                 .toList() ??
             [],
       },
@@ -264,12 +269,18 @@ class HealthReportGenerator {
     final sb = StringBuffer();
     sb.writeln('# ${tr('Relatório de Saúde do Sistema — Command')}');
     sb.writeln();
-    sb.writeln('- **${tr('Gerado em:')}** ${input.generatedAt.toIso8601String()}');
+    sb.writeln(
+      '- **${tr('Gerado em:')}** ${input.generatedAt.toIso8601String()}',
+    );
     sb.writeln('- **${tr('Computador:')}** ${pc?.name ?? tr('Desconhecido')}');
     sb.writeln('- **${tr('Endereço:')}** $pcHost:${pc?.port ?? "N/A"}');
     if (input.latencyMs != null) {
-      final jitterStr = input.jitterMs != null ? ' (±${input.jitterMs} ms)' : '';
-      sb.writeln('- **${tr('Latência RTT:')}** ${input.latencyMs} ms$jitterStr');
+      final jitterStr = input.jitterMs != null
+          ? ' (±${input.jitterMs} ms)'
+          : '';
+      sb.writeln(
+        '- **${tr('Latência RTT:')}** ${input.latencyMs} ms$jitterStr',
+      );
     }
     sb.writeln(
       '- **${tr('Modo:')}** ${sanitize ? tr('Sanitizado (Sem credenciais/IPs privados)') : tr('Completo')}',
@@ -280,13 +291,25 @@ class HealthReportGenerator {
     sb.writeln();
     sb.writeln('| ${tr('Métrica')} | ${tr('Valor')} |');
     sb.writeln('| :--- | :--- |');
-    sb.writeln('| **${tr('CPU Uso')}** | ${stats != null ? "${stats.cpuUsage.toStringAsFixed(1)}%" : "N/A"} |');
-    sb.writeln('| **${tr('CPU Temp')}** | ${stats?.cpuTempC != null ? "${stats!.cpuTempC!.toStringAsFixed(1)} °C" : "N/A"} |');
-    sb.writeln('| **${tr('RAM Uso')}** | ${stats != null ? "${stats.ramUsedPercent.toStringAsFixed(1)}% (${stats.ramUsedGb.toStringAsFixed(1)} GB / ${stats.ramTotalGb.toStringAsFixed(1)} GB)" : "N/A"} |');
-    sb.writeln('| **${tr('GPU Uso')}** | ${stats != null ? "${stats.gpuUsage.toStringAsFixed(1)}%" : "N/A"} |');
-    sb.writeln('| **${tr('GPU Temp')}** | ${stats?.gpuTempC != null ? "${stats!.gpuTempC!.toStringAsFixed(1)} °C" : "N/A"} |');
+    sb.writeln(
+      '| **${tr('CPU Uso')}** | ${stats != null ? "${stats.cpuUsage.toStringAsFixed(1)}%" : "N/A"} |',
+    );
+    sb.writeln(
+      '| **${tr('CPU Temp')}** | ${stats?.cpuTempC != null ? "${stats!.cpuTempC!.toStringAsFixed(1)} °C" : "N/A"} |',
+    );
+    sb.writeln(
+      '| **${tr('RAM Uso')}** | ${stats != null ? "${stats.ramUsedPercent.toStringAsFixed(1)}% (${stats.ramUsedGb.toStringAsFixed(1)} GB / ${stats.ramTotalGb.toStringAsFixed(1)} GB)" : "N/A"} |',
+    );
+    sb.writeln(
+      '| **${tr('GPU Uso')}** | ${stats != null ? "${stats.gpuUsage.toStringAsFixed(1)}%" : "N/A"} |',
+    );
+    sb.writeln(
+      '| **${tr('GPU Temp')}** | ${stats?.gpuTempC != null ? "${stats!.gpuTempC!.toStringAsFixed(1)} °C" : "N/A"} |',
+    );
     if (stats != null && stats.hasBattery) {
-      sb.writeln('| **${tr('Bateria')}** | ${stats.batteryPercent ?? "N/A"}% (${stats.isCharging == true ? tr('Carregando') : tr('Bateria')}) |');
+      sb.writeln(
+        '| **${tr('Bateria')}** | ${stats.batteryPercent ?? "N/A"}% (${stats.isCharging == true ? tr('Carregando') : tr('Bateria')}) |',
+      );
     }
     sb.writeln('| **${tr('Uptime')}** | ${stats?.formattedUptime ?? "N/A"} |');
     sb.writeln();
@@ -294,13 +317,19 @@ class HealthReportGenerator {
     sb.writeln('## ${tr('2. Armazenamento & Volumes')}');
     sb.writeln();
     if (stats != null && stats.disks.isNotEmpty) {
-      sb.writeln('| ${tr('Unidade')} | ${tr('Nome')} | ${tr('Total (GB)')} | ${tr('Disponível (GB)')} | ${tr('Uso (%)')} |');
+      sb.writeln(
+        '| ${tr('Unidade')} | ${tr('Nome')} | ${tr('Total (GB)')} | ${tr('Disponível (GB)')} | ${tr('Uso (%)')} |',
+      );
       sb.writeln('| :--- | :--- | :--- | :--- | :--- |');
       for (final disk in stats.disks) {
-        sb.writeln('| `${disk.name}` | ${disk.label.isNotEmpty ? disk.label : "-"} | ${disk.totalGb.toStringAsFixed(1)} | ${disk.availableGb.toStringAsFixed(1)} | ${disk.usagePercent.toStringAsFixed(1)}% |');
+        sb.writeln(
+          '| `${disk.name}` | ${disk.label.isNotEmpty ? disk.label : "-"} | ${disk.totalGb.toStringAsFixed(1)} | ${disk.availableGb.toStringAsFixed(1)} | ${disk.usagePercent.toStringAsFixed(1)}% |',
+        );
       }
     } else {
-      sb.writeln('_${tr('Nenhum disco detectado ou telemetria indisponível.')}_');
+      sb.writeln(
+        '_${tr('Nenhum disco detectado ou telemetria indisponível.')}_',
+      );
     }
     sb.writeln();
 
@@ -309,11 +338,17 @@ class HealthReportGenerator {
     final topMemory = input.topProcesses?.byMemory ?? [];
     if (topMemory.isNotEmpty) {
       sb.writeln('### ${tr('Por Memória (RAM)')}');
-      sb.writeln('| PID | ${tr('Processo')} | ${tr('Memória (MB)')} | CPU (%) |');
+      sb.writeln(
+        '| PID | ${tr('Processo')} | ${tr('Memória (MB)')} | CPU (%) |',
+      );
       sb.writeln('| :--- | :--- | :--- | :--- |');
       for (final p in topMemory) {
-        final cpuStr = p.cpuPercent != null ? '${p.cpuPercent!.toStringAsFixed(1)}%' : '-';
-        sb.writeln('| `${p.pid}` | `${p.name}` | ${p.memoryMb.toStringAsFixed(1)} | $cpuStr |');
+        final cpuStr = p.cpuPercent != null
+            ? '${p.cpuPercent!.toStringAsFixed(1)}%'
+            : '-';
+        sb.writeln(
+          '| `${p.pid}` | `${p.name}` | ${p.memoryMb.toStringAsFixed(1)} | $cpuStr |',
+        );
       }
       sb.writeln();
     }
@@ -321,11 +356,17 @@ class HealthReportGenerator {
     final topCpu = input.topProcesses?.byCpu ?? [];
     if (topCpu.isNotEmpty) {
       sb.writeln('### ${tr('Por Processador (CPU)')}');
-      sb.writeln('| PID | ${tr('Processo')} | ${tr('Memória (MB)')} | CPU (%) |');
+      sb.writeln(
+        '| PID | ${tr('Processo')} | ${tr('Memória (MB)')} | CPU (%) |',
+      );
       sb.writeln('| :--- | :--- | :--- | :--- |');
       for (final p in topCpu) {
-        final cpuStr = p.cpuPercent != null ? '${p.cpuPercent!.toStringAsFixed(1)}%' : '-';
-        sb.writeln('| `${p.pid}` | `${p.name}` | ${p.memoryMb.toStringAsFixed(1)} | $cpuStr |');
+        final cpuStr = p.cpuPercent != null
+            ? '${p.cpuPercent!.toStringAsFixed(1)}%'
+            : '-';
+        sb.writeln(
+          '| `${p.pid}` | `${p.name}` | ${p.memoryMb.toStringAsFixed(1)} | $cpuStr |',
+        );
       }
       sb.writeln();
     }
@@ -360,8 +401,8 @@ class HealthReportGenerator {
             : event.message;
         final hostSuffix =
             event.targetHost != null && event.targetHost!.isNotEmpty
-                ? ' (${sanitize ? maskIp(event.targetHost) : event.targetHost})'
-                : '';
+            ? ' (${sanitize ? maskIp(event.targetHost) : event.targetHost})'
+            : '';
         sb.writeln(
           '- `${event.timestampUtc.toIso8601String()}` [${event.level.name.toUpperCase()}] `${event.category}`$hostSuffix: $msg',
         );
@@ -391,7 +432,9 @@ class HealthReportGenerator {
 
       if (pcDiag.listeners.isNotEmpty) {
         sb.writeln('### ${tr('Listeners da Bridge')}');
-        sb.writeln('| ID | ${tr('Protocolo')} | ${tr('Porta')} | Status | ${tr('Detalhes')} |');
+        sb.writeln(
+          '| ID | ${tr('Protocolo')} | ${tr('Porta')} | Status | ${tr('Detalhes')} |',
+        );
         sb.writeln('| :--- | :--- | :--- | :--- | :--- |');
         for (final l in pcDiag.listeners) {
           final status = l.listening ? 'PASS' : 'FAIL';
@@ -405,13 +448,13 @@ class HealthReportGenerator {
 
       if (pcDiag.firewall.rules.isNotEmpty) {
         sb.writeln('### ${tr('Regras do Firewall do Windows')}');
-        sb.writeln('| ${tr('Regra')} | ${tr('Protocolo')} | ${tr('Porta')} | Status |');
+        sb.writeln(
+          '| ${tr('Regra')} | ${tr('Protocolo')} | ${tr('Porta')} | Status |',
+        );
         sb.writeln('| :--- | :--- | :--- | :--- |');
         for (final r in pcDiag.firewall.rules) {
           final status = r.present ? 'PASS' : 'MISSING';
-          sb.writeln(
-            '| ${r.name} | ${r.protocol} | ${r.port} | `$status` |',
-          );
+          sb.writeln('| ${r.name} | ${r.protocol} | ${r.port} | `$status` |');
         }
         sb.writeln();
       }
@@ -465,13 +508,12 @@ class HealthReportGenerator {
               ? ' `${_cleanText(entry.logger!, sanitize: sanitize)}`'
               : '';
           final msg = _cleanText(entry.message, sanitize: sanitize);
-          sb.writeln(
-            '- $ts[${entry.level.toUpperCase()}]$loggerStr: $msg',
-          );
+          sb.writeln('- $ts[${entry.level.toUpperCase()}]$loggerStr: $msg');
           if (entry.exception != null && entry.exception!.isNotEmpty) {
-            final exLine = _cleanText(entry.exception!, sanitize: sanitize)
-                .split(RegExp(r'\r?\n'))
-                .first;
+            final exLine = _cleanText(
+              entry.exception!,
+              sanitize: sanitize,
+            ).split(RegExp(r'\r?\n')).first;
             sb.writeln('  - Exception: `$exLine`');
           }
         }
@@ -491,7 +533,9 @@ class HealthReportGenerator {
     sb.writeln();
 
     sb.writeln('---');
-    sb.writeln('_${tr('Relatório gerado pelo Command Mobile v0.2.0 · 100% IA-Independente')}_');
+    sb.writeln(
+      '_${tr('Relatório gerado pelo Command Mobile v0.2.0 · 100% IA-Independente')}_',
+    );
 
     return sb.toString();
   }

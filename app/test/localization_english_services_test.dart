@@ -36,7 +36,8 @@ class _CapturingNotificationAdapter implements NotificationPlatformAdapter {
   @override
   Future<void> initialize({
     required void Function(String? payload) onNotificationTap,
-    required void Function(String actionId, String? payload) onNotificationAction,
+    required void Function(String actionId, String? payload)
+    onNotificationAction,
   }) async {}
 
   @override
@@ -89,111 +90,126 @@ void main() {
       expect(AppLanguage.current.value, 'en');
     });
 
-    test('MobileNotificationService emits English channels and media controls', () async {
-      final adapter = _CapturingNotificationAdapter();
-      final service = MobileNotificationService(adapter: adapter);
-      await service.initialize(requestPermission: true);
+    test(
+      'MobileNotificationService emits English channels and media controls',
+      () async {
+        final adapter = _CapturingNotificationAdapter();
+        final service = MobileNotificationService(adapter: adapter);
+        await service.initialize(requestPermission: true);
 
-      service.notifyCriticalAlert(title: 'High CPU', message: '95%');
-      service.notifyJobCompleted(title: 'Done', message: 'Saved');
-      await service.showMediaControlsNotification(
-        title: '',
-        artist: null,
-        isPlaying: true,
-      );
-      await Future<void>.delayed(Duration.zero);
+        service.notifyCriticalAlert(title: 'High CPU', message: '95%');
+        service.notifyJobCompleted(title: 'Done', message: 'Saved');
+        await service.showMediaControlsNotification(
+          title: '',
+          artist: null,
+          isPlaying: true,
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(adapter.shown.length, 3);
-      expect(adapter.shown[0].channelName, 'Critical PC Alerts');
-      expect(
-        adapter.shown[0].channelDescription,
-        'PC temperature, CPU, RAM, disk, and battery alerts.',
-      );
-      expect(adapter.shown[1].channelName, 'Transfers & Actions');
-      expect(
-        adapter.shown[1].channelDescription,
-        'Completion of file transfers, routines, and quick actions.',
-      );
-      expect(adapter.shown[2].channelName, 'PC Media Controls');
-      expect(adapter.shown[2].title, 'PC Media');
-      expect(adapter.shown[2].body, 'Playing on PC');
-      expect(
-        adapter.shown[2].actions.map((a) => a.title).toList(),
-        ['Previous', 'Pause', 'Next'],
-      );
-    });
+        expect(adapter.shown.length, 3);
+        expect(adapter.shown[0].channelName, 'Critical PC Alerts');
+        expect(
+          adapter.shown[0].channelDescription,
+          'PC temperature, CPU, RAM, disk, and battery alerts.',
+        );
+        expect(adapter.shown[1].channelName, 'Transfers & Actions');
+        expect(
+          adapter.shown[1].channelDescription,
+          'Completion of file transfers, routines, and quick actions.',
+        );
+        expect(adapter.shown[2].channelName, 'PC Media Controls');
+        expect(adapter.shown[2].title, 'PC Media');
+        expect(adapter.shown[2].body, 'Playing on PC');
+        expect(adapter.shown[2].actions.map((a) => a.title).toList(), [
+          'Previous',
+          'Pause',
+          'Next',
+        ]);
+      },
+    );
 
-    test('BackgroundActionExecutor emits English messages and notifications', () async {
-      final adapter = _CapturingNotificationAdapter();
-      final notifications = MobileNotificationService(adapter: adapter);
-      await notifications.initialize(requestPermission: true);
+    test(
+      'BackgroundActionExecutor emits English messages and notifications',
+      () async {
+        final adapter = _CapturingNotificationAdapter();
+        final notifications = MobileNotificationService(adapter: adapter);
+        await notifications.initialize(requestPermission: true);
 
-      final noPcExecutor = BackgroundActionExecutor(
-        loadCurrentPc: () async => null,
-        notificationService: notifications,
-      );
-      final noPcResult = await noPcExecutor.execute('wake_on_lan');
-      expect(noPcResult.ok, isFalse);
-      expect(
-        noPcResult.message,
-        'No paired PC. Open Command to pair your PC.',
-      );
+        final noPcExecutor = BackgroundActionExecutor(
+          loadCurrentPc: () async => null,
+          notificationService: notifications,
+        );
+        final noPcResult = await noPcExecutor.execute('wake_on_lan');
+        expect(noPcResult.ok, isFalse);
+        expect(
+          noPcResult.message,
+          'No paired PC. Open Command to pair your PC.',
+        );
 
-      const pc = SavedPc(
-        id: 'pc-1',
-        name: 'StudioPC',
-        ip: '192.168.1.50',
-        port: '4787',
-        apiKey: 'test-key',
-        wolConfig: WakeOnLanConfig(
+        const pc = SavedPc(
+          id: 'pc-1',
+          name: 'StudioPC',
+          ip: '192.168.1.50',
+          port: '4787',
+          apiKey: 'test-key',
+          wolConfig: WakeOnLanConfig(
+            macAddress: 'AA:BB:CC:DD:EE:FF',
+            broadcastIp: '192.168.1.255',
+            wolPort: 9,
+          ),
+        );
+
+        final wolExecutor = BackgroundActionExecutor(
+          loadCurrentPc: () async => pc,
+          wakeSender: (packet, targetIp, port) async => packet.length,
+          notificationService: notifications,
+        );
+        final wolResult = await wolExecutor.execute('wake_on_lan');
+        expect(wolResult.ok, isTrue);
+        expect(wolResult.message, 'Wake-on-LAN packet sent to StudioPC.');
+
+        final unknownResult = await wolExecutor.execute('unknown_cmd');
+        expect(unknownResult.ok, isFalse);
+        expect(unknownResult.message, 'Unknown action: unknown_cmd');
+      },
+    );
+
+    test(
+      'WakeOnLanService emits English diagnostics and verification summaries',
+      () async {
+        final missingMac = WakeOnLanService.diagnoseTarget(
+          targetName: 'WorkPC',
+        );
+        expect(missingMac.title, 'Wake-on-LAN not configured');
+        expect(
+          missingMac.message,
+          contains('No MAC address saved for "WorkPC"'),
+        );
+        expect(missingMac.steps.first, contains('Ethernet cable'));
+
+        final tailscale = WakeOnLanService.diagnoseTarget(
+          targetName: 'WorkPC',
           macAddress: 'AA:BB:CC:DD:EE:FF',
-          broadcastIp: '192.168.1.255',
-          wolPort: 9,
-        ),
-      );
+          targetIp: '100.64.1.10',
+        );
+        expect(tailscale.title, 'Tailscale / VPN network detected');
+        expect(tailscale.message, contains('Tailscale does not carry'));
 
-      final wolExecutor = BackgroundActionExecutor(
-        loadCurrentPc: () async => pc,
-        wakeSender: (packet, targetIp, port) async => packet.length,
-        notificationService: notifications,
-      );
-      final wolResult = await wolExecutor.execute('wake_on_lan');
-      expect(wolResult.ok, isTrue);
-      expect(wolResult.message, 'Wake-on-LAN packet sent to StudioPC.');
-
-      final unknownResult = await wolExecutor.execute('unknown_cmd');
-      expect(unknownResult.ok, isFalse);
-      expect(unknownResult.message, 'Unknown action: unknown_cmd');
-    });
-
-    test('WakeOnLanService emits English diagnostics and verification summaries', () async {
-      final missingMac = WakeOnLanService.diagnoseTarget(targetName: 'WorkPC');
-      expect(missingMac.title, 'Wake-on-LAN not configured');
-      expect(missingMac.message, contains('No MAC address saved for "WorkPC"'));
-      expect(missingMac.steps.first, contains('Ethernet cable'));
-
-      final tailscale = WakeOnLanService.diagnoseTarget(
-        targetName: 'WorkPC',
-        macAddress: 'AA:BB:CC:DD:EE:FF',
-        targetIp: '100.64.1.10',
-      );
-      expect(tailscale.title, 'Tailscale / VPN network detected');
-      expect(tailscale.message, contains('Tailscale does not carry'));
-
-      final verify = await WakeOnLanService.wakeAndVerify(
-        targetName: 'WorkPC',
-        macAddress: 'AA:BB:CC:DD:EE:FF',
-        sender: (packet, ip, port) async => packet.length,
-        probeConnection: () async => true,
-        pollInterval: Duration.zero,
-        maxAttempts: 1,
-      );
-      expect(verify.status, WakeVerificationStatus.confirmed);
-      expect(
-        verify.summary,
-        'WorkPC is responding again on the paired connection.',
-      );
-    });
+        final verify = await WakeOnLanService.wakeAndVerify(
+          targetName: 'WorkPC',
+          macAddress: 'AA:BB:CC:DD:EE:FF',
+          sender: (packet, ip, port) async => packet.length,
+          probeConnection: () async => true,
+          pollInterval: Duration.zero,
+          maxAttempts: 1,
+        );
+        expect(verify.status, WakeVerificationStatus.confirmed);
+        expect(
+          verify.summary,
+          'WorkPC is responding again on the paired connection.',
+        );
+      },
+    );
 
     test('HealthAlertService emits English alert titles and messages', () {
       final adapter = _CapturingNotificationAdapter();
@@ -254,7 +270,9 @@ void main() {
       expect(md, isNot(contains('Desconhecido')));
     });
 
-    testWidgets('HotkeyActionEditor renders English preset labels', (tester) async {
+    testWidgets('HotkeyActionEditor renders English preset labels', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(

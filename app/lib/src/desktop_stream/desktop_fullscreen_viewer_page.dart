@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
 import 'desktop_fullscreen_overlays.dart';
 import 'desktop_stream_controller.dart';
+import 'desktop_stream_diagnostics_hud.dart';
 import 'desktop_stream_video_surface.dart';
 import 'desktop_window_switcher_sheet.dart';
 import 'live_screen_viewport_controller.dart';
@@ -56,9 +57,9 @@ class _DesktopFullScreenViewerPageState
 
   DesktopFullScreenInteractionMode _interactionMode =
       DesktopFullScreenInteractionMode.touch;
-  bool _showStatsOverlay = false;
   String? _statusBannerMessage;
   bool _statusBannerIsError = true;
+  bool _showDiagnosticsHud = false;
   bool _sessionStarted = false;
   Future<void>? _sessionStartFuture;
 
@@ -237,24 +238,6 @@ class _DesktopFullScreenViewerPageState
     if (_keyboardController.showPanel) {
       unawaited(_initSessionIfNeeded());
     }
-  }
-
-  void _toggleStatsOverlay() {
-    setState(() {
-      _showStatsOverlay = !_showStatsOverlay;
-    });
-  }
-
-  void _handleToggleAudio(bool enabled) {
-    unawaited(
-      widget.controller.setAudioEnabled(
-        enabled,
-        baseUrl: widget.baseUrl,
-        apiKey: widget.apiKey,
-        bearerToken: widget.client?.bearerToken,
-        certificatePin: widget.client?.certificatePin,
-      ),
-    );
   }
 
   void _sendKeyboardKey(String key) {
@@ -545,10 +528,7 @@ class _DesktopFullScreenViewerPageState
   void _handleSelectPreset(StreamQualityPreset preset) {
     widget.controller.setPreset(preset);
     if (widget.controller.isPlaying) {
-      widget.controller.start(
-        baseUrl: widget.baseUrl,
-        apiKey: widget.apiKey,
-      );
+      widget.controller.start(baseUrl: widget.baseUrl, apiKey: widget.apiKey);
     }
   }
 
@@ -556,10 +536,7 @@ class _DesktopFullScreenViewerPageState
     if (widget.controller.isPlaying) {
       widget.controller.stop();
     } else {
-      widget.controller.start(
-        baseUrl: widget.baseUrl,
-        apiKey: widget.apiKey,
-      );
+      widget.controller.start(baseUrl: widget.baseUrl, apiKey: widget.apiKey);
     }
   }
 
@@ -764,8 +741,9 @@ class _DesktopFullScreenViewerPageState
         onScaleUpdate: _gestureController.handleScaleUpdate,
         onScaleEnd: _gestureController.handleScaleEnd,
         onTap: isMouse ? _gestureController.handleTrackpadTap : null,
-        onDoubleTap:
-            isMouse ? _gestureController.handleTrackpadDoubleTap : null,
+        onDoubleTap: isMouse
+            ? _gestureController.handleTrackpadDoubleTap
+            : null,
         onTapUp: isTouch
             ? (details) {
                 unawaited(
@@ -788,8 +766,8 @@ class _DesktopFullScreenViewerPageState
                 );
               }
             : isMouse
-                ? (_) => unawaited(_sendRelativeMouseClick('right'))
-                : null,
+            ? (_) => unawaited(_sendRelativeMouseClick('right'))
+            : null,
         onLongPressStart: isTouch
             ? (details) {
                 if (_gestureController.pointerCount >= 2) {
@@ -805,23 +783,21 @@ class _DesktopFullScreenViewerPageState
                 );
               }
             : isMouse
-                ? (_) {
-                    if (_gestureController.pointerCount >= 2) {
-                      return;
-                    }
-                    HapticFeedback.mediumImpact();
-                    _gestureController.handleTrackpadLongPress();
-                  }
-                : null,
+            ? (_) {
+                if (_gestureController.pointerCount >= 2) {
+                  return;
+                }
+                HapticFeedback.mediumImpact();
+                _gestureController.handleTrackpadLongPress();
+              }
+            : null,
         child: Stack(
           fit: StackFit.expand,
           children: [
             ClipRect(
               child: ListenableBuilder(
                 listenable: _viewportController,
-                child: DesktopStreamVideoSurface(
-                  controller: widget.controller,
-                ),
+                child: DesktopStreamVideoSurface(controller: widget.controller),
                 builder: (context, child) => Transform(
                   key: const ValueKey('desktop_viewport_transform'),
                   transform: _viewportController.transform,
@@ -882,17 +858,19 @@ class _DesktopFullScreenViewerPageState
                       return Stack(
                         children: [
                           Center(
-                            child: ValueListenableBuilder<
-                                DesktopStreamControlState>(
-                              valueListenable:
-                                  widget.controller.controlStateListenable,
-                              builder: (context, state, _) =>
-                                  _buildInteractiveVideo(
-                                context,
-                                containerSize,
-                                state,
-                              ),
-                            ),
+                            child:
+                                ValueListenableBuilder<
+                                  DesktopStreamControlState
+                                >(
+                                  valueListenable:
+                                      widget.controller.controlStateListenable,
+                                  builder: (context, state, _) =>
+                                      _buildInteractiveVideo(
+                                        context,
+                                        containerSize,
+                                        state,
+                                      ),
+                                ),
                           ),
                           ListenableBuilder(
                             listenable: _gestureController,
@@ -900,33 +878,47 @@ class _DesktopFullScreenViewerPageState
                               controller: widget.controller,
                               viewportController: _viewportController,
                               showKeyboardPanel: showKeyboardPanel,
-                              showStatsOverlay: _showStatsOverlay,
                               interactionMode: _interactionMode,
                               isDragLocked: _gestureController.isDragLocked,
                               displays: widget.displays,
                               selectedDisplayId: widget.selectedDisplayId,
                               onBack: _handleBackPressed,
                               onToggleKeyboard: _toggleKeyboardPanel,
-                              onToggleStats: _toggleStatsOverlay,
-                              onToggleAudio: _handleToggleAudio,
                               onCycleMode: _cycleInteractionMode,
                               onToggleDragLock: _toggleDragLock,
                               onSelectDisplay: _handleSelectDisplay,
                               onSelectPreset: _handleSelectPreset,
                               onTogglePlayback: _handleTogglePlayback,
+                              onToggleAudio: () => unawaited(
+                                widget.controller.setAudioEnabled(
+                                  !widget.controller.audioEnabled,
+                                  baseUrl: widget.baseUrl,
+                                  apiKey: widget.apiKey,
+                                  bearerToken: widget.client?.bearerToken,
+                                  certificatePin: widget.client?.certificatePin,
+                                ),
+                              ),
                               onOpenWindowSwitcher: _openWindowSwitcher,
                               onSelectSystemAction: _handleSystemAction,
+                              showDiagnosticsHud: _showDiagnosticsHud,
+                              onToggleDiagnosticsHud: () => setState(
+                                () =>
+                                    _showDiagnosticsHud = !_showDiagnosticsHud,
+                              ),
                             ),
                           ),
+                          if (_showDiagnosticsHud)
+                            Positioned(
+                              top: _statusBannerMessage != null ? 124 : 68,
+                              left: 12,
+                              child: DesktopStreamDiagnosticsHud(
+                                controller: widget.controller,
+                              ),
+                            ),
                           if (_statusBannerMessage != null)
                             DesktopFullScreenStatusBanner(
                               message: _statusBannerMessage!,
                               isError: _statusBannerIsError,
-                            ),
-                          if (_showStatsOverlay)
-                            DesktopFullScreenStatsOverlay(
-                              controller: widget.controller,
-                              hasStatusBanner: _statusBannerMessage != null,
                             ),
                           if (!showKeyboardPanel)
                             DesktopFullScreenModeHint(
