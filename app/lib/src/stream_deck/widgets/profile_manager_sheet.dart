@@ -136,7 +136,16 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
     int oldIndex,
     int newIndex,
   ) async {
-    if (oldIndex == newIndex) return;
+    if (widget.controller.offline.value || widget.controller.isLoading.value) {
+      return;
+    }
+    if (oldIndex == newIndex ||
+        oldIndex < 0 ||
+        oldIndex >= topLevel.length ||
+        newIndex < 0 ||
+        newIndex >= topLevel.length) {
+      return;
+    }
     final reordered = List<DeckProfile>.from(topLevel);
     final moved = reordered.removeAt(oldIndex);
     reordered.insert(newIndex, moved);
@@ -155,6 +164,7 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
     final profiles = widget.controller.profiles.watch(context);
     final current = widget.controller.currentProfile.watch(context);
     final offline = widget.controller.offline.watch(context);
+    final isLoading = widget.controller.isLoading.watch(context);
     final topLevel = profiles.where((p) => !p.isFolder).toList();
     final folders = profiles.where((p) => p.isFolder).toList();
     final scheme = Theme.of(context).colorScheme;
@@ -171,9 +181,10 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    tr('Perfis e pastas'),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  child: AccessibleSectionHeader.sheet(
+                    title: tr('Perfis e pastas'),
+                    headingLevel: 2,
+                    titleStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                   ),
@@ -203,9 +214,10 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                     child: Row(
                       children: [
-                        Text(
-                          tr('Perfis principais'),
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        AccessibleSectionHeader.section(
+                          title: tr('Perfis principais'),
+                          headingLevel: 3,
+                          titleStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
                                 color: scheme.onSurfaceVariant,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -233,22 +245,82 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                       final profile = topLevel[index];
                       final isSelected = profile.id == current?.id;
                       final canDelete = !offline && topLevel.length > 1;
+                      final showReorderControls = !offline && topLevel.length > 1;
+                      final canDrag = showReorderControls && !isLoading;
+                      final canMoveUp = showReorderControls && !isLoading && index > 0;
+                      final canMoveDown = showReorderControls &&
+                          !isLoading &&
+                          index < topLevel.length - 1;
+                      final dragTooltip = tr(
+                        'Arrastar para reordenar perfil {name}',
+                        {'name': profile.name},
+                      );
                       return ListTile(
                         key: ValueKey('top_${profile.id}'),
                         selected: isSelected,
-                        leading: !offline && topLevel.length > 1
+                        leading: showReorderControls
                             ? ReorderableDragStartListener(
                                 index: index,
-                                child: const Padding(
-                                  padding: EdgeInsets.all(4),
-                                  child: Icon(Icons.drag_handle),
+                                enabled: canDrag,
+                                child: Tooltip(
+                                  message: dragTooltip,
+                                  child: Semantics(
+                                    label: dragTooltip,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(4),
+                                      child: Icon(
+                                        Icons.drag_handle,
+                                        color: canDrag
+                                            ? null
+                                            : scheme.onSurface.withValues(alpha: 0.38),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               )
                             : const Icon(Icons.grid_view_outlined),
-                        title: Text(profile.name),
+                        title: Text(
+                          profile.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (showReorderControls) ...[
+                              AccessibleIconButton(
+                                icon: const Icon(Icons.arrow_upward, size: 20),
+                                tooltip: tr(
+                                  'Mover perfil {name} para cima',
+                                  {'name': profile.name},
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: canMoveUp
+                                    ? () => _reorderTopLevel(
+                                          topLevel,
+                                          folders,
+                                          index,
+                                          index - 1,
+                                        )
+                                    : null,
+                              ),
+                              AccessibleIconButton(
+                                icon: const Icon(Icons.arrow_downward, size: 20),
+                                tooltip: tr(
+                                  'Mover perfil {name} para baixo',
+                                  {'name': profile.name},
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: canMoveDown
+                                    ? () => _reorderTopLevel(
+                                          topLevel,
+                                          folders,
+                                          index,
+                                          index + 1,
+                                        )
+                                    : null,
+                              ),
+                            ],
                             PopupMenuButton<String>(
                               enabled: !offline,
                               tooltip: tr('Mais opções'),
@@ -309,9 +381,10 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Text(
-                      tr('Pastas'),
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    child: AccessibleSectionHeader.section(
+                      title: tr('Pastas'),
+                      headingLevel: 3,
+                      titleStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
                           ),
