@@ -104,10 +104,10 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
 
     final timelineChanged =
         oldWidget.session.position != widget.session.position ||
-            oldWidget.session.duration != widget.session.duration ||
-            oldWidget.session.positionUpdatedAtUtc !=
-                widget.session.positionUpdatedAtUtc ||
-            oldWidget.session.playbackStatus != widget.session.playbackStatus;
+        oldWidget.session.duration != widget.session.duration ||
+        oldWidget.session.positionUpdatedAtUtc !=
+            widget.session.positionUpdatedAtUtc ||
+        oldWidget.session.playbackStatus != widget.session.playbackStatus;
 
     if (!_isDragging && timelineChanged) {
       _displayedPosition = _computeAnchoredPosition(widget.session);
@@ -123,8 +123,9 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
   }
 
   double _computeAnchoredPosition(MediaSession session) {
-    final duration =
-        session.duration.isFinite && session.duration > 0 ? session.duration : 0.0;
+    final duration = session.duration.isFinite && session.duration > 0
+        ? session.duration
+        : 0.0;
     var pos = session.position.isFinite && session.position > 0
         ? session.position
         : 0.0;
@@ -144,7 +145,8 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
   }
 
   void _syncPositionTimer() {
-    final shouldTick = !widget.session.ambiguous &&
+    final shouldTick =
+        !widget.session.ambiguous &&
         !_isDragging &&
         _isDisplayPlaying &&
         _safeDuration > 0;
@@ -158,8 +160,7 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
           return;
         }
         setState(() {
-          _displayedPosition =
-              (_displayedPosition + 1.0).clamp(0.0, duration);
+          _displayedPosition = (_displayedPosition + 1.0).clamp(0.0, duration);
         });
       });
     } else {
@@ -218,8 +219,7 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
 
   void _handleSeekEnd(double value) {
     final duration = _safeDuration;
-    final clamped =
-        duration > 0 ? value.clamp(0.0, duration) : 0.0;
+    final clamped = duration > 0 ? value.clamp(0.0, duration) : 0.0;
     setState(() {
       _isDragging = false;
       _dragPosition = null;
@@ -234,20 +234,24 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
     final isPlaying = _isDisplayPlaying;
     final duration = _safeDuration;
     final hasDuration = duration > 0;
-    final currentPos = (_isDragging
-            ? (_dragPosition ?? _displayedPosition)
-            : _displayedPosition)
-        .clamp(0.0, hasDuration ? duration : 1.0);
-    final canSeek = !widget.session.ambiguous &&
+    final currentPos =
+        (_isDragging
+                ? (_dragPosition ?? _displayedPosition)
+                : _displayedPosition)
+            .clamp(0.0, hasDuration ? duration : 1.0);
+    final canSeek =
+        !widget.session.ambiguous &&
         widget.session.canSeek &&
         hasDuration &&
         widget.onSeek != null;
-    final remaining = hasDuration ? (duration - currentPos).clamp(0.0, duration) : 0.0;
+    final remaining = hasDuration
+        ? (duration - currentPos).clamp(0.0, duration)
+        : 0.0;
     final theme = Theme.of(context);
     final timeStyle = theme.textTheme.bodySmall?.copyWith(
-          fontFeatures: const [FontFeature.tabularFigures()],
-          color: theme.colorScheme.onSurfaceVariant,
-        );
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     final cardSurfaceColor =
         theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
 
@@ -357,10 +361,8 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                                   Text(
                                     widget.session.title ??
                                         tr('Faixa desconhecida'),
-                                    style:
-                                        theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.bold),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -443,10 +445,7 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      elapsedText,
-                      durationSurface,
-                    ],
+                    children: [elapsedText, durationSurface],
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -490,8 +489,8 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
           toggled: widget.session.isShuffleActive == true,
           onPressed: !widget.session.ambiguous && widget.session.canShuffle
               ? () => widget.onToggleShuffle!(
-                    !(widget.session.isShuffleActive ?? false),
-                  )
+                  !(widget.session.isShuffleActive ?? false),
+                )
               : null,
           iconSize: secondaryIconSize,
           padding: buttonPadding,
@@ -519,9 +518,7 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
       ),
       if (compact)
         AccessibleIconButton.filled(
-          icon: Icon(
-            isPlaying ? Icons.pause : Icons.play_arrow,
-          ),
+          icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
           tooltip: isPlaying ? tr('Pausar') : tr('Reproduzir'),
           toggled: isPlaying,
           onPressed: !widget.session.ambiguous && widget.session.canPlayPause
@@ -533,9 +530,7 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
         )
       else
         AccessibleIconButton(
-          icon: Icon(
-            isPlaying ? Icons.pause : Icons.play_arrow,
-          ),
+          icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
           tooltip: isPlaying ? tr('Pausar') : tr('Reproduzir'),
           toggled: isPlaying,
           onPressed: !widget.session.ambiguous && widget.session.canPlayPause
@@ -570,18 +565,20 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
             widget.session.repeatMode?.toLowerCase() == 'track'
                 ? Icons.repeat_one
                 : Icons.repeat,
-            color: widget.session.repeatMode != null &&
+            color:
+                widget.session.repeatMode != null &&
                     widget.session.repeatMode!.toLowerCase() != 'none'
                 ? theme.colorScheme.primary
                 : null,
           ),
           tooltip: _repeatTooltip(widget.session.repeatMode),
-          toggled: widget.session.repeatMode != null &&
+          toggled:
+              widget.session.repeatMode != null &&
               widget.session.repeatMode!.toLowerCase() != 'none',
           onPressed: !widget.session.ambiguous && widget.session.canRepeat
               ? () => widget.onCycleRepeat!(
-                    _nextRepeatMode(widget.session.repeatMode),
-                  )
+                  _nextRepeatMode(widget.session.repeatMode),
+                )
               : null,
           iconSize: secondaryIconSize,
           padding: buttonPadding,
@@ -603,10 +600,7 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
         return Center(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: buttons,
-            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
           ),
         );
       },
@@ -629,18 +623,18 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
 
   Widget _buildAlbumArt({double size = 56}) {
     Widget fallback(BuildContext context) => Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(
-            Icons.music_note,
-            size: size * 0.55,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        );
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(
+        Icons.music_note,
+        size: size * 0.55,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
 
     final thumb = widget.session.thumbnailBase64;
     if (thumb == null || thumb.isEmpty) return fallback(context);

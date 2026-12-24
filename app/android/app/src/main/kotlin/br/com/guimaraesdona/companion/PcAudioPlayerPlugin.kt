@@ -136,6 +136,13 @@ class PcAudioPlayerPlugin(
         thread.start()
 
         webSocket = okHttp.newWebSocket(requestBuilder.build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (!playing.get()) return
+                mainHandler.post {
+                    channel.invokeMethod("onAudioConnected", null)
+                }
+            }
+
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 if (!playing.get()) return
                 val pcm = bytes.toByteArray()
@@ -148,12 +155,18 @@ class PcAudioPlayerPlugin(
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val code = response?.code
+                val errorCode = when (code) {
+                    409 -> "STREAM_BUSY"
+                    503 -> "AUDIO_UNAVAILABLE"
+                    else -> "AUDIO_STREAM_ERROR"
+                }
                 stopStream()
                 mainHandler.post {
                     channel.invokeMethod(
                         "onAudioError",
                         mapOf(
-                            "code" to (if (code == 409) "STREAM_BUSY" else "AUDIO_STREAM_ERROR"),
+                            "code" to errorCode,
+                            "statusCode" to code,
                             "message" to (t.message ?: "Audio stream failed"),
                         ),
                     )

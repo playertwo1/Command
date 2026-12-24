@@ -26,11 +26,12 @@ class WindowsButtonRenderer extends ButtonRenderer {
         (icon, label) = (Icons.desktop_access_disabled, tr('Desligar tela'));
       case 'setdisplaymode':
         final targetMode = (params['displayMode'] ?? '').trim().toLowerCase();
-        final currentMode = (displayState?.projectionMode ??
-                ws['displayMode']?.toString() ??
-                '')
-            .trim()
-            .toLowerCase();
+        final currentMode =
+            (displayState?.projectionMode ??
+                    ws['displayMode']?.toString() ??
+                    '')
+                .trim()
+                .toLowerCase();
         active = targetMode.isNotEmpty && currentMode == targetMode;
         (icon, label) = switch (targetMode) {
           'internal' => (Icons.laptop, tr('Tela do PC')),
@@ -54,7 +55,9 @@ class WindowsButtonRenderer extends ButtonRenderer {
         // acende quando o dispositivo escolhido já é o padrão.
         final onMain = current != null && current == params['deviceId'];
         active = !hasAlt && onMain;
-        icon = input ? Icons.mic : (hasAlt && !onMain ? Icons.speaker : Icons.headphones);
+        icon = input
+            ? Icons.mic
+            : (hasAlt && !onMain ? Icons.speaker : Icons.headphones);
         label = input ? tr('Microfone') : tr('Saída de áudio');
     }
     return look.tile(

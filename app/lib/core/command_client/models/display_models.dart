@@ -57,15 +57,15 @@ class DisplayInfo {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'index': index,
-        'name': name,
-        'isPrimary': isPrimary,
-        'x': x,
-        'y': y,
-        'width': width,
-        'height': height,
-      };
+    'id': id,
+    'index': index,
+    'name': name,
+    'isPrimary': isPrimary,
+    'x': x,
+    'y': y,
+    'width': width,
+    'height': height,
+  };
 }
 
 class DisplayMonitorState {
@@ -89,9 +89,7 @@ class DisplayMonitorState {
     this.unsupportedReason,
   });
 
-  DisplayMonitorState copyWith({
-    int? brightness,
-  }) {
+  DisplayMonitorState copyWith({int? brightness}) {
     return DisplayMonitorState(
       monitorId: monitorId,
       friendlyName: friendlyName,
@@ -118,15 +116,15 @@ class DisplayMonitorState {
   }
 
   Map<String, dynamic> toJson() => {
-        'monitorId': monitorId,
-        'friendlyName': friendlyName,
-        'isPrimary': isPrimary,
-        'isInternal': isInternal,
-        'controlMethod': controlMethod,
-        'supportsBrightness': supportsBrightness,
-        'brightness': brightness,
-        'unsupportedReason': unsupportedReason,
-      };
+    'monitorId': monitorId,
+    'friendlyName': friendlyName,
+    'isPrimary': isPrimary,
+    'isInternal': isInternal,
+    'controlMethod': controlMethod,
+    'supportsBrightness': supportsBrightness,
+    'brightness': brightness,
+    'unsupportedReason': unsupportedReason,
+  };
 }
 
 class DisplayControlState {
@@ -150,8 +148,7 @@ class DisplayControlState {
 
   bool get isOldBackend => state == 'unsupported_old_backend';
 
-  bool get hasControllableDisplay =>
-      displays.any((d) => d.supportsBrightness);
+  bool get hasControllableDisplay => displays.any((d) => d.supportsBrightness);
 
   static const DisplayControlState unsupportedOldBackend = DisplayControlState(
     displays: [],
@@ -186,9 +183,12 @@ class DisplayControlState {
     final rawDisplays = json['displays'];
     final displays = rawDisplays is List
         ? rawDisplays
-            .whereType<Map>()
-            .map((e) => DisplayMonitorState.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) =>
+                    DisplayMonitorState.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList()
         : const <DisplayMonitorState>[];
     final rawModes = json['supportedModes'];
     final supportedModes = rawModes is List
@@ -206,14 +206,14 @@ class DisplayControlState {
   }
 
   Map<String, dynamic> toJson() => {
-        'displays': displays.map((d) => d.toJson()).toList(),
-        'projectionMode': projectionMode,
-        'supportedModes': supportedModes,
-        'canModify': canModify,
-        'state': state,
-        'errorCode': errorCode,
-        'errorMessage': errorMessage,
-      };
+    'displays': displays.map((d) => d.toJson()).toList(),
+    'projectionMode': projectionMode,
+    'supportedModes': supportedModes,
+    'canModify': canModify,
+    'state': state,
+    'errorCode': errorCode,
+    'errorMessage': errorMessage,
+  };
 }
 
 class DisplayControlResult {

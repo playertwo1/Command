@@ -10,10 +10,7 @@ class MixerConfig {
   @JsonKey(name: 'customName')
   final String? customName;
 
-  MixerConfig({
-    this.enabled,
-    this.customName,
-  });
+  MixerConfig({this.enabled, this.customName});
 
   factory MixerConfig.fromJson(Map<String, dynamic> json) =>
       _$MixerConfigFromJson(json);

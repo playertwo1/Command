@@ -32,20 +32,22 @@ class CommandHttpTransport {
   PinnedTlsConfig? _activePinnedConfig;
   bool _isPinnedAdapterActive = false;
 
-  CommandHttpTransport({
-    required this.baseUrl,
-    Dio? dio,
-  }) : _customDio = dio != null,
-       dio = dio ?? Dio() {
+  CommandHttpTransport({required this.baseUrl, Dio? dio})
+    : _customDio = dio != null,
+      dio = dio ?? Dio() {
     this.dio.options.baseUrl = baseUrl;
     if (dio == null) {
       this.dio.options.connectTimeout = const Duration(seconds: 5);
     }
     // O PC traduz o que manda (tipos de ação, erros) pelo idioma do app.
-    this.dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
-      options.headers[acceptLanguageHeader] = AppLanguage.header;
-      handler.next(options);
-    }));
+    this.dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          options.headers[acceptLanguageHeader] = AppLanguage.header;
+          handler.next(options);
+        },
+      ),
+    );
   }
 
   void setBaseUrl(String url) {
@@ -118,10 +120,7 @@ class CommandHttpTransport {
 
   /// Configura o transporte para HTTP sem certificate pinning, limpando
   /// credenciais Bearer e aplicando a chave de API informada em uma única etapa.
-  void configureUnpinnedHttp({
-    required String baseUrl,
-    String? apiKey,
-  }) {
+  void configureUnpinnedHttp({required String baseUrl, String? apiKey}) {
     dio.options.baseUrl = baseUrl;
     _certificatePin = null;
     setBearerToken(null);
@@ -184,20 +183,5 @@ class CommandHttpTransport {
       responseType: responseType,
       contentType: contentType,
     );
-  }
-
-  Future<dynamic> getJson(String path) async {
-    final response = await dio.get(path);
-    return response.data;
-  }
-
-  Future<dynamic> postJson(String path, [Object? body]) async {
-    final response = await dio.post(path, data: body);
-    return response.data;
-  }
-
-  Future<dynamic> deleteJson(String path) async {
-    final response = await dio.delete(path);
-    return response.data;
   }
 }

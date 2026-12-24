@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Command.Auth;
+using Command.Lib;
 using Command.Models;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,7 +13,21 @@ namespace Command.Services
 {
     public class SecurityPolicyService : ISecurityPolicyService
     {
+        public static SecurityPolicyService Shared { get; } = new(
+            PairedDeviceCredentialStore.Shared,
+            Path.Combine(AppPaths.LocalDir, "security-policy.json"));
+
+        private static readonly JsonSerializerOptions PolicyJsonOptions = new()
+        {
+            WriteIndented = true,
+            PropertyNameCaseInsensitive = true,
+        };
+
+        private sealed record PersistedSecurityPolicy(bool ScriptsEnabled);
+
         private readonly PairedDeviceCredentialStore? _credentialStore;
+        private readonly string? _policyFilePath;
+        private readonly object _policyFileLock = new();
         private readonly ConcurrentDictionary<string, DevicePermissionDto> _deviceRoles =
             new(StringComparer.OrdinalIgnoreCase);
 
@@ -19,22 +36,33 @@ namespace Command.Services
         private const int MaxAuditLogEntries = 500;
         private volatile bool _scriptsEnabled;
 
+        public event Action<bool>? ScriptsPolicyChanged;
+
         public bool ScriptsEnabled => _scriptsEnabled;
 
         public void SetScriptsEnabled(bool enabled, string? actor = null)
         {
             _scriptsEnabled = enabled;
+            PersistScriptsPolicy(enabled);
             RecordAudit(actor ?? "host", "script_policy", allowed: true, enabled ? "SCRIPTS_ENABLED" : "SCRIPTS_DISABLED");
+            ScriptsPolicyChanged?.Invoke(enabled);
         }
 
-        public SecurityPolicyService() : this(credentialStore: null)
+        public SecurityPolicyService() : this(credentialStore: null, policyFilePath: null)
         {
         }
 
         [ActivatorUtilitiesConstructor]
         public SecurityPolicyService(PairedDeviceCredentialStore? credentialStore)
+            : this(credentialStore, policyFilePath: null)
+        {
+        }
+
+        public SecurityPolicyService(PairedDeviceCredentialStore? credentialStore, string? policyFilePath)
         {
             _credentialStore = credentialStore;
+            _policyFilePath = string.IsNullOrWhiteSpace(policyFilePath) ? null : policyFilePath;
+            LoadPersistedScriptsPolicy();
             if (_credentialStore is not null)
             {
                 foreach (var record in _credentialStore.List())
@@ -43,6 +71,55 @@ namespace Command.Services
                     _deviceRoles[record.DeviceId] = new DevicePermissionDto(record.DeviceId, record.Role, updatedAt);
                 }
             }
+        }
+
+        private void LoadPersistedScriptsPolicy()
+        {
+            if (_policyFilePath is null || !File.Exists(_policyFilePath)) return;
+            try
+            {
+                lock (_policyFileLock)
+                {
+                    var json = File.ReadAllText(_policyFilePath);
+                    var model = JsonSerializer.Deserialize<PersistedSecurityPolicy>(json, PolicyJsonOptions);
+                    if (model is not null)
+                    {
+                        _scriptsEnabled = model.ScriptsEnabled;
+                    }
+                }
+            }
+#pragma warning disable CA1031 // Best-effort local policy persistence boundary
+            catch (Exception ex)
+            {
+                Log.Warning($"Falha ao carregar política de segurança local: {ex.Message}");
+            }
+#pragma warning restore CA1031
+        }
+
+        private void PersistScriptsPolicy(bool enabled)
+        {
+            if (_policyFilePath is null) return;
+            try
+            {
+                lock (_policyFileLock)
+                {
+                    var dir = Path.GetDirectoryName(_policyFilePath);
+                    if (!string.IsNullOrWhiteSpace(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    var tempPath = $"{_policyFilePath}.{Guid.NewGuid():N}.tmp";
+                    var json = JsonSerializer.Serialize(new PersistedSecurityPolicy(enabled), PolicyJsonOptions);
+                    File.WriteAllText(tempPath, json);
+                    File.Move(tempPath, _policyFilePath, overwrite: true);
+                }
+            }
+#pragma warning disable CA1031 // Best-effort local policy persistence boundary
+            catch (Exception ex)
+            {
+                Log.Warning($"Falha ao salvar política de segurança local: {ex.Message}");
+            }
+#pragma warning restore CA1031
         }
 
         public IReadOnlyList<DevicePermissionDto> GetDevicePermissions()

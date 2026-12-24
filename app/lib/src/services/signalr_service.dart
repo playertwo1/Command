@@ -62,11 +62,18 @@ class SignalRService {
   final mediaStateUpdates = signal<Map<String, dynamic>?>(null);
   final deckUpdated = signal<int>(0);
   final muteStates = signal<Map<String, bool>>({});
-  final discordState = signal<Map<String, dynamic>>({'connected': false, 'mute': false, 'deaf': false});
+  final discordState = signal<Map<String, dynamic>>({
+    'connected': false,
+    'mute': false,
+    'deaf': false,
+  });
   final deckLayout = signal<Map<String, int>>({'rows': 3, 'columns': 5});
   final mediaPlaying = signal<bool>(false);
   final obsState = signal<Map<String, dynamic>>({'connected': false});
-  final tuyaState = signal<Map<String, dynamic>>({'paired': false, 'devices': []});
+  final tuyaState = signal<Map<String, dynamic>>({
+    'paired': false,
+    'devices': [],
+  });
   final autoProfile = signal<Map<String, dynamic>>({});
   final isPhoneRinging = signal<bool>(false);
   final phoneBattery = signal<PhoneBatteryState?>(null);
@@ -89,7 +96,8 @@ class SignalRService {
   final void Function(String baseUrl, {String? apiKey})? _onBaseUrlResolved;
   final void Function(SavedPc pc)? _onPcResolved;
   final List<int> _retryDelaysMs;
-  final Future<void> Function(String method, List<Object> args)? _invokeOverride;
+  final Future<Object?> Function(String method, List<Object> args)?
+  _invokeOverride;
   final bool Function()? _isConnectedOverride;
   final HubConnection Function(String hubUrl, HttpConnectionOptions? options)?
   _hubConnectionFactory;
@@ -101,10 +109,14 @@ class SignalRService {
     lastSeen: lastSeen,
     logger: _logger,
   );
-  late final _tuyaStateMerger = SignalRTuyaStateMerger(tuyaState: tuyaState, logger: _logger);
+  late final _tuyaStateMerger = SignalRTuyaStateMerger(
+    tuyaState: tuyaState,
+    logger: _logger,
+  );
   late final _sharePushBridge = SignalRSharePushBridge(
     latestSharePush: latestSharePush,
-    acknowledgePush: (pushId) => _hubConnection?.invoke('AcknowledgeSharePush', args: [pushId]),
+    acknowledgePush: (pushId) =>
+        _hubConnection?.invoke('AcknowledgeSharePush', args: [pushId]),
     logger: _logger,
   );
   late final _clipboardSyncBridge = SignalRClipboardSyncBridge(
@@ -164,7 +176,7 @@ class SignalRService {
     void Function(SavedPc pc)? onPcResolved,
     List<int> retryDelaysMs = const [2000, 5000, 10000, 20000, 30000],
     PhoneCompanionService? phoneCompanion,
-    Future<void> Function(String method, List<Object> args)? invokeOverride,
+    Future<Object?> Function(String method, List<Object> args)? invokeOverride,
     bool Function()? isConnectedOverride,
     @visibleForTesting
     HubConnection Function(String hubUrl, HttpConnectionOptions? options)?
@@ -197,11 +209,13 @@ class SignalRService {
   @visibleForTesting
   void handleReceiveSystemStats(List<Object?>? arguments) =>
       _telemetryStore.handleReceiveSystemStats(arguments);
-  void applyTuyaButtonState(Map<String, dynamic> msg) => _tuyaStateMerger.applyButtonState(msg);
+  void applyTuyaButtonState(Map<String, dynamic> msg) =>
+      _tuyaStateMerger.applyButtonState(msg);
   void listenState(String event) => _providerStateRegistry.listenState(event);
   void seedState(String event, Map<String, dynamic> state) =>
       _providerStateRegistry.seedState(event, state);
-  Map<String, dynamic> stateOf(String event) => _providerStateRegistry.stateOf(event);
+  Map<String, dynamic> stateOf(String event) =>
+      _providerStateRegistry.stateOf(event);
   Stream<SharePushPayload> get sharePushStream => _sharePushBridge.stream;
   MobileNotificationService? get sharePushNotificationService =>
       _sharePushBridge.notificationService;
@@ -215,7 +229,8 @@ class SignalRService {
       _clipboardSyncBridge.clipboardWriter;
   set clipboardWriter(Future<void> Function(String text)? value) =>
       _clipboardSyncBridge.clipboardWriter = value;
-  Future<bool> loadAutoClipboardSyncPreference() => _clipboardSyncBridge.loadPreference();
+  Future<bool> loadAutoClipboardSyncPreference() =>
+      _clipboardSyncBridge.loadPreference();
   Future<void> setAutoClipboardSyncEnabled(bool enabled) =>
       _clipboardSyncBridge.setEnabled(enabled);
   Future<void> _syncAutoClipboardSyncToHub([bool? explicitValue]) =>
@@ -224,8 +239,9 @@ class SignalRService {
   Future<bool> handleReceiveClipboardUpdate(List<Object?>? arguments) =>
       _clipboardSyncBridge.handleReceiveClipboardUpdate(arguments);
 
-  static const MethodChannel _notificationMirrorChannel =
-      MethodChannel('command/notification_mirror');
+  static const MethodChannel _notificationMirrorChannel = MethodChannel(
+    'command/notification_mirror',
+  );
 
   @visibleForTesting
   Future<void> handleReceiveNotificationAction(List<Object?>? arguments) async {
@@ -272,11 +288,16 @@ class SignalRService {
   }
 
   bool get _isHubConnected =>
-      _isConnectedOverride?.call() ?? (_hubConnection?.state == HubConnectionState.Connected);
+      _isConnectedOverride?.call() ??
+      (_hubConnection?.state == HubConnectionState.Connected);
+
+  Future<Object?> _invokeHubWithResult(String method, List<Object> args) async {
+    if (_invokeOverride != null) return await _invokeOverride(method, args);
+    return await _hubConnection?.invoke(method, args: args);
+  }
 
   Future<void> _invokeHub(String method, List<Object> args) async {
-    if (_invokeOverride != null) return _invokeOverride(method, args);
-    await _hubConnection?.invoke(method, args: args);
+    await _invokeHubWithResult(method, args);
   }
 
   void handleNativeRingStateChanged(bool ringing) =>
@@ -284,8 +305,10 @@ class SignalRService {
   Future<void> handleRingDevice(List<Object?>? arguments) =>
       _phoneCompanionBridge.handleRingDevice(arguments);
   Future<void> stopPhoneRing() => _phoneCompanionBridge.stopPhoneRing();
-  Future<void> handlePhoneBatteryUpdate(PhoneBatteryState state, {bool force = false}) =>
-      _phoneCompanionBridge.handlePhoneBatteryUpdate(state, force: force);
+  Future<void> handlePhoneBatteryUpdate(
+    PhoneBatteryState state, {
+    bool force = false,
+  }) => _phoneCompanionBridge.handlePhoneBatteryUpdate(state, force: force);
   Future<void> syncPhoneBattery({bool force = true}) =>
       _phoneCompanionBridge.syncPhoneBattery(force: force);
 
@@ -301,7 +324,10 @@ class SignalRService {
   }
 
   Future<String> _resolveRetryBaseUrl(String currentUrl) async {
-    if (kIsWeb || isRevoked.value || isCertMismatch.value || _addressResolver == null) {
+    if (kIsWeb ||
+        isRevoked.value ||
+        isCertMismatch.value ||
+        _addressResolver == null) {
       return currentUrl;
     }
     try {
@@ -324,13 +350,17 @@ class SignalRService {
       } else if (_onBaseUrlResolved != null) {
         _onBaseUrlResolved(
           resolvedBaseUrl,
-          apiKey: updatedPc.hasPinnedControl ? updatedPc.controlCredential : apiKey,
+          apiKey: updatedPc.hasPinnedControl
+              ? updatedPc.controlCredential
+              : apiKey,
         );
       } else {
         try {
           configureCommandClientForPc(Injector.get<CommandClient>(), updatedPc);
         } catch (e) {
-          _logger.fine('CommandClient indisponivel ao atualizar URL resolvida: ${_redactUrl('$e')}');
+          _logger.fine(
+            'CommandClient indisponivel ao atualizar URL resolvida: ${_redactUrl('$e')}',
+          );
         }
       }
       return resolvedBaseUrl;
@@ -350,7 +380,9 @@ class SignalRService {
     try {
       await conn.stop().timeout(const Duration(seconds: 2));
     } catch (e) {
-      _logger.fine('Ignorando erro ao encerrar conexao SignalR ($context): ${_redactUrl('$e')}');
+      _logger.fine(
+        'Ignorando erro ao encerrar conexao SignalR ($context): ${_redactUrl('$e')}',
+      );
     }
   }
 
@@ -362,7 +394,8 @@ class SignalRService {
     final steps = _retryDelaysMs.isNotEmpty
         ? _retryDelaysMs
         : const [2000, 5000, 10000, 20000, 30000];
-    final delay = steps[_retryCount < steps.length ? _retryCount : steps.length - 1];
+    final delay =
+        steps[_retryCount < steps.length ? _retryCount : steps.length - 1];
     _retryCount++;
     connectionStatus.value = 'Reconnecting in ${delay ~/ 1000}s...';
 
@@ -370,7 +403,10 @@ class SignalRService {
       if (_stopped || isCertMismatch.value) return;
       final dead = _hubConnection;
       _hubConnection = null;
-      await _stopHubConnection(dead, 'antes de reconectar (${_redactUrl(url)})');
+      await _stopHubConnection(
+        dead,
+        'antes de reconectar (${_redactUrl(url)})',
+      );
       if (_stopped) return;
       final targetUrl = await _resolveRetryBaseUrl(_lastBaseUrl ?? url);
       if (_stopped) return;
@@ -429,8 +465,9 @@ class SignalRService {
     _lastCertificatePin = certificatePin;
     _stopped = false;
 
-    final effectiveToken =
-        (bearerToken != null && bearerToken.isNotEmpty) ? bearerToken : apiKey;
+    final effectiveToken = (bearerToken != null && bearerToken.isNotEmpty)
+        ? bearerToken
+        : apiKey;
     String hubUrl = baseUrl;
     if (hubUrl.isEmpty) {
       if (kIsWeb) {
@@ -446,7 +483,8 @@ class SignalRService {
     }
     if (effectiveToken != null && effectiveToken.isNotEmpty) {
       final sep = hubUrl.contains('?') ? '&' : '?';
-      hubUrl += '${sep}access_token=${Uri.encodeQueryComponent(effectiveToken)}';
+      hubUrl +=
+          '${sep}access_token=${Uri.encodeQueryComponent(effectiveToken)}';
     }
     if (kIsWeb) {
       final sep = hubUrl.contains('?') ? '&' : '?';
@@ -458,12 +496,14 @@ class SignalRService {
     connectionStatus.value = "Connecting...";
 
     try {
-      final pinnedConfig =
-          !kIsWeb ? PinnedTlsConfig.tryFromBaseUrl(baseUrl, certificatePin) : null;
+      final pinnedConfig = !kIsWeb
+          ? PinnedTlsConfig.tryFromBaseUrl(baseUrl, certificatePin)
+          : null;
       final pinnedOptions = pinnedConfig != null
           ? createPinnedSignalROptions(
               pinnedConfig,
-              accessTokenFactory: effectiveToken != null && effectiveToken.isNotEmpty
+              accessTokenFactory:
+                  effectiveToken != null && effectiveToken.isNotEmpty
                   ? () async => effectiveToken
                   : null,
               logger: _logger,
@@ -472,9 +512,9 @@ class SignalRService {
       _hubConnection = _hubConnectionFactory != null
           ? _hubConnectionFactory(hubUrl, pinnedOptions)
           : HubConnectionBuilder()
-              .withUrl(hubUrl, options: pinnedOptions)
-              .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
-              .build();
+                .withUrl(hubUrl, options: pinnedOptions)
+                .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
+                .build();
     } catch (e) {
       final safeError = _redactUrl('$e');
       _logger.severe('Error building HubConnection: $safeError');
@@ -504,7 +544,10 @@ class SignalRService {
       connectionStatus.value = "Conn Error: $safeError";
       if (safeError.contains('401')) isRevoked.value = true;
       if (certMismatch) _markCertMismatch();
-      _recordConnectionEvent(ConnectionEventLevel.error, 'Falha ao conectar SignalR: $safeError');
+      _recordConnectionEvent(
+        ConnectionEventLevel.error,
+        'Falha ao conectar SignalR: $safeError',
+      );
       if (certMismatch) return;
       _scheduleRetry();
     }
@@ -527,7 +570,10 @@ class SignalRService {
     conn.onreconnecting(({error}) {
       if (_stopped || !identical(_hubConnection, conn)) return;
       connectionStatus.value = "Reconnecting...";
-      _recordConnectionEvent(ConnectionEventLevel.warning, 'Reconectando SignalR…');
+      _recordConnectionEvent(
+        ConnectionEventLevel.warning,
+        'Reconectando SignalR…',
+      );
     });
     conn.onreconnected(({connectionId}) {
       if (_stopped || !identical(_hubConnection, conn)) return;
@@ -538,10 +584,27 @@ class SignalRService {
   Future<bool> holdKey(String profileId, String buttonId) async {
     if (!_isHubConnected) return false;
     try {
-      await _invokeHub('HoldKey', [profileId, buttonId]);
-      return true;
+      final result = await _invokeHubWithResult('HoldKey', [
+        profileId,
+        buttonId,
+      ]);
+      return result == true;
     } catch (e) {
       _logger.warning('HoldKey failed: $e');
+      return false;
+    }
+  }
+
+  Future<bool> renewHoldKey(String profileId, String buttonId) async {
+    if (!_isHubConnected) return false;
+    try {
+      final result = await _invokeHubWithResult('RenewHoldKey', [
+        profileId,
+        buttonId,
+      ]);
+      return result == true;
+    } catch (e) {
+      _logger.warning('RenewHoldKey failed: $e');
       return false;
     }
   }
@@ -549,8 +612,11 @@ class SignalRService {
   Future<bool> releaseKey(String profileId, String buttonId) async {
     if (!_isHubConnected) return false;
     try {
-      await _invokeHub('ReleaseKey', [profileId, buttonId]);
-      return true;
+      final result = await _invokeHubWithResult('ReleaseKey', [
+        profileId,
+        buttonId,
+      ]);
+      return result == true;
     } catch (e) {
       _logger.warning('ReleaseKey failed: $e');
       return false;
@@ -576,6 +642,11 @@ class SignalRService {
       _hubConnection = null;
       await _stopHubConnection(conn, 'em updateUrl (${_redactUrl(baseUrl)})');
     }
-    await init(baseUrl, apiKey: apiKey, bearerToken: bearerToken, certificatePin: certificatePin);
+    await init(
+      baseUrl,
+      apiKey: apiKey,
+      bearerToken: bearerToken,
+      certificatePin: certificatePin,
+    );
   }
 }

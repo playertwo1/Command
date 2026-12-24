@@ -31,14 +31,20 @@ class WakeNetworkInterface {
   factory WakeNetworkInterface.fromJson(Map<String, dynamic> json) {
     return WakeNetworkInterface(
       name: (json['name'] ?? json['Name'] ?? '').toString(),
-      description: (json['description'] ?? json['Description'] ?? '').toString(),
-      interfaceType: (json['interfaceType'] ?? json['InterfaceType'] ?? 'unknown').toString(),
+      description: (json['description'] ?? json['Description'] ?? '')
+          .toString(),
+      interfaceType:
+          (json['interfaceType'] ?? json['InterfaceType'] ?? 'unknown')
+              .toString(),
       macAddress: (json['macAddress'] ?? json['MacAddress'] ?? '').toString(),
       localIp: (json['localIp'] ?? json['LocalIp'] ?? '').toString(),
       subnetMask: (json['subnetMask'] ?? json['SubnetMask'] ?? '').toString(),
-      broadcastIp: (json['broadcastIp'] ?? json['BroadcastIp'] ?? '255.255.255.255').toString(),
+      broadcastIp:
+          (json['broadcastIp'] ?? json['BroadcastIp'] ?? '255.255.255.255')
+              .toString(),
       isEthernet: json['isEthernet'] == true || json['IsEthernet'] == true,
-      isTailscaleOrVpn: json['isTailscaleOrVpn'] == true || json['IsTailscaleOrVpn'] == true,
+      isTailscaleOrVpn:
+          json['isTailscaleOrVpn'] == true || json['IsTailscaleOrVpn'] == true,
       recommended: json['recommended'] == true || json['Recommended'] == true,
       warning: (json['warning'] ?? json['Warning'])?.toString(),
     );
@@ -87,8 +93,8 @@ class WakeOnLanConfig {
     final port = portRaw is int
         ? portRaw
         : portRaw is num
-            ? portRaw.toInt()
-            : int.tryParse('$portRaw') ?? 9;
+        ? portRaw.toInt()
+        : int.tryParse('$portRaw') ?? 9;
     return WakeOnLanConfig(
       macAddress: (json['macAddress'] ?? '').toString(),
       broadcastIp: (json['broadcastIp'] ?? '255.255.255.255').toString(),
@@ -178,38 +184,51 @@ class NetworkWakeInfo {
         ? rawSteps.map((e) => e.toString()).toList()
         : const <String>[];
 
-    final rawCandidates = json['candidateInterfaces'] ?? json['CandidateInterfaces'];
+    final rawCandidates =
+        json['candidateInterfaces'] ?? json['CandidateInterfaces'];
     final candidates = rawCandidates is List
         ? rawCandidates
-            .whereType<Map>()
-            .map((e) => WakeNetworkInterface.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) =>
+                    WakeNetworkInterface.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList()
         : const <WakeNetworkInterface>[];
 
     final supports =
-        json['supportsWakeOnLan'] != false && json['SupportsWakeOnLan'] != false;
+        json['supportsWakeOnLan'] != false &&
+        json['SupportsWakeOnLan'] != false;
 
     return NetworkWakeInfo(
       hostName: (json['hostName'] ?? json['HostName'] ?? '').toString(),
       macAddress: (json['macAddress'] ?? json['MacAddress'] ?? '').toString(),
       localIp: (json['localIp'] ?? json['LocalIp'] ?? '').toString(),
       subnetMask: (json['subnetMask'] ?? json['SubnetMask'] ?? '').toString(),
-      broadcastIp: (json['broadcastIp'] ?? json['BroadcastIp'] ?? '255.255.255.255').toString(),
+      broadcastIp:
+          (json['broadcastIp'] ?? json['BroadcastIp'] ?? '255.255.255.255')
+              .toString(),
       wolPort: parseJsonInt(json['wolPort'] ?? json['WolPort'], fallback: 9),
       supportsWakeOnLan: supports,
-      interfaceName: (json['interfaceName'] ?? json['InterfaceName'] ?? '').toString(),
+      interfaceName: (json['interfaceName'] ?? json['InterfaceName'] ?? '')
+          .toString(),
       interfaceDescription:
-          (json['interfaceDescription'] ?? json['InterfaceDescription'] ?? '').toString(),
-      interfaceType: (json['interfaceType'] ?? json['InterfaceType'] ?? 'unknown').toString(),
+          (json['interfaceDescription'] ?? json['InterfaceDescription'] ?? '')
+              .toString(),
+      interfaceType:
+          (json['interfaceType'] ?? json['InterfaceType'] ?? 'unknown')
+              .toString(),
       isEthernet: json['isEthernet'] == true || json['IsEthernet'] == true,
       isTailscaleOrVpn:
           json['isTailscaleOrVpn'] == true || json['IsTailscaleOrVpn'] == true,
-      readiness: (json['readiness'] ??
-              json['Readiness'] ??
-              (supports ? 'ready' : 'unsupported'))
-          .toString(),
+      readiness:
+          (json['readiness'] ??
+                  json['Readiness'] ??
+                  (supports ? 'ready' : 'unsupported'))
+              .toString(),
       diagnosticMessage:
-          (json['diagnosticMessage'] ?? json['DiagnosticMessage'] ?? '').toString(),
+          (json['diagnosticMessage'] ?? json['DiagnosticMessage'] ?? '')
+              .toString(),
       diagnosticSteps: steps,
       candidateInterfaces: candidates,
     );
@@ -232,7 +251,9 @@ class NetworkWakeInfo {
       'readiness': readiness,
       'diagnosticMessage': diagnosticMessage,
       'diagnosticSteps': diagnosticSteps,
-      'candidateInterfaces': candidateInterfaces.map((c) => c.toJson()).toList(),
+      'candidateInterfaces': candidateInterfaces
+          .map((c) => c.toJson())
+          .toList(),
     };
   }
 
@@ -301,7 +322,8 @@ class PowerActionResult {
       status: (json['status'] ?? json['Status'] ?? 'unknown').toString(),
       jobId: json['jobId']?.toString() ?? json['JobId']?.toString(),
       errorCode: json['errorCode']?.toString() ?? json['ErrorCode']?.toString(),
-      errorMessage: json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
+      errorMessage:
+          json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
       message: json['message']?.toString() ?? json['Message']?.toString(),
     );
   }
@@ -376,30 +398,36 @@ class LidPowerPolicyStatus {
       lidPresent: json['lidPresent'] == true || json['LidPresent'] == true,
       canModify: json['canModify'] == true || json['CanModify'] == true,
       state: (json['state'] ?? json['State'] ?? 'inactive').toString(),
-      activeSchemeGuid:
-          (json['activeSchemeGuid'] ?? json['ActiveSchemeGuid'])?.toString(),
-      activeSchemeName:
-          (json['activeSchemeName'] ?? json['ActiveSchemeName'])?.toString(),
-      acActionIndex: parseOptInt(json['acActionIndex'] ?? json['AcActionIndex']),
-      dcActionIndex: parseOptInt(json['dcActionIndex'] ?? json['DcActionIndex']),
-      acActionLabel:
-          (json['acActionLabel'] ?? json['AcActionLabel'])?.toString(),
-      dcActionLabel:
-          (json['dcActionLabel'] ?? json['DcActionLabel'])?.toString(),
+      activeSchemeGuid: (json['activeSchemeGuid'] ?? json['ActiveSchemeGuid'])
+          ?.toString(),
+      activeSchemeName: (json['activeSchemeName'] ?? json['ActiveSchemeName'])
+          ?.toString(),
+      acActionIndex: parseOptInt(
+        json['acActionIndex'] ?? json['AcActionIndex'],
+      ),
+      dcActionIndex: parseOptInt(
+        json['dcActionIndex'] ?? json['DcActionIndex'],
+      ),
+      acActionLabel: (json['acActionLabel'] ?? json['AcActionLabel'])
+          ?.toString(),
+      dcActionLabel: (json['dcActionLabel'] ?? json['DcActionLabel'])
+          ?.toString(),
       keepAwakeOnAc:
           json['keepAwakeOnAc'] == true || json['KeepAwakeOnAc'] == true,
       managedByCommand:
           json['managedByCommand'] == true || json['ManagedByCommand'] == true,
       canUndo: json['canUndo'] == true || json['CanUndo'] == true,
       previousAcActionIndex: parseOptInt(
-          json['previousAcActionIndex'] ?? json['PreviousAcActionIndex']),
+        json['previousAcActionIndex'] ?? json['PreviousAcActionIndex'],
+      ),
       previousAcActionLabel:
           (json['previousAcActionLabel'] ?? json['PreviousAcActionLabel'])
               ?.toString(),
-      requiresLocalIntervention: json['requiresLocalIntervention'] == true ||
+      requiresLocalIntervention:
+          json['requiresLocalIntervention'] == true ||
           json['RequiresLocalIntervention'] == true,
-      warningMessage:
-          (json['warningMessage'] ?? json['WarningMessage'])?.toString(),
+      warningMessage: (json['warningMessage'] ?? json['WarningMessage'])
+          ?.toString(),
       errorCode: (json['errorCode'] ?? json['ErrorCode'])?.toString(),
       errorMessage: (json['errorMessage'] ?? json['ErrorMessage'])?.toString(),
       jobId: (json['jobId'] ?? json['JobId'])?.toString(),

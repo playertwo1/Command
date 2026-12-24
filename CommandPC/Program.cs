@@ -60,6 +60,12 @@ namespace Command
                 return;
             }
 
+            if (args.Contains("--send-files"))
+            {
+                RunSendFilesCli(args);
+                return;
+            }
+
             if (args.Contains("--check-migration"))
             {
                 RunCheckMigration();
@@ -487,6 +493,43 @@ namespace Command
             {
                 HostServices = null;
             }
+        }
+
+        private static void RunSendFilesCli(string[] args)
+        {
+            var files = args
+                .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal))
+                .Select(a => a.Trim())
+                .Where(File.Exists)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(32)
+                .ToList();
+
+            if (files.Count == 0)
+            {
+                Environment.ExitCode = 0;
+                return;
+            }
+
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var req = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Post,
+                    $"http://127.0.0.1:{Lib.PairingInfo.Port}/api/v1/transfers/push/batch");
+                req.Headers.Add("X-API-KEY", Auth.ApiKeyProvider.GetKey());
+                var json = System.Text.Json.JsonSerializer.Serialize(new { filePaths = files });
+                req.Content = new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                using var resp = http.SendAsync(req).GetAwaiter().GetResult();
+                Environment.ExitCode = resp.IsSuccessStatusCode ? 0 : 1;
+            }
+#pragma warning disable CA1031 // CLI forwarder exits cleanly with non-zero code if host is not running.
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[SendTo] Falha ao encaminhar arquivos para o Command em execução: {ex.Message}");
+                Environment.ExitCode = 1;
+            }
+#pragma warning restore CA1031
         }
 
         private static void RunCheckMigration()

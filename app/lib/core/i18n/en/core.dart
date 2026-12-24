@@ -60,7 +60,8 @@ const Map<String, String> enCore = {
   'Este player não está mais ativo no PC. Abra-o de novo e atualize a lista.':
       'This player is no longer active on the PC. Open it again and refresh the list.',
   'Nenhum player de mídia ativo no PC.': 'No active media player on the PC.',
-  'O player não aceitou este comando.': 'The player did not accept this command.',
+  'O player não aceitou este comando.':
+      'The player did not accept this command.',
   'O player foi fechado antes do comando chegar.':
       'The player was closed before the command arrived.',
   'O controle de mídia do Windows não está respondendo.':
@@ -117,6 +118,10 @@ const Map<String, String> enCore = {
   'Margem da tela': 'Screen margin',
   'Volume do soundboard': 'Soundboard volume',
   'Ação de toque duplo': 'Double-tap action',
+  'Manter pressionado': 'Press and hold',
+  'Soltar': 'Release',
+  'Progresso do envio': 'Upload progress',
+  'Progresso do download': 'Download progress',
   'Mantenha pressionado ou toque para alternar':
       'Press and hold, or tap to toggle',
   'Erro na execução': 'Action failed',
@@ -129,7 +134,8 @@ const Map<String, String> enCore = {
   'Cor {name}': '{name} color',
   'Cinza escuro': 'Dark gray',
   'Preto': 'Black',
-  'Espaço vazio linha {row}, coluna {col}': 'Empty slot row {row}, column {col}',
+  'Espaço vazio linha {row}, coluna {col}':
+      'Empty slot row {row}, column {col}',
   'Na tomada: {ac} · Na bateria: {dc}': 'On AC: {ac} · On battery: {dc}',
   'Ao desativar, restaura: {action}': 'When disabled, restores: {action}',
   'Exigir PIN em Ações Críticas': 'Require PIN for Critical Actions',
@@ -212,4 +218,27 @@ const Map<String, String> enCore = {
   'Captura de tela do PC para anotação': 'PC screenshot for annotation',
   'Transmissão ao vivo da tela do PC': 'Live PC screen stream',
   'Logotipo do Command': 'Command logo',
+  // Transferências e gerenciador remoto
+  'Preparando retomada…': 'Preparing resume…',
+  'Preparando arquivo para envio…': 'Preparing file for upload…',
+  'Validando integridade no PC…': 'Validating integrity on PC…',
+  'Processando...': 'Processing...',
+  // Áudio ao vivo do PC
+  'Conectando ao áudio do PC...': 'Connecting to PC audio...',
+  'O áudio do PC já está em uso por outro dispositivo.':
+      'PC audio is already in use by another device.',
+  'Captura de áudio indisponível no PC no momento. Verifique o dispositivo de saída.':
+      'PC audio capture is currently unavailable. Check the output device.',
+  'Falha ao conectar ao áudio do PC.': 'Failed to connect to PC audio.',
+  'Áudio do PC não suportado neste dispositivo.':
+      'PC audio is not supported on this device.',
+  // Política de execução de scripts no Centro de Segurança
+  'Execução de scripts no PC': 'Script execution on PC',
+  'Scripts (.ps1, .py, .bat, .cmd) podem ser executados pelos botões do Deck.':
+      'Scripts (.ps1, .py, .bat, .cmd) can be executed by Deck buttons.',
+  'Para ativar, clique com o botão direito no ícone do Command na bandeja do Windows e marque "Permitir execução de scripts".':
+      'To enable, right-click the Command icon in the Windows system tray and check "Allow script execution".',
+  'Status indisponível': 'Status unavailable',
+  'Toque em "Verificar Atualizações e Estabilidade" para consultar o PC.':
+      'Tap "Check Updates & Stability" to query the PC.',
 };

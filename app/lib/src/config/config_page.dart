@@ -31,7 +31,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ConfigPage extends StatefulWidget {
   final Future<List<DiscoveredCommandDevice>> Function()? discoverDevices;
   final Future<String?> Function(BuildContext context, {String? hintOverride})?
-      scanQr;
+  scanQr;
   final PairingFlow pairingFlow;
   final ConnectionTroubleshooterService? troubleshooterService;
   final BiometricGuardService? guardService;
@@ -142,8 +142,9 @@ class ConfigPageState extends State<ConfigPage> {
     try {
       final devices = widget.discoverDevices != null
           ? await widget.discoverDevices!()
-          : await MdnsDiscoveryService()
-              .discoverDevices(timeout: const Duration(seconds: 3));
+          : await MdnsDiscoveryService().discoverDevices(
+              timeout: const Duration(seconds: 3),
+            );
       if (!mounted) return;
       setState(() {
         _discoveredDevices = devices;
@@ -161,10 +162,10 @@ class ConfigPageState extends State<ConfigPage> {
                       'server': first.name,
                       'ip': first.ip,
                     })
-                  : tr('Encontrado: {server} ({ip}) — toque para parear via QR', {
-                      'server': first.name,
-                      'ip': first.ip,
-                    }),
+                  : tr(
+                      'Encontrado: {server} ({ip}) — toque para parear via QR',
+                      {'server': first.name, 'ip': first.ip},
+                    ),
             ),
           ),
         );
@@ -181,9 +182,9 @@ class ConfigPageState extends State<ConfigPage> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(friendlyPcError(e))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(friendlyPcError(e))));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -358,8 +359,7 @@ class ConfigPageState extends State<ConfigPage> {
 
   @override
   Widget build(BuildContext context) {
-    final hasLegacyProfile =
-        !kIsWeb && _pcs.any((pc) => !pc.hasPinnedControl);
+    final hasLegacyProfile = !kIsWeb && _pcs.any((pc) => !pc.hasPinnedControl);
     final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Configuração'))),

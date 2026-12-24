@@ -49,9 +49,9 @@ class _FakeLandscapeCommandClient extends CommandClient {
 
   @override
   Future<Map<String, String?>> getDefaultDevices() async => const {
-        'output': 'spk-1',
-        'input': 'mic-1',
-      };
+    'output': 'spk-1',
+    'input': 'mic-1',
+  };
 
   @override
   Future<List<MediaSession>> getMediaSessions({
@@ -79,88 +79,88 @@ class _FakeLandscapeCommandClient extends CommandClient {
 
   @override
   Future<PingResult> ping() async => PingResult(
-        status: 'ok',
-        hostName: 'TEST-PC',
-        latencyMs: 12,
-        serverTimeUtc: DateTime.utc(2026, 12, 24),
-      );
+    status: 'ok',
+    hostName: 'TEST-PC',
+    latencyMs: 12,
+    serverTimeUtc: DateTime.utc(2026, 12, 24),
+  );
 }
 
 List<MixerEntity> _sampleOutputs() => [
-      MixerEntity(
-        id: 'spk-1',
-        volume: 72,
-        mute: false,
-        device: MixerMaster(
-          id: 'spk-1',
-          title: 'Headset HyperX',
-          volume: 72,
-          mute: false,
-          channels: const [],
-        ),
-        config: MixerConfig(enabled: true),
-      ),
-      MixerEntity(
-        id: 'spk-2',
-        volume: 45,
-        mute: false,
-        device: MixerMaster(
-          id: 'spk-2',
-          title: 'Alto-falantes',
-          volume: 45,
-          mute: false,
-          channels: const [],
-        ),
-        config: MixerConfig(enabled: true),
-      ),
-    ];
+  MixerEntity(
+    id: 'spk-1',
+    volume: 72,
+    mute: false,
+    device: MixerMaster(
+      id: 'spk-1',
+      title: 'Headset HyperX',
+      volume: 72,
+      mute: false,
+      channels: const [],
+    ),
+    config: MixerConfig(enabled: true),
+  ),
+  MixerEntity(
+    id: 'spk-2',
+    volume: 45,
+    mute: false,
+    device: MixerMaster(
+      id: 'spk-2',
+      title: 'Alto-falantes',
+      volume: 45,
+      mute: false,
+      channels: const [],
+    ),
+    config: MixerConfig(enabled: true),
+  ),
+];
 
 List<MixerEntity> _sampleInputs() => [
-      MixerEntity(
-        id: 'mic-1',
-        volume: 88,
-        mute: false,
-        device: MixerMaster(
-          id: 'mic-1',
-          title: 'Microfone Fifine',
-          volume: 88,
-          mute: false,
-          channels: const [],
-        ),
-        config: MixerConfig(enabled: true),
-      ),
-    ];
+  MixerEntity(
+    id: 'mic-1',
+    volume: 88,
+    mute: false,
+    device: MixerMaster(
+      id: 'mic-1',
+      title: 'Microfone Fifine',
+      volume: 88,
+      mute: false,
+      channels: const [],
+    ),
+    config: MixerConfig(enabled: true),
+  ),
+];
 
 Map<String, MediaSession> _sampleMediaSessions() => {
-      'Spotify.exe': MediaSession(
-        id: 'Spotify.exe',
-        title: 'Midnight City',
-        artist: 'M83',
-        playbackStatus: 'Playing',
-        canPlayPause: true,
-        canGoNext: true,
-        canGoPrevious: true,
-        canSeek: true,
-        canShuffle: true,
-        canRepeat: true,
-        isShuffleActive: false,
-        repeatMode: 'None',
-        position: 102,
-        duration: 243,
-      ),
-      'chrome.exe': MediaSession(
-        id: 'chrome.exe',
-        title: 'Lo-fi Beats',
-        artist: 'YouTube',
-        playbackStatus: 'Paused',
-        canPlayPause: true,
-        canGoNext: true,
-        canGoPrevious: true,
-        canSeek: true,
-        position: 30,
-        duration: 600,
-      ),
-    };
+  'Spotify.exe': MediaSession(
+    id: 'Spotify.exe',
+    title: 'Midnight City',
+    artist: 'M83',
+    playbackStatus: 'Playing',
+    canPlayPause: true,
+    canGoNext: true,
+    canGoPrevious: true,
+    canSeek: true,
+    canShuffle: true,
+    canRepeat: true,
+    isShuffleActive: false,
+    repeatMode: 'None',
+    position: 102,
+    duration: 243,
+  ),
+  'chrome.exe': MediaSession(
+    id: 'chrome.exe',
+    title: 'Lo-fi Beats',
+    artist: 'YouTube',
+    playbackStatus: 'Paused',
+    canPlayPause: true,
+    canGoNext: true,
+    canGoPrevious: true,
+    canSeek: true,
+    position: 30,
+    duration: 600,
+  ),
+};
 
 void main() {
   final getIt = GetIt.I;
@@ -192,10 +192,7 @@ void main() {
   });
 
   group('AudioPage height-aware unified scroll layout', () {
-    for (final viewport in [
-      const Size(800, 360),
-      const Size(844, 390),
-    ]) {
+    for (final viewport in [const Size(800, 360), const Size(844, 390)]) {
       for (final textScale in [1.0, 1.3]) {
         testWidgets(
           'renders unified scrollable audio view without overflow at ${viewport.width.toInt()}x${viewport.height.toInt()} (${textScale}x text)',
@@ -240,9 +237,9 @@ void main() {
               MaterialApp(
                 theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.linear(textScale),
-                  ),
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(textScale)),
                   child: child!,
                 ),
                 home: AudioPage(
@@ -255,7 +252,11 @@ void main() {
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 50));
 
-            expect(errors, isEmpty, reason: 'Unexpected Flutter errors: $errors');
+            expect(
+              errors,
+              isEmpty,
+              reason: 'Unexpected Flutter errors: $errors',
+            );
             expect(tester.takeException(), isNull);
 
             // Must use unified scroll layout instead of split columns.
@@ -366,10 +367,7 @@ void main() {
   });
 
   group('HomePage scrollable NavigationRail in compact landscape', () {
-    for (final viewport in [
-      const Size(800, 360),
-      const Size(844, 390),
-    ]) {
+    for (final viewport in [const Size(800, 360), const Size(844, 390)]) {
       for (final textScale in [1.0, 1.3]) {
         testWidgets(
           'renders all 5 NavigationRail destinations without overflow at ${viewport.width.toInt()}x${viewport.height.toInt()} (${textScale}x text)',
@@ -406,9 +404,9 @@ void main() {
               MaterialApp(
                 theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.linear(textScale),
-                  ),
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(textScale)),
                   child: child!,
                 ),
                 home: HomePage(
@@ -421,7 +419,11 @@ void main() {
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 50));
 
-            expect(errors, isEmpty, reason: 'Unexpected Flutter errors: $errors');
+            expect(
+              errors,
+              isEmpty,
+              reason: 'Unexpected Flutter errors: $errors',
+            );
             expect(tester.takeException(), isNull);
 
             expect(
@@ -436,7 +438,13 @@ void main() {
             expect(rail.destinations, hasLength(5));
             expect(rail.labelType, NavigationRailLabelType.selected);
 
-            for (final label in ['Início', 'Ações', 'Deck', 'Áudio', 'Atividade']) {
+            for (final label in [
+              'Início',
+              'Ações',
+              'Deck',
+              'Áudio',
+              'Atividade',
+            ]) {
               expect(
                 find.descendant(
                   of: railFinder,

@@ -644,7 +644,7 @@ namespace Command.Services
                 var line = rawLine.Trim();
                 if (string.IsNullOrEmpty(line)
                     || line.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)
-                    || line.StartsWith("*", StringComparison.Ordinal))
+                    || line.StartsWith('*'))
                 {
                     continue;
                 }

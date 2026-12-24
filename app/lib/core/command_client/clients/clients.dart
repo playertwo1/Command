@@ -17,4 +17,7 @@ export 'soundboard_client.dart';
 export 'stream_client.dart';
 export 'stream_deck_client.dart';
 export 'transfers_client.dart';
+export 'triggers_client.dart';
+export 'icon_packs_client.dart';
 export 'windows_client.dart';
+export 'slider_client.dart';

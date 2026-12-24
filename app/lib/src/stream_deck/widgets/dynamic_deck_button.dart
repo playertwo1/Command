@@ -35,7 +35,6 @@ class DynamicDeckButton extends StatelessWidget {
     this.failed = false,
   });
 
-
   @override
   Widget build(BuildContext context) {
     // If no dynamic type, render standard button
@@ -55,10 +54,16 @@ class DynamicDeckButton extends StatelessWidget {
       );
     }
 
-    if (button.dynamicType == 'mixer_slider') {
+    if (button.dynamicType == 'mixer_slider' ||
+        button.dynamicType == 'slider' ||
+        button.dynamicType == 'display_brightness') {
       final parameters = button.dynamicParameters ?? const <String, String>{};
       return MixerSliderDeckButton(
-        key: ValueKey('${PcStore.currentId}:${button.id}:${parameters['deviceKind']}:${parameters['deviceId']}'),
+        key: ValueKey(
+          '${PcStore.currentId}:${button.id}:${button.dynamicType}:'
+          '${parameters['deviceKind'] ?? parameters['targetKind']}:'
+          '${parameters['deviceId'] ?? parameters['targetId']}',
+        ),
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
@@ -72,7 +77,9 @@ class DynamicDeckButton extends StatelessWidget {
     if (button.dynamicType == 'display_brightness_slider') {
       final parameters = button.dynamicParameters ?? const <String, String>{};
       return DisplayBrightnessSliderDeckButton(
-        key: ValueKey('${PcStore.currentId}:${button.id}:${parameters['monitorId'] ?? 'all'}'),
+        key: ValueKey(
+          '${PcStore.currentId}:${button.id}:${parameters['monitorId'] ?? 'all'}',
+        ),
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
@@ -263,10 +270,10 @@ class DynamicDeckButton extends StatelessWidget {
             SizedBox.square(
               dimension: diameter,
               child: CircularProgressIndicator(
-                  value: p,
-                  strokeWidth: small ? 4 : 6,
-                  backgroundColor: fg.withValues(alpha: 0.12),
-                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                value: p,
+                strokeWidth: small ? 4 : 6,
+                backgroundColor: fg.withValues(alpha: 0.12),
+                valueColor: AlwaysStoppedAnimation<Color>(color),
               ),
             ),
             // Encolhe o texto para caber dentro do anel em botões pequenos.

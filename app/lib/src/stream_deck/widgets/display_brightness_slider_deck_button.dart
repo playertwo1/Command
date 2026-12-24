@@ -114,16 +114,19 @@ class _DisplayBrightnessSliderDeckButtonState
     }
 
     if (_monitorId.toLowerCase() == 'all') {
-      final controllable =
-          state.displays.where((d) => d.supportsBrightness).toList();
+      final controllable = state.displays
+          .where((d) => d.supportsBrightness)
+          .toList();
       if (controllable.isEmpty) {
         _unsupported = true;
         _failed = false;
         _statusMessage = tr('Sem suporte a brilho');
         return;
       }
-      final values =
-          controllable.map((d) => d.brightness).whereType<int>().toList();
+      final values = controllable
+          .map((d) => d.brightness)
+          .whereType<int>()
+          .toList();
       final avg = values.isEmpty
           ? 0
           : (values.reduce((a, b) => a + b) / values.length).round();
@@ -244,7 +247,8 @@ class _DisplayBrightnessSliderDeckButtonState
                 _applyDisplayState(result.displayState!);
               } else if (!result.success) {
                 _failed = true;
-                _statusMessage = result.errorMessage ?? tr('Brilho indisponível');
+                _statusMessage =
+                    result.errorMessage ?? tr('Brilho indisponível');
               }
             });
           }
@@ -286,13 +290,17 @@ class _DisplayBrightnessSliderDeckButtonState
       final live = signalR.displayState.watch(context);
       if (live != null && !live.isOldBackend && live.displays.isNotEmpty) {
         if (_monitorId.toLowerCase() == 'all') {
-          final controllable =
-              live.displays.where((d) => d.supportsBrightness).toList();
-          final values =
-              controllable.map((d) => d.brightness).whereType<int>().toList();
+          final controllable = live.displays
+              .where((d) => d.supportsBrightness)
+              .toList();
+          final values = controllable
+              .map((d) => d.brightness)
+              .whereType<int>()
+              .toList();
           if (values.isNotEmpty) {
-            liveBrightness =
-                (values.reduce((a, b) => a + b) / values.length).round().clamp(0, 100);
+            liveBrightness = (values.reduce((a, b) => a + b) / values.length)
+                .round()
+                .clamp(0, 100);
           }
         } else {
           for (final d in live.displays) {
