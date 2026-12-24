@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Command.Actions;
 using Command.Controllers;
-using Command.Hubs;
 using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Http;
@@ -188,8 +187,7 @@ namespace Command.Tests
         [Fact]
         public async Task PollOnce_AppStartAndAppExit_FireWithinOneCycle_WhenNoPhoneConnected()
         {
-            Assert.Equal(0, DeckHub.ConnectedCount);
-
+            // TriggerService has no DeckHub dependency and polls independently of mobile clients.
             var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "explorer" };
             var profile = new DeckProfile
             {
