@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -8,6 +9,7 @@ using Command.Audio;
 using Command.Hubs;
 using Command.Lib;
 using Command.Models;
+using Command.Services;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using NAudio.CoreAudioApi;
@@ -28,13 +30,18 @@ namespace Command.Actions.Providers
 
         private readonly IHubContext<DeckHub> _hub;
         private readonly ILogger<WindowsProvider> _logger;
+        private readonly IDisplayControlService? _displayService;
         private readonly MMDeviceEnumerator? _enumerator;
         private System.Threading.Timer? _debounce;
 
-        public WindowsProvider(IHubContext<DeckHub> hub, ILogger<WindowsProvider> logger)
+        public WindowsProvider(
+            IHubContext<DeckHub> hub,
+            ILogger<WindowsProvider> logger,
+            IDisplayControlService? displayService = null)
         {
             _hub = hub;
             _logger = logger;
+            _displayService = displayService;
             try
             {
                 _enumerator = new MMDeviceEnumerator();
@@ -84,6 +91,7 @@ namespace Command.Actions.Providers
         {
             defaultOutput = DefaultAudioEndpoint.GetDefault(input: false),
             defaultInput = DefaultAudioEndpoint.GetDefault(input: true),
+            displayMode = _displayService?.GetState().ProjectionMode ?? DisplayProjectionModes.Unknown,
         };
 
         public ActionSchema Describe() => new()
@@ -102,12 +110,30 @@ namespace Command.Actions.Providers
                     ("displayOff", "Desligar a tela"),
                     ("shutdown", "Desligar o PC"),
                     ("restart", "Reiniciar o PC"),
-                    ("setPowerMode", "Modo de energia")),
+                    ("setPowerMode", "Modo de energia"),
+                    ("setDisplayMode", "Modo de projeção de tela"),
+                    ("setBrightness", "Definir brilho da tela")),
                 ActionField.Select("mode", "Modo",
                     ("efficiency", "Economia de bateria"),
                     ("balanced", "Equilibrado"),
                     ("performance", "Desempenho"))
                     .When("operation", "setPowerMode"),
+                ActionField.Select("displayMode", "Modo de projeção",
+                    (DisplayProjectionModes.Internal, "Somente tela do PC"),
+                    (DisplayProjectionModes.Clone, "Duplicar"),
+                    (DisplayProjectionModes.Extend, "Estender"),
+                    (DisplayProjectionModes.External, "Somente segunda tela"))
+                    .When("operation", "setDisplayMode"),
+                new ActionField
+                {
+                    Key = "monitorId",
+                    Label = "Monitor",
+                    Kind = FieldKind.Select,
+                    Default = "all",
+                    OptionsSource = "/api/actions/windows/displays",
+                }.When("operation", "setBrightness"),
+                ActionField.Number("brightness", "Brilho", 70, min: 0, max: 100, unit: "%")
+                    .When("operation", "setBrightness"),
                 ActionField.Select("deviceKind", "Tipo",
                     ("output", "Saída (fone, caixa de som)"),
                     ("input", "Entrada (microfone)"))
@@ -157,10 +183,87 @@ namespace Command.Actions.Providers
                     if (!TryOverlay(c.Get("mode"), out var overlay) || PowerSetActiveOverlayScheme(ref overlay) != 0)
                         _logger.LogWarning("Windows: modo de energia '{Mode}' nao aplicado", c.Get("mode"));
                     break;
+                case "setdisplaymode":
+                    await SetDisplayModeAsync(c);
+                    break;
+                case "setbrightness":
+                    await SetBrightnessAsync(c);
+                    break;
                 default:
                     await SetDefaultAudioAsync(c);
                     break;
             }
+        }
+
+        private async Task SetDisplayModeAsync(ActionContext c)
+        {
+            if (_displayService == null)
+            {
+                _logger.LogWarning("Windows: serviço de display indisponível para setDisplayMode");
+                return;
+            }
+
+            var mode = c.Get("displayMode");
+            var result = await _displayService.SetDisplayModeAsync(new SetDisplayModeRequest
+            {
+                Mode = mode
+            }).ConfigureAwait(false);
+
+            if (!result.Success)
+            {
+                _logger.LogWarning("Windows: modo de projeção '{Mode}' recusado ({Code})", mode, result.ErrorCode);
+                return;
+            }
+
+            await BroadcastAsync().ConfigureAwait(false);
+        }
+
+        private async Task SetBrightnessAsync(ActionContext c)
+        {
+            if (_displayService == null)
+            {
+                _logger.LogWarning("Windows: serviço de display indisponível para setBrightness");
+                return;
+            }
+
+            var monitorId = c.Get("monitorId", "all");
+            if (!int.TryParse(c.Get("brightness", "70"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var brightness))
+            {
+                _logger.LogWarning("Windows: brilho inválido '{Brightness}'", c.Get("brightness"));
+                return;
+            }
+
+            var result = await _displayService.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            {
+                MonitorId = monitorId,
+                Brightness = brightness
+            }).ConfigureAwait(false);
+
+            if (!result.Success)
+            {
+                _logger.LogWarning("Windows: brilho '{Brightness}' em '{MonitorId}' recusado ({Code})", brightness, monitorId, result.ErrorCode);
+            }
+        }
+
+        /// <summary>Opcoes do campo de monitor (acao windows/setBrightness).</summary>
+        public static List<Actions.FieldOption> DisplayTargets(IDisplayControlService? displayService)
+        {
+            var list = new List<Actions.FieldOption>
+            {
+                new("all", L.T("Todos os monitores"))
+            };
+            if (displayService == null)
+            {
+                return list;
+            }
+
+            foreach (var display in displayService.GetState().Displays)
+            {
+                var suffix = display.SupportsBrightness ? "" : $" ({L.T("sem suporte a brilho")})";
+                list.Add(new Actions.FieldOption(display.MonitorId, display.FriendlyName + suffix));
+            }
+
+            return list;
         }
 
         private async Task SetDefaultAudioAsync(ActionContext c)

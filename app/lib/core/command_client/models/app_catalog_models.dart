@@ -66,7 +66,8 @@ class CommandJob {
       targetId: json['targetId'] as String? ?? '',
       status: json['status'] as String? ?? 'unknown',
       createdAtUtc: json['createdAtUtc'] != null
-          ? (DateTime.tryParse(json['createdAtUtc'] as String) ?? DateTime.now().toUtc())
+          ? (DateTime.tryParse(json['createdAtUtc'] as String) ??
+                DateTime.now().toUtc())
           : DateTime.now().toUtc(),
       completedAtUtc: json['completedAtUtc'] != null
           ? DateTime.tryParse(json['completedAtUtc'] as String)

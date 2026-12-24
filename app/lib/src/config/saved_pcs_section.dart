@@ -46,10 +46,7 @@ String? effectiveTailscaleIpForPc(SavedPc pc) {
 class LegacyRePairingBanner extends StatelessWidget {
   final VoidCallback onRepairWithQr;
 
-  const LegacyRePairingBanner({
-    super.key,
-    required this.onRepairWithQr,
-  });
+  const LegacyRePairingBanner({super.key, required this.onRepairWithQr});
 
   @override
   Widget build(BuildContext context) {
@@ -501,8 +498,8 @@ class SavedPcsSection extends StatelessWidget {
             final statusSummary = isLegacy
                 ? tr('Requer re-pareamento (QR)')
                 : '${pcReachabilityLabel(reachabilityStatus)}'
-                  '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
-                  ' · $seenText';
+                      '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
+                      ' · $seenText';
             return ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(

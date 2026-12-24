@@ -3,36 +3,42 @@ import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('Workstream B: MediaSession shuffle/repeat & DesktopStreamController audio', () {
-    test('MediaSession parses shuffle and repeat fields from JSON', () {
-      final session = MediaSession.fromJson({
-        'id': 'spotify.exe',
-        'title': 'Track 1',
-        'canPlayPause': true,
-        'canShuffle': true,
-        'isShuffleActive': true,
-        'canRepeat': true,
-        'repeatMode': 'list',
-        'position': 42.5,
-        'duration': 180.0,
+  group(
+    'Workstream B: MediaSession shuffle/repeat & DesktopStreamController audio',
+    () {
+      test('MediaSession parses shuffle and repeat fields from JSON', () {
+        final session = MediaSession.fromJson({
+          'id': 'spotify.exe',
+          'title': 'Track 1',
+          'canPlayPause': true,
+          'canShuffle': true,
+          'isShuffleActive': true,
+          'canRepeat': true,
+          'repeatMode': 'list',
+          'position': 42.5,
+          'duration': 180.0,
+        });
+
+        expect(session.canShuffle, isTrue);
+        expect(session.isShuffleActive, isTrue);
+        expect(session.canRepeat, isTrue);
+        expect(session.repeatMode, 'list');
+
+        final updated = session.copyWith(
+          isShuffleActive: false,
+          repeatMode: 'track',
+        );
+        expect(updated.isShuffleActive, isFalse);
+        expect(updated.repeatMode, 'track');
       });
 
-      expect(session.canShuffle, isTrue);
-      expect(session.isShuffleActive, isTrue);
-      expect(session.canRepeat, isTrue);
-      expect(session.repeatMode, 'list');
-
-      final updated = session.copyWith(isShuffleActive: false, repeatMode: 'track');
-      expect(updated.isShuffleActive, isFalse);
-      expect(updated.repeatMode, 'track');
-    });
-
-    test('DesktopStreamController starts with PC audio muted by default', () {
-      final controller = DesktopStreamController();
-      expect(controller.audioEnabled, isFalse);
-      controller.dispose();
-    });
-  });
+      test('DesktopStreamController starts with PC audio muted by default', () {
+        final controller = DesktopStreamController();
+        expect(controller.audioEnabled, isFalse);
+        controller.dispose();
+      });
+    },
+  );
 
   group('Workstream D: DeckButton holdToPress & Share DTOs', () {
     test('DeckButton serializes and copies holdToPress and holdRepeat', () {
@@ -43,7 +49,10 @@ void main() {
         'label': 'Push to Talk',
         'holdToPress': true,
         'holdRepeat': false,
-        'action': {'type': 'hotkey', 'parameters': {'keys': 'F13'}},
+        'action': {
+          'type': 'hotkey',
+          'parameters': {'keys': 'F13'},
+        },
       });
 
       expect(button.holdToPress, isTrue);

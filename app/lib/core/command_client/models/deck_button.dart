@@ -142,11 +142,11 @@ class DeckButton {
     this.haptic,
     this.holdToPress = false,
     this.holdRepeat = true,
-  })  : columnSpan = columnSpan.clamp(1, 4).toInt(),
-        rowSpan = rowSpan.clamp(1, 4).toInt(),
-        labelFontSize = labelFontSize?.clamp(8, 18).toInt(),
-        cornerRadius = cornerRadius?.clamp(0, 48).toInt(),
-        borderWidth = borderWidth?.clamp(0, 6).toInt();
+  }) : columnSpan = columnSpan.clamp(1, 4).toInt(),
+       rowSpan = rowSpan.clamp(1, 4).toInt(),
+       labelFontSize = labelFontSize?.clamp(8, 18).toInt(),
+       cornerRadius = cornerRadius?.clamp(0, 48).toInt(),
+       borderWidth = borderWidth?.clamp(0, 6).toInt();
 
   bool get hasActiveLook =>
       (activeLabel?.isNotEmpty ?? false) ||
@@ -165,46 +165,45 @@ class DeckButton {
     int? rowSpan,
     bool? holdToPress,
     bool? holdRepeat,
-  }) =>
-      DeckButton(
-        id: id ?? this.id,
-        row: row ?? this.row,
-        column: column ?? this.column,
-        label: label ?? this.label,
-        iconBase64: iconBase64,
-        iconName: iconName,
-        backgroundColor: backgroundColor,
-        activeColor: activeColor,
-        action: action ?? this.action,
-        dynamicType: dynamicType,
-        longPressAction: longPressAction,
-        doubleTapAction: doubleTapAction,
-        toggle: toggle,
-        activeAction: activeAction,
-        activeLabel: activeLabel,
-        activeIconName: activeIconName,
-        activeIconBase64: activeIconBase64,
-        dynamicParameters: dynamicParameters,
-        columnSpan: columnSpan ?? this.columnSpan,
-        rowSpan: rowSpan ?? this.rowSpan,
-        labelFontSize: labelFontSize,
-        labelAlign: labelAlign,
-        labelVAlign: labelVAlign,
-        hideLabel: hideLabel,
-        cornerRadius: cornerRadius,
-        borderWidth: borderWidth,
-        borderColor: borderColor,
-        haptic: haptic,
-        holdToPress: holdToPress ?? this.holdToPress,
-        holdRepeat: holdRepeat ?? this.holdRepeat,
-      );
+  }) => DeckButton(
+    id: id ?? this.id,
+    row: row ?? this.row,
+    column: column ?? this.column,
+    label: label ?? this.label,
+    iconBase64: iconBase64,
+    iconName: iconName,
+    backgroundColor: backgroundColor,
+    activeColor: activeColor,
+    action: action ?? this.action,
+    dynamicType: dynamicType,
+    longPressAction: longPressAction,
+    doubleTapAction: doubleTapAction,
+    toggle: toggle,
+    activeAction: activeAction,
+    activeLabel: activeLabel,
+    activeIconName: activeIconName,
+    activeIconBase64: activeIconBase64,
+    dynamicParameters: dynamicParameters,
+    columnSpan: columnSpan ?? this.columnSpan,
+    rowSpan: rowSpan ?? this.rowSpan,
+    labelFontSize: labelFontSize,
+    labelAlign: labelAlign,
+    labelVAlign: labelVAlign,
+    hideLabel: hideLabel,
+    cornerRadius: cornerRadius,
+    borderWidth: borderWidth,
+    borderColor: borderColor,
+    haptic: haptic,
+    holdToPress: holdToPress ?? this.holdToPress,
+    holdRepeat: holdRepeat ?? this.holdRepeat,
+  );
 
   /// Ação de um gesto: 'tap', 'longPress' ou 'doubleTap'.
   DeckAction? actionFor(String gesture) => switch (gesture) {
-        'longPress' => longPressAction,
-        'doubleTap' => doubleTapAction,
-        _ => action,
-      };
+    'longPress' => longPressAction,
+    'doubleTap' => doubleTapAction,
+    _ => action,
+  };
 
   factory DeckButton.fromJson(Map<String, dynamic> json) =>
       _$DeckButtonFromJson(json);

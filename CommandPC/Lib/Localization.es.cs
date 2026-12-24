@@ -163,9 +163,30 @@ namespace Command.Lib
             ["Documento"] = "Documento",
             ["Remover a pasta de destino \"{name}\"?"] = "¿Eliminar la carpeta de destino \"{name}\"?",
             ["cópia"] = "copia",
+            // ---- Compartilhamento de perfis ----
+            ["Perfil inválido."] = "Perfil no válido.",
+            ["Perfil não encontrado."] = "Perfil no encontrado.",
+            ["Código de compartilhamento inválido."] = "Código de uso compartido no válido.",
+            ["Dispositivos de visualização não podem editar o Deck."] = "Los dispositivos de solo lectura no pueden editar el Deck.",
+            ["Informe um código de perfil compartilhado."] = "Ingresa un código de perfil compartido.",
+            ["O código do perfil é grande demais para importar."] = "El código del perfil es demasiado grande para importar.",
+            ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Formato no válido. El código del perfil debe comenzar con CMD1:.",
+            ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "El código del perfil está incompleto o dañado. Cópialo o escanéalo de nuevo.",
+            ["O perfil compartilhado excede o limite máximo suportado."] = "El perfil compartido supera el tamaño máximo admitido.",
+
+            // ---- Scripts no host ----
             ["Permitir execução de scripts"] = "Permitir ejecución de scripts",
-            ["Permitir que dispositivos pareados executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nScripts executam comandos locais com as permissões da sua conta do Windows. Ative apenas se você confia nos dispositivos pareados."] =
-                "¿Permitir que los dispositivos emparejados ejecuten scripts (.ps1, .py, .bat, .cmd) en este PC?\n\nLos scripts ejecutan comandos locales con los permisos de tu cuenta de Windows. Actívalo solo si confías en tus dispositivos emparejados.",
+            ["Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."] =
+                "¿Permitir que los botones de Command ejecuten scripts (.ps1, .py, .bat, .cmd) en este PC?\n\nActívalo solo si confías en tus perfiles y dispositivos emparejados.",
+            ["Execução de scripts ativada neste PC."] = "Ejecución de scripts activada en este PC.",
+            ["Execução de scripts desativada neste PC."] = "Ejecución de scripts desactivada en este PC.",
+
+            // ---- Ponte USB e Enviar para ----
+            ["Atalho \"Enviar para\" do Windows"] = "Acceso directo \"Enviar a\" de Windows",
+            ["Não foi possível atualizar o atalho Enviar para."] = "No se pudo actualizar el acceso directo Enviar a.",
+            ["Enviar arquivos para o celular"] = "Enviar archivos al teléfono",
+            ["{count} arquivos enviados para o celular."] = "{count} archivos enviados al teléfono.",
+            ["Não foi possível enviar os arquivos para o celular."] = "No se pudieron enviar los archivos al teléfono.",
             ["Modo USB (ADB)"] = "Modo USB (ADB)",
             ["Ativar ponte USB (porta {port})"] = "Activar puente USB (puerto {port})",
             ["Selecionar adb.exe…"] = "Seleccionar adb.exe…",

@@ -55,9 +55,7 @@ class StatusMetricCard extends StatelessWidget {
     final String text = effectiveTemp != null
         ? '${effectiveTemp.toStringAsFixed(0)}°C'
         : 'N/D';
-    final Color color = muted
-        ? cmd.muted
-        : thermalColor(effectiveTemp, status);
+    final Color color = muted ? cmd.muted : thermalColor(effectiveTemp, status);
     final Color fgColor = StatusTheme.onTintedSurface(
       color,
       theme.colorScheme.surface,
@@ -117,13 +115,13 @@ class StatusMetricCard extends StatelessWidget {
       child: Card(
         margin: EdgeInsets.zero,
         elevation: 0,
-        color: isConnected ? cmd.surface : theme.colorScheme.surfaceContainerLow,
+        color: isConnected
+            ? cmd.surface
+            : theme.colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
-            color: isConnected
-                ? cmd.border
-                : cmd.border.withValues(alpha: 0.5),
+            color: isConnected ? cmd.border : cmd.border.withValues(alpha: 0.5),
           ),
         ),
         child: Padding(
@@ -205,6 +203,7 @@ class StatusMetricCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 5,
+                    semanticsLabel: title,
                     backgroundColor: cmd.elevated,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       _progressColor(progress, status),

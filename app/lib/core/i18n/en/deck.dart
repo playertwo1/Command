@@ -35,8 +35,9 @@ const Map<String, String> enDeck = {
   'O PC não respondeu e este aparelho ainda não tem um deck dele salvo. '
           'Confira se o Command está aberto nele e na mesma rede.':
       "The PC didn't respond and this device has no saved deck from it yet. "
-          'Make sure Command is open on it and on the same network.',
-  'Modo de edição: toque num botão para editar': 'Edit mode: tap a button to edit it',
+      'Make sure Command is open on it and on the same network.',
+  'Modo de edição: toque num botão para editar':
+      'Edit mode: tap a button to edit it',
   'O PC recusou a alteração.': 'The PC refused the change.',
   'Não foi possível executar a ação.': 'Could not execute the action.',
 
@@ -72,7 +73,8 @@ const Map<String, String> enDeck = {
   'Nome do perfil': 'Profile name',
   'Criar': 'Create',
   'Excluir perfil?': 'Delete profile?',
-  'Excluir "{name}"? Não dá para desfazer.': 'Delete "{name}"? This can\'t be undone.',
+  'Excluir "{name}"? Não dá para desfazer.':
+      'Delete "{name}"? This can\'t be undone.',
   'Excluir "{name}"? Você poderá desfazer esta ação.':
       'Delete "{name}"? You can undo this action.',
   'Perfil "{name}" excluído.': 'Profile "{name}" deleted.',
@@ -95,6 +97,9 @@ const Map<String, String> enDeck = {
   'Perfis e pastas': 'Profiles and folders',
   'Perfis principais': 'Main profiles',
   'Arraste para reordenar': 'Drag to reorder',
+  'Mover {name} para cima': 'Move {name} up',
+  'Mover {name} para baixo': 'Move {name} down',
+  'Arrastar {name} para reordenar': 'Drag {name} to reorder',
   'Pastas': 'Folders',
   'Nenhuma pasta criada.': 'No folders created.',
   'Excluir pasta': 'Delete folder',
@@ -106,7 +111,7 @@ const Map<String, String> enDeck = {
   'Quando um destes programas estiver em primeiro plano no PC, o deck '
           'vai para este perfil sozinho. Ao sair dele, volta para onde estava.':
       'When one of these programs is in the foreground on the PC, the deck '
-          'switches to this profile on its own. When it leaves, it goes back to where it was.',
+      'switches to this profile on its own. When it leaves, it goes back to where it was.',
   'Nome do processo': 'Process name',
   'Adicionar': 'Add',
   'Abertos no PC agora:': 'Open on the PC now:',
@@ -118,7 +123,7 @@ const Map<String, String> enDeck = {
   'Os perfis do arquivo entram no deck. Um perfil que já existe aqui (o mesmo '
           'perfil, de um backup anterior) é substituído pela versão do arquivo.':
       'The profiles in the file are added to the deck. A profile that already exists here '
-          '(the same profile, from an earlier backup) is replaced by the version in the file.',
+      '(the same profile, from an earlier backup) is replaced by the version in the file.',
   'Importar': 'Import',
   '1 perfil importado.': '1 profile imported.',
   '{n} perfis importados.': '{n} profiles imported.',
@@ -150,11 +155,11 @@ const Map<String, String> enDeck = {
   'Com um toque longo definido, segure o botão para executá-lo. Para '
           'editar o botão depois, use o lápis (modo de edição) na barra do deck.':
       'With a long press set, hold the button to run it. To edit the button '
-          'later, use the pencil (edit mode) in the deck bar.',
+      'later, use the pencil (edit mode) in the deck bar.',
   'Com um toque longo definido, segurar o botão no celular executa a '
           'ação; o celular edita pelo modo de edição (lápis na barra do deck).':
       'With a long press set, holding the button on the phone runs the action; '
-          'the phone edits through edit mode (pencil in the deck bar).',
+      'the phone edits through edit mode (pencil in the deck bar).',
   'Toque longo': 'Long press',
   'Toque duplo': 'Double tap',
   'Dois estados': 'Two states',
@@ -164,11 +169,11 @@ const Map<String, String> enDeck = {
   'Esta ação já mostra o próprio estado; ligue só se quiser um '
           'liga/desliga separado, guardado no PC.':
       'This action already shows its own state; turn this on only if you want a '
-          'separate on/off, kept on the PC.',
+      'separate on/off, kept on the PC.',
   'O botão fica ligado num toque e desligado no seguinte. O estado '
           'fica no PC e aparece igual em todos os celulares.':
       'The button turns on with one tap and off with the next. The state '
-          'is kept on the PC and looks the same on every phone.',
+      'is kept on the PC and looks the same on every phone.',
   'Ação quando ligado': 'Action when on',
   'Roda no toque que desliga o botão. Sem ela, o mesmo toque roda sempre.':
       'Runs on the tap that turns the button off. Without it, the same action always runs.',
@@ -194,7 +199,8 @@ const Map<String, String> enDeck = {
       'Adjusts the selected audio device on the current PC. This control does not run commands.',
   'Selecione um dispositivo de áudio': 'Select an audio device',
   'Dispositivo indisponível': 'Device unavailable',
-  'Não foi possível listar os dispositivos de áudio.': 'Could not list audio devices.',
+  'Não foi possível listar os dispositivos de áudio.':
+      'Could not list audio devices.',
   'Atualizar lista': 'Refresh list',
   'Tamanho na grade': 'Grid size',
   'Posição na grade': 'Grid position',
@@ -211,7 +217,7 @@ const Map<String, String> enDeck = {
   'Botões que rodam um comando ou leem uma URL no PC só mudam no '
           'configurador do PC (http://localhost:4787).':
       'Buttons that run a command or read a URL on the PC can only be changed in '
-          'the PC configurator (http://localhost:4787).',
+      'the PC configurator (http://localhost:4787).',
   'O toque continua executando a ação do botão, se houver uma.':
       "Tapping still runs the button's action, if it has one.",
   '24 horas': '24-hour',
@@ -223,7 +229,8 @@ const Map<String, String> enDeck = {
   'Roda no cmd do PC; o botão mostra a saída (até 10 s).':
       "Runs in the PC's cmd; the button shows the output (up to 10 s).",
   'Modelo': 'Template',
-  '{value} é a saída. Ex.: "Dia {value}"': '{value} is the output. E.g. "Day {value}"',
+  '{value} é a saída. Ex.: "Dia {value}"':
+      '{value} is the output. E.g. "Day {value}"',
   'Atualizar a cada (segundos)': 'Refresh every (seconds)',
   'URL': 'URL',
   'Campo do JSON': 'JSON field',
@@ -319,12 +326,12 @@ const Map<String, String> enDeck = {
   'Aceita backups do Command (.command), DroidDeck (.droiddeck) e perfis Elgato (.streamDeckProfile). '
           'Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.':
       'Accepts Command (.command), DroidDeck (.droiddeck), and Elgato (.streamDeckProfile) files. '
-          'An existing profile with the same ID is replaced by the version in the file.',
+      'An existing profile with the same ID is replaced by the version in the file.',
   'Botões que exigem o PC': 'Buttons that require the PC',
   'Este arquivo tem {priv} botão(ões) que abrem programas, atalhos avançados ou requisições HTTP. '
           'Por segurança, esses botões só podem ser importados pelo configurador no PC (http://localhost:4787).':
       'This file has {priv} button(s) that open programs, send advanced shortcuts, or make HTTP requests. '
-          'For security, those buttons can only be imported from the PC configurator (http://localhost:4787).',
+      'For security, those buttons can only be imported from the PC configurator (http://localhost:4787).',
   'Você pode importar apenas os {safe} botão(ões) seguros agora e completar o restante no PC.':
       'You can import only the {safe} safe button(s) now and finish the rest on the PC.',
   'Botões bloqueados:': 'Blocked buttons:',
@@ -440,10 +447,90 @@ const Map<String, String> enDeck = {
   'Nome da cena': 'Scene name',
   'Inverter condição (NÃO)': 'Negate condition (NOT)',
 
-  // Script policy status & warning
+  // Compartilhamento de perfis (QR, limites, retry)
+  'Este perfil excede o limite do QR code. Use "Copiar código" para compartilhar.':
+      'This profile exceeds the QR code limit. Use "Copy code" to share.',
+  'Escanear QR': 'Scan QR',
+  'Importar perfil — aponte para o QR': 'Import profile — point at the QR',
+  'Aponte a câmera para o QR code do perfil compartilhado':
+      'Point the camera at the shared profile QR code',
+
+  // Política de scripts no host
   'Desativado no PC': 'Disabled on PC',
+  'Ativado no PC': 'Enabled on PC',
+  'A execução de scripts está desativada no PC. Ative "Permitir execução de scripts" no ícone do Command na bandeja do Windows para executar este botão.':
+      'Script execution is disabled on the PC. Enable "Allow script execution" in the Command icon on the Windows tray to run this button.',
   'A execução de scripts está desativada no seu PC. Clique com o botão direito no Command na bandeja do Windows e ative Permitir execução de scripts.':
       'Script execution is disabled on your PC. Right-click Command in the Windows system tray and turn on Allow script execution.',
   'Verificar status novamente': 'Recheck status',
   'Verificando…': 'Checking…',
+
+  // Wave 3: Triggers, Unified Sliders, Icon Packs
+  'Gatilhos do Deck': 'Deck Triggers',
+  'Ao iniciar o PC': 'On PC startup',
+  'Ao retornar da suspensão': 'On resume from sleep',
+  'Ao abrir aplicativo': 'On app launch',
+  'Ao fechar aplicativo': 'On app close',
+  'Horário agendado': 'Scheduled time',
+  'Não foi possível atualizar o gatilho.': 'Could not update trigger.',
+  'Gatilho executado com sucesso.': 'Trigger executed successfully.',
+  'Não foi possível testar o gatilho.': 'Could not test trigger.',
+  'Excluir gatilho': 'Delete trigger',
+  'Deseja excluir o gatilho "{name}"?': 'Delete trigger "{name}"?',
+  'Não foi possível excluir o gatilho.': 'Could not delete trigger.',
+  'Crie pelo menos um botão no Stream Deck antes de criar gatilhos.':
+      'Create at least one Stream Deck button before adding triggers.',
+  'Novo gatilho': 'New trigger',
+  'Editar gatilho': 'Edit trigger',
+  'Evento': 'Event',
+  'Botão salvo': 'Saved button',
+  'Processo (ex.: obs64)': 'Process (e.g. obs64)',
+  'Horário (HH:mm)': 'Time (HH:mm)',
+  'Dias da semana (opcional, ex.: mon,wed,fri)':
+      'Days of week (optional, e.g. mon,wed,fri)',
+  'Não foi possível salvar o gatilho.': 'Could not save trigger.',
+  'Não foi possível carregar os gatilhos.': 'Could not load triggers.',
+  'Nenhum gatilho configurado': 'No triggers configured',
+  'Execute botões salvos automaticamente ao iniciar o PC, abrir apps ou em horários agendados.':
+      'Automatically run saved buttons on PC startup, app launch, or scheduled times.',
+  'Controle deslizante': 'Slider control',
+  'Controle indisponível': 'Control unavailable',
+  'Controla continuamente volume, brilho, mídia, OBS, Discord ou luzes conectadas ao PC.':
+      'Continuously controls volume, brightness, media, OBS, Discord, or lights connected to the PC.',
+  'Categoria': 'Category',
+  'Selecione o alvo do controle': 'Select control target',
+  'Alvo indisponível': 'Target unavailable',
+  'Não foi possível listar os alvos disponíveis.':
+      'Could not list available targets.',
+  'Biblioteca de ícones': 'Icon library',
+  'Buscar': 'Search',
+  'Buscar ícones embutidos e pacotes do PC...':
+      'Search built-in icons and PC packs...',
+  'Carregando ícone...': 'Loading icon...',
+  'Ícones embutidos ({count})': 'Built-in icons ({count})',
+  'Pacotes do PC ({count})': 'PC packs ({count})',
+  'Buscando pacotes...': 'Searching packs...',
+  'Nenhum ícone de pacote encontrado.': 'No pack icons found.',
+
+  // Display brightness slider & projection actions
+  'Atualize o Command no PC': 'Update Command on PC',
+  'Sem suporte a brilho': 'Brightness unsupported',
+  'Monitor indisponível': 'Monitor unavailable',
+  'Sem suporte DDC/CI': 'No DDC/CI support',
+  'Brilho indisponível': 'Brightness unavailable',
+  'Brilho da tela': 'Display brightness',
+  'Carregando brilho…': 'Loading brightness…',
+  'Ajusta o brilho do monitor selecionado ou de todos os monitores compatíveis no PC atual.':
+      'Adjusts brightness for the selected monitor or all supported monitors on the current PC.',
+  'Monitor': 'Monitor',
+  'Todos os monitores': 'All monitors',
+  'sem suporte': 'unsupported',
+  'Atualize o Command no PC para listar monitores compatíveis.':
+      'Update Command on the PC to list supported monitors.',
+  'Não foi possível listar os monitores conectados.':
+      'Could not list connected monitors.',
+  'Tela do PC': 'PC screen only',
+  'Estender': 'Extend',
+  'Segunda tela': 'Second screen only',
+  'Projeção': 'Projection',
 };

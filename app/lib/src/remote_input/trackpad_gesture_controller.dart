@@ -6,17 +6,15 @@ import 'package:command/src/remote_input/trackpad_settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 
-enum _TwoFingerMode {
-  undecided,
-  scroll,
-  zoom,
-}
+enum _TwoFingerMode { undecided, scroll, zoom }
 
 /// Manages multi-touch pointer tracking, two- and three-finger tap recognition,
 /// pinch-zoom vs two-finger scroll disambiguation, drag-lock state,
 /// direct-touch coordinate mapping, and tap ripple feedback for the trackpad.
 class TrackpadGestureController extends ChangeNotifier {
-  static const Duration defaultTwoFingerTapTimeout = Duration(milliseconds: 300);
+  static const Duration defaultTwoFingerTapTimeout = Duration(
+    milliseconds: 300,
+  );
   static const Duration defaultTapRippleDuration = Duration(milliseconds: 350);
   static const double defaultPinchScaleThreshold = 0.08;
   static const double defaultScrollLockDistance = 12.0;
@@ -28,7 +26,8 @@ class TrackpadGestureController extends ChangeNotifier {
     String button, {
     required double normalizedX,
     required double normalizedY,
-  }) _onDirectTap;
+  })
+  _onDirectTap;
   final bool Function() _isInputBlocked;
   final double Function() _getAspectRatio;
   final LiveScreenViewportController? _viewportController;
@@ -72,7 +71,8 @@ class TrackpadGestureController extends ChangeNotifier {
       String button, {
       required double normalizedX,
       required double normalizedY,
-    }) onDirectTap,
+    })
+    onDirectTap,
     required bool Function() isInputBlocked,
     required double Function() getAspectRatio,
     LiveScreenViewportController? viewportController,
@@ -83,19 +83,19 @@ class TrackpadGestureController extends ChangeNotifier {
     this.touchSlop = kTouchSlop,
     this.pinchScaleThreshold = defaultPinchScaleThreshold,
     this.scrollLockDistance = defaultScrollLockDistance,
-  })  : _onMouseMove = onMouseMove,
-        _onMouseScroll = onMouseScroll,
-        _onMouseClick = onMouseClick,
-        _onDirectTap = onDirectTap,
-        _isInputBlocked = isInputBlocked,
-        _getAspectRatio = getAspectRatio,
-        _viewportController = viewportController,
-        _directTouchMode = initialDirectTouchMode,
-        _settings = TrackpadSettings.sanitized(
-          pointerSensitivity: initialSettings.pointerSensitivity,
-          scrollSpeed: initialSettings.scrollSpeed,
-          invertScroll: initialSettings.invertScroll,
-        );
+  }) : _onMouseMove = onMouseMove,
+       _onMouseScroll = onMouseScroll,
+       _onMouseClick = onMouseClick,
+       _onDirectTap = onDirectTap,
+       _isInputBlocked = isInputBlocked,
+       _getAspectRatio = getAspectRatio,
+       _viewportController = viewportController,
+       _directTouchMode = initialDirectTouchMode,
+       _settings = TrackpadSettings.sanitized(
+         pointerSensitivity: initialSettings.pointerSensitivity,
+         scrollSpeed: initialSettings.scrollSpeed,
+         invertScroll: initialSettings.invertScroll,
+       );
 
   bool get directTouchMode => _directTouchMode;
   TrackpadSettings get settings => _settings;
@@ -128,7 +128,8 @@ class TrackpadGestureController extends ChangeNotifier {
   }
 
   void _emitScaledScroll(Offset delta) {
-    final factor = _settings.scrollSpeed * (_settings.invertScroll ? -1.0 : 1.0);
+    final factor =
+        _settings.scrollSpeed * (_settings.invertScroll ? -1.0 : 1.0);
     _scrollRemainderX += delta.dx * factor;
     _scrollRemainderY += delta.dy * factor;
 
@@ -417,7 +418,8 @@ class TrackpadGestureController extends ChangeNotifier {
 
       final effectiveScale = _computeEffectiveScale(details.scale);
       final scaleDelta = (effectiveScale - 1.0).abs();
-      final focalTravel = (details.localFocalPoint - _scaleStartFocalPoint).distance;
+      final focalTravel =
+          (details.localFocalPoint - _scaleStartFocalPoint).distance;
 
       if (scaleDelta >= pinchScaleThreshold && _viewportController != null) {
         _twoFingerMode = _TwoFingerMode.zoom;
@@ -520,11 +522,7 @@ class TrackpadGestureController extends ChangeNotifier {
       }
     });
 
-    await _onDirectTap(
-      button,
-      normalizedX: norm.dx,
-      normalizedY: norm.dy,
-    );
+    await _onDirectTap(button, normalizedX: norm.dx, normalizedY: norm.dy);
   }
 
   void _notify() {

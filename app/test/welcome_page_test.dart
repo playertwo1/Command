@@ -16,12 +16,12 @@ void main() {
   });
 
   Widget app({WelcomePage? page}) => MaterialApp(
-        routes: {
-          '/': (_) => page ?? const WelcomePage(),
-          '/config': (_) => const Scaffold(body: Text('tela de pareamento')),
-          '/home': (_) => const Scaffold(body: Text('tela inicial')),
-        },
-      );
+    routes: {
+      '/': (_) => page ?? const WelcomePage(),
+      '/config': (_) => const Scaffold(body: Text('tela de pareamento')),
+      '/home': (_) => const Scaffold(body: Text('tela inicial')),
+    },
+  );
 
   testWidgets('mostra o endereço do site para digitar no PC', (tester) async {
     await tester.pumpWidget(app());
@@ -30,8 +30,9 @@ void main() {
     expect(find.text('Enviar link'), findsOneWidget);
   });
 
-  testWidgets('no primeiro uso, "parear" abre diretamente o scanner de QR',
-      (tester) async {
+  testWidgets('no primeiro uso, "parear" abre diretamente o scanner de QR', (
+    tester,
+  ) async {
     await tester.pumpWidget(app());
 
     await tester.ensureVisible(find.text('Já instalei no PC: parear'));
@@ -44,31 +45,35 @@ void main() {
   });
 
   testWidgets(
-      'no primeiro uso mobile, oculta link de IP manual e mantém pareamento por QR como ação principal',
-      (tester) async {
-    await tester.pumpWidget(app());
+    'no primeiro uso mobile, oculta link de IP manual e mantém pareamento por QR como ação principal',
+    (tester) async {
+      await tester.pumpWidget(app());
 
-    expect(find.text('Configurar IP manualmente'), findsNothing);
-    expect(find.text('Voltar'), findsNothing);
-    expect(find.byType(BackButton), findsNothing);
-    expect(find.text('Já instalei no PC: parear'), findsOneWidget);
-    expect(find.text('Ver o site neste celular'), findsOneWidget);
-  });
+      expect(find.text('Configurar IP manualmente'), findsNothing);
+      expect(find.text('Voltar'), findsNothing);
+      expect(find.byType(BackButton), findsNothing);
+      expect(find.text('Já instalei no PC: parear'), findsOneWidget);
+      expect(find.text('Ver o site neste celular'), findsOneWidget);
+    },
+  );
 
-  testWidgets('aberta pela configuração, oculta IP manual e permite voltar',
-      (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WelcomePage()),
+  testWidgets('aberta pela configuração, oculta IP manual e permite voltar', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const WelcomePage())),
+              child: const Text('configuração'),
             ),
-            child: const Text('configuração'),
           ),
         ),
       ),
-    ));
+    );
 
     await tester.tap(find.text('configuração'));
     await tester.pumpAndSettle();
@@ -83,8 +88,9 @@ void main() {
     expect(find.byType(WelcomePage), findsNothing);
   });
 
-  testWidgets('escanear QR unificado a partir do WelcomePage navega para /home',
-      (tester) async {
+  testWidgets('escanear QR unificado a partir do WelcomePage navega para /home', (
+    tester,
+  ) async {
     final pin = List.filled(64, 'c').join();
     final unifiedQr =
         'command://control-pair?ip=192.168.1.50&httpPort=4787&port=4788&ticket=Ticket_12345678901234567890&pin=$pin';

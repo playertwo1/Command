@@ -53,7 +53,7 @@ class _FakeOnboardingClient extends CommandClient {
   Future<List<DeckProfile>> getProfiles() async => profiles;
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => const [];
+  Future<List<ActionSchema>> getActionSchema() async => const [];
 
   @override
   Future<void> saveLayout(int rows, int columns) async {}
@@ -76,7 +76,10 @@ class _FakeOnboardingClient extends CommandClient {
           column: 0,
           label: 'Play / Pause',
           iconName: 'play',
-          action: DeckAction(type: 'media', parameters: {'command': 'playpause'}),
+          action: DeckAction(
+            type: 'media',
+            parameters: {'command': 'playpause'},
+          ),
         ),
       ],
     );
@@ -136,130 +139,131 @@ void main() {
   ) async {
     GetIt.I.registerSingleton<CommandClient>(_FakeOnboardingClient());
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: BackupButtons(dense: false)),
-      ),
+      const MaterialApp(home: Scaffold(body: BackupButtons(dense: false))),
     );
     expect(find.text('Importar backup'), findsOneWidget);
   });
 
-  testWidgets('mobile empty-deck card offers template, import, and manual edit, and applying template populates deck', (
-    tester,
-  ) async {
-    final client = _FakeOnboardingClient();
-    GetIt.I.registerSingleton<CommandClient>(client);
-    GetIt.I.registerSingleton<SignalRService>(SignalRService());
+  testWidgets(
+    'mobile empty-deck card offers template, import, and manual edit, and applying template populates deck',
+    (tester) async {
+      final client = _FakeOnboardingClient();
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(SignalRService());
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: StreamDeckPage(isFullscreen: false, onToggleFullscreen: () {}),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Seu deck está vazio'), findsOneWidget);
-    expect(find.text('Escolher modelo'), findsOneWidget);
-    expect(find.text('Importar perfil'), findsOneWidget);
-    expect(find.text('Criar botão'), findsOneWidget);
-
-    await tester.tap(find.text('Escolher modelo'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Modelos prontos'), findsOneWidget);
-    expect(find.text('Mídia e Áudio'), findsOneWidget);
-    expect(find.text('Play / Pause'), findsOneWidget);
-
-    await tester.tap(find.text('Aplicar modelo'));
-    await tester.pumpAndSettle();
-
-    expect(client.appliedTemplateId, 'media-audio');
-    expect(find.text('Seu deck está vazio'), findsNothing);
-    expect(find.text('Play / Pause'), findsOneWidget);
-  });
-
-  testWidgets('desktop sidebar offers starter templates and applies selected template', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1600, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final client = _FakeOnboardingClient();
-    GetIt.I.registerSingleton<CommandClient>(client);
-    GetIt.I.registerSingleton<SignalRService>(SignalRService());
-    final controller = StreamDeckController();
-    await controller.loadProfiles();
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SteamDeckDesktopLayout(
-          controller: controller,
-          onToggleFullscreen: () {},
-          isFullscreen: false,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StreamDeckPage(isFullscreen: false, onToggleFullscreen: () {}),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Modelos prontos'), findsOneWidget);
-    await tester.tap(find.text('Modelos prontos'));
-    await tester.pumpAndSettle();
+      expect(find.text('Seu deck está vazio'), findsOneWidget);
+      expect(find.text('Escolher modelo'), findsOneWidget);
+      expect(find.text('Importar perfil'), findsOneWidget);
+      expect(find.text('Criar botão'), findsOneWidget);
 
-    await tester.tap(find.text('Aplicar modelo'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Escolher modelo'));
+      await tester.pumpAndSettle();
 
-    expect(client.appliedTemplateId, 'media-audio');
-    expect(controller.currentProfile.value?.id, 'applied-media-audio');
-  });
+      expect(find.text('Modelos prontos'), findsOneWidget);
+      expect(find.text('Mídia e Áudio'), findsOneWidget);
+      expect(find.text('Play / Pause'), findsOneWidget);
 
-  testWidgets('remote privileged import offers safe-only fallback and shows structured Elgato summary', (
-    tester,
-  ) async {
-    final client = _FakeOnboardingClient()
-      ..blockFirstImportWithPrivileged = true;
-    GetIt.I.registerSingleton<CommandClient>(client);
+      await tester.tap(find.text('Aplicar modelo'));
+      await tester.pumpAndSettle();
 
-    var importedCallbackCalled = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => ElevatedButton(
-              onPressed: () => runBackupImportFlow(
-                context,
-                pickFile: () async => [1, 2, 3, 4],
-                onImported: () => importedCallbackCalled = true,
+      expect(client.appliedTemplateId, 'media-audio');
+      expect(find.text('Seu deck está vazio'), findsNothing);
+      expect(find.text('Play / Pause'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'desktop sidebar offers starter templates and applies selected template',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final client = _FakeOnboardingClient();
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(SignalRService());
+      final controller = StreamDeckController();
+      await controller.loadProfiles();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SteamDeckDesktopLayout(
+            controller: controller,
+            onToggleFullscreen: () {},
+            isFullscreen: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Modelos prontos'), findsOneWidget);
+      await tester.tap(find.text('Modelos prontos'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Aplicar modelo'));
+      await tester.pumpAndSettle();
+
+      expect(client.appliedTemplateId, 'media-audio');
+      expect(controller.currentProfile.value?.id, 'applied-media-audio');
+    },
+  );
+
+  testWidgets(
+    'remote privileged import offers safe-only fallback and shows structured Elgato summary',
+    (tester) async {
+      final client = _FakeOnboardingClient()
+        ..blockFirstImportWithPrivileged = true;
+      GetIt.I.registerSingleton<CommandClient>(client);
+
+      var importedCallbackCalled = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => runBackupImportFlow(
+                  context,
+                  pickFile: () async => [1, 2, 3, 4],
+                  onImported: () => importedCallbackCalled = true,
+                ),
+                child: const Text('Start Import'),
               ),
-              child: const Text('Start Import'),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.text('Start Import'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Start Import'));
+      await tester.pumpAndSettle();
 
-    // Confirm import dialog
-    expect(find.text('Importar perfil ou backup?'), findsOneWidget);
-    await tester.tap(find.text('Importar'));
-    await tester.pumpAndSettle();
+      // Confirm import dialog
+      expect(find.text('Importar perfil ou backup?'), findsOneWidget);
+      await tester.tap(find.text('Importar'));
+      await tester.pumpAndSettle();
 
-    // Privileged warning dialog appears
-    expect(find.text('Botões que exigem o PC'), findsOneWidget);
-    expect(find.text('Abrir OBS'), findsOneWidget);
-    expect(find.text('Importar só os seguros'), findsOneWidget);
+      // Privileged warning dialog appears
+      expect(find.text('Botões que exigem o PC'), findsOneWidget);
+      expect(find.text('Abrir OBS'), findsOneWidget);
+      expect(find.text('Importar só os seguros'), findsOneWidget);
 
-    await tester.tap(find.text('Importar só os seguros'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Importar só os seguros'));
+      await tester.pumpAndSettle();
 
-    expect(client.sawStripPrivilegedTrue, isTrue);
-    expect(importedCallbackCalled, isTrue);
+      expect(client.sawStripPrivilegedTrue, isTrue);
+      expect(importedCallbackCalled, isTrue);
 
-    // Structured summary dialog appears
-    expect(find.text('Resumo da importação'), findsOneWidget);
-    expect(find.textContaining('Perfis importados: 1'), findsOneWidget);
-    expect(find.textContaining('Botões convertidos: 5'), findsOneWidget);
-    expect(find.textContaining('com.elgato.unknown.plugin'), findsOneWidget);
-  });
+      // Structured summary dialog appears
+      expect(find.text('Resumo da importação'), findsOneWidget);
+      expect(find.textContaining('Perfis importados: 1'), findsOneWidget);
+      expect(find.textContaining('Botões convertidos: 5'), findsOneWidget);
+      expect(find.textContaining('com.elgato.unknown.plugin'), findsOneWidget);
+    },
+  );
 }

@@ -33,12 +33,11 @@ class FullscreenFab extends StatelessWidget {
           mini: true,
           materialTapTargetSize: MaterialTapTargetSize.padded,
           tooltip: tooltip,
-          backgroundColor:
-              colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
-          foregroundColor: colorScheme.onSurface,
-          child: Icon(
-            isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+          backgroundColor: colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.7,
           ),
+          foregroundColor: colorScheme.onSurface,
+          child: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
         ),
       ),
     );

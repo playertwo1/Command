@@ -11,6 +11,7 @@ class ActionCatalog {
   static final instance = ActionCatalog._();
 
   final schemas = signal<List<ActionSchema>>(fallbackActionCatalog);
+  final scriptsEnabled = signal<bool?>(null);
   Future<void>? _loading;
 
   /// Idioma em que o catálogo foi buscado: o PC manda os textos traduzidos.
@@ -36,22 +37,33 @@ class ActionCatalog {
   Future<void> _fetch() async {
     try {
       final raw = await Injector.get<CommandClient>().getActionSchema();
-      final list = raw.map(ActionSchema.fromJson).where((s) => s.type.isNotEmpty).toList();
+      final list = raw.where((s) => s.type.isNotEmpty).toList();
       if (list.isEmpty) return;
       schemas.value = list;
 
       // Estados ao vivo dos provedores (timers etc.) passam a ser ouvidos.
       final signalR = Injector.get<SignalRService>();
       final client = Injector.get<CommandClient>();
+      unawaited(
+        client
+            .getScriptsPolicy()
+            .then<void>((policy) {
+              scriptsEnabled.value = policy.enabled;
+            })
+            .catchError((_) {}),
+      );
       for (final s in list) {
         if (s.stateEvent == null) continue;
         signalR.listenState(s.stateEvent!);
         // O PC manda o estado ao conectar, antes de o handler existir: busca uma vez.
         if (signalR.stateOf(s.stateEvent!).isEmpty) {
           unawaited(
-            client.getActionState(s.type).then((state) {
-              if (state != null) signalR.seedState(s.stateEvent!, state);
-            }).catchError((_) {}),
+            client
+                .getActionState(s.type)
+                .then((state) {
+                  if (state != null) signalR.seedState(s.stateEvent!, state);
+                })
+                .catchError((_) {}),
           );
         }
       }

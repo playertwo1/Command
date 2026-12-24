@@ -5,6 +5,7 @@ import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -14,6 +15,9 @@ class SecurityCenterCard extends StatefulWidget {
   final BiometricGuardService? guardService;
   final String? currentDeviceId;
   final bool showEncryptedBackupButton;
+  final bool? scriptsEnabled;
+
+  static const scriptPolicyCardKey = Key('security_center_script_policy_card');
 
   const SecurityCenterCard({
     super.key,
@@ -21,6 +25,7 @@ class SecurityCenterCard extends StatefulWidget {
     this.guardService,
     this.currentDeviceId,
     this.showEncryptedBackupButton = true,
+    this.scriptsEnabled,
   });
 
   @override
@@ -35,7 +40,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   bool _isCheckingSystem = false;
   UpdateStatusModel? _updateStatus;
   SystemStabilityModel? _stabilityStatus;
-  ScriptsPolicyModel? _scriptsPolicy;
+  bool? _fetchedScriptsEnabled;
   String? _checkError;
 
   @override
@@ -126,18 +131,22 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     try {
       final update = await widget.client!.getUpdateStatus();
       final stability = await widget.client!.getSystemStability();
-      ScriptsPolicyModel? scriptsPolicy;
+      bool? scriptsEnabled;
       try {
-        scriptsPolicy = await widget.client!.getScriptsPolicy();
+        final policy = await widget.client!.getScriptsPolicy();
+        scriptsEnabled = policy.enabled;
+        ActionCatalog.instance.scriptsEnabled.value = scriptsEnabled;
       } catch (_) {
-        // Bridges antigas ou mocks sem /api/v1/security/scripts não devem falhar a verificação.
+        // Bridge antiga ou mock sem endpoint /api/v1/security/scripts.
       }
 
       if (mounted) {
         setState(() {
           _updateStatus = update;
           _stabilityStatus = stability;
-          _scriptsPolicy = scriptsPolicy;
+          if (scriptsEnabled != null) {
+            _fetchedScriptsEnabled = scriptsEnabled;
+          }
           _isCheckingSystem = false;
         });
       }
@@ -195,8 +204,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   Widget build(BuildContext context) {
     final cmd = CommandTheme.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final versionLabel =
-        _appVersion != null ? 'Command v$_appVersion' : 'Command';
+    final versionLabel = _appVersion != null
+        ? 'Command v$_appVersion'
+        : 'Command';
 
     return Container(
       margin: EdgeInsets.zero,
@@ -287,15 +297,13 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                         ),
                         subtitle: Text(
                           tr('Protege comandos de sessão, backups e rotinas'),
-                          style: TextStyle(
-                            color: cmd.muted,
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: cmd.muted, fontSize: 12),
                         ),
                         value: _guard.isGuardEnabled,
                         activeThumbColor: scheme.primary,
-                        activeTrackColor:
-                            scheme.primary.withValues(alpha: 0.35),
+                        activeTrackColor: scheme.primary.withValues(
+                          alpha: 0.35,
+                        ),
                         onChanged: _handleTogglePinGuard,
                       ),
                     ),
@@ -339,7 +347,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      tr('PIN personalizado salvo com segurança'),
+                                      tr(
+                                        'PIN personalizado salvo com segurança',
+                                      ),
                                       style: TextStyle(
                                         color: cmd.muted,
                                         fontSize: 12,
@@ -401,7 +411,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      tr('Recuperar com código ou redefinir sem PIN'),
+                                      tr(
+                                        'Recuperar com código ou redefinir sem PIN',
+                                      ),
                                       style: TextStyle(
                                         color: cmd.muted,
                                         fontSize: 12,
@@ -425,6 +437,92 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               );
             },
           ),
+          const SizedBox(height: 12),
+
+          // Status da política de execução de scripts no PC
+          Watch((context) {
+            final effectiveScriptsEnabled =
+                widget.scriptsEnabled ??
+                _fetchedScriptsEnabled ??
+                ActionCatalog.instance.scriptsEnabled.value;
+            final String statusLabel;
+            final Color statusColor;
+            final String subtitleText;
+            if (effectiveScriptsEnabled == true) {
+              statusLabel = tr('Ativado no PC');
+              statusColor = cmd.success;
+              subtitleText = tr(
+                'Scripts (.ps1, .py, .bat, .cmd) podem ser executados pelos botões do Deck.',
+              );
+            } else if (effectiveScriptsEnabled == false) {
+              statusLabel = tr('Desativado no PC');
+              statusColor = cmd.warning;
+              subtitleText = tr(
+                'Para ativar, clique com o botão direito no ícone do Command na bandeja do Windows e marque "Permitir execução de scripts".',
+              );
+            } else {
+              statusLabel = tr('Status indisponível');
+              statusColor = cmd.muted;
+              subtitleText = tr(
+                'Toque em "Verificar Atualizações e Estabilidade" para consultar o PC.',
+              );
+            }
+            return Container(
+              key: SecurityCenterCard.scriptPolicyCardKey,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: cmd.elevated,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: cmd.border),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.terminal_outlined, color: statusColor, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              tr('Execução de scripts no PC'),
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              statusLabel,
+                              style: TextStyle(
+                                color: statusColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitleText,
+                          style: TextStyle(
+                            color: cmd.muted,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
           const SizedBox(height: 12),
 
           // Botão Dispositivos Pareados
@@ -454,7 +552,10 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               ),
               label: Text(
                 tr('Dispositivos Pareados'),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
@@ -513,8 +614,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   side: BorderSide(color: cmd.border),
                 ),
               ),
-              onPressed:
-                  _isCheckingSystem ? null : _handleCheckUpdatesAndStability,
+              onPressed: _isCheckingSystem
+                  ? null
+                  : _handleCheckUpdatesAndStability,
               icon: _isCheckingSystem
                   ? const SizedBox(
                       width: 18,
@@ -555,10 +657,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 children: [
                   Text(
                     _checkError!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.35,
-                    ),
+                    style: const TextStyle(fontSize: 12, height: 1.35),
                   ),
                   const SizedBox(height: 6),
                   Align(
@@ -589,40 +688,29 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             ),
           ],
 
-          if (_updateStatus != null ||
-              _stabilityStatus != null ||
-              _scriptsPolicy != null) ...[
+          if (_updateStatus != null || _stabilityStatus != null) ...[
             const SizedBox(height: 14),
             Builder(
               builder: (context) {
                 final updateText = _updateStatus == null
                     ? null
                     : (_updateStatus!.updateAvailable
-                        ? tr('Atualização disponível: {version}', {
-                            'version': _updateStatus!.latestVersion,
-                          })
-                        : tr('Bridge atualizada: {version} ({channel})', {
-                            'version': _updateStatus!.currentVersion,
-                            'channel': _updateStatus!.channel,
-                          }));
+                          ? tr('Atualização disponível: {version}', {
+                              'version': _updateStatus!.latestVersion,
+                            })
+                          : tr('Bridge atualizada: {version} ({channel})', {
+                              'version': _updateStatus!.currentVersion,
+                              'channel': _updateStatus!.channel,
+                            }));
                 final stabilityText = _stabilityStatus == null
                     ? null
                     : 'Status: ${_stabilityStatus!.healthStatus} | '
-                        'Mem: ${_stabilityStatus!.workingSetMb.toStringAsFixed(1)} MB | '
-                        'Threads: ${_stabilityStatus!.threadCount} | '
-                        'Handles: ${_stabilityStatus!.handleCount}';
-                final scriptsStatusLabel = _scriptsPolicy == null
-                    ? null
-                    : (_scriptsPolicy!.enabled
-                        ? tr('Ativada no PC')
-                        : tr('Desativada no PC'));
-                final scriptsText = scriptsStatusLabel == null
-                    ? null
-                    : '${tr('Execução de scripts')}: $scriptsStatusLabel';
+                          'Mem: ${_stabilityStatus!.workingSetMb.toStringAsFixed(1)} MB | '
+                          'Threads: ${_stabilityStatus!.threadCount} | '
+                          'Handles: ${_stabilityStatus!.handleCount}';
                 final announcement = [
                   if (updateText != null) updateText,
                   if (stabilityText != null) stabilityText,
-                  if (scriptsText != null) scriptsText,
                 ].join('. ');
 
                 return AccessibleStatusRegion(
@@ -683,44 +771,6 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                     color: cmd.muted,
                                     fontSize: 12,
                                   ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (scriptsStatusLabel != null) ...[
-                          if (updateText != null || stabilityText != null)
-                            const SizedBox(height: 6),
-                          Row(
-                            key: const Key('security_center_scripts_policy_row'),
-                            children: [
-                              Icon(
-                                Icons.code,
-                                color: _scriptsPolicy!.enabled
-                                    ? cmd.success
-                                    : cmd.warning,
-                                size: 16,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  tr('Execução de scripts'),
-                                  style: TextStyle(
-                                    color: scheme.onSurface,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                scriptsStatusLabel,
-                                style: TextStyle(
-                                  color: _scriptsPolicy!.enabled
-                                      ? cmd.success
-                                      : cmd.warning,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],

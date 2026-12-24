@@ -22,12 +22,12 @@ class ActionTypeOption {
   });
 
   factory ActionTypeOption.fromSchema(ActionSchema schema) => ActionTypeOption(
-        type: schema.type,
-        title: schema.title,
-        iconData: schema.iconData,
-        category: schema.category,
-        description: schema.description,
-      );
+    type: schema.type,
+    title: schema.title,
+    iconData: schema.iconData,
+    category: schema.category,
+    description: schema.description,
+  );
 }
 
 /// Pure search and grouping logic for [ActionTypePickerDialog].
@@ -38,8 +38,9 @@ class ActionTypePickerLogic {
         PickerListLogic.normalize(schema.category).contains(normalizedQuery) ||
         PickerListLogic.normalize(schema.type).contains(normalizedQuery) ||
         (schema.description != null &&
-            PickerListLogic.normalize(schema.description!)
-                .contains(normalizedQuery));
+            PickerListLogic.normalize(
+              schema.description!,
+            ).contains(normalizedQuery));
   }
 
   static bool matchesNone(String noneLabel, String normalizedQuery) {
@@ -60,9 +61,7 @@ class ActionTypePickerLogic {
     final grouped = <String, List<ActionTypeOption>>{};
 
     if (matchesNone(noneLabel, q)) {
-      grouped[''] = [
-        ActionTypeOption(type: 'none', title: noneLabel),
-      ];
+      grouped[''] = [ActionTypeOption(type: 'none', title: noneLabel)];
     }
 
     for (final schema in schemas) {
@@ -116,6 +115,7 @@ class ActionTypePickerDialog extends StatelessWidget {
   final bool? scriptsEnabled;
 
   static const searchFieldKey = Key('action_type_picker_search');
+  static const scriptDisabledBadgeKey = Key('script_disabled_picker_badge');
 
   const ActionTypePickerDialog({
     super.key,
@@ -154,14 +154,14 @@ class ActionTypePickerDialog extends StatelessWidget {
       }) {
         final isCurrent = option.type == currentType;
         final showDisabledBadge =
-            option.type == 'script' && scriptsEnabled == false;
+            option.type.toLowerCase() == 'script' && scriptsEnabled == false;
         Widget? trailing;
         if (showDisabledBadge && isCurrent) {
           trailing = const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               ScriptDisabledBadge(
-                key: Key('action_type_script_disabled_badge'),
+                key: ActionTypePickerDialog.scriptDisabledBadgeKey,
               ),
               SizedBox(width: 8),
               ExcludeSemantics(child: Icon(Icons.check, size: 18)),
@@ -169,7 +169,7 @@ class ActionTypePickerDialog extends StatelessWidget {
           );
         } else if (showDisabledBadge) {
           trailing = const ScriptDisabledBadge(
-            key: Key('action_type_script_disabled_badge'),
+            key: ActionTypePickerDialog.scriptDisabledBadgeKey,
           );
         } else if (isCurrent) {
           trailing = const ExcludeSemantics(child: Icon(Icons.check, size: 18));

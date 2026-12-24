@@ -19,16 +19,26 @@ namespace Command.Services
             PairedDeviceCredentialStore.Shared,
             DefaultPolicyFilePath);
 
+        private static readonly JsonSerializerOptions PolicyJsonOptions = new()
+        {
+            WriteIndented = true,
+            PropertyNameCaseInsensitive = true,
+        };
+
+        private sealed record PersistedSecurityPolicy(bool ScriptsEnabled);
+
         private readonly PairedDeviceCredentialStore? _credentialStore;
-        private readonly string _policyFilePath;
+        private readonly string? _policyFilePath;
+        private readonly object _policyFileLock = new();
         private readonly ConcurrentDictionary<string, DevicePermissionDto> _deviceRoles =
             new(StringComparer.OrdinalIgnoreCase);
 
         private readonly LinkedList<SecurityAuditEntryDto> _auditLog = new();
         private readonly object _auditLock = new();
-        private readonly object _policyLock = new();
         private const int MaxAuditLogEntries = 500;
         private volatile bool _scriptsEnabled;
+
+        public event Action<bool>? ScriptsPolicyChanged;
 
         public bool ScriptsEnabled => _scriptsEnabled;
 
@@ -36,13 +46,10 @@ namespace Command.Services
 
         public void SetScriptsEnabled(bool enabled, string? actor = null)
         {
-            lock (_policyLock)
-            {
-                _scriptsEnabled = enabled;
-                SavePersistedPolicyLocked(enabled);
-            }
-
+            _scriptsEnabled = enabled;
+            PersistScriptsPolicy(enabled);
             RecordAudit(actor ?? "host", "script_policy", allowed: true, enabled ? "SCRIPTS_ENABLED" : "SCRIPTS_DISABLED");
+            ScriptsPolicyChanged?.Invoke(enabled);
             ScriptsEnabledChanged?.Invoke(enabled);
         }
 
@@ -56,15 +63,11 @@ namespace Command.Services
         {
         }
 
-        public SecurityPolicyService(
-            PairedDeviceCredentialStore? credentialStore,
-            string? policyFilePath)
+        public SecurityPolicyService(PairedDeviceCredentialStore? credentialStore, string? policyFilePath)
         {
             _credentialStore = credentialStore;
-            _policyFilePath = string.IsNullOrWhiteSpace(policyFilePath)
-                ? DefaultPolicyFilePath
-                : policyFilePath;
-            _scriptsEnabled = LoadPersistedPolicy();
+            _policyFilePath = string.IsNullOrWhiteSpace(policyFilePath) ? null : policyFilePath;
+            LoadPersistedScriptsPolicy();
             if (_credentialStore is not null)
             {
                 foreach (var record in _credentialStore.List())
@@ -75,64 +78,55 @@ namespace Command.Services
             }
         }
 
-        private bool LoadPersistedPolicy()
+        private void LoadPersistedScriptsPolicy()
         {
+            if (_policyFilePath is null || !File.Exists(_policyFilePath)) return;
             try
             {
-                if (!File.Exists(_policyFilePath))
+                lock (_policyFileLock)
                 {
-                    return false;
+                    var json = File.ReadAllText(_policyFilePath);
+                    if (string.IsNullOrWhiteSpace(json)) return;
+                    var model = JsonSerializer.Deserialize<PersistedSecurityPolicy>(json, PolicyJsonOptions);
+                    if (model is not null)
+                    {
+                        _scriptsEnabled = model.ScriptsEnabled;
+                    }
                 }
-
-                string json = File.ReadAllText(_policyFilePath);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    return false;
-                }
-
-                var state = JsonSerializer.Deserialize<SecurityPolicyPersistedState>(json);
-                return state?.ScriptsEnabled == true;
             }
-#pragma warning disable CA1031 // Best-effort local security policy read; fail closed to disabled
+#pragma warning disable CA1031 // Best-effort local policy persistence boundary
             catch (Exception ex)
             {
-                Lib.Log.Warning(ex, "SecurityPolicy: falha ao ler política persistida em {Path}; mantendo scripts desativados.", _policyFilePath);
-                return false;
+                Log.Warning($"Falha ao carregar política de segurança local: {ex.Message}");
             }
 #pragma warning restore CA1031
         }
 
-        private void SavePersistedPolicyLocked(bool scriptsEnabled)
+        private void PersistScriptsPolicy(bool enabled)
         {
+            if (_policyFilePath is null) return;
             try
             {
-                string? dir = Path.GetDirectoryName(_policyFilePath);
-                if (!string.IsNullOrWhiteSpace(dir))
+                lock (_policyFileLock)
                 {
-                    Directory.CreateDirectory(dir);
+                    var dir = Path.GetDirectoryName(_policyFilePath);
+                    if (!string.IsNullOrWhiteSpace(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    var tempPath = $"{_policyFilePath}.{Guid.NewGuid():N}.tmp";
+                    var json = JsonSerializer.Serialize(new PersistedSecurityPolicy(enabled), PolicyJsonOptions);
+                    File.WriteAllText(tempPath, json);
+                    File.Move(tempPath, _policyFilePath, overwrite: true);
                 }
-
-                string tempPath = _policyFilePath + ".tmp";
-                string json = JsonSerializer.Serialize(new SecurityPolicyPersistedState
-                {
-                    ScriptsEnabled = scriptsEnabled,
-                });
-                File.WriteAllText(tempPath, json);
-                File.Move(tempPath, _policyFilePath, overwrite: true);
             }
-#pragma warning disable CA1031 // Best-effort local security policy persistence write
+#pragma warning disable CA1031 // Best-effort local policy persistence boundary
             catch (Exception ex)
             {
-                Lib.Log.Warning(ex, "SecurityPolicy: falha ao salvar política de scripts em {Path}.", _policyFilePath);
+                Log.Warning($"Falha ao salvar política de segurança local: {ex.Message}");
             }
 #pragma warning restore CA1031
         }
-
-        private sealed class SecurityPolicyPersistedState
-        {
-            public bool ScriptsEnabled { get; set; }
-        }
-
         public IReadOnlyList<DevicePermissionDto> GetDevicePermissions()
         {
             if (_credentialStore is null)

@@ -175,7 +175,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('action_type_script_disabled_badge')),
+        expect(find.byKey(ActionTypePickerDialog.scriptDisabledBadgeKey),
             findsOneWidget);
         expect(find.text('Disabled on PC'), findsOneWidget);
 
@@ -205,7 +205,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('action_type_script_disabled_badge')),
+        expect(find.byKey(ActionTypePickerDialog.scriptDisabledBadgeKey),
             findsNothing);
       },
     );
@@ -311,18 +311,19 @@ void main() {
         await tester.pumpAndSettle();
 
         // Guardrail: zero network calls in initState.
+        ActionCatalog.instance.scriptsEnabled.value = null;
         expect(client.getScriptsPolicyCalls, 0);
-        expect(find.byKey(const Key('security_center_scripts_policy_row')),
-            findsNothing);
+        expect(find.byKey(SecurityCenterCard.scriptPolicyCardKey),
+            findsOneWidget);
 
         // User taps Check Updates & Stability.
         await tester.tap(find.byKey(const Key('btn_check_system_stability')));
         await tester.pumpAndSettle();
 
         expect(client.getScriptsPolicyCalls, 1);
-        expect(find.byKey(const Key('security_center_scripts_policy_row')),
+        expect(find.byKey(SecurityCenterCard.scriptPolicyCardKey),
             findsOneWidget);
-        expect(find.text('Script execution'), findsOneWidget);
+        expect(find.text('Script execution on PC'), findsOneWidget);
         expect(find.text('Disabled on PC'), findsOneWidget);
 
         // Host enables scripts; rechecking updates to Enabled on PC.

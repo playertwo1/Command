@@ -7,7 +7,6 @@ import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -55,6 +54,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var phoneCompanionPlugin: PhoneCompanionPlugin? = null
     private var mediaSessionPlugin: CommandMediaSessionPlugin? = null
     private var pcAudioPlayerPlugin: PcAudioPlayerPlugin? = null
+    private var h264StreamPlayerPlugin: H264StreamPlayerPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
     private var callAudioChannel: MethodChannel? = null
     private var pendingShortcutUri: String? = null
@@ -130,6 +130,11 @@ class MainActivity : FlutterFragmentActivity() {
         mediaSessionPlugin = CommandMediaSessionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         pcAudioPlayerPlugin?.dispose()
         pcAudioPlayerPlugin = PcAudioPlayerPlugin(flutterEngine.dartExecutor.binaryMessenger)
+        h264StreamPlayerPlugin?.dispose()
+        h264StreamPlayerPlugin = H264StreamPlayerPlugin(
+            flutterEngine.dartExecutor.binaryMessenger,
+            flutterEngine.renderer,
+        )
         notificationMirrorChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             NOTIFICATION_MIRROR_CHANNEL,
@@ -332,12 +337,10 @@ class MainActivity : FlutterFragmentActivity() {
                     val payload = call.arguments as? Map<*, *>
                     DeckCatalogStore.saveCatalogFromMethodCall(this, payload)
                     DeckWidgetProvider.updateAllWidgets(this)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        TileService.requestListeningState(
-                            applicationContext,
-                            ComponentName(applicationContext, CommandQuickTileService::class.java),
-                        )
-                    }
+                    TileService.requestListeningState(
+                        applicationContext,
+                        ComponentName(applicationContext, CommandQuickTileService::class.java),
+                    )
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -552,6 +555,8 @@ class MainActivity : FlutterFragmentActivity() {
         mediaSessionPlugin = null
         pcAudioPlayerPlugin?.dispose()
         pcAudioPlayerPlugin = null
+        h264StreamPlayerPlugin?.dispose()
+        h264StreamPlayerPlugin = null
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
         presenterChannel?.setMethodCallHandler(null)
