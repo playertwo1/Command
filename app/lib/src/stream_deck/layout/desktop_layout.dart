@@ -215,87 +215,17 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           Expanded(
             child: Container(
               color: DeckTheme.of(context).background,
-              child: Stack(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: currentProfile == null
-                        ? Text(tr('Nenhum perfil selecionado'))
-                        : _buildDeckGrid(currentProfile),
-                  ),
-                  Positioned(
-                    top: 16,
-                    right: 16,
-                    child: Row(
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
-                          child: ConnectionChip(),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: OutlinedButton.icon(
-                            key: const ValueKey('send-to-phone-button'),
-                            onPressed: () => SharePushDialog.show(context),
-                            icon: const Icon(Icons.send_to_mobile, size: 18),
-                            label: Text(tr('Enviar para o celular')),
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: OutlinedButton.icon(
-                            key: const ValueKey('pair-device-qr-button'),
-                            onPressed: () => PairingQrDialog.show(context),
-                            icon: const Icon(Icons.qr_code_2, size: 18),
-                            label: Text(tr('Parear dispositivo (QR)')),
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.extension_outlined),
-                          tooltip: tr('Integrações'),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                                builder: (_) => const IntegrationsPage()),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.palette_outlined),
-                          tooltip: tr('Aparência'),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                                builder: (_) => const AppearanceSettingsPage()),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.edit),
-                          tooltip: tr('Perfil (nome e troca automática)'),
-                          onPressed: () => _renameProfile(currentProfile),
-                        ),
-                        IconButton(
-                          icon: Icon(widget.isFullscreen
-                              ? Icons.fullscreen_exit
-                              : Icons.fullscreen),
-                          tooltip: widget.isFullscreen
-                              ? tr('Sair da tela cheia')
-                              : tr('Tela cheia'),
-                          onPressed: widget.onToggleFullscreen,
-                        ),
-                      ],
+                  _buildTopBar(context, currentProfile),
+                  Expanded(
+                    child: Center(
+                      child: currentProfile == null
+                          ? Text(tr('Nenhum perfil selecionado'))
+                          : _buildDeckGrid(currentProfile),
                     ),
-                  )
+                  ),
                 ],
               ),
             ),
@@ -383,6 +313,93 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTopBar(BuildContext context, DeckProfile? currentProfile) {
+    return DecoratedBox(
+      key: const ValueKey('desktop-top-bar'),
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+      ),
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SizedBox(
+                width: constraints.maxWidth,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ConnectionChip(compact: constraints.maxWidth < 600),
+                    OutlinedButton.icon(
+                      key: const ValueKey('send-to-phone-button'),
+                      onPressed: () => SharePushDialog.show(context),
+                      icon: const Icon(Icons.send_to_mobile, size: 18),
+                      label: Text(tr('Enviar para o celular')),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('pair-device-qr-button'),
+                      onPressed: () => PairingQrDialog.show(context),
+                      icon: const Icon(Icons.qr_code_2, size: 18),
+                      label: Text(tr('Parear dispositivo (QR)')),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.palette_outlined),
+                      tooltip: tr('Aparência'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const AppearanceSettingsPage(),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.edit),
+                      tooltip: tr('Perfil (nome e troca automática)'),
+                      onPressed: () => _renameProfile(currentProfile),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        widget.isFullscreen
+                            ? Icons.fullscreen_exit
+                            : Icons.fullscreen,
+                      ),
+                      tooltip: widget.isFullscreen
+                          ? tr('Sair da tela cheia')
+                          : tr('Tela cheia'),
+                      onPressed: widget.onToggleFullscreen,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
