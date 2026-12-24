@@ -433,6 +433,43 @@ namespace Command
             };
             _firewallItem.Click += (_, _) => AllowFirewall();
 
+            var usbBridgeItem = new ToolStripMenuItem(L.Ui("Ponte USB (ADB, porta 4789)"))
+            {
+                CheckOnClick = true,
+                Checked = (Program.HostServices?.GetService(typeof(Services.UsbBridgeService)) as Services.UsbBridgeService)?.IsEnabled ?? false,
+            };
+            usbBridgeItem.Click += (_, _) =>
+            {
+                if (Program.HostServices?.GetService(typeof(Services.UsbBridgeService)) is Services.UsbBridgeService usb)
+                {
+                    usb.SetEnabled(usbBridgeItem.Checked);
+                    ntiTray.ShowBalloonTip(3500, "Command",
+                        usbBridgeItem.Checked
+                            ? L.Ui("Ponte USB (ADB) ativada na porta 4789.")
+                            : L.Ui("Ponte USB (ADB) desativada."),
+                        ToolTipIcon.Info);
+                }
+            };
+
+            var sendToItem = new ToolStripMenuItem(L.Ui("Atalho \"Enviar para\" do Windows"))
+            {
+                CheckOnClick = true,
+                Checked = Lib.SendToShortcutHelper.IsInstalled(),
+            };
+            sendToItem.Click += (_, _) =>
+            {
+                var ok = sendToItem.Checked
+                    ? Lib.SendToShortcutHelper.Install()
+                    : Lib.SendToShortcutHelper.Remove();
+                sendToItem.Checked = Lib.SendToShortcutHelper.IsInstalled();
+                if (!ok)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("Não foi possível atualizar o atalho Enviar para."),
+                        ToolTipIcon.Warning);
+                }
+            };
+
             var diagnosticsItem = new ToolStripMenuItem(L.Ui("Diagnóstico de rede…"));
             diagnosticsItem.Click += (_, _) => ShowNetworkDiagnosticsDialog();
 
@@ -478,6 +515,8 @@ namespace Command
             menu.Items.Add(_allowScriptsItem);
             menu.Items.Add(_autoStartItem);
             menu.Items.Add(_firewallItem);
+            menu.Items.Add(usbBridgeItem);
+            menu.Items.Add(sendToItem);
             menu.Items.Add(diagnosticsItem);
             menu.Items.Add(logsItem);
             menu.Items.Add(migrateItem);
@@ -495,12 +534,12 @@ namespace Command
         {
             using var dialog = new OpenFileDialog
             {
-                Title = L.Ui("Enviar arquivo para o celular"),
+                Title = L.Ui("Enviar arquivos para o celular"),
                 CheckFileExists = true,
-                Multiselect = false,
+                Multiselect = true,
             };
 
-            if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+            if (dialog.ShowDialog() != DialogResult.OK || dialog.FileNames.Length == 0)
                 return;
 
             var sharePush = Program.HostServices?.GetService(typeof(Services.ISharePushService)) as Services.ISharePushService;
@@ -513,17 +552,42 @@ namespace Command
 
             try
             {
-                var result = await sharePush.PushFileAsync(dialog.FileName);
-                if (result.Success && result.Payload is not null)
+                var files = dialog.FileNames.Where(f => !string.IsNullOrWhiteSpace(f)).Take(32).ToList();
+                int succeeded = 0;
+                string? lastFileName = null;
+                string? firstError = null;
+
+                foreach (var file in files)
+                {
+                    var result = await sharePush.PushFileAsync(file);
+                    if (result.Success && result.Payload is not null)
+                    {
+                        succeeded++;
+                        lastFileName = result.Payload.FileName;
+                    }
+                    else
+                    {
+                        firstError ??= result.ErrorMessage;
+                    }
+                }
+
+                if (succeeded == 1 && files.Count == 1 && lastFileName is not null)
                 {
                     ntiTray.ShowBalloonTip(4000, "Command",
-                        L.Ui("Arquivo \"{file}\" enviado para o celular.", ("file", result.Payload.FileName)),
+                        L.Ui("Arquivo \"{file}\" enviado para o celular.", ("file", lastFileName)),
+                        ToolTipIcon.Info);
+                }
+                else if (succeeded > 0)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("{count} arquivos enviados para o celular.", ("count", succeeded)),
                         ToolTipIcon.Info);
                 }
                 else
                 {
                     ntiTray.ShowBalloonTip(5000, "Command",
-                        result.ErrorMessage, ToolTipIcon.Warning);
+                        firstError ?? L.Ui("Não foi possível enviar os arquivos para o celular."),
+                        ToolTipIcon.Warning);
                 }
             }
 #pragma warning disable CA1031 // WinForms tray UI boundary

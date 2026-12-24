@@ -121,8 +121,7 @@ namespace Command
 
             if (mute && session.SimpleAudioVolume.Volume >= newVolume)
                 session.SimpleAudioVolume.Mute = mute;
-            else
-                if (newVolume > 0)
+            else if (newVolume > 0)
             {
                 if (newVolume <= 1)
                     session.SimpleAudioVolume.Volume = newVolume;

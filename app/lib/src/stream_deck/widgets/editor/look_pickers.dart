@@ -7,6 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../buttons/button_icons.dart';
 import '../../buttons/button_look.dart';
 import '../../buttons/colors.dart';
+import 'unified_icon_picker_dialog.dart';
+
+export 'unified_icon_picker_dialog.dart';
 
 /// PNG, JPG, GIF animado ou SVG. Acima de 512 KiB devolve null.
 Future<String?> pickButtonImage() async {
@@ -27,12 +30,14 @@ Future<String?> pickButtonImage() async {
 class IconGrid extends StatelessWidget {
   final String? selected;
   final ValueChanged<String?> onSelect;
+  final ValueChanged<String>? onSelectBase64;
   final double spacing;
 
   const IconGrid({
     super.key,
     required this.selected,
     required this.onSelect,
+    this.onSelectBase64,
     this.spacing = 12,
   });
 
@@ -74,7 +79,30 @@ class IconGrid extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(spacing: spacing, runSpacing: spacing, children: [option(null)]),
+        Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            option(null),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.search, size: 16),
+              label: Text(tr('Biblioteca de ícones')),
+              onPressed: () async {
+                final picked = await UnifiedIconPickerDialog.show(
+                  context,
+                  selectedIconName: selected,
+                );
+                if (picked == null) return;
+                if (picked.iconBase64 != null && onSelectBase64 != null) {
+                  onSelectBase64!(picked.iconBase64!);
+                } else {
+                  onSelect(picked.iconName);
+                }
+              },
+            ),
+          ],
+        ),
         for (final entry in iconCategories.entries) ...[
           const SizedBox(height: 8),
           Text(

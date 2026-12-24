@@ -609,6 +609,10 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
           _icon = name;
           if (name != null) _iconBase64 = null;
         }),
+        onSelectBase64: (b64) => setState(() {
+          _iconBase64 = b64;
+          _icon = null;
+        }),
       ),
       const SizedBox(height: 24),
       Text(tr('Cor de fundo'), style: bold),

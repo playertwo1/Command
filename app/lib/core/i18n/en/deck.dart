@@ -451,4 +451,54 @@ const Map<String, String> enDeck = {
   'Ativado no PC': 'Enabled on PC',
   'A execução de scripts está desativada no PC. Ative "Permitir execução de scripts" no ícone do Command na bandeja do Windows para executar este botão.':
       'Script execution is disabled on the PC. Enable "Allow script execution" in the Command icon on the Windows tray to run this button.',
+
+  // Wave 3: Editor shortcuts, Triggers, Unified Sliders, Icon Packs
+  'Botão copiado.': 'Button copied.',
+  'Botão colado.': 'Button pasted.',
+  'Refazer': 'Redo',
+  'Gatilhos do Deck': 'Deck Triggers',
+  'Ao iniciar o PC': 'On PC startup',
+  'Ao retornar da suspensão': 'On resume from sleep',
+  'Ao abrir aplicativo': 'On app launch',
+  'Ao fechar aplicativo': 'On app close',
+  'Horário agendado': 'Scheduled time',
+  'Não foi possível atualizar o gatilho.': 'Could not update trigger.',
+  'Gatilho executado com sucesso.': 'Trigger executed successfully.',
+  'Não foi possível testar o gatilho.': 'Could not test trigger.',
+  'Excluir gatilho': 'Delete trigger',
+  'Deseja excluir o gatilho "{name}"?': 'Delete trigger "{name}"?',
+  'Não foi possível excluir o gatilho.': 'Could not delete trigger.',
+  'Crie pelo menos um botão no Stream Deck antes de criar gatilhos.':
+      'Create at least one Stream Deck button before adding triggers.',
+  'Novo gatilho': 'New trigger',
+  'Editar gatilho': 'Edit trigger',
+  'Evento': 'Event',
+  'Botão salvo': 'Saved button',
+  'Processo (ex.: obs64)': 'Process (e.g. obs64)',
+  'Horário (HH:mm)': 'Time (HH:mm)',
+  'Dias da semana (opcional, ex.: mon,wed,fri)':
+      'Days of week (optional, e.g. mon,wed,fri)',
+  'Não foi possível salvar o gatilho.': 'Could not save trigger.',
+  'Não foi possível carregar os gatilhos.': 'Could not load triggers.',
+  'Nenhum gatilho configurado': 'No triggers configured',
+  'Execute botões salvos automaticamente ao iniciar o PC, abrir apps ou em horários agendados.':
+      'Automatically run saved buttons on PC startup, app launch, or scheduled times.',
+  'Controle deslizante': 'Slider control',
+  'Controle indisponível': 'Control unavailable',
+  'Controla continuamente volume, brilho, mídia, OBS, Discord ou luzes conectadas ao PC.':
+      'Continuously controls volume, brightness, media, OBS, Discord, or lights connected to the PC.',
+  'Categoria': 'Category',
+  'Selecione o alvo do controle': 'Select control target',
+  'Alvo indisponível': 'Target unavailable',
+  'Não foi possível listar os alvos disponíveis.':
+      'Could not list available targets.',
+  'Biblioteca de ícones': 'Icon library',
+  'Buscar': 'Search',
+  'Buscar ícones embutidos e pacotes do PC...':
+      'Search built-in icons and PC packs...',
+  'Carregando ícone...': 'Loading icon...',
+  'Ícones embutidos ({count})': 'Built-in icons ({count})',
+  'Pacotes do PC ({count})': 'PC packs ({count})',
+  'Buscando pacotes...': 'Searching packs...',
+  'Nenhum ícone de pacote encontrado.': 'No pack icons found.',
 };

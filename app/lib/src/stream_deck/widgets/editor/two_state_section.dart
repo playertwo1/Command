@@ -198,6 +198,9 @@ class _TwoStateSectionState extends State<TwoStateSection> {
                   activeIconBase64: name != null ? () => null : null,
                 ),
               ),
+              onSelectBase64: (b64) => widget.onChanged(
+                v.copyWith(activeIcon: () => null, activeIconBase64: () => b64),
+              ),
             ),
           ],
         ],

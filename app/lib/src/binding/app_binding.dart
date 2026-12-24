@@ -10,7 +10,7 @@ class AppBinding extends ApplicationBindings {
   List<Bind<Object>> bindings() => [
     Bind.lazySingleton<CommandClient>((i) => CommandClient(baseUrl: '')),
     Bind.lazySingleton<ReconnectionFallbackService>(
-      (i) => ReconnectionFallbackService(),
+      (i) => ReconnectionFallbackService(probeUsbBridge: true),
     ),
     Bind.lazySingleton<SignalRService>(
       (i) => SignalRService(

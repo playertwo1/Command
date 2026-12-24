@@ -293,7 +293,9 @@ class SavedPcsSection extends StatelessWidget {
       onLoadingChanged(true);
       String? failedIp;
       try {
-        final fallback = reconnectionService ?? ReconnectionFallbackService();
+        final fallback =
+            reconnectionService ??
+            ReconnectionFallbackService(probeUsbBridge: true);
         for (final candidateIp in addressesToProbe) {
           final verified = await fallback.probeAddress(
             candidateIp,

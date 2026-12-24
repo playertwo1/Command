@@ -46,18 +46,26 @@ namespace Command
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
             {
                 Environment.SetEnvironmentVariable("ASPNETCORE_URLS",
-                    $"http://0.0.0.0:{Lib.PairingInfo.Port};https://0.0.0.0:{Lib.PairingInfo.ControlPort}");
+                    $"http://0.0.0.0:{Lib.PairingInfo.Port};https://0.0.0.0:{Lib.PairingInfo.ControlPort};https://127.0.0.1:{Lib.PairingInfo.UsbBridgePort}");
             }
             else
             {
                 var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS")!;
-                var hasControlHttps = urls.Split(';', StringSplitOptions.RemoveEmptyEntries)
-                    .Any(value => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-                        uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) &&
-                        uri.Port == Lib.PairingInfo.ControlPort);
+                var parsedUrls = urls.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(v => Uri.TryCreate(v, UriKind.Absolute, out var uri) ? uri : null)
+                    .Where(u => u != null)
+                    .ToList();
+                var hasControlHttps = parsedUrls.Any(uri =>
+                    uri!.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) &&
+                    uri.Port == Lib.PairingInfo.ControlPort);
                 if (!hasControlHttps)
-                    Environment.SetEnvironmentVariable("ASPNETCORE_URLS",
-                        $"{urls.TrimEnd(';')};https://0.0.0.0:{Lib.PairingInfo.ControlPort}");
+                    urls = $"{urls.TrimEnd(';')};https://0.0.0.0:{Lib.PairingInfo.ControlPort}";
+                var hasUsbHttps = parsedUrls.Any(uri =>
+                    uri!.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) &&
+                    uri.Port == Lib.PairingInfo.UsbBridgePort);
+                if (!hasUsbHttps)
+                    urls = $"{urls.TrimEnd(';')};https://127.0.0.1:{Lib.PairingInfo.UsbBridgePort}";
+                Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
             }
 
             // Modo headless: sem janela/bandeja, roda apenas o servidor web.
@@ -71,6 +79,12 @@ namespace Command
                 var pngPath = Path.Combine(Path.GetTempPath(), "command-pair.png");
                 File.WriteAllBytes(pngPath, Lib.PairingInfo.BuildQrPng(uri));
                 Console.WriteLine("QR_PNG=" + pngPath);
+                return;
+            }
+
+            if (args.Contains("--send-files"))
+            {
+                RunSendFilesCli(args);
                 return;
             }
 
@@ -157,6 +171,9 @@ namespace Command
 
             if (!isAuthenticated)
             {
+                if (Command.Services.ActionPolicy.IsUsbBridgeRequest(ctx))
+                    return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+
                 var ip = ctx.Connection.RemoteIpAddress;
                 if (ip == null || !System.Net.IPAddress.IsLoopback(ip))
                     return Microsoft.AspNetCore.Http.Results.StatusCode(401);
@@ -319,6 +336,36 @@ namespace Command
                         app.UseCors("_myAllowSpecificOrigins"); // CORS em qualquer ambiente (web client)
                         app.UseWebSockets();
                         app.UseAuthentication();
+                        // SEGURANÇA (Ponte USB porta 4789): tráfego via `adb reverse` chega em 127.0.0.1,
+                        // mas origina-se de um dispositivo externo. Exige autenticação PairedDevice-only
+                        // e bloqueia explicitamente /api/pairing/local-key e privilégios locais.
+                        app.Use(async (ctx, next) =>
+                        {
+                            if (Command.Services.ActionPolicy.IsUsbBridgeRequest(ctx))
+                            {
+                                var path = ctx.Request.Path.Value ?? string.Empty;
+                                if (path.StartsWith("/api/pairing/local-key", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    ctx.Response.StatusCode = 403;
+                                    return;
+                                }
+
+                                var isPing = path.Equals("/api/ping", StringComparison.OrdinalIgnoreCase) ||
+                                             path.Equals("/api/v1/ping", StringComparison.OrdinalIgnoreCase);
+                                if (!isPing)
+                                {
+                                    var pairedAuth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
+                                        .AuthenticateAsync(ctx, "PairedDevice");
+                                    if (!pairedAuth.Succeeded || pairedAuth.Principal?.FindFirst("device_id") == null)
+                                    {
+                                        ctx.Response.StatusCode = 401;
+                                        return;
+                                    }
+                                    ctx.User = pairedAuth.Principal;
+                                }
+                            }
+                            await next();
+                        });
                         app.UseAuthorization();
                         app.UseEndpoints(endpoints =>
                         {
@@ -348,6 +395,9 @@ namespace Command
                             // Deixa o configurador web (servido pelo PC) autenticar sem QR.
                             endpoints.MapGet("/api/pairing/local-key", (Microsoft.AspNetCore.Http.HttpContext ctx) =>
                             {
+                                if (Command.Services.ActionPolicy.IsUsbBridgeRequest(ctx))
+                                    return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+
                                 var ip = ctx.Connection.RemoteIpAddress;
                                 if (ip == null || !System.Net.IPAddress.IsLoopback(ip))
                                     return Microsoft.AspNetCore.Http.Results.StatusCode(403);
@@ -447,6 +497,43 @@ namespace Command
             {
                 HostServices = null;
             }
+        }
+
+        private static void RunSendFilesCli(string[] args)
+        {
+            var files = args
+                .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal))
+                .Select(a => a.Trim())
+                .Where(File.Exists)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(32)
+                .ToList();
+
+            if (files.Count == 0)
+            {
+                Environment.ExitCode = 0;
+                return;
+            }
+
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var req = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Post,
+                    $"http://127.0.0.1:{Lib.PairingInfo.Port}/api/v1/transfers/push/batch");
+                req.Headers.Add("X-API-KEY", Auth.ApiKeyProvider.GetKey());
+                var json = System.Text.Json.JsonSerializer.Serialize(new { filePaths = files });
+                req.Content = new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                using var resp = http.SendAsync(req).GetAwaiter().GetResult();
+                Environment.ExitCode = resp.IsSuccessStatusCode ? 0 : 1;
+            }
+#pragma warning disable CA1031 // CLI forwarder exits cleanly with non-zero code if host is not running.
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[SendTo] Falha ao encaminhar arquivos para o Command em execução: {ex.Message}");
+                Environment.ExitCode = 1;
+            }
+#pragma warning restore CA1031
         }
 
         private static void RunCheckMigration()

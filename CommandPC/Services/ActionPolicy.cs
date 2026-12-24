@@ -39,6 +39,26 @@ namespace Command.Services
             return IPAddress.IsLoopback(ip);
         }
 
+        /// <summary>
+        /// True quando a requisição chegou pelo túnel USB dedicado (porta 4789).
+        /// Apesar de trafegar em 127.0.0.1 via `adb reverse`, o cliente é um dispositivo
+        /// externo e NUNCA deve receber privilégios de loopback do PC.
+        /// </summary>
+        public static bool IsUsbBridgeRequest(Microsoft.AspNetCore.Http.HttpContext? httpContext)
+        {
+            return httpContext?.Connection.LocalPort == Lib.PairingInfo.UsbBridgePort;
+        }
+
+        /// <summary>
+        /// Requisicao vinda da propria maquina (loopback), excluindo explicitamente a porta
+        /// do túnel USB (4789).
+        /// </summary>
+        public static bool IsLocal(Microsoft.AspNetCore.Http.HttpContext? httpContext)
+        {
+            if (httpContext == null || IsUsbBridgeRequest(httpContext)) return false;
+            return IsLocal(httpContext.Connection.RemoteIpAddress);
+        }
+
         /// <summary>A acao executa codigo no PC? Multi-acao herda dos passos.</summary>
         /// <summary>
         /// Atalho no formato da allowlist (Ctrl+C, Win+D, F5). Sequência SendKeys livre

@@ -4,6 +4,7 @@ import 'desktop_stream_controller.dart';
 import 'live_screen_viewport_controller.dart';
 import 'live_screen_zoom_reset_chip.dart';
 import 'stream_quality_preset_menu.dart';
+import 'window_switcher_sheet.dart';
 import '../remote_input/trackpad_keyboard_panel.dart';
 
 /// Three-state interaction mode for [DesktopFullScreenViewerPage].
@@ -36,6 +37,10 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     required this.onSelectPreset,
     required this.onTogglePlayback,
     this.onToggleAudio,
+    this.onOpenWindowSwitcher,
+    this.onSystemAction,
+    this.showDiagnosticsHud = false,
+    this.onToggleDiagnosticsHud,
   });
 
   final DesktopStreamController controller;
@@ -53,6 +58,10 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onTogglePlayback;
   final VoidCallback? onToggleAudio;
+  final VoidCallback? onOpenWindowSwitcher;
+  final ValueChanged<String>? onSystemAction;
+  final bool showDiagnosticsHud;
+  final VoidCallback? onToggleDiagnosticsHud;
 
   @override
   Widget build(BuildContext context) {
@@ -326,6 +335,100 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                         ),
                       );
                     },
+                  ),
+                  const SizedBox(width: 8),
+
+                  // Menu compacto de ferramentas e ações do sistema
+                  CircleAvatar(
+                    backgroundColor: showDiagnosticsHud
+                        ? Color.alphaBlend(
+                            scrimPrimary.withValues(alpha: 0.3),
+                            colors.scrim,
+                          )
+                        : colors.scrim,
+                    child: PopupMenuButton<String>(
+                      key: const ValueKey('desktop_system_actions_menu'),
+                      tooltip: tr('Ações do sistema'),
+                      icon: Icon(
+                        Icons.more_vert,
+                        color: showDiagnosticsHud
+                            ? scrimPrimary
+                            : colors.onScrim,
+                        size: 20,
+                      ),
+                      onSelected: (action) async {
+                        if (action == 'windows') {
+                          (onOpenWindowSwitcher ??
+                              () => WindowSwitcherSheet.show(context))();
+                          return;
+                        }
+                        if (action == 'diagnostics') {
+                          onToggleDiagnosticsHud?.call();
+                          return;
+                        }
+                        if (onSystemAction != null) {
+                          onSystemAction!(action);
+                          return;
+                        }
+                        try {
+                          await Injector.get<CommandClient>()
+                              .executePowerAction(
+                                action: action,
+                                confirmed: true,
+                              );
+                        } catch (_) {}
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'windows',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.view_carousel_outlined,
+                              size: 18,
+                            ),
+                            title: Text(tr('Janelas abertas')),
+                          ),
+                        ),
+                        if (onToggleDiagnosticsHud != null)
+                          PopupMenuItem(
+                            value: 'diagnostics',
+                            child: ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                Icons.monitor_heart_outlined,
+                                size: 18,
+                                color: showDiagnosticsHud ? scrimPrimary : null,
+                              ),
+                              title: Text(tr('Diagnóstico da transmissão')),
+                            ),
+                          ),
+                        const PopupMenuDivider(),
+                        PopupMenuItem(
+                          value: 'lock',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.lock_outline, size: 18),
+                            title: Text(tr('Bloquear PC')),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'display_off',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.monitor_outlined,
+                              size: 18,
+                            ),
+                            title: Text(tr('Desligar tela')),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(width: 8),
 

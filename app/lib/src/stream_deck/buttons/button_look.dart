@@ -9,6 +9,7 @@ import '../actions/action_catalog.dart';
 import '../actions/action_schema.dart';
 import 'button_icons.dart';
 import 'colors.dart';
+import 'label_template.dart';
 
 /// Como um tipo de ação desenha o botão no deck. Cada tipo com visual próprio (OBS,
 /// Discord, Spotify...) tem o seu; os demais usam o [DefaultButtonRenderer].
@@ -85,6 +86,19 @@ class ButtonLook {
     }
   }
 
+  /// Resolve placeholders `{{ vars.name }}` a partir do estado reativo `ReceiveVariablesUpdate`.
+  String? _resolveVariables(String? text) {
+    if (text == null || !hasVariableTemplate(text)) return text;
+    try {
+      final vars = Injector.get<SignalRService>().stateOf(
+        'ReceiveVariablesUpdate',
+      );
+      return resolveLabelTemplate(text, vars);
+    } catch (_) {
+      return resolveLabelTemplate(text, const {});
+    }
+  }
+
   /// O ícone escolhido pelo usuário; sem ele, [fallback] ou o ícone do tipo de ação.
   Widget icon({IconData? fallback, double size = 32}) {
     if (button.iconBase64?.isNotEmpty ?? false) {
@@ -121,11 +135,12 @@ class ButtonLook {
     } else if (on && (button.activeIconName?.isNotEmpty ?? false)) {
       icon = Icon(buttonIconData(button.activeIconName!), size: 32);
     }
-    final text = button.hideLabel
+    final rawText = button.hideLabel
         ? null
         : (on && (button.activeLabel?.isNotEmpty ?? false)
               ? button.activeLabel
               : label);
+    final text = _resolveVariables(rawText);
     final vertical = switch (button.labelVAlign) {
       'top' => MainAxisAlignment.start,
       'bottom' => MainAxisAlignment.end,

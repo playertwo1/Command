@@ -142,7 +142,7 @@ namespace Command.Controllers
             try { parsed = BackupService.ReadWithReport(ms); }
             catch (InvalidDataException ex) { return BadRequest(new { error = L.T(ex.Message) }); }
 
-            var isLocal = ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress);
+            var isLocal = ActionPolicy.IsLocal(HttpContext);
             var preview = _backup.PreviewImport(parsed, isLocalRequest: isLocal);
             return Ok(preview);
         }
@@ -168,7 +168,7 @@ namespace Command.Controllers
             catch (InvalidDataException ex) { return BadRequest(new { error = L.T(ex.Message) }); }
 
             var strippedPrivileged = 0;
-            var isLocal = ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress);
+            var isLocal = ActionPolicy.IsLocal(HttpContext);
             if (!isLocal)
             {
                 DeckProfile? FindExistingProfile(string id) =>

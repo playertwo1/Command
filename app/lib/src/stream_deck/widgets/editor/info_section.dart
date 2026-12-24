@@ -36,6 +36,8 @@ class InfoSection extends StatelessWidget {
     'command': 'Saída de um comando (PC)',
     'url': 'Valor de uma URL (PC)',
     'mixer_slider': 'Controle de volume do PC',
+    'slider': 'Controle deslizante unificado',
+    'display_brightness': 'Brilho do monitor',
   };
 
   /// Comando e URL rodam no PC: como os atalhos, só mudam no configurador.
@@ -244,6 +246,29 @@ class InfoSection extends StatelessWidget {
             onChanged: (next) => onChanged(type, next),
           ),
         ];
+      case 'slider':
+      case 'display_brightness':
+        return [
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              tr(
+                'Controla continuamente volume, brilho, mídia, OBS, Discord ou luzes conectadas ao PC.',
+              ),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          UnifiedSliderSettings(
+            parameters: params,
+            fixedKind: type == 'display_brightness'
+                ? 'display_brightness'
+                : null,
+            onChanged: (next) => onChanged(type, next),
+          ),
+        ];
       default:
         return const [];
     }
@@ -403,6 +428,168 @@ class _MixerSliderSettingsState extends State<MixerSliderSettings> {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: _loading ? null : _loadDevices,
+            icon: const Icon(Icons.refresh, size: 16),
+            label: Text(tr('Atualizar lista')),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class UnifiedSliderSettings extends StatefulWidget {
+  final Map<String, String> parameters;
+  final String? fixedKind;
+  final ValueChanged<Map<String, String>> onChanged;
+
+  const UnifiedSliderSettings({
+    super.key,
+    required this.parameters,
+    this.fixedKind,
+    required this.onChanged,
+  });
+
+  @override
+  State<UnifiedSliderSettings> createState() => _UnifiedSliderSettingsState();
+}
+
+class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
+  static const _kindLabels = <String, String>{
+    'pc_audio': 'Volume do PC',
+    'app_volume': 'Volume de aplicativo',
+    'display_brightness': 'Brilho do monitor',
+    'media_seek': 'Posição da mídia',
+    'obs_audio': 'Áudio do OBS',
+    'discord_volume': 'Áudio do Discord',
+    'ha_light': 'Luz (Home Assistant)',
+    'tuya_light': 'Luz (Tuya)',
+  };
+
+  late String _kind =
+      widget.fixedKind ?? widget.parameters['targetKind'] ?? 'pc_audio';
+  late String? _targetId = widget.parameters['targetId'];
+  List<SliderTarget> _targets = const [];
+  bool _loading = false;
+  bool _loadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTargets();
+  }
+
+  Future<void> _loadTargets() async {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      final client = Injector.get<CommandClient>();
+      final all = await client.sliders.listTargets();
+      final list = all.where((t) => t.category == _kind).toList();
+      if (!mounted) return;
+      setState(() => _targets = list);
+    } catch (_) {
+      if (mounted) setState(() => _loadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _publish({String? kind, String? id, bool clearId = false}) {
+    final next = Map<String, String>.of(widget.parameters);
+    next['targetKind'] = kind ?? _kind;
+    if (clearId || id == null || id.isEmpty) {
+      next.remove('targetId');
+    } else {
+      next['targetId'] = id;
+    }
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final availableIds = _targets.map((t) => t.targetId).toSet();
+    final currentId = _targetId;
+    return Column(
+      children: [
+        if (widget.fixedKind == null) ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _kindLabels.containsKey(_kind) ? _kind : 'pc_audio',
+            decoration: InputDecoration(
+              labelText: tr('Categoria'),
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              for (final entry in _kindLabels.entries)
+                DropdownMenuItem(
+                  value: entry.key,
+                  child: Text(tr(entry.value)),
+                ),
+            ],
+            onChanged: (value) {
+              if (value == null || value == _kind) return;
+              setState(() {
+                _kind = value;
+                _targetId = null;
+                _targets = const [];
+              });
+              _publish(kind: value, clearId: true);
+              _loadTargets();
+            },
+          ),
+        ],
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: currentId != null && availableIds.contains(currentId)
+              ? currentId
+              : null,
+          decoration: InputDecoration(
+            labelText: tr('Alvo'),
+            hintText: tr('Selecione o alvo do controle'),
+            border: const OutlineInputBorder(),
+          ),
+          items: [
+            if (currentId != null && !availableIds.contains(currentId))
+              DropdownMenuItem(
+                value: currentId,
+                child: Text(tr('Alvo indisponível')),
+              ),
+            for (final target in _targets)
+              DropdownMenuItem(
+                value: target.targetId,
+                child: Text(target.label, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (value) {
+            setState(() => _targetId = value);
+            _publish(id: value, clearId: value == null);
+          },
+        ),
+        if (_loading)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              semanticsLabel: tr('Carregando…'),
+            ),
+          ),
+        if (_loadFailed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              tr('Não foi possível listar os alvos disponíveis.'),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _loading ? null : _loadTargets,
             icon: const Icon(Icons.refresh, size: 16),
             label: Text(tr('Atualizar lista')),
           ),

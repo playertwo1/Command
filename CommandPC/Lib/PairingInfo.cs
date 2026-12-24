@@ -11,6 +11,7 @@ namespace Command.Lib
     {
         public const int Port = 4787;
         public const int ControlPort = BridgeCertificateProvider.HttpsPort;
+        public const int UsbBridgePort = 4789;
 
         /// <summary>URI atual de pareamento; o app também aceita droiddeck:// de instalações antigas.</summary>
         public static string BuildUri()

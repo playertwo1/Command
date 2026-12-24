@@ -5,6 +5,7 @@ import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../home/friendly_pc_error.dart';
+import 'display_control_section.dart';
 import 'lid_policy_section.dart';
 import 'power_action_confirmation.dart';
 import 'power_action_grid.dart';
@@ -384,6 +385,7 @@ class PowerControlCardState extends State<PowerControlCard> {
               onRetryLoad: _loadLidPolicyStatus,
               onToggle: _handleLidPolicyToggle,
             ),
+            DisplayControlSection(client: widget.client),
             WakeStatusBanner(
               status: _wakeState.status,
               attempt: _wakeState.attempt,

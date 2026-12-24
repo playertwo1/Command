@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
 import 'desktop_fullscreen_overlays.dart';
 import 'desktop_stream_controller.dart';
+import 'desktop_stream_diagnostics_hud.dart';
 import 'desktop_stream_video_surface.dart';
 import 'live_screen_viewport_controller.dart';
+import 'window_switcher_sheet.dart';
 import '../home/friendly_pc_error.dart';
 import '../remote_input/keyboard_input_queue.dart';
 import '../remote_input/pointer_input_queue.dart';
@@ -57,6 +59,7 @@ class _DesktopFullScreenViewerPageState
       DesktopFullScreenInteractionMode.touch;
   String? _statusBannerMessage;
   bool _statusBannerIsError = true;
+  bool _showDiagnosticsHud = false;
   bool _sessionStarted = false;
   Future<void>? _sessionStartFuture;
 
@@ -542,6 +545,28 @@ class _DesktopFullScreenViewerPageState
     Navigator.of(context).pop();
   }
 
+  void _handleOpenWindowSwitcher() {
+    final client = widget.client;
+    if (client == null) return;
+    unawaited(WindowSwitcherSheet.show(context, client: client));
+  }
+
+  Future<void> _handleSystemAction(String action) async {
+    final client = widget.client;
+    if (client == null) return;
+    try {
+      await client.executePowerAction(action: action, confirmed: true);
+      _setStatusMessage(
+        action == 'lock'
+            ? tr('PC bloqueado.')
+            : tr('Comando para desligar a tela enviado.'),
+        isError: false,
+      );
+    } catch (e) {
+      _setStatusMessage(friendlyPcError(e), isError: true);
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -781,8 +806,28 @@ class _DesktopFullScreenViewerPageState
                                   certificatePin: widget.client?.certificatePin,
                                 ),
                               ),
+                              onOpenWindowSwitcher: widget.client != null
+                                  ? _handleOpenWindowSwitcher
+                                  : null,
+                              onSystemAction: widget.client != null
+                                  ? (action) =>
+                                        unawaited(_handleSystemAction(action))
+                                  : null,
+                              showDiagnosticsHud: _showDiagnosticsHud,
+                              onToggleDiagnosticsHud: () => setState(
+                                () =>
+                                    _showDiagnosticsHud = !_showDiagnosticsHud,
+                              ),
                             ),
                           ),
+                          if (_showDiagnosticsHud)
+                            Positioned(
+                              top: 64,
+                              left: 12,
+                              child: DesktopStreamDiagnosticsHud(
+                                controller: widget.controller,
+                              ),
+                            ),
                           if (_statusBannerMessage != null)
                             DesktopFullScreenStatusBanner(
                               message: _statusBannerMessage!,

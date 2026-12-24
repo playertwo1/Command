@@ -37,6 +37,13 @@ class CommandClient {
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
   late final CallAudioClient callAudio = CallAudioClient(transport);
+  late final TriggersClient triggers = TriggersClient(transport);
+  late final IconPacksClient iconPacks = IconPacksClient(transport);
+  late final WindowsClient windows = WindowsClient(transport);
+  late final DisplayControlClient displayControl = DisplayControlClient(
+    transport,
+  );
+  late final SliderClient sliders = SliderClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
     : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);

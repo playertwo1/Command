@@ -19,14 +19,23 @@ class ReconnectionFallbackService {
   final MdnsDiscoveryService _discoveryService;
   final http.Client? _customHttpClient;
   final http.Client Function(PinnedTlsConfig config)? _pinnedClientFactory;
+  final bool _probeUsbBridge;
 
   ReconnectionFallbackService({
     MdnsDiscoveryService? discoveryService,
     http.Client? httpClient,
     http.Client Function(PinnedTlsConfig config)? pinnedClientFactory,
+    bool probeUsbBridge = false,
   }) : _discoveryService = discoveryService ?? MdnsDiscoveryService(),
        _customHttpClient = httpClient,
-       _pinnedClientFactory = pinnedClientFactory;
+       _pinnedClientFactory = pinnedClientFactory,
+       _probeUsbBridge = probeUsbBridge;
+
+  static const String usbLoopbackHost = '127.0.0.1';
+  static const int usbBridgePort = 4789;
+
+  /// Identifica se o endereço corresponde à rota de túnel USB dedicado (`adb reverse`).
+  static bool isUsbBridgeHost(String ip) => ip.trim() == usbLoopbackHost;
 
   /// Identifica se um determinado IP pertence à rede Tailscale (CGNAT 100.64.0.0/10).
   static bool isTailscaleIp(String ip) {
@@ -130,6 +139,13 @@ class ReconnectionFallbackService {
       }
     }
 
+    // 0. Ponte USB dedicada (https://127.0.0.1:4789 com pinning e PairedDevice)
+    if (_probeUsbBridge &&
+        usePinnedHttps &&
+        (pc.controlCredential?.isNotEmpty ?? false)) {
+      addCandidate(usbLoopbackHost, -1);
+    }
+
     // 1. mDNS já fornecido pelo chamador (prioridade 0)
     if (usePinnedHttps && discoveredDevices != null) {
       for (final dev in discoveredDevices) {
@@ -217,13 +233,15 @@ class ReconnectionFallbackService {
     void launchProbe(String ip, int priority) {
       if (completer.isCompleted) return;
       inFlightPriorities[ip] = priority;
-      final probedPort = usePinnedHttps ? pc.controlPort : pc.port;
+      final probedPort = isUsbBridgeHost(ip)
+          ? '$usbBridgePort'
+          : (usePinnedHttps ? pc.controlPort : pc.port);
 
       unawaited(() async {
         final success = usePinnedHttps
             ? await _probeAddressInternal(
                 ip,
-                pc.controlPort,
+                probedPort,
                 bearerToken: pc.controlCredential,
                 certificatePin: pc.controlCertificatePin,
                 timeout: probeTimeout,
@@ -315,6 +333,7 @@ class ReconnectionFallbackService {
 
     if (resolvedIp != null &&
         resolvedIp != pc.ip &&
+        !isUsbBridgeHost(resolvedIp) &&
         pc.controlCertificatePin != null) {
       await PcStore.updateIpIfIdentityMatches(
         pcId: pc.id,

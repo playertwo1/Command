@@ -1533,4 +1533,43 @@ const Map<String, String> enScreens = {
   'Repetir lista': 'Repeat list',
   'Repetir faixa': 'Repeat track',
   'Repetição desativada': 'Repeat off',
+
+  // Wave 3: Display control, Desktop stream & Window switcher, Clipboard history
+  'Não foi possível ajustar o brilho.': 'Could not adjust brightness.',
+  'Modo de projeção atualizado.': 'Projection mode updated.',
+  'Não foi possível alterar o modo de projeção.':
+      'Could not change projection mode.',
+  'Tela do PC': 'PC screen only',
+  'Estender': 'Extend',
+  'Segunda tela': 'Second screen only',
+  'Monitores e projeção': 'Displays & projection',
+  'PC bloqueado.': 'PC locked.',
+  'Diagnóstico do stream': 'Stream diagnostics',
+  'Taxa': 'Bitrate',
+  'Janelas abertas': 'Open windows',
+  'Diagnóstico da transmissão': 'Stream diagnostics',
+  'Ações do sistema': 'System actions',
+  'Não foi possível controlar a janela.': 'Could not control the window.',
+  'Fechar janela': 'Close window',
+  'Deseja fechar "{title}"?': 'Close "{title}"?',
+  'Carregando janelas...': 'Loading windows...',
+  'Não foi possível listar as janelas.': 'Could not list open windows.',
+  'Nenhuma janela aberta encontrada.': 'No open windows found.',
+  'Minimizar': 'Minimize',
+  'Maximizar': 'Maximize',
+  'Não foi possível carregar o histórico da área de transferência.':
+      'Could not load clipboard history.',
+  'Nenhuma imagem disponível no PC.': 'No image available on the PC.',
+  'Falha ao ler imagem da área de transferência.':
+      'Failed to read clipboard image.',
+  'Item restaurado na área de transferência do PC.':
+      'Item restored to the PC clipboard.',
+  'Não foi possível restaurar o item.': 'Could not restore the item.',
+  'Histórico da área de transferência': 'Clipboard history',
+  'Ler imagem do PC': 'Read image from PC',
+  'Imagem da área de transferência do PC': 'PC clipboard image',
+  'Nenhum item recente na área de transferência.': 'No recent clipboard items.',
+  'Imagem PNG ({w}x{h})': 'PNG Image ({w}x{h})',
+  'Texto': 'Text',
+  'Restaurar no PC': 'Restore on PC',
 };
