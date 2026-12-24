@@ -12,27 +12,24 @@ import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-typedef TicketExchanger = Future<ControlPairingCredential> Function(
-  ControlPairingQr qr,
-);
-typedef PinExchanger = Future<ControlPairingCredential> Function(
-  ControlPairingPinRequest request,
-);
+typedef TicketExchanger =
+    Future<ControlPairingCredential> Function(ControlPairingQr qr);
+typedef PinExchanger =
+    Future<ControlPairingCredential> Function(ControlPairingPinRequest request);
 typedef PcNameFetcher = Future<void> Function(SavedPc pc);
 typedef WakeInfoProvisioner = Future<void> Function(SavedPc pc);
-typedef ConnectionApplier = Future<void> Function(
-  String baseUrl,
-  String credential, {
-  String? certificatePin,
-});
+typedef ConnectionApplier =
+    Future<void> Function(
+      String baseUrl,
+      String credential, {
+      String? certificatePin,
+    });
 typedef EmptyDeckChecker = Future<bool> Function();
 typedef PostPairingTemplatePicker = Future<void> Function(BuildContext context);
 
 /// Resultado estruturado de uma tentativa de pareamento via QR ou PIN.
 class PairingFlowResult {
-  const PairingFlowResult.success()
-      : succeeded = true,
-        errorMessage = null;
+  const PairingFlowResult.success() : succeeded = true, errorMessage = null;
 
   const PairingFlowResult.failure(this.errorMessage) : succeeded = false;
 
@@ -126,10 +123,7 @@ class PairingFlow {
         certificatePin: certificatePin,
       );
     } else {
-      client.configureUnpinnedHttp(
-        baseUrl: baseUrl,
-        apiKey: credential,
-      );
+      client.configureUnpinnedHttp(baseUrl: baseUrl, apiKey: credential);
       await signalR.updateUrl(baseUrl, apiKey: credential);
     }
   }
@@ -185,9 +179,9 @@ class PairingFlow {
       'Esse QR não é de pareamento do Command. Use o da janela "Parear dispositivo (QR)" do PC.',
     );
     if (showErrorSnackBar && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
     return PairingFlowResult.failure(message);
   }
@@ -228,9 +222,9 @@ class PairingFlow {
           'Pareie primeiro este PC pelo QR normal e tente o QR de controle novamente.',
         );
         if (showErrorSnackBar && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message)),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
         }
         return PairingFlowResult.failure(message);
       }
@@ -275,9 +269,9 @@ class PairingFlow {
         'Não foi possível autorizar o controle remoto. O QR pode ter expirado ou o certificado não corresponde.',
       );
       if (showErrorSnackBar && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
       return PairingFlowResult.failure(message);
     }
@@ -340,34 +334,33 @@ class PairingFlow {
       final shortCode = formatControlCertificateCheckCode(normalizedPin);
       await _finishPairingAndNavigate(
         context,
-        successMessage: tr(
-          'Pareado com sucesso! Certificado: {code}',
-          {'code': shortCode},
-        ),
+        successMessage: tr('Pareado com sucesso! Certificado: {code}', {
+          'code': shortCode,
+        }),
       );
       return const PairingFlowResult.success();
     } on ControlPairingPinException catch (e) {
       final message = switch (e.kind) {
         ControlPairingPinErrorKind.invalidPin => tr(
-            'PIN inválido ou expirado. Gere um novo código na janela de pareamento do PC.',
-          ),
+          'PIN inválido ou expirado. Gere um novo código na janela de pareamento do PC.',
+        ),
         ControlPairingPinErrorKind.rateLimited => tr(
-            'Muitas tentativas de PIN. Aguarde um minuto e tente novamente.',
-          ),
+          'Muitas tentativas de PIN. Aguarde um minuto e tente novamente.',
+        ),
         ControlPairingPinErrorKind.certificateMismatch => tr(
-            'O código de verificação do certificado não corresponde ao PC. Pareamento cancelado por segurança.',
-          ),
+          'O código de verificação do certificado não corresponde ao PC. Pareamento cancelado por segurança.',
+        ),
         ControlPairingPinErrorKind.invalidResponse => tr(
-            'O PC retornou uma resposta de pareamento inválida. Atualize o Command no PC e tente novamente.',
-          ),
+          'O PC retornou uma resposta de pareamento inválida. Atualize o Command no PC e tente novamente.',
+        ),
         ControlPairingPinErrorKind.network => tr(
-            'Não foi possível conectar ao PC na porta HTTPS 4788. Verifique o IP e se o Command está aberto no PC.',
-          ),
+          'Não foi possível conectar ao PC na porta HTTPS 4788. Verifique o IP e se o Command está aberto no PC.',
+        ),
       };
       if (showErrorSnackBar && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
       return PairingFlowResult.failure(message);
     } catch (_) {
@@ -375,9 +368,9 @@ class PairingFlow {
         'Não foi possível parear com o PIN. Verifique o IP e se o código ainda está ativo no PC.',
       );
       if (showErrorSnackBar && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
       return PairingFlowResult.failure(message);
     }

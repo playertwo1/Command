@@ -58,7 +58,9 @@ class IntegrationsClient {
   Future<DiscordState?> getDiscordState({bool throwOnError = false}) async {
     try {
       final response = await _transport.dio.get('/api/discord/state');
-      return DiscordState.fromJson(Map<String, dynamic>.from(response.data as Map));
+      return DiscordState.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
     } catch (e) {
       _transport.logWarning('getDiscordState', e);
       if (throwOnError) rethrow;
@@ -71,7 +73,9 @@ class IntegrationsClient {
     try {
       final r = await _transport.dio.get('/api/discord/guilds');
       return (r.data as List)
-          .map((e) => DiscordGuild.fromJson(Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => DiscordGuild.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
           .toList();
     } catch (e) {
       _transport.logWarning('getDiscordGuilds', e);
@@ -84,7 +88,9 @@ class IntegrationsClient {
     try {
       final r = await _transport.dio.get('/api/discord/channels/$guildId');
       return (r.data as List)
-          .map((e) => DiscordChannel.fromJson(Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => DiscordChannel.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
           .toList();
     } catch (e) {
       _transport.logWarning('getDiscordChannels', e);
@@ -94,8 +100,10 @@ class IntegrationsClient {
 
   /// Salva as credenciais do app Discord (Client ID + Secret) no PC.
   Future<void> setDiscordConfig(String clientId, String clientSecret) async {
-    await _transport.dio.post('/api/discord/config',
-        data: {'clientId': clientId, 'clientSecret': clientSecret});
+    await _transport.dio.post(
+      '/api/discord/config',
+      data: {'clientId': clientId, 'clientSecret': clientSecret},
+    );
   }
 
   /// Conecta ao Discord (abre o popup de autorização no PC na 1ª vez).
@@ -117,8 +125,11 @@ class IntegrationsClient {
     try {
       final r = await _transport.dio.get('/api/discord/soundboard-sounds');
       return (r.data as List)
-          .map((e) =>
-              DiscordSoundboardSound.fromJson(Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => DiscordSoundboardSound.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
           .toList();
     } catch (e) {
       _transport.logWarning('getDiscordSoundboardSounds', e);
@@ -128,8 +139,10 @@ class IntegrationsClient {
 
   /// Toca um som da soundboard nativa do Discord no canal de voz atual.
   Future<void> playDiscordSoundboard(String soundId, String? guildId) async {
-    await _transport.dio.post('/api/discord/play-soundboard',
-        data: {'soundId': soundId, 'guildId': guildId});
+    await _transport.dio.post(
+      '/api/discord/play-soundboard',
+      data: {'soundId': soundId, 'guildId': guildId},
+    );
   }
 
   // ---- OBS ----
@@ -148,8 +161,10 @@ class IntegrationsClient {
 
   /// Salva a config do OBS (host/porta/senha do obs-websocket).
   Future<void> setObsConfig(String host, int port, String? password) async {
-    await _transport.dio.post('/api/obs/config',
-        data: {'host': host, 'port': port, 'password': password});
+    await _transport.dio.post(
+      '/api/obs/config',
+      data: {'host': host, 'port': port, 'password': password},
+    );
   }
 
   /// Conecta no OBS (obs-websocket). Preserva [DioException] ou lança [StateError] legível.
@@ -182,10 +197,13 @@ class IntegrationsClient {
   /// Passo 1 do pareamento: devolve `qrPayload` para renderizar o QR na tela.
   Future<TuyaPairingStartResult> startTuyaPairing(String userCode) async {
     try {
-      final r = await _transport.dio
-          .post('/api/tuya/pair/start', data: {'userCode': userCode});
+      final r = await _transport.dio.post(
+        '/api/tuya/pair/start',
+        data: {'userCode': userCode},
+      );
       return TuyaPairingStartResult.fromJson(
-          Map<String, dynamic>.from(r.data as Map));
+        Map<String, dynamic>.from(r.data as Map),
+      );
     } on DioException catch (e) {
       _rethrowOrStateError(e, tr('Falha ao gerar o QR de pareamento'));
     }
@@ -214,10 +232,15 @@ class IntegrationsClient {
 
   /// Dispara um comando avulso (usado pelo botão "testar" do editor).
   Future<void> sendTuyaCommand(
-      String deviceId, String code, Object? value) async {
+    String deviceId,
+    String code,
+    Object? value,
+  ) async {
     try {
-      await _transport.dio.post('/api/tuya/command',
-          data: {'deviceId': deviceId, 'code': code, 'value': value});
+      await _transport.dio.post(
+        '/api/tuya/command',
+        data: {'deviceId': deviceId, 'code': code, 'value': value},
+      );
     } on DioException catch (e) {
       _rethrowOrStateError(e, tr('Falha ao enviar o comando'));
     }

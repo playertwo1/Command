@@ -29,7 +29,9 @@ class _FakeIconPackAdapter implements HttpClientAdapter {
       return ResponseBody.fromString(
         jsonEncode(packs),
         200,
-        headers: {Headers.contentTypeHeader: ['application/json']},
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
       );
     }
     if (path == '/api/icon-packs/search') {
@@ -41,7 +43,9 @@ class _FakeIconPackAdapter implements HttpClientAdapter {
           'items': icons,
         }),
         200,
-        headers: {Headers.contentTypeHeader: ['application/json']},
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
       );
     }
     if (path.startsWith('/api/icon-packs/') && path.contains('/icons/')) {
@@ -52,7 +56,9 @@ class _FakeIconPackAdapter implements HttpClientAdapter {
         return ResponseBody.fromBytes(
           bytes,
           200,
-          headers: {Headers.contentTypeHeader: ['image/svg+xml']},
+          headers: {
+            Headers.contentTypeHeader: ['image/svg+xml'],
+          },
         );
       }
       return ResponseBody.fromString('not found', 404);
@@ -103,16 +109,22 @@ void main() {
       }
     });
 
-    test('matches Portuguese and English search queries (diacritic-insensitive)', () {
-      expect(searchBuiltInIcons('lampada'), contains('lightbulb'));
-      expect(searchBuiltInIcons('light'), contains('lightbulb'));
-      expect(searchBuiltInIcons('camera'), containsAll(['camera', 'videocam']));
-      expect(searchBuiltInIcons('video'), contains('videocam'));
-      expect(searchBuiltInIcons('encerrar chamada'), contains('call_end'));
-      expect(searchBuiltInIcons('end call'), contains('call_end'));
-      expect(searchBuiltInIcons('gamepad'), contains('gamepad'));
-      expect(searchBuiltInIcons('controle de jogo'), contains('gamepad'));
-    });
+    test(
+      'matches Portuguese and English search queries (diacritic-insensitive)',
+      () {
+        expect(searchBuiltInIcons('lampada'), contains('lightbulb'));
+        expect(searchBuiltInIcons('light'), contains('lightbulb'));
+        expect(
+          searchBuiltInIcons('camera'),
+          containsAll(['camera', 'videocam']),
+        );
+        expect(searchBuiltInIcons('video'), contains('videocam'));
+        expect(searchBuiltInIcons('encerrar chamada'), contains('call_end'));
+        expect(searchBuiltInIcons('end call'), contains('call_end'));
+        expect(searchBuiltInIcons('gamepad'), contains('gamepad'));
+        expect(searchBuiltInIcons('controle de jogo'), contains('gamepad'));
+      },
+    );
   });
 
   group('IconLibraryPicker integration with host packs and SignalR', () {
@@ -151,110 +163,113 @@ void main() {
       adapter.assets['neon_stream/obs_live'] = sampleSvg;
     });
 
-    testWidgets('searches built-in & host pack icons and selects pack icon as base64',
-        (tester) async {
-      String? selectedBuiltIn;
-      String? selectedBase64;
+    testWidgets(
+      'searches built-in & host pack icons and selects pack icon as base64',
+      (tester) async {
+        String? selectedBuiltIn;
+        String? selectedBase64;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: IconLibraryPicker(
-                selectedBuiltIn: selectedBuiltIn,
-                selectedBase64: selectedBase64,
-                client: client,
-                signalR: signalR,
-                onSelectBuiltIn: (name) => selectedBuiltIn = name,
-                onSelectBase64: (b64) => selectedBase64 = b64,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: IconLibraryPicker(
+                  selectedBuiltIn: selectedBuiltIn,
+                  selectedBase64: selectedBase64,
+                  client: client,
+                  signalR: signalR,
+                  onSelectBuiltIn: (name) => selectedBuiltIn = name,
+                  onSelectBase64: (b64) => selectedBase64 = b64,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Installed pack chip appears
-      expect(find.text('Neon Stream (1)'), findsOneWidget);
+        // Installed pack chip appears
+        expect(find.text('Neon Stream (1)'), findsOneWidget);
 
-      // Search by tag finds the host pack icon
-      await tester.enterText(
-        find.byKey(const ValueKey('icon-library-search')),
-        'streaming',
-      );
-      await tester.pumpAndSettle();
+        // Search by tag finds the host pack icon
+        await tester.enterText(
+          find.byKey(const ValueKey('icon-library-search')),
+          'streaming',
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.bySemanticsLabel('Ícone OBS Live Badge'), findsOneWidget);
+        expect(find.bySemanticsLabel('Ícone OBS Live Badge'), findsOneWidget);
 
-      // Tapping pack icon populates base64
-      await tester.tap(find.bySemanticsLabel('Ícone OBS Live Badge'));
-      await tester.pumpAndSettle();
+        // Tapping pack icon populates base64
+        await tester.tap(find.bySemanticsLabel('Ícone OBS Live Badge'));
+        await tester.pumpAndSettle();
 
-      expect(selectedBase64, equals(base64Encode(sampleSvg)));
-    });
+        expect(selectedBase64, equals(base64Encode(sampleSvg)));
+      },
+    );
 
-    testWidgets('refreshes installed packs automatically when SignalR iconPacksUpdated increments',
-        (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: IconLibraryPicker(
-                selectedBuiltIn: null,
-                client: client,
-                signalR: signalR,
-                onSelectBuiltIn: (_) {},
-                onSelectBase64: (_) {},
+    testWidgets(
+      'refreshes installed packs automatically when SignalR iconPacksUpdated increments',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: IconLibraryPicker(
+                  selectedBuiltIn: null,
+                  client: client,
+                  signalR: signalR,
+                  onSelectBuiltIn: (_) {},
+                  onSelectBase64: (_) {},
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Neon Stream (1)'), findsOneWidget);
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Neon Stream (1)'), findsOneWidget);
 
-      // Simulate pack added on web configurator and broadcast over DeckHub
-      adapter.packs = [
-        ...adapter.packs,
-        {
-          'id': 'personal',
-          'name': 'Meus ícones',
-          'sourceFormat': 'personal',
-          'iconCount': 2,
-          'isPersonal': true,
-        },
-      ];
-      signalR.iconPacksUpdated.value = signalR.iconPacksUpdated.value + 1;
-      await tester.pumpAndSettle();
+        // Simulate pack added on web configurator and broadcast over DeckHub
+        adapter.packs = [
+          ...adapter.packs,
+          {
+            'id': 'personal',
+            'name': 'Meus ícones',
+            'sourceFormat': 'personal',
+            'iconCount': 2,
+            'isPersonal': true,
+          },
+        ];
+        signalR.iconPacksUpdated.value = signalR.iconPacksUpdated.value + 1;
+        await tester.pumpAndSettle();
 
-      expect(find.text('Meus ícones (2)'), findsOneWidget);
-    });
+        expect(find.text('Meus ícones (2)'), findsOneWidget);
+      },
+    );
 
-    testWidgets('ButtonPropertyPanel and TwoStateSection both expose unified search',
-        (tester) async {
-      final button = DeckButton(
-        id: 'btn-1',
-        row: 0,
-        column: 0,
-        label: 'Test',
-        toggle: true,
-      );
+    testWidgets(
+      'ButtonPropertyPanel and TwoStateSection both expose unified search',
+      (tester) async {
+        final button = DeckButton(
+          id: 'btn-1',
+          row: 0,
+          column: 0,
+          label: 'Test',
+          toggle: true,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ButtonPropertyPanel(
-              button: button,
-              onSave: (_) {},
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ButtonPropertyPanel(button: button, onSave: (_) {}),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Both primary look section and expanded TwoStateSection render IconLibraryPicker
-      expect(find.byType(IconLibraryPicker), findsNWidgets(2));
-      expect(find.byType(TwoStateSection), findsOneWidget);
-    });
+        // Both primary look section and expanded TwoStateSection render IconLibraryPicker
+        expect(find.byType(IconLibraryPicker), findsNWidgets(2));
+        expect(find.byType(TwoStateSection), findsOneWidget);
+      },
+    );
   });
 }

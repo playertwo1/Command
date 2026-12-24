@@ -363,19 +363,19 @@ namespace Command.Services
             string backgroundColor,
             string actionType,
             Dictionary<string, string> parameters) => new()
-        {
-            Id = Guid.NewGuid().ToString(),
-            Row = row,
-            Column = column,
-            Label = label,
-            IconName = iconName,
-            BackgroundColor = backgroundColor,
-            Action = new DeckAction
             {
-                Type = actionType,
-                Parameters = parameters,
-            },
-        };
+                Id = Guid.NewGuid().ToString(),
+                Row = row,
+                Column = column,
+                Label = label,
+                IconName = iconName,
+                BackgroundColor = backgroundColor,
+                Action = new DeckAction
+                {
+                    Type = actionType,
+                    Parameters = parameters,
+                },
+            };
 
         private static DeckButton InfoButton(
             int row,
@@ -386,16 +386,16 @@ namespace Command.Services
             string dynamicType,
             int columnSpan = 1,
             Dictionary<string, string>? dynamicParameters = null) => new()
-        {
-            Id = Guid.NewGuid().ToString(),
-            Row = row,
-            Column = column,
-            ColumnSpan = columnSpan,
-            Label = label,
-            IconName = iconName,
-            BackgroundColor = backgroundColor,
-            DynamicType = dynamicType,
-            DynamicParameters = dynamicParameters,
-        };
+            {
+                Id = Guid.NewGuid().ToString(),
+                Row = row,
+                Column = column,
+                ColumnSpan = columnSpan,
+                Label = label,
+                IconName = iconName,
+                BackgroundColor = backgroundColor,
+                DynamicType = dynamicType,
+                DynamicParameters = dynamicParameters,
+            };
     }
 }

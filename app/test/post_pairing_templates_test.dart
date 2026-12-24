@@ -10,10 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeOnboardingClient extends CommandClient {
-  _FakeOnboardingClient({
-    required this.profiles,
-    required this.templates,
-  }) : super(baseUrl: 'http://127.0.0.1:4787');
+  _FakeOnboardingClient({required this.profiles, required this.templates})
+    : super(baseUrl: 'http://127.0.0.1:4787');
 
   List<DeckProfile> profiles;
   List<StarterTemplateSummary> templates;
@@ -36,12 +34,7 @@ class _FakeOnboardingClient extends CommandClient {
       columns: match.columns,
       autoSwitchApps: match.autoSwitchApps,
       buttons: [
-        DeckButton(
-          id: 'btn-$templateId',
-          row: 0,
-          column: 0,
-          label: match.name,
-        ),
+        DeckButton(id: 'btn-$templateId', row: 0, column: 0, label: match.name),
       ],
     );
     profiles = [...profiles, created];
@@ -50,66 +43,66 @@ class _FakeOnboardingClient extends CommandClient {
 }
 
 List<StarterTemplateSummary> _sampleAppTemplates() => const [
-      StarterTemplateSummary(
-        id: 'obs-studio',
-        name: 'OBS Studio',
-        description: 'Transmissão, gravação e câmera virtual do OBS.',
-        category: 'Apps',
-        icon: 'videocam',
-        rows: 3,
-        columns: 4,
-        buttonCount: 12,
-        autoSwitchApps: ['obs64', 'obs32'],
-        requiredIntegration: 'obs',
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Transmitir',
-            iconName: 'videocam',
-            backgroundColor: '#DC2626',
-            actionType: 'obs',
-          ),
-        ],
+  StarterTemplateSummary(
+    id: 'obs-studio',
+    name: 'OBS Studio',
+    description: 'Transmissão, gravação e câmera virtual do OBS.',
+    category: 'Apps',
+    icon: 'videocam',
+    rows: 3,
+    columns: 4,
+    buttonCount: 12,
+    autoSwitchApps: ['obs64', 'obs32'],
+    requiredIntegration: 'obs',
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Transmitir',
+        iconName: 'videocam',
+        backgroundColor: '#DC2626',
+        actionType: 'obs',
       ),
-      StarterTemplateSummary(
-        id: 'discord',
-        name: 'Discord',
-        description: 'Microfone, ensurdecer e volume via Discord RPC.',
-        category: 'Apps',
-        icon: 'headset_mic',
-        rows: 3,
-        columns: 4,
-        buttonCount: 11,
-        autoSwitchApps: ['Discord'],
-        requiredIntegration: 'discord',
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Mutar Mic',
-            iconName: 'mic_off',
-            backgroundColor: '#5865F2',
-            actionType: 'discord',
-          ),
-        ],
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'discord',
+    name: 'Discord',
+    description: 'Microfone, ensurdecer e volume via Discord RPC.',
+    category: 'Apps',
+    icon: 'headset_mic',
+    rows: 3,
+    columns: 4,
+    buttonCount: 11,
+    autoSwitchApps: ['Discord'],
+    requiredIntegration: 'discord',
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Mutar Mic',
+        iconName: 'mic_off',
+        backgroundColor: '#5865F2',
+        actionType: 'discord',
       ),
-      StarterTemplateSummary(
-        id: 'vs-code',
-        name: 'VS Code',
-        description: 'Paleta de comandos, depuração e Pomodoro.',
-        category: 'Apps',
-        icon: 'code',
-        rows: 3,
-        columns: 4,
-        buttonCount: 12,
-        autoSwitchApps: ['Code'],
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Paleta',
-            iconName: 'code',
-            backgroundColor: '#007ACC',
-            actionType: 'hotkey',
-          ),
-        ],
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'vs-code',
+    name: 'VS Code',
+    description: 'Paleta de comandos, depuração e Pomodoro.',
+    category: 'Apps',
+    icon: 'code',
+    rows: 3,
+    columns: 4,
+    buttonCount: 12,
+    autoSwitchApps: ['Code'],
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Paleta',
+        iconName: 'code',
+        backgroundColor: '#007ACC',
+        actionType: 'hotkey',
       ),
-    ];
+    ],
+  ),
+];
 
 void main() {
   setUp(() async {
@@ -122,24 +115,27 @@ void main() {
     await GetIt.I.reset();
   });
 
-  test('StarterTemplateSummary.fromJson parses autoSwitchApps and requiredIntegration', () {
-    final summary = StarterTemplateSummary.fromJson({
-      'id': 'obs-studio',
-      'name': 'OBS Studio',
-      'description': 'OBS controls',
-      'category': 'Apps',
-      'icon': 'videocam',
-      'rows': 3,
-      'columns': 4,
-      'buttonCount': 12,
-      'autoSwitchApps': ['obs64', 'obs32'],
-      'requiredIntegration': 'obs',
-      'previewButtons': [],
-    });
+  test(
+    'StarterTemplateSummary.fromJson parses autoSwitchApps and requiredIntegration',
+    () {
+      final summary = StarterTemplateSummary.fromJson({
+        'id': 'obs-studio',
+        'name': 'OBS Studio',
+        'description': 'OBS controls',
+        'category': 'Apps',
+        'icon': 'videocam',
+        'rows': 3,
+        'columns': 4,
+        'buttonCount': 12,
+        'autoSwitchApps': ['obs64', 'obs32'],
+        'requiredIntegration': 'obs',
+        'previewButtons': [],
+      });
 
-    expect(summary.autoSwitchApps, ['obs64', 'obs32']);
-    expect(summary.requiredIntegration, 'obs');
-  });
+      expect(summary.autoSwitchApps, ['obs64', 'obs32']);
+      expect(summary.requiredIntegration, 'obs');
+    },
+  );
 
   testWidgets(
     'pairing with empty PC deck opens starter template picker; Skip goes to /home without modifying profiles',
@@ -158,17 +154,17 @@ void main() {
         MaterialApp(
           routes: {
             '/': (_) => ConfigPage(
-                  scanQr: (_, {hintOverride}) async => unifiedQr,
-                  pairingFlow: PairingFlow(
-                    exchangeTicket: (_) async => const ControlPairingCredential(
-                      deviceId: '11111111-2222-3333-4444-555555555555',
-                      credential: 'CREDENTIAL_EMPTY_DECK',
-                      apiKey: 'api-key-empty',
-                    ),
-                    fetchName: (_) async {},
-                    applyConnection: (_, __, {certificatePin}) async {},
-                  ),
+              scanQr: (_, {hintOverride}) async => unifiedQr,
+              pairingFlow: PairingFlow(
+                exchangeTicket: (_) async => const ControlPairingCredential(
+                  deviceId: '11111111-2222-3333-4444-555555555555',
+                  credential: 'CREDENTIAL_EMPTY_DECK',
+                  apiKey: 'api-key-empty',
                 ),
+                fetchName: (_) async {},
+                applyConnection: (_, __, {certificatePin}) async {},
+              ),
+            ),
             '/home': (_) => const Scaffold(body: Text('home-route')),
           },
         ),
@@ -203,18 +199,19 @@ void main() {
       );
       GetIt.I.registerSingleton<CommandClient>(client);
 
-      const legacyQr = 'command://pair?ip=192.168.10.31&port=4787&key=legacy-key';
+      const legacyQr =
+          'command://pair?ip=192.168.10.31&port=4787&key=legacy-key';
 
       await tester.pumpWidget(
         MaterialApp(
           routes: {
             '/': (_) => ConfigPage(
-                  scanQr: (_, {hintOverride}) async => legacyQr,
-                  pairingFlow: PairingFlow(
-                    fetchName: (_) async {},
-                    applyConnection: (_, __, {certificatePin}) async {},
-                  ),
-                ),
+              scanQr: (_, {hintOverride}) async => legacyQr,
+              pairingFlow: PairingFlow(
+                fetchName: (_) async {},
+                applyConnection: (_, __, {certificatePin}) async {},
+              ),
+            ),
             '/home': (_) => const Scaffold(body: Text('home-route')),
           },
         ),
@@ -252,9 +249,7 @@ void main() {
           DeckProfile(
             id: 'configured',
             name: 'Meu Deck',
-            buttons: [
-              DeckButton(id: 'b1', row: 0, column: 0, label: 'Play'),
-            ],
+            buttons: [DeckButton(id: 'b1', row: 0, column: 0, label: 'Play')],
           ),
         ],
         templates: _sampleAppTemplates(),
@@ -269,17 +264,17 @@ void main() {
         MaterialApp(
           routes: {
             '/': (_) => ConfigPage(
-                  scanQr: (_, {hintOverride}) async => unifiedQr,
-                  pairingFlow: PairingFlow(
-                    exchangeTicket: (_) async => const ControlPairingCredential(
-                      deviceId: '22222222-3333-4444-5555-666666666666',
-                      credential: 'CREDENTIAL_CONFIGURED',
-                      apiKey: 'api-key-configured',
-                    ),
-                    fetchName: (_) async {},
-                    applyConnection: (_, __, {certificatePin}) async {},
-                  ),
+              scanQr: (_, {hintOverride}) async => unifiedQr,
+              pairingFlow: PairingFlow(
+                exchangeTicket: (_) async => const ControlPairingCredential(
+                  deviceId: '22222222-3333-4444-5555-666666666666',
+                  credential: 'CREDENTIAL_CONFIGURED',
+                  apiKey: 'api-key-configured',
                 ),
+                fetchName: (_) async {},
+                applyConnection: (_, __, {certificatePin}) async {},
+              ),
+            ),
             '/home': (_) => const Scaffold(body: Text('home-route')),
           },
         ),

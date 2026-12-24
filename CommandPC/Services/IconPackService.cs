@@ -193,6 +193,12 @@ namespace Command.Services
         }
 
         /// <summary>
+        /// Alias compatível para importação de pacotes ZIP/.streamDeckIconPack.
+        /// </summary>
+        public IconPackDetailDto ImportPack(Stream archiveStream, string? originalFileName = null, string? packNameOverride = null) =>
+            ImportZipArchive(archiveStream, originalFileName, packNameOverride);
+
+        /// <summary>
         /// Importa um arquivo .streamDeckIconPack ou ZIP genérico de imagens, validando
         /// caminhos, limites de descompressão, magic bytes e segurança de SVG.
         /// </summary>

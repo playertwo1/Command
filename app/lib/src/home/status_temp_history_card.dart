@@ -9,10 +9,7 @@ import 'thermal_color.dart';
 class StatusTempHistoryCard extends StatelessWidget {
   final SystemStats stats;
 
-  const StatusTempHistoryCard({
-    super.key,
-    required this.stats,
-  });
+  const StatusTempHistoryCard({super.key, required this.stats});
 
   List<double> _series(double? Function(MetricSample s) pick) =>
       stats.history.map(pick).whereType<double>().toList();
@@ -103,9 +100,21 @@ class StatusTempHistoryCard extends StatelessWidget {
             const SizedBox(height: 14),
             Row(
               children: [
-                _buildMetric(theme, colors, 'CPU', stats.cpuTempC, _series((s) => s.cpuTempC)),
+                _buildMetric(
+                  theme,
+                  colors,
+                  'CPU',
+                  stats.cpuTempC,
+                  _series((s) => s.cpuTempC),
+                ),
                 const SizedBox(width: 16),
-                _buildMetric(theme, colors, 'GPU', stats.gpuTempC, _series((s) => s.gpuTempC)),
+                _buildMetric(
+                  theme,
+                  colors,
+                  'GPU',
+                  stats.gpuTempC,
+                  _series((s) => s.gpuTempC),
+                ),
               ],
             ),
           ],

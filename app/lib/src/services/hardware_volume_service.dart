@@ -4,11 +4,9 @@ import 'package:flutter/services.dart';
 /// Ponte de canal de plataforma (`command/hardware_volume`) entre `MainActivity.kt` e Flutter
 /// para interceptar botões físicos de volume no Android quando a aba Áudio está ativa.
 class HardwareVolumeService {
-  HardwareVolumeService({
-    MethodChannel? channel,
-    bool? supportedPlatform,
-  })  : _channel = channel ?? const MethodChannel(channelName),
-        _supportedPlatformOverride = supportedPlatform;
+  HardwareVolumeService({MethodChannel? channel, bool? supportedPlatform})
+    : _channel = channel ?? const MethodChannel(channelName),
+      _supportedPlatformOverride = supportedPlatform;
 
   static const String channelName = 'command/hardware_volume';
   static final HardwareVolumeService instance = HardwareVolumeService();
@@ -51,10 +49,9 @@ class HardwareVolumeService {
   Future<void> setInterceptEnabled(bool enabled) async {
     if (!_isSupported) return;
     try {
-      await _channel.invokeMethod<void>(
-        'setVolumeKeyIntercept',
-        {'enabled': enabled},
-      );
+      await _channel.invokeMethod<void>('setVolumeKeyIntercept', {
+        'enabled': enabled,
+      });
     } on MissingPluginException {
       // Ignorado em plataformas/testes sem o canal nativo registrado.
     } on PlatformException {

@@ -16,16 +16,16 @@ const _tinyPngBase64 =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
 class _FakePickerClient extends CommandClient {
-  final Completer<List<Map<String, dynamic>>>? pending;
-  List<Map<String, dynamic>> appsPayload;
+  final Completer<List<FieldOption>>? pending;
+  List<FieldOption> appsPayload;
   bool launchCalled = false;
 
   _FakePickerClient({this.pending, this.appsPayload = const []})
     : super(baseUrl: 'http://localhost:4787');
 
   @override
-  Future<dynamic> getJson(String path) async {
-    if (path == '/api/installed-apps') {
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async {
+    if (optionsSource == '/api/installed-apps') {
       if (pending != null) return pending!.future;
       return appsPayload;
     }
@@ -33,12 +33,7 @@ class _FakePickerClient extends CommandClient {
   }
 
   @override
-  Future<dynamic> postJson(String path, [Object? body]) async {
-    if (path == '/api/installed-apps/refresh') {
-      return appsPayload;
-    }
-    return const [];
-  }
+  Future<List<FieldOption>> refreshInstalledApps() async => appsPayload;
 
   @override
   Future<CommandJob> launchApp(
@@ -144,46 +139,47 @@ void main() {
     );
   });
 
-  test('ActionPicker treats installed catalog_app as privileged on remote devices', () {
-    expect(
-      ActionPicker.isPrivileged(
-        DeckAction(
-          type: 'catalog_app',
-          parameters: {'appId': 'installed:abc123'},
-        ),
-      ),
-      isTrue,
-    );
-    expect(
-      ActionPicker.isPrivileged(
-        DeckAction(
-          type: 'catalog_app',
-          parameters: {'appId': 'obsidian'},
-        ),
-      ),
-      isFalse,
-    );
-  });
-
-  testWidgets('InstalledAppIcon renders native image and falls back to default icon', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: Row(
-            children: [
-              InstalledAppIcon(iconBase64: _tinyPngBase64),
-              InstalledAppIcon(iconBase64: null),
-              InstalledAppIcon(iconBase64: 'not-valid-base64!!!'),
-            ],
+  test(
+    'ActionPicker treats installed catalog_app as privileged on remote devices',
+    () {
+      expect(
+        ActionPicker.isPrivileged(
+          DeckAction(
+            type: 'catalog_app',
+            parameters: {'appId': 'installed:abc123'},
           ),
         ),
-      ),
-    );
-    expect(find.byType(Image), findsOneWidget);
-    expect(find.byIcon(Icons.apps), findsNWidgets(2));
-  });
+        isTrue,
+      );
+      expect(
+        ActionPicker.isPrivileged(
+          DeckAction(type: 'catalog_app', parameters: {'appId': 'obsidian'}),
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
+    'InstalledAppIcon renders native image and falls back to default icon',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                InstalledAppIcon(iconBase64: _tinyPngBase64),
+                InstalledAppIcon(iconBase64: null),
+                InstalledAppIcon(iconBase64: 'not-valid-base64!!!'),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byIcon(Icons.apps), findsNWidgets(2));
+    },
+  );
 
   testWidgets(
     'typing disables group bias, arrow keys + Enter pick exact/Store entry, and unfavorite + clear recents persist',
@@ -325,7 +321,10 @@ void main() {
       await tester.tap(find.text('Open picker'));
       await tester.pumpAndSettle();
       expect(find.text('Recentes'), findsOneWidget);
-      expect(find.text('Bloco de Notas Store — Microsoft Store'), findsOneWidget);
+      expect(
+        find.text('Bloco de Notas Store — Microsoft Store'),
+        findsOneWidget,
+      );
       await tester.tap(find.byTooltip('Adicionar aos favoritos').first);
       await tester.pumpAndSettle();
       expect(
@@ -361,7 +360,7 @@ void main() {
     'SchemaActionForm distinguishes loading, missing uninstalled app, legacy id, and selection without launching',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
-      final completer = Completer<List<Map<String, dynamic>>>();
+      final completer = Completer<List<FieldOption>>();
       final client = _FakePickerClient(pending: completer);
 
       const schema = ActionSchema(
@@ -404,15 +403,12 @@ void main() {
 
       // Complete load without 'installed:missing-id'.
       completer.complete([
-        {
-          'value': 'installed:win-1',
-          'label': 'Bloco de Notas — Win32',
-          'iconBase64': _tinyPngBase64,
-        },
-        {
-          'value': 'installed:store-1',
-          'label': 'Calculadora — Microsoft Store',
-        },
+        const FieldOption(
+          'installed:win-1',
+          'Bloco de Notas — Win32',
+          iconBase64: _tinyPngBase64,
+        ),
+        const FieldOption('installed:store-1', 'Calculadora — Microsoft Store'),
       ]);
       await tester.pumpAndSettle();
 
@@ -526,9 +522,12 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final client = _StatusClient(200, apps: [
-      {'value': 'installed:a', 'label': 'App A — Win32'},
-    ]);
+    final client = _StatusClient(
+      200,
+      apps: [
+        {'value': 'installed:a', 'label': 'App A — Win32'},
+      ],
+    );
     await pumpForm(tester, client);
     await tester.tap(find.text('Selecionar aplicativo'));
     await tester.pumpAndSettle();
@@ -536,7 +535,10 @@ void main() {
     await tester.tap(find.byTooltip('Atualizar aplicativos'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text(denied)),
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(denied),
+      ),
       findsOneWidget,
     );
     expect(find.text('Nenhum aplicativo encontrado'), findsNothing);
@@ -546,9 +548,12 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final client = _StatusClient(200, apps: [
-      {'value': 'installed:a', 'label': 'App A — Win32'},
-    ]);
+    final client = _StatusClient(
+      200,
+      apps: [
+        {'value': 'installed:a', 'label': 'App A — Win32'},
+      ],
+    );
     await pumpForm(tester, client);
     await tester.tap(find.text('Selecionar aplicativo'));
     await tester.pumpAndSettle();
@@ -626,11 +631,17 @@ void main() {
         expect(find.byTooltip('Clear search'), findsOneWidget);
         expect(find.byTooltip('Close'), findsNothing);
         expect(find.byTooltip('Fechar'), findsNothing);
-        expect(tester.getSemantics(clearButton).label, contains('Clear search'));
+        expect(
+          tester.getSemantics(clearButton).label,
+          contains('Clear search'),
+        );
 
         await tester.tap(clearButton);
         await tester.pumpAndSettle();
-        expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, isEmpty);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          isEmpty,
+        );
       } finally {
         handle.dispose();
       }
@@ -646,9 +657,19 @@ class _StatusClient extends CommandClient {
     : super(baseUrl: 'http://example.invalid');
 
   @override
-  Future<dynamic> getJson(String path) async {
-    if (path != '/api/installed-apps' || status == 200) return apps;
-    final request = RequestOptions(path: path);
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async {
+    if (optionsSource != '/api/installed-apps' || status == 200) {
+      return apps
+          .map(
+            (e) => FieldOption(
+              e['value']?.toString() ?? '',
+              e['label']?.toString() ?? '',
+              iconBase64: e['iconBase64']?.toString(),
+            ),
+          )
+          .toList();
+    }
+    final request = RequestOptions(path: optionsSource);
     throw DioException(
       requestOptions: request,
       response: status == null
@@ -658,6 +679,6 @@ class _StatusClient extends CommandClient {
   }
 
   @override
-  Future<dynamic> postJson(String path, [Object? body]) =>
-      getJson('/api/installed-apps');
+  Future<List<FieldOption>> refreshInstalledApps() =>
+      getActionOptions('/api/installed-apps');
 }

@@ -13,19 +13,24 @@ Future<void> saveBackupFile(
   String name, {
   String mimeType = 'application/zip',
 }) async {
-  await SharePlus.instance.share(ShareParams(
-    files: [XFile.fromData(Uint8List.fromList(bytes), name: name, mimeType: mimeType)],
-    fileNameOverrides: [name],
-    subject: tr('Backup do Command'),
-  ));
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [
+        XFile.fromData(
+          Uint8List.fromList(bytes),
+          name: name,
+          mimeType: mimeType,
+        ),
+      ],
+      fileNameOverrides: [name],
+      subject: tr('Backup do Command'),
+    ),
+  );
 }
 
 /// Abre o seletor nativo de arquivos (.command, .droiddeck, .zip, .streamDeckProfile).
 Future<List<int>?> pickBackupFile() async {
-  final result = await FilePicker.pickFiles(
-    type: FileType.any,
-    withData: true,
-  );
+  final result = await FilePicker.pickFiles(type: FileType.any, withData: true);
   if (result == null || result.files.isEmpty) return null;
 
   final picked = result.files.single;

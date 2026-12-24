@@ -31,27 +31,30 @@ void main() {
       expect(delta.dy, closeTo(5.0, 0.001));
     });
 
-    test('clamps extreme angular velocity deltas strictly within [-1000, 1000]', () {
-      final positiveExtreme = PresenterGyroController.computeCursorDelta(
-        x: -500.0,
-        y: -500.0,
-        z: -500.0,
-        dtSeconds: 0.1,
-        sensitivity: 1000.0,
-      );
-      expect(positiveExtreme.dx, 1000.0);
-      expect(positiveExtreme.dy, 1000.0);
+    test(
+      'clamps extreme angular velocity deltas strictly within [-1000, 1000]',
+      () {
+        final positiveExtreme = PresenterGyroController.computeCursorDelta(
+          x: -500.0,
+          y: -500.0,
+          z: -500.0,
+          dtSeconds: 0.1,
+          sensitivity: 1000.0,
+        );
+        expect(positiveExtreme.dx, 1000.0);
+        expect(positiveExtreme.dy, 1000.0);
 
-      final negativeExtreme = PresenterGyroController.computeCursorDelta(
-        x: 500.0,
-        y: 500.0,
-        z: 500.0,
-        dtSeconds: 0.1,
-        sensitivity: 1000.0,
-      );
-      expect(negativeExtreme.dx, -1000.0);
-      expect(negativeExtreme.dy, -1000.0);
-    });
+        final negativeExtreme = PresenterGyroController.computeCursorDelta(
+          x: 500.0,
+          y: 500.0,
+          z: 500.0,
+          dtSeconds: 0.1,
+          sensitivity: 1000.0,
+        );
+        expect(negativeExtreme.dx, -1000.0);
+        expect(negativeExtreme.dy, -1000.0);
+      },
+    );
 
     test('rejects NaN and infinite values safely', () {
       final nanDelta = PresenterGyroController.computeCursorDelta(
@@ -75,85 +78,104 @@ void main() {
   });
 
   group('PresenterGyroController streaming and availability', () {
-    test('streams moves while pointing and cancels subscription on release', () async {
-      final moves = <({double dx, double dy})>[];
-      final streamController = StreamController<GyroscopeEvent>();
-      addTearDown(streamController.close);
+    test(
+      'streams moves while pointing and cancels subscription on release',
+      () async {
+        final moves = <({double dx, double dy})>[];
+        final streamController = StreamController<GyroscopeEvent>();
+        addTearDown(streamController.close);
 
-      final controller = PresenterGyroController(
-        onMove: (dx, dy) => moves.add((dx: dx, dy: dy)),
-        isInputBlocked: () => false,
-        gyroStreamFactory: () => streamController.stream,
-        initialAvailability: true,
-      );
-      addTearDown(controller.dispose);
+        final controller = PresenterGyroController(
+          onMove: (dx, dy) => moves.add((dx: dx, dy: dy)),
+          isInputBlocked: () => false,
+          gyroStreamFactory: () => streamController.stream,
+          initialAvailability: true,
+        );
+        addTearDown(controller.dispose);
 
-      expect(controller.isAvailable, isTrue);
-      expect(controller.isPointing, isFalse);
+        expect(controller.isAvailable, isTrue);
+        expect(controller.isPointing, isFalse);
 
-      controller.startPointing();
-      expect(controller.isPointing, isTrue);
-      expect(streamController.hasListener, isTrue);
+        controller.startPointing();
+        expect(controller.isPointing, isTrue);
+        expect(streamController.hasListener, isTrue);
 
-      final t0 = DateTime(2026, 12, 19, 10, 0, 0);
-      streamController.add(GyroscopeEvent(-0.5, -0.5, 0.0, t0));
-      streamController.add(
-        GyroscopeEvent(0.01, 0.01, 0.0, t0.add(const Duration(milliseconds: 20))),
-      ); // below deadband -> ignored
-      streamController.add(
-        GyroscopeEvent(-200.0, 200.0, 0.0, t0.add(const Duration(milliseconds: 40))),
-      );
-      await Future<void>.delayed(Duration.zero);
+        final t0 = DateTime(2026, 12, 19, 10, 0, 0);
+        streamController.add(GyroscopeEvent(-0.5, -0.5, 0.0, t0));
+        streamController.add(
+          GyroscopeEvent(
+            0.01,
+            0.01,
+            0.0,
+            t0.add(const Duration(milliseconds: 20)),
+          ),
+        ); // below deadband -> ignored
+        streamController.add(
+          GyroscopeEvent(
+            -200.0,
+            200.0,
+            0.0,
+            t0.add(const Duration(milliseconds: 40)),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
 
-      expect(moves, hasLength(2));
-      expect(moves[0].dx, greaterThan(0));
-      expect(moves[0].dy, greaterThan(0));
-      expect(moves[1].dx, -1000.0);
-      expect(moves[1].dy, 1000.0);
+        expect(moves, hasLength(2));
+        expect(moves[0].dx, greaterThan(0));
+        expect(moves[0].dy, greaterThan(0));
+        expect(moves[1].dx, -1000.0);
+        expect(moves[1].dy, 1000.0);
 
-      controller.stopPointing();
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.isPointing, isFalse);
-      expect(streamController.hasListener, isFalse);
-    });
+        controller.stopPointing();
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.isPointing, isFalse);
+        expect(streamController.hasListener, isFalse);
+      },
+    );
 
-    test('hides availability cleanly when hardware probe reports no gyroscope', () async {
-      final controller = PresenterGyroController(
-        onMove: (_, __) {},
-        isInputBlocked: () => false,
-        checkHardwareGyroscope: () async => false,
-        initialAvailability: true,
-      );
-      addTearDown(controller.dispose);
+    test(
+      'hides availability cleanly when hardware probe reports no gyroscope',
+      () async {
+        final controller = PresenterGyroController(
+          onMove: (_, __) {},
+          isInputBlocked: () => false,
+          checkHardwareGyroscope: () async => false,
+          initialAvailability: true,
+        );
+        addTearDown(controller.dispose);
 
-      await controller.probeAvailability();
-      expect(controller.isAvailable, isFalse);
+        await controller.probeAvailability();
+        expect(controller.isAvailable, isFalse);
 
-      controller.startPointing();
-      expect(controller.isPointing, isFalse);
-    });
+        controller.startPointing();
+        expect(controller.isPointing, isFalse);
+      },
+    );
 
-    test('gracefully disables gyroscope when sensor stream throws error', () async {
-      final streamController = StreamController<GyroscopeEvent>();
-      addTearDown(streamController.close);
+    test(
+      'gracefully disables gyroscope when sensor stream throws error',
+      () async {
+        final streamController = StreamController<GyroscopeEvent>();
+        addTearDown(streamController.close);
 
-      final controller = PresenterGyroController(
-        onMove: (_, __) {},
-        isInputBlocked: () => false,
-        gyroStreamFactory: () => streamController.stream,
-        initialAvailability: true,
-      );
-      addTearDown(controller.dispose);
+        final controller = PresenterGyroController(
+          onMove: (_, __) {},
+          isInputBlocked: () => false,
+          gyroStreamFactory: () => streamController.stream,
+          initialAvailability: true,
+        );
+        addTearDown(controller.dispose);
 
-      controller.startPointing();
-      expect(controller.isPointing, isTrue);
+        controller.startPointing();
+        expect(controller.isPointing, isTrue);
 
-      streamController.addError(UnsupportedError('No gyroscope sensor'));
-      await Future<void>.delayed(Duration.zero);
+        streamController.addError(UnsupportedError('No gyroscope sensor'));
+        await Future<void>.delayed(Duration.zero);
 
-      expect(controller.isAvailable, isFalse);
-      expect(controller.isPointing, isFalse);
-    });
+        expect(controller.isAvailable, isFalse);
+        expect(controller.isPointing, isFalse);
+      },
+    );
 
     test('stops pointing when input becomes blocked', () async {
       var blocked = false;
@@ -178,51 +200,54 @@ void main() {
       expect(controller.isPointing, isFalse);
     });
 
-    test('setMotionEnabled(false) stops active stream and refuses startPointing until re-enabled', () async {
-      final moves = <({double dx, double dy})>[];
-      var factoryCalls = 0;
-      StreamController<GyroscopeEvent> activeStream =
-          StreamController<GyroscopeEvent>();
-      addTearDown(() => activeStream.close());
+    test(
+      'setMotionEnabled(false) stops active stream and refuses startPointing until re-enabled',
+      () async {
+        final moves = <({double dx, double dy})>[];
+        var factoryCalls = 0;
+        StreamController<GyroscopeEvent> activeStream =
+            StreamController<GyroscopeEvent>();
+        addTearDown(() => activeStream.close());
 
-      final controller = PresenterGyroController(
-        onMove: (dx, dy) => moves.add((dx: dx, dy: dy)),
-        isInputBlocked: () => false,
-        gyroStreamFactory: () {
-          factoryCalls++;
-          return activeStream.stream;
-        },
-        initialAvailability: true,
-      );
-      addTearDown(controller.dispose);
+        final controller = PresenterGyroController(
+          onMove: (dx, dy) => moves.add((dx: dx, dy: dy)),
+          isInputBlocked: () => false,
+          gyroStreamFactory: () {
+            factoryCalls++;
+            return activeStream.stream;
+          },
+          initialAvailability: true,
+        );
+        addTearDown(controller.dispose);
 
-      expect(controller.isMotionEnabled, isTrue);
+        expect(controller.isMotionEnabled, isTrue);
 
-      controller.startPointing();
-      expect(controller.isPointing, isTrue);
-      expect(activeStream.hasListener, isTrue);
-      expect(factoryCalls, 1);
+        controller.startPointing();
+        expect(controller.isPointing, isTrue);
+        expect(activeStream.hasListener, isTrue);
+        expect(factoryCalls, 1);
 
-      // Disabling motion cancels active stream immediately.
-      controller.setMotionEnabled(false);
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.isMotionEnabled, isFalse);
-      expect(controller.isPointing, isFalse);
-      expect(activeStream.hasListener, isFalse);
+        // Disabling motion cancels active stream immediately.
+        controller.setMotionEnabled(false);
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.isMotionEnabled, isFalse);
+        expect(controller.isPointing, isFalse);
+        expect(activeStream.hasListener, isFalse);
 
-      // startPointing is refused while motion is disabled.
-      controller.startPointing();
-      expect(controller.isPointing, isFalse);
-      expect(factoryCalls, 1);
+        // startPointing is refused while motion is disabled.
+        controller.startPointing();
+        expect(controller.isPointing, isFalse);
+        expect(factoryCalls, 1);
 
-      // Re-enabling motion allows startPointing again.
-      activeStream = StreamController<GyroscopeEvent>();
-      addTearDown(() => activeStream.close());
-      controller.setMotionEnabled(true);
-      controller.startPointing();
-      expect(controller.isPointing, isTrue);
-      expect(factoryCalls, 2);
-      expect(moves, isEmpty);
-    });
+        // Re-enabling motion allows startPointing again.
+        activeStream = StreamController<GyroscopeEvent>();
+        addTearDown(() => activeStream.close());
+        controller.setMotionEnabled(true);
+        controller.startPointing();
+        expect(controller.isPointing, isTrue);
+        expect(factoryCalls, 2);
+        expect(moves, isEmpty);
+      },
+    );
   });
 }

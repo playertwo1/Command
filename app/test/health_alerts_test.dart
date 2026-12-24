@@ -108,13 +108,25 @@ void main() {
       service.evaluate(stats);
 
       expect(service.activeAlerts.length, 2);
-      expect(service.activeAlerts.any((a) => a.id == 'temp' && a.severity == AlertSeverity.critical), isTrue);
-      expect(service.activeAlerts.any((a) => a.id == 'battery' && a.severity == AlertSeverity.warning), isTrue);
+      expect(
+        service.activeAlerts.any(
+          (a) => a.id == 'temp' && a.severity == AlertSeverity.critical,
+        ),
+        isTrue,
+      );
+      expect(
+        service.activeAlerts.any(
+          (a) => a.id == 'battery' && a.severity == AlertSeverity.warning,
+        ),
+        isTrue,
+      );
     });
   });
 
   group('HealthAlertSettingsPage Widget Tests', () {
-    testWidgets('renderiza sliders de configuração e botão salvar', (tester) async {
+    testWidgets('renderiza sliders de configuração e botão salvar', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -123,9 +135,7 @@ void main() {
       final service = HealthAlertService();
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: HealthAlertSettingsPage(service: service),
-        ),
+        MaterialApp(home: HealthAlertSettingsPage(service: service)),
       );
 
       expect(find.text('Limiares de Alerta'), findsOneWidget);

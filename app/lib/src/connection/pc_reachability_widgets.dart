@@ -106,10 +106,7 @@ Future<SavedPc?> configureAndOptionallyWakePc({
   );
   if (dialogResult == null) return null;
 
-  await persistWakeOnLanConfig(
-    targetPc: pc,
-    config: dialogResult.config,
-  );
+  await persistWakeOnLanConfig(targetPc: pc, config: dialogResult.config);
   final updatedPc = pc.copyWith(wolConfig: dialogResult.config);
   await onPcUpdated?.call(updatedPc);
 

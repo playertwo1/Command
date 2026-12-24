@@ -111,10 +111,7 @@ enum CallAudioPcSupportStatus {
 }
 
 class CallAudioPcSupportProbeResult {
-  const CallAudioPcSupportProbeResult({
-    required this.status,
-    this.error,
-  });
+  const CallAudioPcSupportProbeResult({required this.status, this.error});
 
   final CallAudioPcSupportStatus status;
   final Object? error;
@@ -142,9 +139,9 @@ class CallAudioService {
     CallAudioPlatformAdapter? adapter,
     Future<SavedPc?> Function()? loadCurrentPc,
     CommandClient Function(SavedPc pc)? clientFactory,
-  })  : _adapter = adapter ?? MethodChannelCallAudioAdapter(),
-        _loadCurrentPc = loadCurrentPc ?? PcStore.current,
-        _clientFactory = clientFactory ?? createCommandClientForPc;
+  }) : _adapter = adapter ?? MethodChannelCallAudioAdapter(),
+       _loadCurrentPc = loadCurrentPc ?? PcStore.current,
+       _clientFactory = clientFactory ?? createCommandClientForPc;
 
   final CallAudioPlatformAdapter _adapter;
   final Future<SavedPc?> Function() _loadCurrentPc;
@@ -261,8 +258,7 @@ class CallAudioService {
       CallAudioPcSupportStatus.supported => true,
       CallAudioPcSupportStatus.updateRequired => false,
       CallAudioPcSupportStatus.noPairedPc ||
-      CallAudioPcSupportStatus.unreachable =>
-        !_pcUpdateRequired,
+      CallAudioPcSupportStatus.unreachable => !_pcUpdateRequired,
     };
   }
 
@@ -311,7 +307,8 @@ class CallAudioService {
     if (normalizedState == null) return null;
 
     final rawTimestamp = args['timestamp']?.toString() ?? '';
-    final parsedTimestamp = DateTime.tryParse(rawTimestamp) ??
+    final parsedTimestamp =
+        DateTime.tryParse(rawTimestamp) ??
         (args['eventTimeMs'] is num
             ? DateTime.fromMillisecondsSinceEpoch(
                 (args['eventTimeMs'] as num).toInt(),
@@ -352,10 +349,10 @@ class CallAudioService {
   }
 
   Future<void> _syncNative() => _adapter.syncConfig(
-        enabled: _enabled,
-        trigger: _trigger,
-        pauseMedia: _pauseMedia,
-        muteSystemAudio: _muteSystemAudio,
-        autoResume: _autoResume,
-      );
+    enabled: _enabled,
+    trigger: _trigger,
+    pauseMedia: _pauseMedia,
+    muteSystemAudio: _muteSystemAudio,
+    autoResume: _autoResume,
+  );
 }

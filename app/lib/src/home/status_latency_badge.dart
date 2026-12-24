@@ -57,10 +57,7 @@ class StatusLatencyBadge extends StatelessWidget {
           decoration: BoxDecoration(
             color: badgeColor.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: borderColor,
-              width: 0.8,
-            ),
+            border: Border.all(color: borderColor, width: 0.8),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

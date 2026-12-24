@@ -13,6 +13,7 @@ namespace Command.Lib
         private static string FilePath => Path.Combine(AppPaths.LocalDir, "bridge-tls-pfx");
 
         public const int HttpsPort = 4788;
+        public const int UsbControlPort = 4789;
 
         public static X509Certificate2 GetCertificate()
         {

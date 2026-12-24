@@ -78,7 +78,7 @@ namespace Command.Integrations
         {
             var clientId = (fields.GetValueOrDefault("clientId") ?? Get("clientId") ?? "").Trim();
             var secret = (fields.GetValueOrDefault("clientSecret") ?? "").Trim();
-            if (!clientId.EndsWith(".apps.googleusercontent.com"))
+            if (!clientId.EndsWith(".apps.googleusercontent.com", StringComparison.Ordinal))
                 throw new InvalidOperationException("O Client ID termina em .apps.googleusercontent.com.");
             if (secret.Length == 0) secret = Get("clientSecret") ?? "";
             if (secret.Length == 0) throw new InvalidOperationException("Falta o Client Secret.");

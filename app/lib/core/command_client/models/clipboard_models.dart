@@ -15,8 +15,10 @@ class ClipboardPayload {
 
   factory ClipboardPayload.fromJson(Map<String, dynamic> json) {
     final text = json['text'] as String?;
-    final hasText = (json['hasText'] as bool?) ?? (text != null && text.isNotEmpty);
-    final byteLength = (json['byteLength'] as num?)?.toInt() ??
+    final hasText =
+        (json['hasText'] as bool?) ?? (text != null && text.isNotEmpty);
+    final byteLength =
+        (json['byteLength'] as num?)?.toInt() ??
         (text != null ? utf8.encode(text).length : 0);
     return ClipboardPayload(
       hasText: hasText && text != null && text.isNotEmpty,
@@ -56,7 +58,10 @@ abstract class ClipboardException implements Exception {
 
 class ClipboardTooLargeException extends ClipboardException {
   final int maxBytes;
-  const ClipboardTooLargeException(super.message, {this.maxBytes = kMaxClipboardUtf8Bytes});
+  const ClipboardTooLargeException(
+    super.message, {
+    this.maxBytes = kMaxClipboardUtf8Bytes,
+  });
 }
 
 class ClipboardInvalidUrlException extends ClipboardException {
@@ -82,4 +87,41 @@ String? extractValidWebUrl(String text) {
   if (uri.host.isEmpty) return null;
 
   return uri.toString();
+}
+
+class ClipboardHistoryEntry {
+  final String id;
+  final String kind;
+  final String? previewText;
+  final String contentHash;
+  final int byteLength;
+  final int? width;
+  final int? height;
+  final DateTime? timestampUtc;
+
+  const ClipboardHistoryEntry({
+    required this.id,
+    required this.kind,
+    this.previewText,
+    required this.contentHash,
+    required this.byteLength,
+    this.width,
+    this.height,
+    this.timestampUtc,
+  });
+
+  factory ClipboardHistoryEntry.fromJson(Map<String, dynamic> json) {
+    return ClipboardHistoryEntry(
+      id: json['id']?.toString() ?? '',
+      kind: json['kind']?.toString() ?? 'text',
+      previewText: json['previewText']?.toString(),
+      contentHash: json['contentHash']?.toString() ?? '',
+      byteLength: (json['byteLength'] as num?)?.toInt() ?? 0,
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+      timestampUtc: json['timestampUtc'] != null
+          ? DateTime.tryParse(json['timestampUtc'].toString())
+          : null,
+    );
+  }
 }

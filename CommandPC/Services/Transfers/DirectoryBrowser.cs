@@ -82,7 +82,7 @@ namespace Command.Services.Transfers
             foreach (var di in dirInfo.EnumerateDirectories())
             {
                 if ((di.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                if (di.Name.StartsWith(".")) continue;
+                if (di.Name.StartsWith('.')) continue;
 
                 string rel = string.IsNullOrEmpty(relativeSubPath) ? di.Name : $"{relativeSubPath}/{di.Name}";
                 items.Add(new DirectoryItemDto

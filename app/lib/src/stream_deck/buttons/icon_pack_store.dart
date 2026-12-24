@@ -19,7 +19,8 @@ class IconPackStore {
   final error = signal<String?>(null);
 
   final Map<String, Uint8List> _assetCache = <String, Uint8List>{};
-  final Map<String, Future<Uint8List?>> _inFlight = <String, Future<Uint8List?>>{};
+  final Map<String, Future<Uint8List?>> _inFlight =
+      <String, Future<Uint8List?>>{};
   EffectCleanup? _signalRWatcher;
   int _lastSignalRRevision = -1;
   bool _loadedOnce = false;
@@ -92,10 +93,7 @@ class IconPackStore {
 
   Uint8List? cachedBytes(IconPackIcon icon) => _assetCache[icon.cacheKey];
 
-  Future<Uint8List?> loadIconBytes(
-    IconPackIcon icon, {
-    CommandClient? client,
-  }) {
+  Future<Uint8List?> loadIconBytes(IconPackIcon icon, {CommandClient? client}) {
     final cached = _assetCache[icon.cacheKey];
     if (cached != null) return Future.value(cached);
 
@@ -105,16 +103,16 @@ class IconPackStore {
     final api = _resolveClient(client);
     if (api == null) return Future.value(null);
 
-    final future = api.iconPacks.getIconBytes(icon.packId, icon.iconId).then(
-      (bytes) {
-        if (bytes.isNotEmpty) {
-          _assetCache[icon.cacheKey] = bytes;
-          return bytes;
-        }
-        return null;
-      },
-      onError: (_) => null,
-    ).whenComplete(() => _inFlight.remove(icon.cacheKey));
+    final future = api.iconPacks
+        .getIconBytes(icon.packId, icon.iconId)
+        .then((bytes) {
+          if (bytes.isNotEmpty) {
+            _assetCache[icon.cacheKey] = bytes;
+            return bytes;
+          }
+          return null;
+        }, onError: (_) => null)
+        .whenComplete(() => _inFlight.remove(icon.cacheKey));
 
     _inFlight[icon.cacheKey] = future;
     return future;
@@ -204,7 +202,9 @@ class IconPackStore {
         if (msg.isNotEmpty) return msg;
       }
       if (status == 403) {
-        return tr('Dispositivos de visualização não podem gerenciar pacotes de ícones.');
+        return tr(
+          'Dispositivos de visualização não podem gerenciar pacotes de ícones.',
+        );
       }
       if (status == 413) {
         return tr('O arquivo excede o tamanho máximo permitido.');

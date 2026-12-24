@@ -215,8 +215,7 @@ class _ActivityPageState extends State<ActivityPage>
                         InputDecorator(
                           decoration: InputDecoration(
                             labelText: tr('Filtrar por PC'),
-                            prefixIcon:
-                                const Icon(Icons.filter_list, size: 18),
+                            prefixIcon: const Icon(Icons.filter_list, size: 18),
                             border: const OutlineInputBorder(),
                             isDense: true,
                           ),
@@ -354,26 +353,28 @@ class _ActivityPageState extends State<ActivityPage>
                                       overviewController.activityPcLabel(
                                         entry.pc,
                                       ),
-                                      style:
-                                          theme.textTheme.bodySmall?.copyWith(
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                        fontSize: 12,
-                                      ),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                            fontSize: 12,
+                                          ),
                                     ),
                                     Text(
                                       job.errorMessage != null
                                           ? job.errorMessage!
                                           : 'Estado: ${job.status} · ${job.createdAtUtc.toLocal().toString().length >= 19 ? job.createdAtUtc.toLocal().toString().substring(11, 19) : ""}',
-                                      style:
-                                          theme.textTheme.bodySmall?.copyWith(
-                                        color: isFailed
-                                            ? colors.danger
-                                            : theme
-                                                  .colorScheme.onSurfaceVariant,
-                                        fontSize: 12,
-                                        fontFamily: 'monospace',
-                                      ),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: isFailed
+                                                ? colors.danger
+                                                : theme
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                            fontSize: 12,
+                                            fontFamily: 'monospace',
+                                          ),
                                     ),
                                     if (job.status == 'unknown')
                                       Padding(
@@ -430,9 +431,8 @@ class _ActivityPageState extends State<ActivityPage>
                             Center(
                               child: OutlinedButton.icon(
                                 key: const ValueKey('activity-load-more'),
-                                onPressed: () => setState(
-                                  () => _visibleLimit += _pageSize,
-                                ),
+                                onPressed: () =>
+                                    setState(() => _visibleLimit += _pageSize),
                                 icon: const Icon(
                                   Icons.expand_more_rounded,
                                   size: 18,

@@ -9,10 +9,7 @@ import 'package:material_ui/material_ui.dart';
 class CallAudioSettingsPage extends StatefulWidget {
   final CallAudioService? service;
 
-  const CallAudioSettingsPage({
-    super.key,
-    this.service,
-  });
+  const CallAudioSettingsPage({super.key, this.service});
 
   @override
   State<CallAudioSettingsPage> createState() => _CallAudioSettingsPageState();
@@ -117,7 +114,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            tr('Conceda a permissão de estado do telefone para pausar o áudio do PC durante ligações.'),
+            tr(
+              'Conceda a permissão de estado do telefone para pausar o áudio do PC durante ligações.',
+            ),
           ),
           action: SnackBarAction(
             label: tr('Abrir configurações'),
@@ -135,7 +134,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            tr('Não foi possível abrir as configurações do aplicativo no Android.'),
+            tr(
+              'Não foi possível abrir as configurações do aplicativo no Android.',
+            ),
           ),
         ),
       );
@@ -153,7 +154,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              tr('Conceda a permissão de estado do telefone para ativar a pausa automática em ligações.'),
+              tr(
+                'Conceda a permissão de estado do telefone para ativar a pausa automática em ligações.',
+              ),
             ),
             action: SnackBarAction(
               label: tr('Abrir configurações'),
@@ -232,13 +235,12 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
       Widget child, {
       Key? opacityKey,
       double disabledOpacity = 0.75,
-    }) =>
-        AnimatedOpacity(
-          key: opacityKey,
-          opacity: controlsEnabled ? 1.0 : disabledOpacity,
-          duration: const Duration(milliseconds: 200),
-          child: child,
-        );
+    }) => AnimatedOpacity(
+      key: opacityKey,
+      opacity: controlsEnabled ? 1.0 : disabledOpacity,
+      duration: const Duration(milliseconds: 200),
+      child: child,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -269,8 +271,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
               padding: const EdgeInsets.all(16),
               children: [
                 if (_refreshing) ...[
-                  const LinearProgressIndicator(
-                    key: Key('call_audio_refresh_progress'),
+                  LinearProgressIndicator(
+                    key: const Key('call_audio_refresh_progress'),
+                    semanticsLabel: tr('Carregando...'),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -293,10 +296,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          _probeError!,
-                          style: theme.textTheme.bodySmall,
-                        ),
+                        Text(_probeError!, style: theme.textTheme.bodySmall),
                       ],
                     ),
                   ),
@@ -308,10 +308,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.shield_outlined,
-                          color: statusTheme.accent,
-                        ),
+                        Icon(Icons.shield_outlined, color: statusTheme.accent),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
@@ -355,9 +352,11 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                                 child: Text(
                                   _permissionGranted
                                       ? tr(
-                                          'Permissão de estado do telefone concedida')
+                                          'Permissão de estado do telefone concedida',
+                                        )
                                       : tr(
-                                          'Permissão de estado do telefone necessária'),
+                                          'Permissão de estado do telefone necessária',
+                                        ),
                                   style: theme.textTheme.titleSmall?.copyWith(
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -382,8 +381,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                           Align(
                             alignment: Alignment.centerRight,
                             child: FilledButton.tonalIcon(
-                              key:
-                                  const Key('btn_request_call_audio_permission'),
+                              key: const Key(
+                                'btn_request_call_audio_permission',
+                              ),
                               onPressed: _permissionGranted
                                   ? _openAppSettings
                                   : _requestPermission,
@@ -427,7 +427,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    tr('Atualização do Command no PC necessária'),
+                                    tr(
+                                      'Atualização do Command no PC necessária',
+                                    ),
                                     style: theme.textTheme.titleSmall?.copyWith(
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -531,10 +533,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                       ButtonSegment<CallAudioTrigger>(
                         value: CallAudioTrigger.ringing,
                         label: Text(tr('Ao tocar')),
-                        icon: const Icon(
-                          Icons.ring_volume_outlined,
-                          size: 18,
-                        ),
+                        icon: const Icon(Icons.ring_volume_outlined, size: 18),
                       ),
                       ButtonSegment<CallAudioTrigger>(
                         value: CallAudioTrigger.answered,
@@ -553,7 +552,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                   ),
                 ),
                 const SizedBox(height: 16),
-                if (_showMinActionHint && !hasNoOpActions && controlsEnabled) ...[
+                if (_showMinActionHint &&
+                    !hasNoOpActions &&
+                    controlsEnabled) ...[
                   Card(
                     key: const Key('call_audio_min_action_hint'),
                     child: Padding(
@@ -630,7 +631,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                   Text(
                     key: const Key('call_audio_controls_disabled_hint'),
                     _pcUpdateRequired
-                        ? tr('Atualize o Command no PC para editar estas regras.')
+                        ? tr(
+                            'Atualize o Command no PC para editar estas regras.',
+                          )
                         : tr('Ative a opção acima para editar estas regras.'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: statusTheme.mutedText,

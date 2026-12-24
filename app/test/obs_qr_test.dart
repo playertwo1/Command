@@ -60,7 +60,10 @@ void main() {
     });
 
     test('string não-OBS (QR de pareamento) -> null', () {
-      expect(parseObsQr('droiddeck://pair?ip=1.2.3.4&port=5000&key=abc'), isNull);
+      expect(
+        parseObsQr('droiddeck://pair?ip=1.2.3.4&port=5000&key=abc'),
+        isNull,
+      );
     });
 
     test('lixo -> null', () {

@@ -119,7 +119,10 @@ void main() {
     });
   }
 
-  Future<void> sendNativeVolumeKey(WidgetTester tester, String direction) async {
+  Future<void> sendNativeVolumeKey(
+    WidgetTester tester,
+    String direction,
+  ) async {
     final encoded = const StandardMethodCodec().encodeMethodCall(
       MethodCall('onVolumeKey', direction),
     );
@@ -166,15 +169,14 @@ void main() {
 
     final textWidget = tester.widget<Text>(textFinder);
     final renderParagraph = tester.renderObject<RenderParagraph>(textFinder);
-    final textScaler =
-        MediaQuery.textScalerOf(tester.element(textFinder));
+    final textScaler = MediaQuery.textScalerOf(tester.element(textFinder));
 
     final painter = TextPainter(
       text: TextSpan(
         text: textWidget.data,
-        style: DefaultTextStyle.of(tester.element(textFinder))
-            .style
-            .merge(textWidget.style),
+        style: DefaultTextStyle.of(
+          tester.element(textFinder),
+        ).style.merge(textWidget.style),
       ),
       maxLines: textWidget.maxLines,
       textDirection: TextDirection.ltr,
@@ -184,7 +186,8 @@ void main() {
     expect(
       painter.didExceedMaxLines,
       isFalse,
-      reason: 'Label "$expectedLabel" in $tileKey was truncated at width '
+      reason:
+          'Label "$expectedLabel" in $tileKey was truncated at width '
           '${renderParagraph.size.width.toStringAsFixed(1)}px',
     );
   }
@@ -275,7 +278,8 @@ void main() {
 
         expect(
           presenterChannelCalls.any(
-            (c) => c.method == 'setKeepScreenOn' && c.arguments['enabled'] == true,
+            (c) =>
+                c.method == 'setKeepScreenOn' && c.arguments['enabled'] == true,
           ),
           isTrue,
         );
@@ -294,7 +298,10 @@ void main() {
         await sendNativeVolumeKey(tester, 'up');
         await tester.pump(const Duration(milliseconds: 30));
 
-        expect(client.keyCalls, [PresenterKeys.nextSlide, PresenterKeys.previousSlide]);
+        expect(client.keyCalls, [
+          PresenterKeys.nextSlide,
+          PresenterKeys.previousSlide,
+        ]);
 
         // Backgrounding immediately disables volume-key intercept and keep-screen-on.
         presenterChannelCalls.clear();
@@ -312,19 +319,23 @@ void main() {
         expect(
           presenterChannelCalls.any(
             (c) =>
-                c.method == 'setKeepScreenOn' && c.arguments['enabled'] == false,
+                c.method == 'setKeepScreenOn' &&
+                c.arguments['enabled'] == false,
           ),
           isTrue,
         );
 
         // Resuming re-enables both.
         presenterChannelCalls.clear();
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
 
         expect(
           presenterChannelCalls.any(
-            (c) => c.method == 'setKeepScreenOn' && c.arguments['enabled'] == true,
+            (c) =>
+                c.method == 'setKeepScreenOn' && c.arguments['enabled'] == true,
           ),
           isTrue,
         );
@@ -353,7 +364,8 @@ void main() {
         expect(
           presenterChannelCalls.any(
             (c) =>
-                c.method == 'setKeepScreenOn' && c.arguments['enabled'] == false,
+                c.method == 'setKeepScreenOn' &&
+                c.arguments['enabled'] == false,
           ),
           isTrue,
         );
@@ -386,7 +398,9 @@ void main() {
         final pointerFinder = find.byKey(const Key('presenter-pointer-button'));
         expect(pointerFinder, findsOneWidget);
 
-        final gesture = await tester.startGesture(tester.getCenter(pointerFinder));
+        final gesture = await tester.startGesture(
+          tester.getCenter(pointerFinder),
+        );
         await tester.pump();
         expect(gyroStream.hasListener, isTrue);
 
@@ -489,11 +503,15 @@ void main() {
       },
     );
 
-    testWidgets('shows locked (423) error banner and blocks slide keys', (tester) async {
+    testWidgets('shows locked (423) error banner and blocks slide keys', (
+      tester,
+    ) async {
       installChannelMocks(tester);
 
       final client = _MockPresenterClient()
-        ..startException = const RemoteInputLockedException('Windows session locked');
+        ..startException = const RemoteInputLockedException(
+          'Windows session locked',
+        );
 
       await tester.pumpWidget(
         wrap(
@@ -564,12 +582,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
-        final prevRect =
-            tester.getRect(find.byKey(const Key('presenter-prev-button')));
-        final nextRect =
-            tester.getRect(find.byKey(const Key('presenter-next-button')));
-        final timerRect =
-            tester.getRect(find.byKey(const Key('presenter-timer-display')));
+        final prevRect = tester.getRect(
+          find.byKey(const Key('presenter-prev-button')),
+        );
+        final nextRect = tester.getRect(
+          find.byKey(const Key('presenter-next-button')),
+        );
+        final timerRect = tester.getRect(
+          find.byKey(const Key('presenter-timer-display')),
+        );
 
         expect(prevRect.height, greaterThanOrEqualTo(88.0));
         expect(nextRect.height, greaterThanOrEqualTo(88.0));
@@ -593,8 +614,9 @@ void main() {
 
         // Locked state with TrackpadErrorBanner visible.
         final lockedClient = _MockPresenterClient()
-          ..startException =
-              const RemoteInputLockedException('Windows session locked');
+          ..startException = const RemoteInputLockedException(
+            'Windows session locked',
+          );
         await tester.pumpWidget(
           wrap(
             PresenterPage(
@@ -610,10 +632,12 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Windows session locked'), findsOneWidget);
 
-        final lockedPrevRect =
-            tester.getRect(find.byKey(const Key('presenter-prev-button')));
-        final lockedNextRect =
-            tester.getRect(find.byKey(const Key('presenter-next-button')));
+        final lockedPrevRect = tester.getRect(
+          find.byKey(const Key('presenter-prev-button')),
+        );
+        final lockedNextRect = tester.getRect(
+          find.byKey(const Key('presenter-next-button')),
+        );
         expect(lockedPrevRect.height, greaterThanOrEqualTo(88.0));
         expect(lockedNextRect.height, greaterThanOrEqualTo(88.0));
         expect(lockedPrevRect.bottom, lessThanOrEqualTo(360.0));
@@ -757,8 +781,9 @@ void main() {
           tester.view.devicePixelRatio = 1.0;
 
           final client = _MockPresenterClient()
-            ..startException =
-                const RemoteInputLockedException('Windows session locked');
+            ..startException = const RemoteInputLockedException(
+              'Windows session locked',
+            );
 
           await tester.pumpWidget(
             wrap(
@@ -872,11 +897,11 @@ void main() {
               ),
             )
             .where((box) {
-          final dec = box.decoration;
-          return box.position == DecorationPosition.foreground &&
-              dec is BoxDecoration &&
-              dec.border != null;
-        });
+              final dec = box.decoration;
+              return box.position == DecorationPosition.foreground &&
+                  dec is BoxDecoration &&
+                  dec.border != null;
+            });
         expect(focusRingBoxes, isNotEmpty);
 
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -885,8 +910,9 @@ void main() {
 
         // Disabled state when session is locked exposes enabled == false.
         final lockedClient = _MockPresenterClient()
-          ..startException =
-              const RemoteInputLockedException('Windows session locked');
+          ..startException = const RemoteInputLockedException(
+            'Windows session locked',
+          );
         await tester.pumpWidget(
           wrap(
             PresenterPage(
@@ -933,8 +959,9 @@ void main() {
             try {
               final client = _MockPresenterClient();
               if (locked) {
-                client.startException =
-                    const RemoteInputLockedException('Sessão bloqueada');
+                client.startException = const RemoteInputLockedException(
+                  'Sessão bloqueada',
+                );
               }
 
               await tester.pumpWidget(
@@ -953,7 +980,8 @@ void main() {
               expect(
                 errors,
                 isEmpty,
-                reason: 'Overflow at 360x640 scale=$scale locked=$locked:\n'
+                reason:
+                    'Overflow at 360x640 scale=$scale locked=$locked:\n'
                     '${errors.map((e) => e.toString()).join('\n---\n')}',
               );
 
@@ -968,7 +996,8 @@ void main() {
               expect(
                 errors,
                 isEmpty,
-                reason: 'Overflow after scroll at 360x640 scale=$scale locked=$locked:\n'
+                reason:
+                    'Overflow after scroll at 360x640 scale=$scale locked=$locked:\n'
                     '${errors.map((e) => e.toString()).join('\n---\n')}',
               );
 
@@ -1012,14 +1041,18 @@ void main() {
           expect(tester.takeException(), isNull);
 
           // Verify 2x2 grid arrangement on narrow portrait screens.
-          final startRect =
-              tester.getRect(find.byKey(const Key('presenter-action-start')));
-          final currentRect =
-              tester.getRect(find.byKey(const Key('presenter-action-current')));
-          final blankRect =
-              tester.getRect(find.byKey(const Key('presenter-action-blank')));
-          final endRect =
-              tester.getRect(find.byKey(const Key('presenter-action-end')));
+          final startRect = tester.getRect(
+            find.byKey(const Key('presenter-action-start')),
+          );
+          final currentRect = tester.getRect(
+            find.byKey(const Key('presenter-action-current')),
+          );
+          final blankRect = tester.getRect(
+            find.byKey(const Key('presenter-action-blank')),
+          );
+          final endRect = tester.getRect(
+            find.byKey(const Key('presenter-action-end')),
+          );
 
           expect(startRect.top, closeTo(currentRect.top, 1.0));
           expect(blankRect.top, greaterThan(startRect.bottom));
@@ -1076,7 +1109,9 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final pointerFinder = find.byKey(const Key('presenter-pointer-button'));
+          final pointerFinder = find.byKey(
+            const Key('presenter-pointer-button'),
+          );
           expect(pointerFinder, findsOneWidget);
 
           // Focusable descendant exists for keyboard navigation.
@@ -1091,7 +1126,10 @@ void main() {
           var semanticsData = pointerNode.getSemanticsData();
           expect(semanticsData.flagsCollection.isButton, isTrue);
           expect(semanticsData.hasAction(SemanticsAction.tap), isTrue);
-          expect(semanticsData.flagsCollection.isToggled, isNot(Tristate.isTrue));
+          expect(
+            semanticsData.flagsCollection.isToggled,
+            isNot(Tristate.isTrue),
+          );
           expect(
             semanticsData.label,
             equals('Ponteiro — Segure ou toque para apontar'),
@@ -1114,7 +1152,10 @@ void main() {
           expect(gyroStream.hasListener, isTrue);
 
           semanticsData = tester.getSemantics(pointerFinder).getSemanticsData();
-          expect(semanticsData.flagsCollection.isToggled, equals(Tristate.isTrue));
+          expect(
+            semanticsData.flagsCollection.isToggled,
+            equals(Tristate.isTrue),
+          );
           expect(semanticsData.label, equals('Ponteiro — Apontando…'));
 
           final t0 = DateTime(2026, 12, 19, 12, 0, 0);
@@ -1128,7 +1169,10 @@ void main() {
           expect(gyroStream.hasListener, isFalse);
 
           semanticsData = tester.getSemantics(pointerFinder).getSemanticsData();
-          expect(semanticsData.flagsCollection.isToggled, equals(Tristate.isFalse));
+          expect(
+            semanticsData.flagsCollection.isToggled,
+            equals(Tristate.isFalse),
+          );
 
           // Semantic tap toggles ON and OFF cleanly.
           tester.semantics.tap(
@@ -1137,30 +1181,49 @@ void main() {
           await tester.pump();
           expect(gyroStream.hasListener, isTrue);
           expect(
-            tester.getSemantics(pointerFinder).getSemanticsData().flagsCollection.isToggled,
+            tester
+                .getSemantics(pointerFinder)
+                .getSemanticsData()
+                .flagsCollection
+                .isToggled,
             equals(Tristate.isTrue),
           );
 
           // Backgrounding automatically stops a latched pointer session.
-          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
           await tester.pump();
           expect(gyroStream.hasListener, isFalse);
           expect(
-            tester.getSemantics(pointerFinder).getSemanticsData().flagsCollection.isToggled,
+            tester
+                .getSemantics(pointerFinder)
+                .getSemanticsData()
+                .flagsCollection
+                .isToggled,
             equals(Tristate.isFalse),
           );
 
-          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
           await tester.pump();
 
           // Touch hold (>= 250ms) starts pointing and stops cleanly on release without double-triggering back ON.
           client.moveCalls.clear();
-          final gesture = await tester.startGesture(tester.getCenter(pointerFinder));
+          final gesture = await tester.startGesture(
+            tester.getCenter(pointerFinder),
+          );
           await tester.pump();
           expect(gyroStream.hasListener, isTrue);
 
           gyroStream.add(
-            GyroscopeEvent(-0.3, -0.3, 0.0, t0.add(const Duration(milliseconds: 50))),
+            GyroscopeEvent(
+              -0.3,
+              -0.3,
+              0.0,
+              t0.add(const Duration(milliseconds: 50)),
+            ),
           );
           await tester.pump(const Duration(milliseconds: 300));
           expect(client.moveCalls, isNotEmpty);
@@ -1169,7 +1232,11 @@ void main() {
           await tester.pumpAndSettle();
           expect(gyroStream.hasListener, isFalse);
           expect(
-            tester.getSemantics(pointerFinder).getSemanticsData().flagsCollection.isToggled,
+            tester
+                .getSemantics(pointerFinder)
+                .getSemanticsData()
+                .flagsCollection
+                .isToggled,
             equals(Tristate.isFalse),
           );
 
@@ -1293,8 +1360,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(gyroStream.hasListener, isTrue);
 
-        client.keyException =
-            const RemoteInputLockedException('Windows session locked');
+        client.keyException = const RemoteInputLockedException(
+          'Windows session locked',
+        );
         await tester.tap(find.byKey(const Key('presenter-next-button')));
         await tester.pumpAndSettle();
         expect(gyroStream.hasListener, isFalse);
@@ -1485,8 +1553,9 @@ void main() {
 
           // Verify disabled semantics when session is locked (423).
           final lockedClient = _MockPresenterClient()
-            ..startException =
-                const RemoteInputLockedException('Windows session locked');
+            ..startException = const RemoteInputLockedException(
+              'Windows session locked',
+            );
           await tester.pumpWidget(
             wrap(
               PresenterPage(
@@ -1539,7 +1608,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('presenter-pointer-button')), findsOneWidget);
+        expect(
+          find.byKey(const Key('presenter-pointer-button')),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('presenter-nudge-pad')), findsNothing);
 
         // Open Presenter Options sheet and turn off motion pointer.
@@ -1557,7 +1629,9 @@ void main() {
           findsNothing,
         );
 
-        await tester.tap(find.byKey(const Key('presenter-option-motion-switch')));
+        await tester.tap(
+          find.byKey(const Key('presenter-option-motion-switch')),
+        );
         await tester.pumpAndSettle();
 
         // Dismiss sheet.
@@ -1685,28 +1759,31 @@ void main() {
   });
 
   group('Presenter entry points', () {
-    testWidgets('RemoteInputCard renders Presenter button and triggers onOpenPresenter', (tester) async {
-      var openedPresenter = false;
+    testWidgets(
+      'RemoteInputCard renders Presenter button and triggers onOpenPresenter',
+      (tester) async {
+        var openedPresenter = false;
 
-      await tester.pumpWidget(
-        wrap(
-          Scaffold(
-            body: RemoteInputCard(
-              targetPc: pcA,
-              onOpenPresenter: () => openedPresenter = true,
+        await tester.pumpWidget(
+          wrap(
+            Scaffold(
+              body: RemoteInputCard(
+                targetPc: pcA,
+                onOpenPresenter: () => openedPresenter = true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final presenterButton = find.byKey(const Key('open-presenter-button'));
-      expect(presenterButton, findsOneWidget);
+        final presenterButton = find.byKey(const Key('open-presenter-button'));
+        expect(presenterButton, findsOneWidget);
 
-      await tester.tap(presenterButton);
-      await tester.pump();
-      expect(openedPresenter, isTrue);
-    });
+        await tester.tap(presenterButton);
+        await tester.pump();
+        expect(openedPresenter, isTrue);
+      },
+    );
 
     testWidgets(
       'RemoteInputCard displays 100% localized English copy when AppLanguage is en',
@@ -1716,13 +1793,7 @@ void main() {
         addTearDown(() => AppLanguage.choice.value = previousLang);
 
         // With targetPc == null (fallback PC name).
-        await tester.pumpWidget(
-          wrap(
-            const Scaffold(
-              body: RemoteInputCard(),
-            ),
-          ),
-        );
+        await tester.pumpWidget(wrap(const Scaffold(body: RemoteInputCard())));
         await tester.pumpAndSettle();
 
         expect(find.text('Trackpad & Remote Keyboard'), findsOneWidget);
@@ -1744,11 +1815,7 @@ void main() {
 
         // With explicit targetPc.
         await tester.pumpWidget(
-          wrap(
-            const Scaffold(
-              body: RemoteInputCard(targetPc: pcA),
-            ),
-          ),
+          wrap(const Scaffold(body: RemoteInputCard(targetPc: pcA))),
         );
         await tester.pumpAndSettle();
 
@@ -1778,8 +1845,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final openPresenterButton =
-            find.byKey(const Key('open-presenter-appbar-button'));
+        final openPresenterButton = find.byKey(
+          const Key('open-presenter-appbar-button'),
+        );
         expect(openPresenterButton, findsOneWidget);
 
         platformChannelCalls.clear();

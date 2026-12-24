@@ -24,7 +24,9 @@ class RemoteControlSessionInfo {
     return RemoteControlSessionInfo(
       sessionId: (json['sessionId'] ?? json['SessionId'] ?? '').toString(),
       deviceId: (json['deviceId'] ?? json['DeviceId'] ?? '').toString(),
-      timeoutSeconds: parseTimeout(json['timeoutSeconds'] ?? json['TimeoutSeconds']),
+      timeoutSeconds: parseTimeout(
+        json['timeoutSeconds'] ?? json['TimeoutSeconds'],
+      ),
       isActive: json['isActive'] != null ? json['isActive'] == true : true,
     );
   }
@@ -77,7 +79,9 @@ class RemoteControlSessionInfo {
 /// Sessão remota bloqueada pelo Windows ou sem display interativo ativo (HTTP 423).
 class RemoteInputLockedException implements Exception {
   final String message;
-  const RemoteInputLockedException([this.message = 'Sessão do Windows bloqueada ou sem display ativo.']);
+  const RemoteInputLockedException([
+    this.message = 'Sessão do Windows bloqueada ou sem display ativo.',
+  ]);
 
   @override
   String toString() => 'RemoteInputLockedException: $message';
@@ -86,7 +90,10 @@ class RemoteInputLockedException implements Exception {
 /// Dispositivo sem permissão para controle remoto (ViewerOnly) (HTTP 403).
 class RemoteInputForbiddenException implements Exception {
   final String message;
-  const RemoteInputForbiddenException([this.message = 'Dispositivo sem permissão para controle remoto (ViewerOnly).']);
+  const RemoteInputForbiddenException([
+    this.message =
+        'Dispositivo sem permissão para controle remoto (ViewerOnly).',
+  ]);
 
   @override
   String toString() => 'RemoteInputForbiddenException: $message';
@@ -132,7 +139,8 @@ class RemoteInputTextTooLargeException implements Exception {
 class RemoteInputRateLimitException implements Exception {
   final String message;
   const RemoteInputRateLimitException([
-    this.message = 'Taxa de eventos remotos excedeu o limite seguro (rate limit).',
+    this.message =
+        'Taxa de eventos remotos excedeu o limite seguro (rate limit).',
   ]);
 
   @override

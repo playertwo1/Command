@@ -55,9 +55,12 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
   @override
   void initState() {
     super.initState();
-    unawaited(
-      _store.ensureLoaded(client: widget.client, signalR: widget.signalR),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        _store.ensureLoaded(client: widget.client, signalR: widget.signalR),
+      );
+    });
   }
 
   @override
@@ -99,10 +102,10 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       if (!mounted) return;
       setState(() {
         _selectedTab = '$_packPrefix${imported.id}';
-        _statusMessage = tr(
-          'Pacote "{name}" importado ({n} ícones).',
-          {'name': imported.name, 'n': imported.iconCount},
-        );
+        _statusMessage = tr('Pacote "{name}" importado ({n} ícones).', {
+          'name': imported.name,
+          'n': imported.iconCount,
+        });
       });
     } catch (e) {
       if (!mounted) return;
@@ -130,7 +133,9 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
     if (buttonImageKind(bytes) == ButtonImageKind.raster &&
         bytes.length > 256 * 1024) {
       setState(() {
-        _statusMessage = tr('Imagens PNG, JPG ou WebP devem ter no máximo 256 KiB.');
+        _statusMessage = tr(
+          'Imagens PNG, JPG ou WebP devem ter no máximo 256 KiB.',
+        );
       });
       return;
     }
@@ -155,7 +160,9 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       widget.onSelectBase64(base64Encode(bytes));
       setState(() {
         _selectedTab = '$_packPrefix${added.packId}';
-        _statusMessage = tr('Imagem salva em "{pack}".', {'pack': added.packName});
+        _statusMessage = tr('Imagem salva em "{pack}".', {
+          'pack': added.packName,
+        });
       });
     } catch (e) {
       if (!mounted) return;
@@ -171,10 +178,10 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Excluir pacote de ícones?')),
         content: Text(
-          tr('Excluir "{name}" ({n} ícones) do PC? Botões que já usam esses ícones continuam funcionando.', {
-            'name': pack.name,
-            'n': pack.iconCount,
-          }),
+          tr(
+            'Excluir "{name}" ({n} ícones) do PC? Botões que já usam esses ícones continuam funcionando.',
+            {'name': pack.name, 'n': pack.iconCount},
+          ),
         ),
         actions: [
           TextButton(
@@ -323,13 +330,22 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
                 ),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _uploadPersonalImage,
-                  icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                  icon: const Icon(
+                    Icons.add_photo_alternate_outlined,
+                    size: 18,
+                  ),
                   label: Text(tr('Salvar na biblioteca')),
                 ),
                 if (activePack != null)
                   TextButton.icon(
-                    onPressed: _busy ? null : () => _confirmDeletePack(activePack!),
-                    icon: Icon(Icons.delete_outline, size: 18, color: scheme.error),
+                    onPressed: _busy
+                        ? null
+                        : () => _confirmDeletePack(activePack!),
+                    icon: Icon(
+                      Icons.delete_outline,
+                      size: 18,
+                      color: scheme.error,
+                    ),
                     label: Text(
                       tr('Excluir pacote'),
                       style: TextStyle(color: scheme.error),
@@ -389,7 +405,9 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
                       avatar: Icon(
-                        pack.isPersonal ? Icons.star_outline : Icons.folder_zip_outlined,
+                        pack.isPersonal
+                            ? Icons.star_outline
+                            : Icons.folder_zip_outlined,
                         size: 16,
                       ),
                       label: Text('${pack.name} (${pack.iconCount})'),
@@ -428,7 +446,9 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Text(
-          tr('Nenhum ícone encontrado para "{query}".', {'query': _query.trim()}),
+          tr('Nenhum ícone encontrado para "{query}".', {
+            'query': _query.trim(),
+          }),
           style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
         ),
       );
@@ -456,13 +476,15 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
             spacing: widget.spacing,
             runSpacing: widget.spacing,
             children: packMatches
-                .map((icon) => _PackIconTile(
-                      icon: icon,
-                      store: _store,
-                      client: widget.client,
-                      compact: widget.compact,
-                      onTap: () => _selectPackIcon(icon),
-                    ))
+                .map(
+                  (icon) => _PackIconTile(
+                    icon: icon,
+                    store: _store,
+                    client: widget.client,
+                    compact: widget.compact,
+                    onTap: () => _selectPackIcon(icon),
+                  ),
+                )
                 .toList(),
           ),
         ],
@@ -489,13 +511,15 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       spacing: widget.spacing,
       runSpacing: widget.spacing,
       children: icons
-          .map((icon) => _PackIconTile(
-                icon: icon,
-                store: _store,
-                client: widget.client,
-                compact: widget.compact,
-                onTap: () => _selectPackIcon(icon),
-              ))
+          .map(
+            (icon) => _PackIconTile(
+              icon: icon,
+              store: _store,
+              client: widget.client,
+              compact: widget.compact,
+              onTap: () => _selectPackIcon(icon),
+            ),
+          )
           .toList(),
     );
   }
@@ -527,13 +551,15 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
               runSpacing: widget.spacing,
               children: packIcons
                   .where((i) => i.packId == pack.id)
-                  .map((icon) => _PackIconTile(
-                        icon: icon,
-                        store: _store,
-                        client: widget.client,
-                        compact: widget.compact,
-                        onTap: () => _selectPackIcon(icon),
-                      ))
+                  .map(
+                    (icon) => _PackIconTile(
+                      icon: icon,
+                      store: _store,
+                      client: widget.client,
+                      compact: widget.compact,
+                      onTap: () => _selectPackIcon(icon),
+                    ),
+                  )
                   .toList(),
             ),
           ],
@@ -569,7 +595,8 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
   Widget _builtInOption(BuildContext context, String? name) {
     final scheme = Theme.of(context).colorScheme;
     final isSelected =
-        widget.selectedBuiltIn == name && (name != null || widget.selectedBase64 == null);
+        widget.selectedBuiltIn == name &&
+        (name != null || widget.selectedBase64 == null);
     final label = name == null
         ? tr('Sem ícone')
         : tr('Ícone {name}', {'name': buttonIconLabel(name)});
@@ -646,7 +673,9 @@ class _PackIconTileState extends State<_PackIconTile> {
     }
     _bytes = null;
     unawaited(
-      widget.store.loadIconBytes(widget.icon, client: widget.client).then((data) {
+      widget.store.loadIconBytes(widget.icon, client: widget.client).then((
+        data,
+      ) {
         if (mounted && data != null) {
           setState(() => _bytes = data);
         }

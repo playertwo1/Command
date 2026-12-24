@@ -61,19 +61,20 @@ class IconPackIcon {
   String get cacheKey => '$packId/$iconId';
 
   factory IconPackIcon.fromJson(Map<String, dynamic> json) => IconPackIcon(
-        packId: (json['packId'] ?? '').toString(),
-        packName: (json['packName'] ?? '').toString(),
-        iconId: (json['iconId'] ?? '').toString(),
-        name: (json['name'] ?? '').toString(),
-        contentType: (json['contentType'] ?? 'image/png').toString(),
-        tags: (json['tags'] as List?)
-                ?.map((e) => e.toString())
-                .where((e) => e.isNotEmpty)
-                .toList() ??
-            const [],
-        sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
-        assetUrl: (json['assetUrl'] ?? '').toString(),
-      );
+    packId: (json['packId'] ?? '').toString(),
+    packName: (json['packName'] ?? '').toString(),
+    iconId: (json['iconId'] ?? '').toString(),
+    name: (json['name'] ?? '').toString(),
+    contentType: (json['contentType'] ?? 'image/png').toString(),
+    tags:
+        (json['tags'] as List?)
+            ?.map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const [],
+    sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+    assetUrl: (json['assetUrl'] ?? '').toString(),
+  );
 }
 
 class IconPackDetail {
@@ -102,23 +103,24 @@ class IconPackDetail {
   });
 
   factory IconPackDetail.fromJson(Map<String, dynamic> json) => IconPackDetail(
-        id: (json['id'] ?? '').toString(),
-        name: (json['name'] ?? '').toString(),
-        author: json['author']?.toString(),
-        version: json['version']?.toString(),
-        description: json['description']?.toString(),
-        sourceFormat: (json['sourceFormat'] ?? 'zip').toString(),
-        importedAtUtc: json['importedAtUtc'] != null
-            ? DateTime.tryParse(json['importedAtUtc'].toString())
-            : null,
-        iconCount: (json['iconCount'] as num?)?.toInt() ?? 0,
-        isPersonal: json['isPersonal'] == true,
-        icons: (json['icons'] as List?)
-                ?.whereType<Map>()
-                .map((e) => IconPackIcon.fromJson(Map<String, dynamic>.from(e)))
-                .toList() ??
-            const [],
-      );
+    id: (json['id'] ?? '').toString(),
+    name: (json['name'] ?? '').toString(),
+    author: json['author']?.toString(),
+    version: json['version']?.toString(),
+    description: json['description']?.toString(),
+    sourceFormat: (json['sourceFormat'] ?? 'zip').toString(),
+    importedAtUtc: json['importedAtUtc'] != null
+        ? DateTime.tryParse(json['importedAtUtc'].toString())
+        : null,
+    iconCount: (json['iconCount'] as num?)?.toInt() ?? 0,
+    isPersonal: json['isPersonal'] == true,
+    icons:
+        (json['icons'] as List?)
+            ?.whereType<Map>()
+            .map((e) => IconPackIcon.fromJson(Map<String, dynamic>.from(e)))
+            .toList() ??
+        const [],
+  );
 }
 
 class IconPackSearchResult {
@@ -139,7 +141,8 @@ class IconPackSearchResult {
         query: (json['query'] ?? '').toString(),
         packId: json['packId']?.toString(),
         total: (json['total'] as num?)?.toInt() ?? 0,
-        items: (json['items'] as List?)
+        items:
+            (json['items'] as List?)
                 ?.whereType<Map>()
                 .map((e) => IconPackIcon.fromJson(Map<String, dynamic>.from(e)))
                 .toList() ??
