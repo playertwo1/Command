@@ -410,4 +410,294 @@ void main() {
     expect(find.text(folders.last), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final width in [320.0, 360.0, 390.0]) {
+    testWidgets(
+      'Compact width ${width.toInt()}dp with upload enabled shows at most 2 trailing actions and folds secondary tools into Mais ações',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        var browseCalls = 0;
+        when(
+          () => mockClient.browseDirectory(
+            'inbound',
+            subPath: null,
+            deviceId: any(named: 'deviceId'),
+          ),
+        ).thenAnswer((_) async {
+          browseCalls++;
+          return DirectoryBrowseResult(
+            rootId: 'inbound',
+            currentPath: '',
+            items: testItemsRoot,
+          );
+        });
+        when(() => mockClient.listDestinations()).thenAnswer(
+          (_) async => const [
+            DestinationFolder(id: 'dest-videos', name: 'Vídeos', icon: 'movie'),
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => RemoteFileManagerPage(
+                            client: mockClient,
+                            initialRootId: 'inbound',
+                            targetPcName: 'PC Escritório',
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Abrir'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Abrir'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final appBar = tester.widget<AppBar>(find.byType(AppBar));
+        expect(appBar.actions, isNotNull);
+        expect(appBar.actions!.length, lessThanOrEqualTo(2));
+
+        // Primary controls visible inline
+        expect(find.byKey(const ValueKey('root_switcher_button')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('file_manager_more_actions')),
+          findsOneWidget,
+        );
+
+        // Secondary controls folded out of the AppBar
+        expect(find.byKey(const ValueKey('create_folder_button')), findsNothing);
+        expect(find.byTooltip('Enviar arquivos'), findsNothing);
+        expect(find.byTooltip('Atualizar'), findsNothing);
+
+        // Title stays readable with >= 140dp on 360dp+ phones
+        final titleRect = tester.getRect(find.text('Gerenciador de Arquivos'));
+        if (width >= 360) {
+          expect(titleRect.width, greaterThanOrEqualTo(140));
+        }
+
+        // Open overflow menu and verify upload, create folder, and refresh
+        await tester.tap(find.byKey(const ValueKey('file_manager_more_actions')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Enviar arquivos'), findsOneWidget);
+        expect(find.text('Nova pasta'), findsOneWidget);
+        expect(find.text('Atualizar'), findsOneWidget);
+
+        final callsBefore = browseCalls;
+        await tester.tap(find.text('Atualizar'));
+        await tester.pumpAndSettle();
+        expect(browseCalls, greaterThan(callsBefore));
+      },
+    );
+  }
+
+  testWidgets(
+    'Compact overflow menu omits upload and create folder on outbound root',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      when(
+        () => mockClient.browseDirectory(
+          'outbound',
+          subPath: null,
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer(
+        (_) async => DirectoryBrowseResult(
+          rootId: 'outbound',
+          currentPath: '',
+          items: testItemsRoot,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(client: mockClient),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('file_manager_more_actions')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enviar arquivos'), findsNothing);
+      expect(find.text('Nova pasta'), findsNothing);
+      expect(find.text('Atualizar'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Expanded width 600dp preserves full 4-button action row when upload is enabled',
+    (tester) async {
+      tester.view.physicalSize = const Size(600, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      when(
+        () => mockClient.browseDirectory(
+          'inbound',
+          subPath: null,
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer(
+        (_) async => DirectoryBrowseResult(
+          rootId: 'inbound',
+          currentPath: '',
+          items: testItemsRoot,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(
+            client: mockClient,
+            initialRootId: 'inbound',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('create_folder_button')), findsOneWidget);
+      expect(find.byTooltip('Enviar arquivos'), findsOneWidget);
+      expect(find.byKey(const ValueKey('root_switcher_button')), findsOneWidget);
+      expect(find.byTooltip('Atualizar'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('file_manager_more_actions')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'Alterar Raiz marks active root with check icon, accent weight, and semantic selected state',
+    (tester) async {
+      const customDestId = 'dest-docs-1';
+      when(() => mockClient.listDestinations()).thenAnswer(
+        (_) async => const [
+          DestinationFolder(id: customDestId, name: 'Documentos', icon: 'doc'),
+        ],
+      );
+      for (final root in ['outbound', 'inbound', customDestId]) {
+        when(
+          () => mockClient.browseDirectory(
+            root,
+            subPath: null,
+            deviceId: any(named: 'deviceId'),
+          ),
+        ).thenAnswer(
+          (_) async => DirectoryBrowseResult(
+            rootId: root,
+            currentPath: '',
+            items: testItemsRoot,
+          ),
+        );
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(client: mockClient),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> expectActiveRootInMenu(String expectedActiveLabel) async {
+        await tester.tap(find.byKey(const ValueKey('root_switcher_button')));
+        await tester.pumpAndSettle();
+
+        final menuItems = find.byType(PopupMenuItem<String>);
+        expect(menuItems, findsNWidgets(3));
+
+        for (final label in ['Pasta de saída', 'Pasta de entrada', 'Documentos']) {
+          final itemFinder = find.ancestor(
+            of: find.descendant(
+              of: menuItems,
+              matching: find.text(label),
+            ),
+            matching: menuItems,
+          );
+          expect(itemFinder, findsOneWidget);
+
+          final isExpectedActive = label == expectedActiveLabel;
+          final checkFinder = find.descendant(
+            of: itemFinder,
+            matching: find.byIcon(Icons.check),
+          );
+          expect(
+            checkFinder,
+            isExpectedActive ? findsOneWidget : findsNothing,
+          );
+
+          final textWidget = tester.widget<Text>(
+            find.descendant(of: itemFinder, matching: find.text(label)),
+          );
+          expect(
+            textWidget.style?.fontWeight,
+            isExpectedActive ? FontWeight.w600 : FontWeight.w400,
+          );
+
+          final semanticsWidget = tester.widget<Semantics>(
+            find
+                .descendant(
+                  of: itemFinder,
+                  matching: find.byWidgetPredicate(
+                    (w) => w is Semantics && w.properties.selected != null,
+                  ),
+                )
+                .first,
+          );
+          expect(semanticsWidget.properties.selected, isExpectedActive);
+        }
+      }
+
+      // 1. Default outbound is active
+      await expectActiveRootInMenu('Pasta de saída');
+
+      // 2. Switch to inbound
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PopupMenuItem<String>),
+          matching: find.text('Pasta de entrada'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await expectActiveRootInMenu('Pasta de entrada');
+
+      // 3. Switch to custom destination
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PopupMenuItem<String>),
+          matching: find.text('Documentos'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await expectActiveRootInMenu('Documentos');
+    },
+  );
 }
