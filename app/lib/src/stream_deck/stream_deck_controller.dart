@@ -33,6 +33,126 @@ class StreamDeckController {
   final failedButtonId = signal<String?>(null);
   Timer? _failedButtonTimer;
 
+  static const int maxHistoryEntries = 50;
+  final List<_DeckHistoryEntry> _undoStack = [];
+  final List<_DeckHistoryEntry> _redoStack = [];
+  String? _historyPcScope;
+
+  final canUndo = signal(false);
+  final canRedo = signal(false);
+
+  void clearHistory() {
+    _undoStack.clear();
+    _redoStack.clear();
+    _syncHistorySignals();
+  }
+
+  void _syncHistorySignals() {
+    canUndo.value = _undoStack.isNotEmpty;
+    canRedo.value = _redoStack.isNotEmpty;
+  }
+
+  static DeckProfile _cloneProfile(DeckProfile profile) => DeckProfile.fromJson(
+        jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>,
+      );
+
+  static DeckProfile _withRevision(DeckProfile profile, String? revision) {
+    final json =
+        jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>;
+    json['revision'] = revision;
+    return DeckProfile.fromJson(json);
+  }
+
+  void _recordHistory({
+    required String profileId,
+    required DeckProfile? before,
+    required DeckProfile? after,
+  }) {
+    _historyPcScope ??= _cacheKey;
+    _undoStack.add(_DeckHistoryEntry(
+      profileId: profileId,
+      before: before == null ? null : _cloneProfile(before),
+      after: after == null ? null : _cloneProfile(after),
+    ));
+    if (_undoStack.length > maxHistoryEntries) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+    _syncHistorySignals();
+  }
+
+  Future<bool> undo() => _applyHistoryStep(isUndo: true);
+
+  Future<bool> redo() => _applyHistoryStep(isUndo: false);
+
+  Future<bool> _applyHistoryStep({required bool isUndo}) async {
+    final source = isUndo ? _undoStack : _redoStack;
+    final destination = isUndo ? _redoStack : _undoStack;
+    if (source.isEmpty || isLoading.value) return false;
+
+    final entry = source.last;
+    final target = isUndo ? entry.before : entry.after;
+
+    try {
+      isLoading.value = true;
+      actionFailure.value = null;
+
+      if (target == null) {
+        final existing =
+            profiles.value.where((p) => p.id == entry.profileId).firstOrNull;
+        if (existing != null && !canDeleteProfile(existing)) {
+          actionFailure.value = tr('Mantenha pelo menos um perfil principal.');
+          return false;
+        }
+        await _client.deleteProfile(entry.profileId);
+        profiles.value =
+            profiles.value.where((p) => p.id != entry.profileId).toList();
+        if (currentProfile.value?.id == entry.profileId) {
+          final topLevel = profiles.value.where((p) => !p.isFolder).toList();
+          if (topLevel.isNotEmpty) {
+            currentProfile.value = topLevel.first;
+          } else if (profiles.value.isNotEmpty) {
+            currentProfile.value = profiles.value.first;
+          } else {
+            currentProfile.value = null;
+          }
+        }
+      } else {
+        final existing =
+            profiles.value.where((p) => p.id == entry.profileId).firstOrNull;
+        final payload = _withRevision(target, existing?.revision);
+        final saved = await _client.saveProfile(payload);
+        final index = profiles.value.indexWhere((p) => p.id == saved.id);
+        if (index != -1) {
+          final next = List<DeckProfile>.from(profiles.value);
+          next[index] = saved;
+          profiles.value = next;
+        } else {
+          profiles.value = [...profiles.value, saved];
+        }
+        currentProfile.value = saved;
+      }
+
+      source.removeLast();
+      destination.add(entry);
+      if (destination.length > maxHistoryEntries) {
+        destination.removeAt(0);
+      }
+      _syncHistorySignals();
+      unawaited(_saveCache(profiles.value));
+      return true;
+    } catch (e) {
+      if (e is DioException && e.response?.statusCode == 409) {
+        clearHistory();
+        await loadProfiles();
+      }
+      actionFailure.value = deckEditError(e);
+      return false;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
   void dispose() {
     _failedButtonTimer?.cancel();
     _failedButtonTimer = null;
@@ -99,6 +219,12 @@ class StreamDeckController {
   static String get _lastProfileKey => PcStore.scoped('deck_last_profile');
 
   Future<void> loadProfiles() async {
+    final scope = _cacheKey;
+    if (_historyPcScope != null && _historyPcScope != scope) {
+      clearHistory();
+    }
+    _historyPcScope = scope;
+
     // Primeira carga: mostra na hora o último deck salvo; o do PC substitui quando chegar.
     // Com o PC desligado (sem "connection refused"), a espera pode passar de 20 s.
     if (profiles.value.isEmpty) {
@@ -241,6 +367,7 @@ class StreamDeckController {
 
     try {
       isLoading.value = true;
+      final previous = _cloneProfile(profile);
 
       // Update local state first (optimistic)
       final updatedButtons = List<DeckButton>.from(profile.buttons);
@@ -275,9 +402,15 @@ class StreamDeckController {
         profiles.value[profileIndex] = updatedProfile;
         profiles.value = List.from(profiles.value); // Trigger notify
       }
+      _recordHistory(
+        profileId: profile.id,
+        before: previous,
+        after: updatedProfile,
+      );
       unawaited(_saveCache(profiles.value));
     } catch (e) {
       if (e is DioException && e.response?.statusCode == 409) {
+        clearHistory();
         await loadProfiles();
         return deckEditError(e);
       }
@@ -293,6 +426,9 @@ class StreamDeckController {
   Future<void> updateProfileFull(DeckProfile updatedProfile) async {
     try {
       isLoading.value = true;
+      final existing =
+          profiles.value.where((p) => p.id == updatedProfile.id).firstOrNull;
+      final previous = existing == null ? null : _cloneProfile(existing);
       final saved = await _client.saveProfile(updatedProfile);
       currentProfile.value = saved;
 
@@ -304,8 +440,16 @@ class StreamDeckController {
       } else {
         profiles.value = [...profiles.value, saved];
       }
+      _recordHistory(
+        profileId: saved.id,
+        before: previous,
+        after: saved,
+      );
       unawaited(_saveCache(profiles.value));
     } catch (e) {
+      if (e is DioException && e.response?.statusCode == 409) {
+        clearHistory();
+      }
       await loadProfiles();
       actionFailure.value = deckEditError(e);
     } finally {
@@ -420,10 +564,18 @@ class StreamDeckController {
     try {
       isLoading.value = true;
       actionFailure.value = null;
+      final previous = target == null ? null : _cloneProfile(target);
       await _client.deleteProfile(id);
 
       // Remove from list
       profiles.value = profiles.value.where((p) => p.id != id).toList();
+      if (previous != null) {
+        _recordHistory(
+          profileId: id,
+          before: previous,
+          after: null,
+        );
+      }
       unawaited(_saveCache(profiles.value));
 
       // If current profile was deleted, switch to a top-level profile when available
@@ -572,4 +724,16 @@ class StreamDeckController {
 
   DeckButton _copyWithPos(DeckButton b, int row, int col) =>
       b.copyWith(row: row, column: col);
+}
+
+class _DeckHistoryEntry {
+  final String profileId;
+  final DeckProfile? before;
+  final DeckProfile? after;
+
+  const _DeckHistoryEntry({
+    required this.profileId,
+    required this.before,
+    required this.after,
+  });
 }

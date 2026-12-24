@@ -73,7 +73,14 @@ const Map<String, String> enDeck = {
   'Criar': 'Create',
   'Excluir perfil?': 'Delete profile?',
   'Excluir "{name}"? Não dá para desfazer.': 'Delete "{name}"? This can\'t be undone.',
+  'Excluir "{name}"? Você poderá desfazer esta ação.':
+      'Delete "{name}"? You can undo this action.',
+  'Perfil "{name}" excluído.': 'Profile "{name}" deleted.',
   'Excluir': 'Delete',
+  'Refazer': 'Redo',
+  'Botão copiado.': 'Button copied.',
+  'Botão recortado.': 'Button cut.',
+  'Botão colado.': 'Button pasted.',
 
   // Perfil
   'Nome': 'Name',
