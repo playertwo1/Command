@@ -1609,6 +1609,7 @@ const Map<String, String> enScreens = {
   'Conecte-se ao PC para controlar o brilho e o modo de projeção.':
       'Connect to the PC to control brightness and projection mode.',
   'Consultando monitores conectados...': 'Checking connected monitors...',
+  'Carregando monitores...': 'Loading monitors...',
   'Host desatualizado: atualize o Command no PC para controlar brilho e projeção.':
       'Outdated host: update Command on the PC to control brightness and projection.',
   'Nenhuma sessão interativa ativa disponível no PC.':
