@@ -11,10 +11,7 @@ import 'package:http/http.dart' as http;
 import '../home/friendly_pc_error.dart';
 import 'screen_coordinate_mapper.dart';
 
-enum StreamTransport {
-  mjpeg,
-  wsH264,
-}
+enum StreamTransport { mjpeg, wsH264 }
 
 enum StreamQualityPreset {
   low(
@@ -125,10 +122,9 @@ class StreamProfileNegotiation {
     final transports = rawTransports is List
         ? rawTransports.map((e) => e.toString()).toList(growable: false)
         : <String>[if (h264Enabled) 'ws-h264', 'mjpeg'];
-    final endpoint =
-        (json['h264Endpoint'] ?? json['H264Endpoint'])?.toString();
-    final reason =
-        (json['fallbackReason'] ?? json['FallbackReason'])?.toString();
+    final endpoint = (json['h264Endpoint'] ?? json['H264Endpoint'])?.toString();
+    final reason = (json['fallbackReason'] ?? json['FallbackReason'])
+        ?.toString();
     return StreamProfileNegotiation(
       selectedTransport: transportStr == 'ws-h264'
           ? StreamTransport.wsH264
@@ -484,7 +480,8 @@ class DesktopStreamController extends ChangeNotifier {
       (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
   bool get preferH264 => _preferH264;
   StreamTransport get activeTransport => _activeTransport;
-  bool get isH264Active => _isPlaying && _activeTransport == StreamTransport.wsH264;
+  bool get isH264Active =>
+      _isPlaying && _activeTransport == StreamTransport.wsH264;
   StreamProfileNegotiation? get lastNegotiation => _lastNegotiation;
   int get targetBitrateKbps => _targetBitrateKbps;
   int? get textureId => _textureId;
@@ -672,11 +669,7 @@ class DesktopStreamController extends ChangeNotifier {
               videoHeight: _videoHeight,
               sessionStateMessage: _sessionStateMessage,
             );
-            _publishStats(
-              width: width,
-              height: height,
-              transport: 'H.264',
-            );
+            _publishStats(width: width, height: height, transport: 'H.264');
             notifyListeners();
           }
         }
@@ -703,8 +696,9 @@ class DesktopStreamController extends ChangeNotifier {
         final args = call.arguments as Map?;
         final state = args?['state']?.toString() ?? 'Ready';
         final message = args?['message']?.toString() ?? '';
-        _sessionStateMessage =
-            state == 'Ready' ? null : (message.isNotEmpty ? message : state);
+        _sessionStateMessage = state == 'Ready'
+            ? null
+            : (message.isNotEmpty ? message : state);
         _publishFrame(
           textureId: _textureId,
           videoWidth: _videoWidth,
@@ -718,10 +712,7 @@ class DesktopStreamController extends ChangeNotifier {
         final adaptedBitrate = (args?['bitrateKbps'] as num?)?.toInt();
         if (adaptedBitrate != null && adaptedBitrate > 0) {
           _targetBitrateKbps = adaptedBitrate;
-          _publishStats(
-            bitrateKbps: adaptedBitrate,
-            transport: 'H.264',
-          );
+          _publishStats(bitrateKbps: adaptedBitrate, transport: 'H.264');
           notifyListeners();
         }
         return null;
@@ -894,8 +885,9 @@ class DesktopStreamController extends ChangeNotifier {
     if (videoWidth != null) _videoWidth = videoWidth;
     if (videoHeight != null) _videoHeight = videoHeight;
     if (sessionStateMessage != null) {
-      _sessionStateMessage =
-          sessionStateMessage.isEmpty ? null : sessionStateMessage;
+      _sessionStateMessage = sessionStateMessage.isEmpty
+          ? null
+          : sessionStateMessage;
     }
     if (frame != null) {
       _latestFrame = frame;
@@ -921,7 +913,9 @@ class DesktopStreamController extends ChangeNotifier {
     if (aspectRatio != null) _aspectRatio = aspectRatio;
     _publishFrame(
       previewImage: _previewImage,
-      rawBytes: _previewImage == null && _textureId == null ? _latestFrame : null,
+      rawBytes: _previewImage == null && _textureId == null
+          ? _latestFrame
+          : null,
       textureId: _textureId,
       videoWidth: _videoWidth,
       videoHeight: _videoHeight,
@@ -1046,10 +1040,7 @@ class DesktopStreamController extends ChangeNotifier {
             _httpClient?.close();
             _httpClient = null;
             _publishFrame(textureId: textureId);
-            _publishStats(
-              bitrateKbps: _targetBitrateKbps,
-              transport: 'H.264',
-            );
+            _publishStats(bitrateKbps: _targetBitrateKbps, transport: 'H.264');
             notifyListeners();
             return;
           }
@@ -1063,8 +1054,8 @@ class DesktopStreamController extends ChangeNotifier {
 
     _activeTransport = StreamTransport.mjpeg;
     final mjpegFps = _preset.fps.clamp(1, 20);
-    final sizeLimit = (_preset == StreamQualityPreset.fluid ||
-            _preset.prefersH264)
+    final sizeLimit =
+        (_preset == StreamQualityPreset.fluid || _preset.prefersH264)
         ? '&maxShortSide=${_preset.maxShortSide}'
         : '';
     final displayQuery = (activeDisplayId != null && activeDisplayId.isNotEmpty)

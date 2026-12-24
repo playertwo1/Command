@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -219,13 +220,14 @@ namespace Command.Tests
             Assert.True(encoder.KeyFrameRequests > idrCountBeforeUnlock);
 
             // Verify reconfigure updated rate control
-            await WaitUntilAsync(() => encoder.LastUpdatedBitrateKbps == 8000 && encoder.LastUpdatedFps == 60, TimeSpan.FromSeconds(2));
+            await WaitUntilAsync(() => encoder.RateUpdates.Any(u => u.Fps == 60 && u.BitrateKbps == 8000), TimeSpan.FromSeconds(2));
 
             cts.Cancel();
             await streamTask;
 
             // Verify binary packet framing
-            AssertValidKeyFramePacket(ws.SentBinaryMessages[0]);
+            Assert.True(ws.SentBinaryMessages.TryPeek(out var firstPacket));
+            AssertValidKeyFramePacket(firstPacket);
         }
 
         private static void AssertValidKeyFramePacket(byte[] packet)
@@ -252,15 +254,21 @@ namespace Command.Tests
         private sealed class FakeCaptureSource : IH264FrameCaptureSource
         {
             private long _pts;
-            public DesktopSessionState SessionState { get; set; } = DesktopSessionState.Ready;
+            private volatile int _sessionState = (int)DesktopSessionState.Ready;
+
+            public DesktopSessionState SessionState
+            {
+                get => (DesktopSessionState)_sessionState;
+                set => _sessionState = (int)value;
+            }
 
             public Task<DesktopSessionState> CheckSessionStateAsync(CancellationToken cancellationToken)
                 => Task.FromResult(SessionState);
 
             public Task<RawVideoFrame?> CaptureFrameAsync(string? displayId, int maxShortSide, int timeoutMs, CancellationToken cancellationToken)
             {
-                _pts += 16666;
-                var frame = new RawVideoFrame(new byte[16 * 16 * 4], 16, 16, 16 * 4, _pts);
+                long pts = Interlocked.Add(ref _pts, 16666);
+                var frame = new RawVideoFrame(new byte[16 * 16 * 4], 16, 16, 16 * 4, pts);
                 return Task.FromResult<RawVideoFrame?>(frame);
             }
 
@@ -269,24 +277,23 @@ namespace Command.Tests
 
         private sealed class FakeH264Encoder : IH264VideoEncoder
         {
+            private int _keyFrameRequests;
+
             public bool IsHardwareAccelerated => true;
-            public int KeyFrameRequests { get; private set; }
-            public int LastUpdatedFps { get; private set; }
-            public int LastUpdatedBitrateKbps { get; private set; }
+            public int KeyFrameRequests => Volatile.Read(ref _keyFrameRequests);
+            public ConcurrentQueue<(int Fps, int BitrateKbps)> RateUpdates { get; } = new();
 
             public void Configure(int width, int height, int fps, int bitrateKbps)
             {
-                LastUpdatedFps = fps;
-                LastUpdatedBitrateKbps = bitrateKbps;
+                RateUpdates.Enqueue((fps, bitrateKbps));
             }
 
             public void UpdateRateControl(int fps, int bitrateKbps)
             {
-                LastUpdatedFps = fps;
-                LastUpdatedBitrateKbps = bitrateKbps;
+                RateUpdates.Enqueue((fps, bitrateKbps));
             }
 
-            public void RequestKeyFrame() => KeyFrameRequests++;
+            public void RequestKeyFrame() => Interlocked.Increment(ref _keyFrameRequests);
 
             public H264EncodedFrame? Encode(RawVideoFrame frame)
             {
@@ -299,12 +306,12 @@ namespace Command.Tests
 
         private sealed class FakeWebSocket : WebSocket
         {
-            private readonly Queue<byte[]> _incoming = new();
+            private readonly ConcurrentQueue<byte[]> _incoming = new();
             private readonly SemaphoreSlim _incomingSignal = new(0);
-            private WebSocketState _state = WebSocketState.Open;
+            private volatile int _state = (int)WebSocketState.Open;
 
-            public List<byte[]> SentBinaryMessages { get; } = new();
-            public List<string> SentTextMessages { get; } = new();
+            public ConcurrentQueue<byte[]> SentBinaryMessages { get; } = new();
+            public ConcurrentQueue<string> SentTextMessages { get; } = new();
 
             public void EnqueueIncomingText(string json)
             {
@@ -312,22 +319,22 @@ namespace Command.Tests
                 _incomingSignal.Release();
             }
 
-            public override WebSocketCloseStatus? CloseStatus => _state == WebSocketState.Closed ? WebSocketCloseStatus.NormalClosure : null;
+            public override WebSocketCloseStatus? CloseStatus => State == WebSocketState.Closed ? WebSocketCloseStatus.NormalClosure : null;
             public override string? CloseStatusDescription => null;
-            public override WebSocketState State => _state;
+            public override WebSocketState State => (WebSocketState)_state;
             public override string? SubProtocol => null;
 
-            public override void Abort() => _state = WebSocketState.Aborted;
+            public override void Abort() => _state = (int)WebSocketState.Aborted;
 
             public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
             {
-                _state = WebSocketState.Closed;
+                _state = (int)WebSocketState.Closed;
                 return Task.CompletedTask;
             }
 
             public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
             {
-                _state = WebSocketState.Closed;
+                _state = (int)WebSocketState.Closed;
                 return Task.CompletedTask;
             }
 
@@ -336,7 +343,8 @@ namespace Command.Tests
             public override async Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
             {
                 await _incomingSignal.WaitAsync(cancellationToken);
-                var data = _incoming.Dequeue();
+                _incoming.TryDequeue(out var data);
+                data ??= Array.Empty<byte>();
                 data.CopyTo(buffer.Array!, buffer.Offset);
                 return new WebSocketReceiveResult(data.Length, WebSocketMessageType.Text, endOfMessage: true);
             }
@@ -347,11 +355,11 @@ namespace Command.Tests
                 Buffer.BlockCopy(buffer.Array!, buffer.Offset, copy, 0, buffer.Count);
                 if (messageType == WebSocketMessageType.Binary)
                 {
-                    SentBinaryMessages.Add(copy);
+                    SentBinaryMessages.Enqueue(copy);
                 }
                 else if (messageType == WebSocketMessageType.Text)
                 {
-                    SentTextMessages.Add(Encoding.UTF8.GetString(copy));
+                    SentTextMessages.Enqueue(Encoding.UTF8.GetString(copy));
                 }
                 return Task.CompletedTask;
             }
