@@ -570,6 +570,37 @@ namespace Command.Lib
             ["Enviar arquivos para o celular"] = "Send files to phone",
             ["{count} arquivos enviados para o celular."] = "{count} files sent to the phone.",
             ["Não foi possível enviar os arquivos para o celular."] = "Could not send the files to the phone.",
+
+            // ---- Monitor e Projecao ----
+            ["Monitor e Projeção"] = "Display & Projection",
+            ["Alterna o modo de projeção de tela (Win+P) ou ajusta o brilho de um monitor."] =
+                "Switches display projection mode (Win+P) or adjusts a monitor's brightness.",
+            ["Modo de projeção"] = "Projection mode",
+            ["Definir brilho"] = "Set brightness",
+            ["Projeção"] = "Projection",
+            ["Somente tela do PC"] = "PC screen only",
+            ["Duplicar"] = "Duplicate",
+            ["Estender"] = "Extend",
+            ["Somente segunda tela"] = "Second screen only",
+            ["Monitor (ex.: wmi:... ou ddc:1)"] = "Monitor (e.g. wmi:... or ddc:1)",
+            ["Brilho"] = "Brightness",
+
+            // ---- Variaveis do deck ----
+            ["Variável do deck"] = "Deck variable",
+            ["Define, incrementa ou alterna uma variável persistente usada em rótulos {{ vars.nome }} e condições."] =
+                "Sets, increments, or toggles a persistent variable used in {{ vars.name }} labels and conditions.",
+            ["Nome da variável"] = "Variable name",
+            ["ex.: modo_live"] = "e.g. live_mode",
+            ["Operação"] = "Operation",
+            ["Definir valor"] = "Set value",
+            ["Incrementar número"] = "Increment number",
+            ["Alternar booleano"] = "Toggle boolean",
+            ["Texto (string)"] = "Text (string)",
+            ["Número (number)"] = "Number (number)",
+            ["Booleano (bool)"] = "Boolean (bool)",
+            ["Valor"] = "Value",
+            ["ex.: 1, true ou Ao vivo"] = "e.g. 1, true or Live",
+            ["Incremento"] = "Increment",
         };
     }
 }
