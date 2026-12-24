@@ -17,6 +17,14 @@ enum DesktopFullScreenInteractionMode {
   view,
 }
 
+/// Host system actions exposed in the fullscreen remote session top bar.
+enum DesktopSystemMenuAction {
+  taskManager,
+  showDesktop,
+  lockPc,
+  displayOff,
+}
+
 class DesktopFullScreenTopBar extends StatelessWidget {
   const DesktopFullScreenTopBar({
     super.key,
@@ -37,6 +45,8 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     required this.onSelectDisplay,
     required this.onSelectPreset,
     required this.onTogglePlayback,
+    this.onOpenWindowSwitcher,
+    this.onSelectSystemAction,
   });
 
   final DesktopStreamController controller;
@@ -56,6 +66,8 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final ValueChanged<DisplayInfo> onSelectDisplay;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onTogglePlayback;
+  final VoidCallback? onOpenWindowSwitcher;
+  final ValueChanged<DesktopSystemMenuAction>? onSelectSystemAction;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +275,115 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       );
                     },
                   ),
+
+                  // Alternador de janelas abertas
+                  if (onOpenWindowSwitcher != null) ...[
+                    CircleAvatar(
+                      backgroundColor: colors.scrim,
+                      child: AccessibleIconButton(
+                        key: const ValueKey('desktop_window_switcher_button'),
+                        icon: Icon(
+                          Icons.view_carousel_outlined,
+                          color: colors.onScrim,
+                          size: 20,
+                        ),
+                        tooltip: tr('Alternar janelas'),
+                        onPressed: onOpenWindowSwitcher,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+
+                  // Menu de ações do sistema
+                  if (onSelectSystemAction != null) ...[
+                    CircleAvatar(
+                      backgroundColor: colors.scrim,
+                      child: PopupMenuButton<DesktopSystemMenuAction>(
+                        key: const ValueKey('desktop_system_menu_button'),
+                        tooltip: tr('Ações do sistema'),
+                        icon: Icon(
+                          Icons.computer_outlined,
+                          color: colors.onScrim,
+                          size: 20,
+                        ),
+                        onSelected: onSelectSystemAction,
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_task_manager',
+                            ),
+                            value: DesktopSystemMenuAction.taskManager,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.monitor_heart_outlined, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Gerenciador de Tarefas (Ctrl+Shift+Esc)'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_show_desktop',
+                            ),
+                            value: DesktopSystemMenuAction.showDesktop,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.desktop_windows_outlined, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Mostrar área de trabalho (Win+D)'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          PopupMenuItem(
+                            key: const ValueKey('desktop_system_action_lock'),
+                            value: DesktopSystemMenuAction.lockPc,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.lock_outline, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Bloquear PC'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_display_off',
+                            ),
+                            value: DesktopSystemMenuAction.displayOff,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.tv_off_outlined, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Desligar tela'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
 
                   // Alternador de áudio do PC (visível durante transmissão ativa)
                   ValueListenableBuilder<DesktopStreamControlState>(
