@@ -11,7 +11,7 @@ import java.io.IOException
 import java.util.UUID
 
 /**
- * Reads `image/*` clip URIs from Android's [ClipboardManager] and writes downloaded
+ * Reads image clip URIs from Android's [ClipboardManager] and writes downloaded
  * clipboard images through a private [FileProvider] cache capped to the last 10 files.
  */
 object ClipboardMediaHelper {
