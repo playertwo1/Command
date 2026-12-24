@@ -117,7 +117,7 @@ namespace Command.Controllers
         /// (ViewerOnly) e requisicao sem autenticacao continuam recusadas.
         /// </summary>
         private bool CanRevoke =>
-            ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress) ||
+            ActionPolicy.IsLocal(HttpContext) ||
             (User?.Identity?.IsAuthenticated == true &&
              (User.FindFirst("device_id") == null ||
               string.Equals(User.FindFirst("device_role")?.Value, "FullControl", StringComparison.OrdinalIgnoreCase)));

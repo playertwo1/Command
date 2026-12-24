@@ -63,12 +63,15 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
 
   void _loadDataFor(String op) {
     // Atualiza configured/connected (pro aviso) no signal compartilhado.
-    Injector.get<CommandClient>().getDiscordState().then((s) {
-      if (s != null && mounted) {
-        Injector.get<SignalRService>().discordState.value =
-            Map<String, dynamic>.from(s);
-      }
-    }).catchError((_) {});
+    Injector.get<CommandClient>()
+        .getDiscordState()
+        .then((s) {
+          if (s != null && mounted) {
+            Injector.get<SignalRService>().discordState.value =
+                Map<String, dynamic>.from(s);
+          }
+        })
+        .catchError((_) {});
     if (op == 'joinChannel' && _guilds.isEmpty) _loadGuilds();
     if ((op == 'userMute' || op == 'userVolume') && _participants.isEmpty) {
       _loadParticipants();
@@ -89,8 +92,11 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
     final s = await Injector.get<CommandClient>().getDiscordState();
     final list = (s?['participants'] as List?) ?? [];
     if (mounted) {
-      setState(() => _participants =
-          list.map((e) => Map<String, dynamic>.from(e as Map)).toList());
+      setState(
+        () => _participants = list
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList(),
+      );
     }
   }
 
@@ -104,8 +110,12 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
       if (configured && connected) return const SizedBox.shrink();
 
       final msg = configured
-          ? tr('Discord configurado, mas desconectado. Abra o Discord no PC e conecte.')
-          : tr('Discord não configurado — esta ação não vai funcionar até configurar o app do Discord.');
+          ? tr(
+              'Discord configurado, mas desconectado. Abra o Discord no PC e conecte.',
+            )
+          : tr(
+              'Discord não configurado — esta ação não vai funcionar até configurar o app do Discord.',
+            );
       return StatusBanner(
         tone: configured ? StatusBannerTone.neutral : StatusBannerTone.warning,
         icon: configured ? Icons.link_off : Icons.warning_amber_rounded,
@@ -132,30 +142,54 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         initialValue: _op,
         isExpanded: true,
         decoration: InputDecoration(
-            labelText: tr('Ação do Discord'), border: const OutlineInputBorder()),
+          labelText: tr('Ação do Discord'),
+          border: const OutlineInputBorder(),
+        ),
         items: [
           DropdownMenuItem(
-              value: 'toggleMute', child: Text(tr('Microfone (mutar/desmutar)'))),
+            value: 'toggleMute',
+            child: Text(tr('Microfone (mutar/desmutar)')),
+          ),
           DropdownMenuItem(
-              value: 'toggleDeafen', child: Text(tr('Ensurdecer (liga/desliga)'))),
+            value: 'toggleDeafen',
+            child: Text(tr('Ensurdecer (liga/desliga)')),
+          ),
           DropdownMenuItem(
-              value: 'joinChannel', child: Text(tr('Entrar em canal de voz'))),
+            value: 'joinChannel',
+            child: Text(tr('Entrar em canal de voz')),
+          ),
           DropdownMenuItem(
-              value: 'disconnect', child: Text(tr('Desconectar da voz'))),
+            value: 'disconnect',
+            child: Text(tr('Desconectar da voz')),
+          ),
           DropdownMenuItem(
-              value: 'inputVolumeUp', child: Text(tr('Volume do mic  +'))),
+            value: 'inputVolumeUp',
+            child: Text(tr('Volume do mic  +')),
+          ),
           DropdownMenuItem(
-              value: 'inputVolumeDown', child: Text(tr('Volume do mic  −'))),
+            value: 'inputVolumeDown',
+            child: Text(tr('Volume do mic  −')),
+          ),
           DropdownMenuItem(
-              value: 'outputVolumeUp', child: Text(tr('Volume de saída  +'))),
+            value: 'outputVolumeUp',
+            child: Text(tr('Volume de saída  +')),
+          ),
           DropdownMenuItem(
-              value: 'outputVolumeDown', child: Text(tr('Volume de saída  −'))),
+            value: 'outputVolumeDown',
+            child: Text(tr('Volume de saída  −')),
+          ),
           DropdownMenuItem(
-              value: 'toggleVoiceMode', child: Text(tr('Alternar PTT / Voz'))),
+            value: 'toggleVoiceMode',
+            child: Text(tr('Alternar PTT / Voz')),
+          ),
           DropdownMenuItem(
-              value: 'userMute', child: Text(tr('Mutar usuário (alternar)'))),
+            value: 'userMute',
+            child: Text(tr('Mutar usuário (alternar)')),
+          ),
           DropdownMenuItem(
-              value: 'userVolume', child: Text(tr('Volume de usuário'))),
+            value: 'userVolume',
+            child: Text(tr('Volume de usuário')),
+          ),
         ],
         onChanged: (v) {
           _update(() => _op = v ?? 'toggleMute');
@@ -166,10 +200,12 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
     ];
 
     if (op == 'joinChannel') {
-      final selectedGuild =
-          _guilds.any((g) => g['id'] == _guildId) ? _guildId : null;
-      final selectedChannel =
-          _channels.any((c) => c['id'] == _channelId) ? _channelId : null;
+      final selectedGuild = _guilds.any((g) => g['id'] == _guildId)
+          ? _guildId
+          : null;
+      final selectedChannel = _channels.any((c) => c['id'] == _channelId)
+          ? _channelId
+          : null;
       fields.addAll([
         DropdownButtonFormField<String>(
           key: ValueKey('guild_${_guilds.length}_$selectedGuild'),
@@ -181,10 +217,12 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
             helperText: _guilds.isEmpty ? tr('Carregando…') : null,
           ),
           items: _guilds
-              .map((g) => DropdownMenuItem(
+              .map(
+                (g) => DropdownMenuItem(
                   value: g['id'],
-                  child:
-                      Text(g['name'] ?? '', overflow: TextOverflow.ellipsis)))
+                  child: Text(g['name'] ?? '', overflow: TextOverflow.ellipsis),
+                ),
+              )
               .toList(),
           onChanged: (v) {
             setState(() {
@@ -196,21 +234,29 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          key: ValueKey('channel_${_guildId}_${_channels.length}_$selectedChannel'),
+          key: ValueKey(
+            'channel_${_guildId}_${_channels.length}_$selectedChannel',
+          ),
           initialValue: selectedChannel,
           isExpanded: true,
           decoration: InputDecoration(
-              labelText: tr('Canal de voz'), border: const OutlineInputBorder()),
+            labelText: tr('Canal de voz'),
+            border: const OutlineInputBorder(),
+          ),
           items: _channels
-              .map((c) => DropdownMenuItem(
+              .map(
+                (c) => DropdownMenuItem(
                   value: c['id'],
-                  child:
-                      Text(c['name'] ?? '', overflow: TextOverflow.ellipsis)))
+                  child: Text(c['name'] ?? '', overflow: TextOverflow.ellipsis),
+                ),
+              )
               .toList(),
           onChanged: (v) => _update(() {
             _channelId = v;
-            _channelName = _channels
-                .firstWhere((c) => c['id'] == v, orElse: () => {})['name'];
+            _channelName = _channels.firstWhere(
+              (c) => c['id'] == v,
+              orElse: () => {},
+            )['name'];
           }),
         ),
         if (_channelName != null && _channelName!.isNotEmpty)
@@ -221,25 +267,31 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
           _participants.any((p) => '${p['id']}' == _userId) ? _userId : null;
       fields.addAll([
         DropdownButtonFormField<String>(
-          key: ValueKey('participant_${_participants.length}_$selectedParticipant'),
+          key: ValueKey(
+            'participant_${_participants.length}_$selectedParticipant',
+          ),
           initialValue: selectedParticipant,
           isExpanded: true,
           decoration: InputDecoration(
             labelText: tr('Usuário na call'),
             border: const OutlineInputBorder(),
-            helperText:
-                _participants.isEmpty ? tr('Entre numa call pra listar') : null,
+            helperText: _participants.isEmpty
+                ? tr('Entre numa call pra listar')
+                : null,
           ),
           items: _participants.map((p) {
             final name = (p['nick'] ?? p['username'] ?? p['id']).toString();
             return DropdownMenuItem(
-                value: '${p['id']}',
-                child: Text(name, overflow: TextOverflow.ellipsis));
+              value: '${p['id']}',
+              child: Text(name, overflow: TextOverflow.ellipsis),
+            );
           }).toList(),
           onChanged: (v) => _update(() {
             _userId = v;
-            final pp = _participants
-                .firstWhere((p) => '${p['id']}' == v, orElse: () => {});
+            final pp = _participants.firstWhere(
+              (p) => '${p['id']}' == v,
+              orElse: () => {},
+            );
             _userName = (pp['nick'] ?? pp['username'])?.toString();
           }),
         ),
@@ -266,29 +318,34 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         ],
       ]);
     } else if (op.toLowerCase().contains('volume')) {
-      fields.add(Row(
-        children: [
-          Text(tr('Passo: ')),
-          Expanded(
-            child: LabeledSlider(
-              label: tr('Passo de volume'),
-              value: _delta.clamp(1, 50).toDouble(),
-              min: 1,
-              max: 50,
-              divisions: 49,
-              valueLabel: '$_delta%',
-              semanticFormatterCallback: (val) => '${val.round()}%',
-              onChanged: (v) => _update(() => _delta = v.round()),
+      fields.add(
+        Row(
+          children: [
+            Text(tr('Passo: ')),
+            Expanded(
+              child: LabeledSlider(
+                label: tr('Passo de volume'),
+                value: _delta.clamp(1, 50).toDouble(),
+                min: 1,
+                max: 50,
+                divisions: 49,
+                valueLabel: '$_delta%',
+                semanticFormatterCallback: (val) => '${val.round()}%',
+                onChanged: (v) => _update(() => _delta = v.round()),
+              ),
             ),
-          ),
-          Text('$_delta%'),
-        ],
-      ));
+            Text('$_delta%'),
+          ],
+        ),
+      );
     }
 
-    fields.add(EditorHint(
-        tr('Requer o Discord conectado no PC (config do Command).')));
+    fields.add(
+      EditorHint(tr('Requer o Discord conectado no PC (config do Command).')),
+    );
     return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch, children: fields);
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: fields,
+    );
   }
 }

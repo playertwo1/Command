@@ -242,6 +242,8 @@ namespace Command.Services
         public Task ToggleReplayBufferAsync() => RequestVoid("ToggleReplayBuffer");
         public Task SaveReplayAsync() => RequestVoid("SaveReplayBuffer");
         public Task ToggleInputMuteAsync(string input) => RequestVoid("ToggleInputMute", new { inputName = input });
+        public Task SetInputVolumeAsync(string input, double volumeMul) =>
+            RequestVoid("SetInputVolume", new { inputName = input, inputVolumeMul = Math.Clamp(volumeMul, 0.0, 1.0) });
         /// <summary>
         /// Evento RecordStateChanged. Pausar chega com outputActive=false (visto no OBS 32), mas a
         /// gravacao continua: o que vale e o outputState.

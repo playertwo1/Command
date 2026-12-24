@@ -85,7 +85,10 @@ void main() {
     test('RemoteInputSessionExpiredException (409 NO_ACTIVE_SESSION)', () {
       const exDefault = RemoteInputSessionExpiredException();
       expect(exDefault.message, contains('expirada'));
-      expect(exDefault.toString(), contains('RemoteInputSessionExpiredException'));
+      expect(
+        exDefault.toString(),
+        contains('RemoteInputSessionExpiredException'),
+      );
 
       const exCustom = RemoteInputSessionExpiredException('NO_ACTIVE_SESSION');
       expect(exCustom.message, 'NO_ACTIVE_SESSION');

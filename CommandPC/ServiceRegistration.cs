@@ -18,6 +18,8 @@ namespace Command
         {
             services.AddSingleton<IAudioControlService, AudioControlService>();
             services.AddSingleton<IAppActivator, AppActivator>();
+            services.AddSingleton<IWindowManagementService, WindowManagementService>();
+            services.AddSingleton<UnifiedSliderService>();
             services.AddSingleton<MediaControlService>();
             services.AddSingleton<StreamDeckConfigService>();
             services.AddSingleton<ProfileShareService>();
@@ -30,6 +32,8 @@ namespace Command
             services.AddSingleton<BackupService>();
             services.AddSingleton<StarterTemplateService>();
             services.AddSingleton<ButtonToggleService>();
+            services.AddSingleton<VariableService>();
+            services.AddSingleton<IconPackService>();
             services.AddSingleton<Lib.Input.MacroRecorder>();
             services.AddSingleton<IJobHistoryService, JobHistoryService>();
             services.AddSingleton<IAppCatalogService, AppCatalogService>();
@@ -41,6 +45,7 @@ namespace Command
             services.AddSingleton<IScreenshotService, ScreenshotService>();
             services.AddSingleton<Command.Services.Video.IH264VideoStreamPipeline, Command.Services.Video.H264VideoStreamPipeline>();
             services.AddSingleton<IScreenStreamService, ScreenStreamService>();
+            services.AddSingleton<IH264StreamService, H264StreamService>();
             services.AddSingleton<IAudioStreamService, AudioStreamService>();
             services.AddSingleton<IDestinationFolderStore>(DestinationFolderStore.Shared);
             services.AddSingleton<ITransferService, TransferService>();
@@ -57,7 +62,13 @@ namespace Command
                 power.AllowNativeExecution = true;
                 return power;
             });
-            services.AddSingleton<ISecurityPolicyService, SecurityPolicyService>();
+            services.AddSingleton<IDisplayControlService>(sp =>
+            {
+                var display = ActivatorUtilities.CreateInstance<DisplayControlService>(sp);
+                display.AllowNativeExecution = true;
+                return display;
+            });
+            services.AddSingleton<ISecurityPolicyService>(_ => SecurityPolicyService.Shared);
             services.AddSingleton<LocalBackupCatalogService>();
             services.AddSingleton<StagedRestoreCoordinator>();
             services.AddHostedSingleton<BackupScheduleBackgroundService>();
@@ -73,6 +84,7 @@ namespace Command
                 return registry;
             });
             services.AddSingleton<IClipboardService, WindowsClipboardService>();
+            services.AddSingleton<ClipboardHistoryService>();
             services.AddHostedService<ClipboardAutoSyncService>();
             services.AddSingleton<INotificationMirrorService>(sp =>
             {
@@ -95,6 +107,7 @@ namespace Command
             services.AddSingleton<DictationSessionService>();
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();
             services.AddHostedSingleton<TimerService>();
+            services.AddHostedSingleton<TriggerService>();
             services.AddHostedSingleton<InfoService>();
             services.AddHostedSingleton<ForegroundWatcher>();
             return services;
@@ -119,9 +132,11 @@ namespace Command
             services.AddSingleton<IActionProvider, TuyaProvider>();
             services.AddSingleton<IActionProvider, CatalogAppProvider>();
             services.AddSingleton<IActionProvider, WindowsProvider>();
+            services.AddSingleton<IActionProvider, DisplayProvider>();
             services.AddSingleton<IActionProvider, HttpProvider>();
             services.AddSingleton<IActionProvider, ScriptProvider>();
             services.AddSingleton<IActionProvider, TimerProvider>();
+            services.AddSingleton<IActionProvider, VariableProvider>();
             services.AddSingleton<IActionProvider, SteamProvider>();
             services.AddSingleton<IActionProvider, HomeAssistantProvider>();
             services.AddSingleton<IActionProvider, SpotifyProvider>();

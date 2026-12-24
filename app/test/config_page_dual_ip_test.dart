@@ -16,7 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _RecordingSignalR extends SignalRService {
   final List<({String baseUrl, String? apiKey, String? bearer, String? pin})>
-      initCalls = [];
+  initCalls = [];
 
   @override
   Future<void> init(
@@ -419,7 +419,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Informe um endereço Tailscale válido (faixa 100.64.0.0/10).'),
+        find.text(
+          'Informe um endereço Tailscale válido (faixa 100.64.0.0/10).',
+        ),
         findsOneWidget,
       );
 
@@ -477,10 +479,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(mockHttp.requests, hasLength(2));
-      expect(
-        find.textContaining('100.64.99.88'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('100.64.99.88'), findsOneWidget);
       expect(
         find.textContaining('Não foi possível verificar o certificado'),
         findsOneWidget,

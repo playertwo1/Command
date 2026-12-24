@@ -43,7 +43,7 @@ namespace Command.Controllers
             User.FindFirst("device_id") == null ||
             string.Equals(User.FindFirst("device_role")?.Value, "FullControl", StringComparison.OrdinalIgnoreCase);
 
-        private bool IsLocalRequest => ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress);
+        private bool IsLocalRequest => ActionPolicy.IsLocal(HttpContext);
 
         [HttpPost("encode")]
         public ActionResult Encode([FromBody] ShareEncodeRequest? request)

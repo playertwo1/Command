@@ -41,7 +41,8 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
   Timer? _clock;
 
   String get _type => widget.button.dynamicType ?? '';
-  Map<String, String> get _params => widget.button.dynamicParameters ?? const {};
+  Map<String, String> get _params =>
+      widget.button.dynamicParameters ?? const {};
 
   @override
   void initState() {
@@ -75,13 +76,18 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
       haptic: widget.button.haptic,
       child: switch (_type) {
         'clock' => _buildClock(),
-        'now_playing' => Watch((_) => _buildNowPlaying(Injector.get<SignalRService>()
-            .stateOf('ReceiveNowPlaying'))),
+        'now_playing' => Watch(
+          (_) => _buildNowPlaying(
+            Injector.get<SignalRService>().stateOf('ReceiveNowPlaying'),
+          ),
+        ),
         _ => Watch((_) {
-            final all = Injector.get<SignalRService>().stateOf('ReceiveInfoState');
-            final v = all[widget.button.id];
-            return _buildValue(v is Map ? Map<String, dynamic>.from(v) : null);
-          }),
+          final all = Injector.get<SignalRService>().stateOf(
+            'ReceiveInfoState',
+          );
+          final v = all[widget.button.id];
+          return _buildValue(v is Map ? Map<String, dynamic>.from(v) : null);
+        }),
       },
     );
   }
@@ -90,27 +96,27 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
       (widget.button.label?.isNotEmpty ?? false) ? widget.button.label : null;
 
   Widget _small(String text, {double alpha = 0.7}) => Builder(
-        builder: (context) => Text(
-          text,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: DeckTile.foregroundOf(context).withValues(alpha: alpha),
-          ),
-        ),
-      );
+    builder: (context) => Text(
+      text,
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 12,
+        color: DeckTile.foregroundOf(context).withValues(alpha: alpha),
+      ),
+    ),
+  );
 
   Widget _big(String text, {int maxLines = 1}) => FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          maxLines: maxLines,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-        ),
-      );
+    fit: BoxFit.scaleDown,
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      maxLines: maxLines,
+      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+    ),
+  );
 
   // ---- Relógio ----
 
@@ -135,9 +141,9 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           _big(time),
           if (date)
             // Dia/mês em português, mês/dia em inglês.
-            _small('${tr(_weekdays[now.weekday - 1])}, ${AppLanguage.current.value == 'en'
-                    ? '${two(now.month)}/${two(now.day)}'
-                    : '${two(now.day)}/${two(now.month)}'}'),
+            _small(
+              '${tr(_weekdays[now.weekday - 1])}, ${AppLanguage.current.value == 'en' ? '${two(now.month)}/${two(now.day)}' : '${two(now.day)}/${two(now.month)}'}',
+            ),
         ],
       ),
     );
@@ -151,7 +157,10 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const SizedBox(
-              width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
           if (_label != null) ...[const SizedBox(height: 6), _small(_label!)],
         ],
       );
@@ -176,7 +185,11 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         children: [
           if (_label != null) _small(_label!),
           if (error) ...[
-            Icon(Icons.error_outline, size: 22, color: CommandColors.of(context).warning),
+            Icon(
+              Icons.error_outline,
+              size: 22,
+              color: CommandColors.of(context).warning,
+            ),
             if (sub != null) _small(sub),
           ] else
             Flexible(
@@ -187,7 +200,10 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
                       textAlign: TextAlign.center,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
             ),
         ],
@@ -227,31 +243,41 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Flexible(
-            child: LayoutBuilder(builder: (context, c) {
-              final side = c.maxWidth.isFinite ? c.maxWidth * 0.62 : 48.0;
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: side,
-                  height: side,
-                  child: Stack(fit: StackFit.expand, children: [
-                    cover ?? const Icon(Icons.music_note, size: 28),
-                    if (np['playing'] != true)
-                      Container(
-                        color: CommandColors.of(context).scrim,
-                        child: Icon(Icons.pause, color: CommandColors.of(context).onScrim),
-                      ),
-                  ]),
-                ),
-              );
-            }),
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final side = c.maxWidth.isFinite ? c.maxWidth * 0.62 : 48.0;
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox(
+                    width: side,
+                    height: side,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        cover ?? const Icon(Icons.music_note, size: 28),
+                        if (np['playing'] != true)
+                          Container(
+                            color: CommandColors.of(context).scrim,
+                            child: Icon(
+                              Icons.pause,
+                              color: CommandColors.of(context).onScrim,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
           const SizedBox(height: 2),
-          Text(title,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
           if (artist != null && artist.isNotEmpty) _small(artist),
           const SizedBox(height: 2),
           Row(
@@ -265,8 +291,9 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
               _mediaButton(
                 np['playing'] == true ? Icons.pause : Icons.play_arrow,
                 'playpause',
-                tooltip:
-                    np['playing'] == true ? tr('Pausar') : tr('Reproduzir'),
+                tooltip: np['playing'] == true
+                    ? tr('Pausar')
+                    : tr('Reproduzir'),
                 toggled: np['playing'] == true,
               ),
               _mediaButton(
@@ -297,10 +324,9 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         toggled: toggled,
         onPressed: () async {
           try {
-            await Injector.get<CommandClient>().executeDeckAction(
-              'media',
-              {'command': command},
-            );
+            await Injector.get<CommandClient>().executeDeckAction('media', {
+              'command': command,
+            });
           } catch (_) {}
         },
         icon: Icon(icon),

@@ -22,8 +22,9 @@ class MediaCommandResult {
     return MediaCommandResult(
       sessionId: json['sessionId']?.toString(),
       playing: json['playing'] is bool ? json['playing'] as bool : null,
-      position:
-          json['position'] is num ? (json['position'] as num).toDouble() : null,
+      position: json['position'] is num
+          ? (json['position'] as num).toDouble()
+          : null,
       shuffle: json['shuffle'] is bool ? json['shuffle'] as bool : null,
       repeatMode: json['repeatMode']?.toString(),
       raw: Map<String, dynamic>.unmodifiable(json),

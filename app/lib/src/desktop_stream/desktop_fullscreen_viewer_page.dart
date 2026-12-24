@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
 import 'desktop_fullscreen_overlays.dart';
 import 'desktop_stream_controller.dart';
+import 'desktop_stream_diagnostics_hud.dart';
 import 'desktop_stream_video_surface.dart';
+import 'desktop_window_switcher_sheet.dart';
 import 'live_screen_viewport_controller.dart';
 import '../home/friendly_pc_error.dart';
 import '../remote_input/keyboard_input_queue.dart';
@@ -57,6 +59,7 @@ class _DesktopFullScreenViewerPageState
       DesktopFullScreenInteractionMode.touch;
   String? _statusBannerMessage;
   bool _statusBannerIsError = true;
+  bool _showDiagnosticsHud = false;
   bool _sessionStarted = false;
   Future<void>? _sessionStartFuture;
 
@@ -556,6 +559,120 @@ class _DesktopFullScreenViewerPageState
     Navigator.of(context).pop();
   }
 
+  void _openWindowSwitcher() {
+    final client = widget.client;
+    if (client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    unawaited(
+      showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => DesktopWindowSwitcherSheet(
+          client: client,
+          onStatusMessage: (message, {bool isError = false}) =>
+              _setStatusMessage(message, isError: isError),
+        ),
+      ),
+    );
+  }
+
+  void _handleSystemAction(DesktopSystemMenuAction action) {
+    switch (action) {
+      case DesktopSystemMenuAction.taskManager:
+        _sendKeyboardKey('Ctrl+Shift+Esc');
+      case DesktopSystemMenuAction.showDesktop:
+        _sendKeyboardKey('Win+D');
+      case DesktopSystemMenuAction.lockPc:
+        unawaited(
+          _confirmAndExecutePowerAction(
+            action: 'lock',
+            dialogTitle: tr('Confirmar bloqueio do PC'),
+            dialogBody: tr(
+              'Deseja bloquear a sessão atual do Windows neste PC?',
+            ),
+            confirmLabel: tr('Bloquear PC'),
+            successMessage: tr('PC bloqueado com sucesso.'),
+          ),
+        );
+      case DesktopSystemMenuAction.displayOff:
+        unawaited(
+          _confirmAndExecutePowerAction(
+            action: 'display_off',
+            dialogTitle: tr('Confirmar desligamento da tela'),
+            dialogBody: tr(
+              'Deseja desligar a tela do PC sem bloquear ou suspender a sessão?',
+            ),
+            confirmLabel: tr('Desligar tela'),
+            successMessage: tr('Tela do PC desligada.'),
+          ),
+        );
+    }
+  }
+
+  Future<void> _confirmAndExecutePowerAction({
+    required String action,
+    required String dialogTitle,
+    required String dialogBody,
+    required String confirmLabel,
+    required String successMessage,
+  }) async {
+    final client = widget.client;
+    if (client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogTitle),
+        content: Text(dialogBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            key: ValueKey('confirm_system_power_$action'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final result = await client.executePowerAction(
+        action: action,
+        confirmed: true,
+      );
+      if (!mounted) return;
+      if (result.success) {
+        _setStatusMessage(result.message ?? successMessage, isError: false);
+      } else {
+        _setStatusMessage(
+          result.errorMessage ?? tr('Falha ao executar ação do sistema'),
+          isError: true,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _setStatusMessage(
+        '${tr("Falha ao executar ação do sistema")}: ${friendlyPcError(e)}',
+        isError: true,
+      );
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -638,8 +755,9 @@ class _DesktopFullScreenViewerPageState
         onScaleUpdate: _gestureController.handleScaleUpdate,
         onScaleEnd: _gestureController.handleScaleEnd,
         onTap: isMouse ? _gestureController.handleTrackpadTap : null,
-        onDoubleTap:
-            isMouse ? _gestureController.handleTrackpadDoubleTap : null,
+        onDoubleTap: isMouse
+            ? _gestureController.handleTrackpadDoubleTap
+            : null,
         onTapUp: isTouch
             ? (details) {
                 unawaited(
@@ -662,8 +780,8 @@ class _DesktopFullScreenViewerPageState
                 );
               }
             : isMouse
-                ? (_) => unawaited(_sendRelativeMouseClick('right'))
-                : null,
+            ? (_) => unawaited(_sendRelativeMouseClick('right'))
+            : null,
         onLongPressStart: isTouch
             ? (details) {
                 if (_gestureController.pointerCount >= 2) {
@@ -679,23 +797,21 @@ class _DesktopFullScreenViewerPageState
                 );
               }
             : isMouse
-                ? (_) {
-                    if (_gestureController.pointerCount >= 2) {
-                      return;
-                    }
-                    HapticFeedback.mediumImpact();
-                    _gestureController.handleTrackpadLongPress();
-                  }
-                : null,
+            ? (_) {
+                if (_gestureController.pointerCount >= 2) {
+                  return;
+                }
+                HapticFeedback.mediumImpact();
+                _gestureController.handleTrackpadLongPress();
+              }
+            : null,
         child: Stack(
           fit: StackFit.expand,
           children: [
             ClipRect(
               child: ListenableBuilder(
                 listenable: _viewportController,
-                child: DesktopStreamVideoSurface(
-                  controller: widget.controller,
-                ),
+                child: DesktopStreamVideoSurface(controller: widget.controller),
                 builder: (context, child) => Transform(
                   key: const ValueKey('desktop_viewport_transform'),
                   transform: _viewportController.transform,
@@ -756,17 +872,19 @@ class _DesktopFullScreenViewerPageState
                       return Stack(
                         children: [
                           Center(
-                            child: ValueListenableBuilder<
-                                DesktopStreamControlState>(
-                              valueListenable:
-                                  widget.controller.controlStateListenable,
-                              builder: (context, state, _) =>
-                                  _buildInteractiveVideo(
-                                context,
-                                containerSize,
-                                state,
-                              ),
-                            ),
+                            child:
+                                ValueListenableBuilder<
+                                  DesktopStreamControlState
+                                >(
+                                  valueListenable:
+                                      widget.controller.controlStateListenable,
+                                  builder: (context, state, _) =>
+                                      _buildInteractiveVideo(
+                                        context,
+                                        containerSize,
+                                        state,
+                                      ),
+                                ),
                           ),
                           ListenableBuilder(
                             listenable: _gestureController,
@@ -785,8 +903,32 @@ class _DesktopFullScreenViewerPageState
                               onSelectDisplay: _handleSelectDisplay,
                               onSelectPreset: _handleSelectPreset,
                               onTogglePlayback: _handleTogglePlayback,
+                              onToggleAudio: () => unawaited(
+                                widget.controller.setAudioEnabled(
+                                  !widget.controller.audioEnabled,
+                                  baseUrl: widget.baseUrl,
+                                  apiKey: widget.apiKey,
+                                  bearerToken: widget.client?.bearerToken,
+                                  certificatePin: widget.client?.certificatePin,
+                                ),
+                              ),
+                              onOpenWindowSwitcher: _openWindowSwitcher,
+                              onSelectSystemAction: _handleSystemAction,
+                              showDiagnosticsHud: _showDiagnosticsHud,
+                              onToggleDiagnosticsHud: () => setState(
+                                () =>
+                                    _showDiagnosticsHud = !_showDiagnosticsHud,
+                              ),
                             ),
                           ),
+                          if (_showDiagnosticsHud)
+                            Positioned(
+                              top: 64,
+                              left: 12,
+                              child: DesktopStreamDiagnosticsHud(
+                                controller: widget.controller,
+                              ),
+                            ),
                           if (_statusBannerMessage != null)
                             DesktopFullScreenStatusBanner(
                               message: _statusBannerMessage!,

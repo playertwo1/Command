@@ -101,11 +101,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           value: onOpenPresenter,
           child: Row(
             children: [
-              Icon(
-                Icons.slideshow_outlined,
-                size: 18,
-                color: scheme.primary,
-              ),
+              Icon(Icons.slideshow_outlined, size: 18, color: scheme.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -122,11 +118,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           value: onOpenTrackpadSettings,
           child: Row(
             children: [
-              Icon(
-                Icons.settings_outlined,
-                size: 18,
-                color: scheme.primary,
-              ),
+              Icon(Icons.settings_outlined, size: 18, color: scheme.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -173,8 +165,9 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                     tr(preset.label),
                     style: TextStyle(
                       color: isSelected ? scheme.primary : scheme.onSurface,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                       fontSize: 13,
                     ),
                   ),
@@ -223,8 +216,9 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                     display.menuLabel(primaryLabel: tr('Principal')),
                     style: TextStyle(
                       color: isSelected ? scheme.primary : scheme.onSurface,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                       fontSize: 13,
                     ),
                   ),
@@ -275,8 +269,9 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: isSelected ? scheme.primary : scheme.onSurface,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                       fontSize: 13,
                     ),
                   ),
@@ -504,11 +499,7 @@ class TrackpadStatusBadge extends StatelessWidget {
         break;
     }
 
-    final fg = StatusTheme.onTintedSurface(
-      color,
-      cmd.surface,
-      tintAlpha: 0.15,
-    );
+    final fg = StatusTheme.onTintedSurface(color, cmd.surface, tintAlpha: 0.15);
 
     return AccessibleStatusRegion(
       announcement: text,
@@ -582,34 +573,50 @@ class TrackpadPcSelector extends StatelessWidget {
     required this.onSelectPc,
   });
 
+  Widget _buildPcPill({
+    required ColorScheme scheme,
+    required CommandTheme cmd,
+    required bool interactive,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: cmd.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cmd.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.computer, size: 14, color: scheme.primary),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              activePc?.name ?? 'PC',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: interactive ? scheme.onSurface : cmd.muted,
+                fontSize: 12,
+                fontWeight: interactive ? FontWeight.bold : null,
+              ),
+            ),
+          ),
+          if (interactive) ...[
+            const SizedBox(width: 2),
+            Icon(Icons.arrow_drop_down, size: 16, color: cmd.muted),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cmd = CommandTheme.of(context);
     if (availablePcs.length <= 1) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: cmd.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: cmd.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.computer, size: 14, color: scheme.primary),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                activePc?.name ?? 'PC',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: cmd.muted, fontSize: 12),
-              ),
-            ),
-          ],
-        ),
-      );
+      return _buildPcPill(scheme: scheme, cmd: cmd, interactive: false);
     }
 
     return PopupMenuButton<SavedPc>(
@@ -644,35 +651,7 @@ class TrackpadPcSelector extends StatelessWidget {
         );
       }).toList(),
       onSelected: onSelectPc,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: cmd.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: cmd.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.computer, size: 14, color: scheme.primary),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                activePc?.name ?? 'PC',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: scheme.onSurface,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Icon(Icons.arrow_drop_down, size: 16, color: cmd.muted),
-          ],
-        ),
-      ),
+      child: _buildPcPill(scheme: scheme, cmd: cmd, interactive: true),
     );
   }
 }
@@ -705,22 +684,34 @@ class TrackpadErrorBanner extends StatelessWidget {
 
     if (status == RemoteInputStatus.locked) {
       bannerColor = statusTheme.error;
-      message = statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
+      message =
+          statusMessage ??
+          tr(
+            'Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.',
+          );
       icon = Icons.lock_outline;
       assertiveness = Assertiveness.assertive;
     } else if (status == RemoteInputStatus.forbidden) {
       bannerColor = statusTheme.warning;
-      message = statusMessage ?? tr('Dispositivo com permissão somente leitura. Controle remoto não permitido.');
+      message =
+          statusMessage ??
+          tr(
+            'Dispositivo com permissão somente leitura. Controle remoto não permitido.',
+          );
       icon = Icons.visibility_outlined;
       assertiveness = Assertiveness.polite;
     } else if (status == RemoteInputStatus.conflict) {
       bannerColor = statusTheme.error;
-      message = statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
+      message =
+          statusMessage ??
+          tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
       assertiveness = Assertiveness.assertive;
     } else if (status == RemoteInputStatus.expired) {
       bannerColor = statusTheme.warning;
-      message = statusMessage ?? tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
+      message =
+          statusMessage ??
+          tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
       icon = Icons.timer_off_outlined;
       assertiveness = Assertiveness.polite;
     } else {

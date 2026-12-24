@@ -312,7 +312,7 @@ namespace Command.Integrations
                 await RequestAsync(form);
                 return _get("access_token");
             }
-            catch (OAuthException ex) when (ex.Error is "invalid_grant" or "invalid_client" || ex.Error.StartsWith("HTTP 4"))
+            catch (OAuthException ex) when (ex.Error is "invalid_grant" or "invalid_client" || ex.Error.StartsWith("HTTP 4", StringComparison.Ordinal))
             {
                 // Token revogado: o usuario precisa entrar de novo.
                 _set(new (string, string?)[] { ("access_token", null), ("refresh_token", null), ("expires_at", null) });

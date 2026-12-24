@@ -19,15 +19,18 @@ namespace Command.Controllers
         private readonly IScreenStreamService _screenStreamService;
         private readonly IDesktopCaptureProvider? _captureProvider;
         private readonly IAudioStreamService? _audioStreamService;
+        private readonly IH264StreamService? _h264StreamService;
 
         public ScreenStreamController(
             IScreenStreamService screenStreamService,
             IDesktopCaptureProvider? captureProvider = null,
-            IAudioStreamService? audioStreamService = null)
+            IAudioStreamService? audioStreamService = null,
+            IH264StreamService? h264StreamService = null)
         {
             _screenStreamService = screenStreamService;
             _captureProvider = captureProvider;
             _audioStreamService = audioStreamService;
+            _h264StreamService = h264StreamService;
         }
 
         /// <summary>
@@ -209,6 +212,22 @@ namespace Command.Controllers
             {
                 return new EmptyResult();
             }
+        }
+
+        /// <summary>
+        /// Informa se o host possui encoder H.264 disponível para streaming de baixa latência.
+        /// </summary>
+        [HttpGet("h264/capabilities")]
+        public ActionResult<H264Capabilities> GetH264Capabilities()
+        {
+            if (_screenStreamService.IsH264Available)
+            {
+                return Ok(new H264Capabilities(true, "mf-h264", 60, 500, 25000));
+            }
+
+            var caps = _h264StreamService?.GetCapabilities()
+                ?? new H264Capabilities(false, "none", 0, 1000, 12000);
+            return Ok(caps);
         }
     }
 }
