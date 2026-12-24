@@ -81,19 +81,19 @@ class _QrScanPageState extends State<QrScanPage> {
         error.errorCode == MobileScannerErrorCode.permissionDenied;
     final message = widget.isPinFallbackEnabled
         ? (isPermissionDenied
-            ? tr(
-                'Permissão da câmera negada. Você pode parear sem câmera usando o PIN de 6 dígitos exibido no PC.',
-              )
-            : tr(
-                'Não foi possível acessar a câmera deste dispositivo. Use o PIN de 6 dígitos exibido no PC para parear.',
-              ))
+              ? tr(
+                  'Permissão da câmera negada. Você pode parear sem câmera usando o PIN de 6 dígitos exibido no PC.',
+                )
+              : tr(
+                  'Não foi possível acessar a câmera deste dispositivo. Use o PIN de 6 dígitos exibido no PC para parear.',
+                ))
         : (isPermissionDenied
-            ? tr(
-                'Permissão da câmera negada. Volte e cole o código de compartilhamento manualmente.',
-              )
-            : tr(
-                'Não foi possível acessar a câmera deste dispositivo. Volte e cole o código de compartilhamento manualmente.',
-              ));
+              ? tr(
+                  'Permissão da câmera negada. Volte e cole o código de compartilhamento manualmente.',
+                )
+              : tr(
+                  'Não foi possível acessar a câmera deste dispositivo. Volte e cole o código de compartilhamento manualmente.',
+                ));
 
     return Center(
       child: Padding(
