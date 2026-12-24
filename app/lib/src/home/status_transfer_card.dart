@@ -246,7 +246,6 @@ class StatusTransferCard extends StatelessWidget {
           builder: (context) {
             final tintedPrimaryFg = CommandColors.onTintedPrimary(
               theme.colorScheme,
-              surfaceColor: CommandColors.of(context).surface,
               tintAlpha: 0.2,
             );
             return SizedBox(

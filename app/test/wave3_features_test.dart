@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Wave 3: Label template interpolation', () {
@@ -91,12 +92,10 @@ void main() {
     test(
       'identifies USB bridge loopback host without mutating SavedPc',
       () async {
+        SharedPreferences.setMockInitialValues({});
+        expect(ReconnectionFallbackService.isLoopbackIp('127.0.0.1'), isTrue);
         expect(
-          ReconnectionFallbackService.isUsbBridgeHost('127.0.0.1'),
-          isTrue,
-        );
-        expect(
-          ReconnectionFallbackService.isUsbBridgeHost('192.168.1.50'),
+          ReconnectionFallbackService.isLoopbackIp('192.168.1.50'),
           isFalse,
         );
 
@@ -115,7 +114,6 @@ void main() {
 
         final service = ReconnectionFallbackService(
           pinnedClientFactory: (_) => fakeClient,
-          probeUsbBridge: true,
         );
 
         const pc = SavedPc(

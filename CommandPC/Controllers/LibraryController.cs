@@ -28,17 +28,19 @@ namespace Command.Controllers
         private readonly ILogger<LibraryController> _logger;
         private readonly Func<string?> _lanIpProvider;
         private readonly Func<string?> _tailscaleIpProvider;
+        private readonly IUsbBridgeService? _usbBridge;
 
         [ActivatorUtilitiesConstructor]
         public LibraryController(SteamLibrary steam, BackupService backup, StarterTemplateService templates,
-            StreamDeckConfigService config, IHubContext<DeckHub> hub, ILogger<LibraryController> logger)
-            : this(steam, backup, templates, config, hub, logger, NetworkInfo.GetLanIp, NetworkInfo.GetTailscaleIp)
+            StreamDeckConfigService config, IHubContext<DeckHub> hub, ILogger<LibraryController> logger,
+            IUsbBridgeService? usbBridge = null)
+            : this(steam, backup, templates, config, hub, logger, NetworkInfo.GetLanIp, NetworkInfo.GetTailscaleIp, usbBridge)
         {
         }
 
         internal LibraryController(SteamLibrary steam, BackupService backup, StarterTemplateService templates,
             StreamDeckConfigService config, IHubContext<DeckHub> hub, ILogger<LibraryController> logger,
-            Func<string?>? lanIpProvider, Func<string?>? tailscaleIpProvider)
+            Func<string?>? lanIpProvider, Func<string?>? tailscaleIpProvider, IUsbBridgeService? usbBridge = null)
         {
             _steam = steam;
             _backup = backup;
@@ -48,6 +50,7 @@ namespace Command.Controllers
             _logger = logger;
             _lanIpProvider = lanIpProvider ?? NetworkInfo.GetLanIp;
             _tailscaleIpProvider = tailscaleIpProvider ?? NetworkInfo.GetTailscaleIp;
+            _usbBridge = usbBridge;
         }
 
         private bool CanEdit =>
@@ -89,11 +92,15 @@ namespace Command.Controllers
                 ? null
                 : rawTailscaleIp;
 
+            var usbEnabled = _usbBridge?.GetStatus().Enabled ?? false;
+
             return Ok(new SystemInfoResponse(
                 Name: Environment.MachineName,
                 Version: typeof(LibraryController).Assembly.GetName().Version?.ToString(3),
                 LanIp: lanIp,
-                TailscaleIp: tailscaleIp));
+                TailscaleIp: tailscaleIp,
+                UsbBridgeEnabled: usbEnabled,
+                UsbControlPort: PairingInfo.UsbControlPort));
         }
 
         // ---- Modelos prontos (Starter Templates) ----
@@ -247,5 +254,7 @@ namespace Command.Controllers
         string Name,
         string? Version,
         string? LanIp = null,
-        string? TailscaleIp = null);
+        string? TailscaleIp = null,
+        bool? UsbBridgeEnabled = null,
+        int? UsbControlPort = null);
 }

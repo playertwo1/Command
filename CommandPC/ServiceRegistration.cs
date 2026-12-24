@@ -19,7 +19,6 @@ namespace Command
             services.AddSingleton<IAudioControlService, AudioControlService>();
             services.AddSingleton<IAppActivator, AppActivator>();
             services.AddSingleton<IWindowManagementService, WindowManagementService>();
-            services.AddSingleton<IDisplayControlAdapter, WindowsDisplayControlAdapter>();
             services.AddSingleton<UnifiedSliderService>();
             services.AddSingleton<MediaControlService>();
             services.AddSingleton<StreamDeckConfigService>();
@@ -62,6 +61,12 @@ namespace Command
                 power.AllowNativeExecution = true;
                 return power;
             });
+            services.AddSingleton<IDisplayControlService>(sp =>
+            {
+                var display = ActivatorUtilities.CreateInstance<DisplayControlService>(sp);
+                display.AllowNativeExecution = true;
+                return display;
+            });
             services.AddSingleton<ISecurityPolicyService>(_ => SecurityPolicyService.Shared);
             services.AddSingleton<LocalBackupCatalogService>();
             services.AddSingleton<StagedRestoreCoordinator>();
@@ -102,7 +107,6 @@ namespace Command
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();
             services.AddHostedSingleton<TimerService>();
             services.AddHostedSingleton<TriggerService>();
-            services.AddHostedSingleton<UsbBridgeService>();
             services.AddHostedSingleton<InfoService>();
             services.AddHostedSingleton<ForegroundWatcher>();
             return services;

@@ -11,9 +11,9 @@ namespace Command.Actions.Providers
     /// </summary>
     public sealed class DisplayProvider : IActionProvider
     {
-        private readonly IDisplayControlAdapter _display;
+        private readonly IDisplayControlService _display;
 
-        public DisplayProvider(IDisplayControlAdapter display)
+        public DisplayProvider(IDisplayControlService display)
         {
             _display = display;
         }
@@ -46,7 +46,7 @@ namespace Command.Actions.Providers
             },
         };
 
-        public Task ExecuteAsync(ActionContext c)
+        public async Task ExecuteAsync(ActionContext c)
         {
             var op = c.Operation("projection");
             if (op == "brightness")
@@ -58,26 +58,34 @@ namespace Command.Actions.Providers
                     c.ReportFailure(ActionExecutionResult.Fail(
                         ActionExecutionResult.InvalidParametersCode,
                         "Monitor ou brilho (0..100) inválido."));
-                    return Task.CompletedTask;
+                    return;
                 }
 
-                if (!_display.SetBrightness(monitorId, level))
+                var result = await _display.SetBrightnessAsync(new SetDisplayBrightnessRequest
+                {
+                    MonitorId = monitorId,
+                    Brightness = level,
+                }).ConfigureAwait(false);
+                if (!result.Success)
                 {
                     c.ReportFailure(ActionExecutionResult.Fail(
                         ActionExecutionResult.ExecutionFailedCode,
-                        "Não foi possível ajustar o brilho do monitor."));
+                        result.ErrorMessage ?? "Não foi possível ajustar o brilho do monitor."));
                 }
-                return Task.CompletedTask;
+                return;
             }
 
             var mode = c.Get("mode", "extend").Trim().ToLowerInvariant();
-            if (!_display.SetProjectionMode(mode))
+            var modeResult = await _display.SetDisplayModeAsync(new SetDisplayModeRequest
+            {
+                Mode = mode,
+            }).ConfigureAwait(false);
+            if (!modeResult.Success)
             {
                 c.ReportFailure(ActionExecutionResult.Fail(
                     ActionExecutionResult.ExecutionFailedCode,
-                    $"Não foi possível aplicar o modo de projeção '{mode}'."));
+                    modeResult.ErrorMessage ?? $"Não foi possível aplicar o modo de projeção '{mode}'."));
             }
-            return Task.CompletedTask;
         }
     }
 }

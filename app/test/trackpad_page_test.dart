@@ -3669,5 +3669,44 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'keyboard panel exposes Windows shortcut chips and sends expected keys',
+      (tester) async {
+        final client = MockRemoteInputClient();
+        await tester.pumpWidget(
+          buildTestableWidget(
+            TrackpadPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+        await tester.pumpAndSettle();
+
+        const expectedShortcuts = [
+          'Win+D',
+          'Ctrl+Shift+Esc',
+          'Alt+F4',
+          'Win+Ctrl+Left',
+          'Win+Ctrl+Right',
+        ];
+
+        for (final shortcut in expectedShortcuts) {
+          final chip = find.byKey(Key('shortcut-$shortcut'));
+          await tester.ensureVisible(chip);
+          await tester.pumpAndSettle();
+          expect(chip, findsOneWidget);
+          await tester.tap(chip);
+          await tester.pumpAndSettle();
+        }
+
+        expect(client.keyCalls, containsAllInOrder(expectedShortcuts));
+      },
+    );
   });
 }

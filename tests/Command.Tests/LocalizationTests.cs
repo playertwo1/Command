@@ -194,7 +194,7 @@ namespace Command.Tests
         {
             var schemas = new[]
             {
-                new Command.Actions.Providers.DisplayProvider(new StubDisplayControlAdapter()).Describe(),
+                new Command.Actions.Providers.DisplayProvider(new Command.Services.DisplayControlService()).Describe(),
                 new Command.Actions.Providers.VariableProvider(new Command.Services.VariableService(storagePath: Path.Combine(Path.GetTempPath(), $"vars-l10n-{Guid.NewGuid():N}.json"))).Describe(),
             };
 
@@ -216,15 +216,6 @@ namespace Command.Tests
                 }
                 return true;
             });
-        }
-
-        private sealed class StubDisplayControlAdapter : Command.Services.IDisplayControlAdapter
-        {
-            public Command.Services.DisplayCapabilitiesDto GetCapabilities() =>
-                new(Array.Empty<Command.Services.DisplayBrightnessMonitorDto>(), false, Array.Empty<string>());
-            public int? GetBrightness(string monitorId) => null;
-            public bool SetBrightness(string monitorId, int brightness) => false;
-            public bool SetProjectionMode(string mode) => false;
         }
 
         private static string FindCommandPcDirectory()

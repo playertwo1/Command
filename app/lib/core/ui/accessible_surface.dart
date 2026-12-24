@@ -33,8 +33,7 @@ class AccessibleSurface extends StatefulWidget {
     this.semanticHint,
     this.onLongPressHint,
     this.onDoubleTapHint,
-    this.onHoldStartHint,
-    this.onHoldEndHint,
+    this.onHoldHint,
     this.tooltip,
     this.button = true,
     this.selected,
@@ -71,8 +70,7 @@ class AccessibleSurface extends StatefulWidget {
   final String? semanticHint;
   final String? onLongPressHint;
   final String? onDoubleTapHint;
-  final String? onHoldStartHint;
-  final String? onHoldEndHint;
+  final String? onHoldHint;
   final String? tooltip;
   final bool button;
   final bool? selected;
@@ -156,22 +154,22 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
     SingleActivator(LogicalKeyboardKey.contextMenu): _SecondaryActivateIntent(),
   };
 
-  bool get _hasHold => widget.onHoldStart != null;
+  bool get _hasHold => widget.onHoldStart != null || widget.onHoldEnd != null;
 
   bool get _isInteractive =>
       widget.onTap != null ||
-      widget.onLongPress != null ||
-      widget.onDoubleTap != null ||
       widget.onTapDown != null ||
       widget.onTapUp != null ||
       widget.onTapCancel != null ||
+      widget.onLongPress != null ||
+      widget.onDoubleTap != null ||
       widget.onHoldStart != null ||
       widget.onHoldEnd != null;
 
   @override
-  void didUpdateWidget(covariant AccessibleSurface oldWidget) {
+  void didUpdateWidget(AccessibleSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.onHoldStart == null && _holding) {
+    if (!_hasHold && _holding) {
       _holding = false;
       oldWidget.onHoldEnd?.call();
     }
@@ -180,30 +178,25 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
   @override
   void dispose() {
     if (_holding) {
-      _holding = false;
-      widget.onHoldEnd?.call();
+      _endHold(notifyState: false);
     }
     super.dispose();
   }
 
   void _startHold() {
-    if (_holding || widget.onHoldStart == null) return;
-    if (mounted) {
-      setState(() => _holding = true);
-    } else {
-      _holding = true;
-    }
-    widget.onHoldStart!.call();
+    if (_holding || !_hasHold) return;
+    setState(() => _holding = true);
+    widget.onHoldStart?.call();
   }
 
-  void _endHold() {
+  void _endHold({bool notifyState = true, VoidCallback? callback}) {
     if (!_holding) return;
-    if (mounted) {
+    if (notifyState && mounted) {
       setState(() => _holding = false);
     } else {
       _holding = false;
     }
-    widget.onHoldEnd?.call();
+    (callback ?? widget.onHoldEnd)?.call();
   }
 
   void _toggleHoldForSemantics() {
@@ -214,24 +207,18 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
     }
   }
 
-  void _handlePointerTapDown(TapDownDetails details) {
+  void _handleTapDown(TapDownDetails details) {
     widget.onTapDown?.call(details);
-    if (_hasHold) {
-      _startHold();
-    }
+    _startHold();
   }
 
-  void _handlePointerTapUp(TapUpDetails details) {
-    if (_hasHold) {
-      _endHold();
-    }
+  void _handleTapUp(TapUpDetails details) {
+    _endHold();
     widget.onTapUp?.call(details);
   }
 
-  void _handlePointerTapCancel() {
-    if (_hasHold) {
-      _endHold();
-    }
+  void _handleTapCancel() {
+    _endHold();
     widget.onTapCancel?.call();
   }
 
@@ -240,23 +227,38 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       key == LogicalKeyboardKey.enter ||
       key == LogicalKeyboardKey.numpadEnter;
 
-  KeyEventResult _handleHoldKeyEvent(FocusNode _, KeyEvent event) {
-    if (!_hasHold || !_isHoldTriggerKey(event.logicalKey)) {
+  KeyEventResult _handleHoldKeyEvent(FocusNode node, KeyEvent event) {
+    if (!_hasHold) return KeyEventResult.ignored;
+
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      if (event is KeyDownEvent && _holding) {
+        _endHold();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
-    if (HardwareKeyboard.instance.isShiftPressed ||
-        HardwareKeyboard.instance.isControlPressed ||
-        HardwareKeyboard.instance.isAltPressed ||
-        HardwareKeyboard.instance.isMetaPressed) {
+
+    if (!_isHoldTriggerKey(key)) {
       return KeyEventResult.ignored;
     }
+
+    if (event is KeyRepeatEvent) {
+      return KeyEventResult.handled;
+    }
+
     if (event is KeyDownEvent) {
+      final keyboard = HardwareKeyboard.instance;
+      if (keyboard.isShiftPressed ||
+          keyboard.isControlPressed ||
+          keyboard.isAltPressed ||
+          keyboard.isMetaPressed) {
+        return KeyEventResult.ignored;
+      }
       _startHold();
       return KeyEventResult.handled;
     }
-    if (event is KeyRepeatEvent) {
-      return _holding ? KeyEventResult.handled : KeyEventResult.ignored;
-    }
+
     if (event is KeyUpEvent) {
       if (_holding) {
         _endHold();
@@ -264,7 +266,27 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       }
       return KeyEventResult.ignored;
     }
+
     return KeyEventResult.ignored;
+  }
+
+  String? _resolveSemanticHint() {
+    final baseHint = widget.semanticHint?.trim();
+    final holdHint = _hasHold
+        ? (widget.onHoldHint ??
+                  tr('Mantenha pressionado ou toque para alternar'))
+              .trim()
+        : null;
+    if (baseHint != null && baseHint.isNotEmpty) {
+      if (holdHint != null && holdHint.isNotEmpty && holdHint != baseHint) {
+        return '$baseHint. $holdHint';
+      }
+      return baseHint;
+    }
+    if (holdHint != null && holdHint.isNotEmpty) {
+      return holdHint;
+    }
+    return null;
   }
 
   BoxDecoration _focusDecoration(BuildContext context) {
@@ -365,14 +387,14 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       ),
     );
 
-    final effectiveTapDown = (widget.onTapDown != null || _hasHold)
-        ? _handlePointerTapDown
+    final effectiveOnTapDown = (widget.onTapDown != null || _hasHold)
+        ? _handleTapDown
         : null;
-    final effectiveTapUp = (widget.onTapUp != null || _hasHold)
-        ? _handlePointerTapUp
+    final effectiveOnTapUp = (widget.onTapUp != null || _hasHold)
+        ? _handleTapUp
         : null;
-    final effectiveTapCancel = (widget.onTapCancel != null || _hasHold)
-        ? _handlePointerTapCancel
+    final effectiveOnTapCancel = (widget.onTapCancel != null || _hasHold)
+        ? _handleTapCancel
         : null;
 
     final Widget interactiveChild;
@@ -391,9 +413,9 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
           borderRadius: resolvedRadius,
           splashColor: widget.splashColor,
           highlightColor: widget.highlightColor,
-          onTapDown: effectiveTapDown,
-          onTapUp: effectiveTapUp,
-          onTapCancel: effectiveTapCancel,
+          onTapDown: effectiveOnTapDown,
+          onTapUp: effectiveOnTapUp,
+          onTapCancel: effectiveOnTapCancel,
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
           onDoubleTap: widget.onDoubleTap,
@@ -404,9 +426,9 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       interactiveChild = GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        onTapDown: effectiveTapDown,
-        onTapUp: effectiveTapUp,
-        onTapCancel: effectiveTapCancel,
+        onTapDown: effectiveOnTapDown,
+        onTapUp: effectiveOnTapUp,
+        onTapCancel: effectiveOnTapCancel,
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
         onDoubleTap: widget.onDoubleTap,
@@ -465,13 +487,9 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       );
     }
 
-    final semanticOnTap =
-        widget.onTap ?? (_hasHold ? _toggleHoldForSemantics : null);
-    final semanticOnTapHint = _hasHold && widget.onTap == null
-        ? (_holding
-              ? (widget.onHoldEndHint ?? tr('Soltar'))
-              : (widget.onHoldStartHint ?? tr('Manter pressionado')))
-        : null;
+    final effectiveToggled = _hasHold
+        ? ((widget.toggled ?? false) || _holding)
+        : widget.toggled;
 
     return Semantics(
       container: true,
@@ -480,12 +498,11 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       label:
           widget.semanticLabel ??
           (tooltipText != null && tooltipText.isNotEmpty ? tooltipText : null),
-      hint: widget.semanticHint,
-      onTapHint: semanticOnTapHint,
+      hint: _resolveSemanticHint(),
       onLongPressHint: widget.onLongPressHint,
       selected: widget.selected,
-      toggled: widget.toggled ?? (_hasHold ? _holding : null),
-      onTap: semanticOnTap,
+      toggled: effectiveToggled,
+      onTap: widget.onTap ?? (_hasHold ? _toggleHoldForSemantics : null),
       onLongPress: widget.onLongPress,
       customSemanticsActions: customActions,
       child: surface,

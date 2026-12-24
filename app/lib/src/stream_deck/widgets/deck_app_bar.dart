@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/config/pc_switcher.dart';
+import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
+  static const double compactBreakpoint = 600;
+
   final String title;
   final bool showBackButton;
   final VoidCallback? onBack;
@@ -99,10 +104,8 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isCompactMobile = MediaQuery.sizeOf(context).width < 600;
-    final connectionButton = Builder(
+  Widget _buildConnectionStatusButton() {
+    return Builder(
       builder: (context) {
         final status = Injector.get<SignalRService>().connectionStatus.watch(
           context,
@@ -112,20 +115,26 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
           key: const ValueKey('deck_connection_status_button'),
           onPressed: onOpenConnectionTroubleshooter,
           tooltip: info.label,
-          visualDensity: isCompactMobile ? VisualDensity.compact : null,
           icon: Icon(info.icon, color: info.color),
         );
       },
     );
-    final editButton = IconButton(
+  }
+
+  Widget _buildEditToggleButton() {
+    return IconButton(
       icon: Icon(editMode ? Icons.check : Icons.edit),
       tooltip: editMode ? tr('Concluir edição') : tr('Editar botões'),
-      visualDensity: isCompactMobile ? VisualDensity.compact : null,
       onPressed: onToggleEditMode,
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isCompact = MediaQuery.sizeOf(context).width < compactBreakpoint;
 
     return AppBar(
-      titleSpacing: isCompactMobile && showBackButton ? 4 : null,
+      titleSpacing: isCompact && showBackButton ? 4 : null,
       leading: showBackButton
           ? IconButton(
               icon: const Icon(Icons.arrow_back),
@@ -134,89 +143,24 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
             )
           : null,
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      actions: isCompactMobile
+      actions: isCompact
           ? [
-              connectionButton,
-              editButton,
-              PopupMenuButton<String>(
-                key: const ValueKey('deck_app_bar_overflow_menu'),
-                icon: const Icon(Icons.more_vert),
-                tooltip: tr('Mais opções'),
-                onSelected: (choice) {
-                  switch (choice) {
-                    case 'profiles':
-                      onManageProfiles();
-                      break;
-                    case 'settings':
-                      onOpenProfileSettings();
-                      break;
-                    case 'templates':
-                      onOpenStarterTemplates();
-                      break;
-                    case 'import':
-                      onImportProfile();
-                      break;
-                    case 'app_settings':
-                      onOpenSettings();
-                      break;
-                  }
-                },
-                itemBuilder: (ctx) => [
-                  PopupMenuItem(
-                    value: 'profiles',
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.layers_outlined),
-                      title: Text(tr('Gerenciar perfis')),
-                    ),
-                  ),
-                  if (hasActiveProfile)
-                    PopupMenuItem(
-                      value: 'settings',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.tune),
-                        title: Text(tr('Configurar perfil')),
-                      ),
-                    ),
-                  PopupMenuItem(
-                    value: 'templates',
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.auto_awesome),
-                      title: Text(tr('Modelos prontos')),
-                    ),
-                  ),
-                  if (canImportBackup)
-                    PopupMenuItem(
-                      value: 'import',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.upload_file),
-                        title: Text(tr('Importar perfil')),
-                      ),
-                    ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: 'app_settings',
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.settings),
-                      title: Text(tr('Configurações')),
-                    ),
-                  ),
-                ],
+              _buildConnectionStatusButton(),
+              _buildEditToggleButton(),
+              _DeckOverflowMenuButton(
+                hasActiveProfile: hasActiveProfile,
+                canImportBackup: canImportBackup,
+                onManageProfiles: onManageProfiles,
+                onOpenProfileSettings: onOpenProfileSettings,
+                onOpenStarterTemplates: onOpenStarterTemplates,
+                onImportProfile: onImportProfile,
+                onOpenSettings: onOpenSettings,
               ),
             ]
           : [
-              connectionButton,
+              _buildConnectionStatusButton(),
               const PcMenuButton(),
-              editButton,
+              _buildEditToggleButton(),
               IconButton(
                 icon: const Icon(Icons.layers_outlined),
                 tooltip: tr('Gerenciar perfis'),
@@ -276,6 +220,140 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
                 onPressed: onOpenSettings,
               ),
             ],
+    );
+  }
+}
+
+class _DeckOverflowMenuButton extends StatefulWidget {
+  const _DeckOverflowMenuButton({
+    required this.hasActiveProfile,
+    required this.canImportBackup,
+    required this.onManageProfiles,
+    required this.onOpenProfileSettings,
+    required this.onOpenStarterTemplates,
+    required this.onImportProfile,
+    required this.onOpenSettings,
+  });
+
+  final bool hasActiveProfile;
+  final bool canImportBackup;
+  final VoidCallback onManageProfiles;
+  final VoidCallback onOpenProfileSettings;
+  final VoidCallback onOpenStarterTemplates;
+  final VoidCallback onImportProfile;
+  final VoidCallback onOpenSettings;
+
+  @override
+  State<_DeckOverflowMenuButton> createState() =>
+      _DeckOverflowMenuButtonState();
+}
+
+class _DeckOverflowMenuButtonState extends State<_DeckOverflowMenuButton> {
+  bool _hasMultiplePcs = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPcCount();
+  }
+
+  Future<void> _loadPcCount() async {
+    final pcs = await PcStore.load();
+    if (!mounted) return;
+    final hasMultiple = pcs.length >= 2;
+    if (hasMultiple != _hasMultiplePcs) {
+      setState(() => _hasMultiplePcs = hasMultiple);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      key: const ValueKey('deck_app_bar_more_actions'),
+      icon: const Icon(Icons.more_vert),
+      tooltip: tr('Mais ações'),
+      onSelected: (choice) {
+        switch (choice) {
+          case 'manage_profiles':
+            widget.onManageProfiles();
+            break;
+          case 'profile_settings':
+            widget.onOpenProfileSettings();
+            break;
+          case 'templates':
+            widget.onOpenStarterTemplates();
+            break;
+          case 'import':
+            widget.onImportProfile();
+            break;
+          case 'switch_pc':
+            unawaited(showPcSwitcherSheet(context));
+            break;
+          case 'settings':
+            widget.onOpenSettings();
+            break;
+        }
+      },
+      itemBuilder: (ctx) => [
+        PopupMenuItem<String>(
+          value: 'manage_profiles',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.layers_outlined),
+            title: Text(tr('Gerenciar perfis')),
+          ),
+        ),
+        if (widget.hasActiveProfile)
+          PopupMenuItem<String>(
+            value: 'profile_settings',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.tune),
+              title: Text(tr('Configurar perfil')),
+            ),
+          ),
+        PopupMenuItem<String>(
+          value: 'templates',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.auto_awesome),
+            title: Text(tr('Modelos prontos')),
+          ),
+        ),
+        if (widget.canImportBackup)
+          PopupMenuItem<String>(
+            value: 'import',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.upload_file),
+              title: Text(tr('Importar perfil')),
+            ),
+          ),
+        const PopupMenuDivider(),
+        if (_hasMultiplePcs)
+          PopupMenuItem<String>(
+            value: 'switch_pc',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.computer),
+              title: Text(tr('Trocar de PC')),
+            ),
+          ),
+        PopupMenuItem<String>(
+          value: 'settings',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.settings),
+            title: Text(tr('Configurações')),
+          ),
+        ),
+      ],
     );
   }
 }

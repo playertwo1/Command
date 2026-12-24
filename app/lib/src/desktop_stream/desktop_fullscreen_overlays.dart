@@ -4,7 +4,6 @@ import 'desktop_stream_controller.dart';
 import 'live_screen_viewport_controller.dart';
 import 'live_screen_zoom_reset_chip.dart';
 import 'stream_quality_preset_menu.dart';
-import 'window_switcher_sheet.dart';
 import '../remote_input/trackpad_keyboard_panel.dart';
 
 /// Three-state interaction mode for [DesktopFullScreenViewerPage].
@@ -18,6 +17,9 @@ enum DesktopFullScreenInteractionMode {
   /// View-only pinch-zoom and pan without sending remote pointer clicks.
   view,
 }
+
+/// Host system actions exposed in the fullscreen remote session top bar.
+enum DesktopSystemMenuAction { taskManager, showDesktop, lockPc, displayOff }
 
 class DesktopFullScreenTopBar extends StatelessWidget {
   const DesktopFullScreenTopBar({
@@ -38,7 +40,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     required this.onTogglePlayback,
     this.onToggleAudio,
     this.onOpenWindowSwitcher,
-    this.onSystemAction,
+    this.onSelectSystemAction,
     this.showDiagnosticsHud = false,
     this.onToggleDiagnosticsHud,
   });
@@ -59,7 +61,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final VoidCallback onTogglePlayback;
   final VoidCallback? onToggleAudio;
   final VoidCallback? onOpenWindowSwitcher;
-  final ValueChanged<String>? onSystemAction;
+  final ValueChanged<DesktopSystemMenuAction>? onSelectSystemAction;
   final bool showDiagnosticsHud;
   final VoidCallback? onToggleDiagnosticsHud;
 
@@ -157,6 +159,32 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                     },
                   ),
                   const SizedBox(width: 8),
+
+                  // Diagnóstico da transmissão
+                  if (onToggleDiagnosticsHud != null) ...[
+                    CircleAvatar(
+                      backgroundColor: showDiagnosticsHud
+                          ? Color.alphaBlend(
+                              scrimPrimary.withValues(alpha: 0.3),
+                              colors.scrim,
+                            )
+                          : colors.scrim,
+                      child: AccessibleIconButton(
+                        key: const ValueKey('desktop_diagnostics_hud_button'),
+                        toggled: showDiagnosticsHud,
+                        icon: Icon(
+                          Icons.monitor_heart_outlined,
+                          color: showDiagnosticsHud
+                              ? scrimPrimary
+                              : colors.onScrim,
+                          size: 20,
+                        ),
+                        tooltip: tr('Diagnóstico da transmissão'),
+                        onPressed: onToggleDiagnosticsHud,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
 
                   // Alternador do painel de teclado virtual
                   CircleAvatar(
@@ -321,6 +349,123 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       },
                     ),
 
+                  // Alternador de janelas abertas
+                  if (onOpenWindowSwitcher != null) ...[
+                    CircleAvatar(
+                      backgroundColor: colors.scrim,
+                      child: AccessibleIconButton(
+                        key: const ValueKey('desktop_window_switcher_button'),
+                        icon: Icon(
+                          Icons.view_carousel_outlined,
+                          color: colors.onScrim,
+                          size: 20,
+                        ),
+                        tooltip: tr('Alternar janelas'),
+                        onPressed: onOpenWindowSwitcher,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+
+                  // Menu de ações do sistema
+                  if (onSelectSystemAction != null) ...[
+                    CircleAvatar(
+                      backgroundColor: colors.scrim,
+                      child: PopupMenuButton<DesktopSystemMenuAction>(
+                        key: const ValueKey('desktop_system_menu_button'),
+                        tooltip: tr('Ações do sistema'),
+                        icon: Icon(
+                          Icons.computer_outlined,
+                          color: colors.onScrim,
+                          size: 20,
+                        ),
+                        onSelected: onSelectSystemAction,
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_task_manager',
+                            ),
+                            value: DesktopSystemMenuAction.taskManager,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.monitor_heart_outlined,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr(
+                                      'Gerenciador de Tarefas (Ctrl+Shift+Esc)',
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_show_desktop',
+                            ),
+                            value: DesktopSystemMenuAction.showDesktop,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.desktop_windows_outlined,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Mostrar área de trabalho (Win+D)'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          PopupMenuItem(
+                            key: const ValueKey('desktop_system_action_lock'),
+                            value: DesktopSystemMenuAction.lockPc,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.lock_outline, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Bloquear PC'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_display_off',
+                            ),
+                            value: DesktopSystemMenuAction.displayOff,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.tv_off_outlined, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Desligar tela'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+
                   // Menu de qualidade
                   ValueListenableBuilder<DesktopStreamControlState>(
                     valueListenable: controller.controlStateListenable,
@@ -335,100 +480,6 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                         ),
                       );
                     },
-                  ),
-                  const SizedBox(width: 8),
-
-                  // Menu compacto de ferramentas e ações do sistema
-                  CircleAvatar(
-                    backgroundColor: showDiagnosticsHud
-                        ? Color.alphaBlend(
-                            scrimPrimary.withValues(alpha: 0.3),
-                            colors.scrim,
-                          )
-                        : colors.scrim,
-                    child: PopupMenuButton<String>(
-                      key: const ValueKey('desktop_system_actions_menu'),
-                      tooltip: tr('Ações do sistema'),
-                      icon: Icon(
-                        Icons.more_vert,
-                        color: showDiagnosticsHud
-                            ? scrimPrimary
-                            : colors.onScrim,
-                        size: 20,
-                      ),
-                      onSelected: (action) async {
-                        if (action == 'windows') {
-                          (onOpenWindowSwitcher ??
-                              () => WindowSwitcherSheet.show(context))();
-                          return;
-                        }
-                        if (action == 'diagnostics') {
-                          onToggleDiagnosticsHud?.call();
-                          return;
-                        }
-                        if (onSystemAction != null) {
-                          onSystemAction!(action);
-                          return;
-                        }
-                        try {
-                          await Injector.get<CommandClient>()
-                              .executePowerAction(
-                                action: action,
-                                confirmed: true,
-                              );
-                        } catch (_) {}
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'windows',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              Icons.view_carousel_outlined,
-                              size: 18,
-                            ),
-                            title: Text(tr('Janelas abertas')),
-                          ),
-                        ),
-                        if (onToggleDiagnosticsHud != null)
-                          PopupMenuItem(
-                            value: 'diagnostics',
-                            child: ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                Icons.monitor_heart_outlined,
-                                size: 18,
-                                color: showDiagnosticsHud ? scrimPrimary : null,
-                              ),
-                              title: Text(tr('Diagnóstico da transmissão')),
-                            ),
-                          ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem(
-                          value: 'lock',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.lock_outline, size: 18),
-                            title: Text(tr('Bloquear PC')),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'display_off',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              Icons.monitor_outlined,
-                              size: 18,
-                            ),
-                            title: Text(tr('Desligar tela')),
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                   const SizedBox(width: 8),
 

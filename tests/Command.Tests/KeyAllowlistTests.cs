@@ -50,6 +50,8 @@ namespace Command.Tests
         [InlineData("Ctrl+Alt+Del", "^%{DELETE}")]
         [InlineData("Ctrl+Shift+Esc", "^+{ESC}")]
         [InlineData("Alt+F4", "%{F4}")]
+        [InlineData("Win+Ctrl+Left", "#^{LEFT}")]
+        [InlineData("Win+Ctrl+Right", "#^{RIGHT}")]
         public void ModificadoresComTecla_ValidaENormaliza(string input, string expected)
         {
             Assert.True(KeyAllowlist.TryNormalizeAndValidate(input, out var normalized, out var reason));

@@ -30,6 +30,7 @@ class CommandClient {
   late final DiagnosticsClient diagnostics = DiagnosticsClient(transport);
   late final RoutinesClient routinesClient = RoutinesClient(transport);
   late final PowerClient power = PowerClient(transport);
+  late final DisplayClient display = DisplayClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
   late final ClipboardClient clipboard = ClipboardClient(transport);
@@ -40,9 +41,6 @@ class CommandClient {
   late final TriggersClient triggers = TriggersClient(transport);
   late final IconPacksClient iconPacks = IconPacksClient(transport);
   late final WindowsClient windows = WindowsClient(transport);
-  late final DisplayControlClient displayControl = DisplayControlClient(
-    transport,
-  );
   late final SliderClient sliders = SliderClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
@@ -590,6 +588,22 @@ class CommandClient {
     requestId: requestId,
   );
 
+  // ---- Display Control ----
+  Future<DisplayControlState> getDisplayState() => display.getDisplayState();
+  Future<DisplayControlResult> setDisplayBrightness({
+    required String monitorId,
+    required int brightness,
+    String? requestId,
+  }) => display.setBrightness(
+    monitorId: monitorId,
+    brightness: brightness,
+    requestId: requestId,
+  );
+  Future<DisplayControlResult> setDisplayMode({
+    required String mode,
+    String? requestId,
+  }) => display.setDisplayMode(mode: mode, requestId: requestId);
+
   // ---- Security & Updates ----
   Future<List<DevicePermissionModel>> getSecurityDevices() =>
       security.getSecurityDevices();
@@ -710,4 +724,16 @@ class CommandClient {
   Future<CallStateEventResult> resumeCallAudio() => callAudio.resumeCallAudio();
   Future<CallStateEventResult> dismissCallAudio() =>
       callAudio.dismissCallAudio();
+
+  // ---- Windows ----
+  Future<List<DesktopWindow>> getWindows() => windows.getWindows();
+  Future<WindowActionResult> performWindowAction({
+    required int handle,
+    required String action,
+    bool confirmed = false,
+  }) => windows.performWindowAction(
+    handle: handle,
+    action: action,
+    confirmed: confirmed,
+  );
 }

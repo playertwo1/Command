@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
@@ -57,6 +59,16 @@ class PowerControlCardState extends State<PowerControlCard> {
   bool _isLidUpdating = false;
   int _lidGeneration = 0;
 
+  DisplayControlState? _displayState;
+  bool _displayLoading = false;
+  String? _displayFetchError;
+  bool _isDisplayModeUpdating = false;
+  int _displayGeneration = 0;
+  final Map<String, int> _localBrightnessOverrides = {};
+  final Map<String, int> _pendingBrightness = {};
+  final Set<String> _sendingBrightness = {};
+  final Map<String, Timer> _brightnessDebouncers = {};
+
   WakeOnLanConfig? _localSavedConfig;
   WakeUiState _wakeState = const WakeUiState();
 
@@ -76,6 +88,7 @@ class PowerControlCardState extends State<PowerControlCard> {
   void initState() {
     super.initState();
     _loadLidPolicyStatus();
+    _loadDisplayState();
   }
 
   @override
@@ -97,6 +110,17 @@ class PowerControlCardState extends State<PowerControlCard> {
       _lidLoading = false;
       _isLidUpdating = false;
       _loadLidPolicyStatus();
+
+      _displayGeneration++;
+      _cancelDisplayDebouncers();
+      _displayState = null;
+      _displayFetchError = null;
+      _displayLoading = false;
+      _isDisplayModeUpdating = false;
+      _localBrightnessOverrides.clear();
+      _pendingBrightness.clear();
+      _sendingBrightness.clear();
+      _loadDisplayState();
     } else if (widget.targetPc?.wolConfig != oldWidget.targetPc?.wolConfig &&
         widget.targetPc?.wolConfig != null) {
       _localSavedConfig = null;
@@ -107,7 +131,16 @@ class PowerControlCardState extends State<PowerControlCard> {
   void dispose() {
     _wakeGeneration++;
     _lidGeneration++;
+    _displayGeneration++;
+    _cancelDisplayDebouncers();
     super.dispose();
+  }
+
+  void _cancelDisplayDebouncers() {
+    for (final timer in _brightnessDebouncers.values) {
+      timer.cancel();
+    }
+    _brightnessDebouncers.clear();
   }
 
   void _showFeedback(String message, {required bool isSuccess}) {
@@ -164,6 +197,161 @@ class PowerControlCardState extends State<PowerControlCard> {
           {'e': friendlyPcError(e)},
         );
       });
+    }
+  }
+
+  Future<void> _loadDisplayState() async {
+    final client = widget.client;
+    if (client == null) {
+      if (mounted) {
+        setState(() {
+          _displayState = null;
+          _displayLoading = false;
+          _displayFetchError = null;
+        });
+      }
+      return;
+    }
+
+    final generation = ++_displayGeneration;
+    if (mounted) {
+      setState(() {
+        _displayLoading = true;
+        _displayFetchError = null;
+      });
+    }
+
+    try {
+      final state = await client.getDisplayState();
+      if (!mounted || generation != _displayGeneration) return;
+      setState(() {
+        _displayState = state;
+        _displayLoading = false;
+        _localBrightnessOverrides.clear();
+      });
+    } catch (e) {
+      if (!mounted || generation != _displayGeneration) return;
+      setState(() {
+        _displayState = null;
+        _displayLoading = false;
+        _displayFetchError = tr(
+          'Não foi possível consultar os monitores: {e}',
+          {'e': friendlyPcError(e)},
+        );
+      });
+    }
+  }
+
+  void _handleBrightnessChanged(String monitorId, int brightness) {
+    final clamped = brightness.clamp(0, 100);
+    setState(() {
+      _localBrightnessOverrides[monitorId] = clamped;
+    });
+    _pendingBrightness[monitorId] = clamped;
+    _brightnessDebouncers[monitorId]?.cancel();
+    _brightnessDebouncers[monitorId] = Timer(
+      const Duration(milliseconds: 100),
+      () => unawaited(_drainBrightnessQueue(monitorId)),
+    );
+  }
+
+  void _handleBrightnessChangeEnd(String monitorId, int brightness) {
+    final clamped = brightness.clamp(0, 100);
+    _pendingBrightness[monitorId] = clamped;
+    _brightnessDebouncers[monitorId]?.cancel();
+    unawaited(_drainBrightnessQueue(monitorId));
+  }
+
+  Future<void> _drainBrightnessQueue(String monitorId) async {
+    if (_sendingBrightness.contains(monitorId) ||
+        !_pendingBrightness.containsKey(monitorId)) {
+      return;
+    }
+
+    final generation = _displayGeneration;
+    _sendingBrightness.add(monitorId);
+    try {
+      while (_pendingBrightness.containsKey(monitorId)) {
+        final target = _pendingBrightness.remove(monitorId)!;
+        final client = widget.client;
+        if (client == null || !mounted || generation != _displayGeneration) {
+          break;
+        }
+        try {
+          final result = await client.setDisplayBrightness(
+            monitorId: monitorId,
+            brightness: target,
+          );
+          if (!mounted || generation != _displayGeneration) return;
+          if (result.success && result.displayState != null) {
+            setState(() {
+              _displayState = result.displayState;
+              if (!_pendingBrightness.containsKey(monitorId)) {
+                _localBrightnessOverrides.remove(monitorId);
+              }
+            });
+          } else if (!result.success) {
+            _showFeedback(
+              result.errorMessage ?? tr('Falha ao ajustar o brilho da tela.'),
+              isSuccess: false,
+            );
+          }
+        } catch (e) {
+          _pendingBrightness.remove(monitorId);
+          if (mounted && generation == _displayGeneration) {
+            _showFeedback(
+              tr('Não foi possível ajustar o brilho: {error}', {
+                'error': friendlyPcError(e),
+              }),
+              isSuccess: false,
+            );
+          }
+          break;
+        }
+      }
+    } finally {
+      _sendingBrightness.remove(monitorId);
+      if (_pendingBrightness.containsKey(monitorId) &&
+          mounted &&
+          generation == _displayGeneration) {
+        unawaited(_drainBrightnessQueue(monitorId));
+      }
+    }
+  }
+
+  Future<void> _handleSelectDisplayMode(String mode) async {
+    final client = widget.client;
+    if (client == null || _isDisplayModeUpdating) return;
+
+    final generation = _displayGeneration;
+    setState(() => _isDisplayModeUpdating = true);
+    try {
+      final result = await client.setDisplayMode(mode: mode);
+      if (!mounted || generation != _displayGeneration) return;
+      setState(() {
+        if (result.displayState != null) {
+          _displayState = result.displayState;
+        }
+        _isDisplayModeUpdating = false;
+      });
+      _showFeedback(
+        result.success
+            ? tr('Modo de projeção alterado para {mode}.', {
+                'mode': DisplayControlSection.modeLabel(mode),
+              })
+            : (result.errorMessage ??
+                  tr('Falha ao alterar o modo de projeção.')),
+        isSuccess: result.success,
+      );
+    } catch (e) {
+      if (!mounted || generation != _displayGeneration) return;
+      setState(() => _isDisplayModeUpdating = false);
+      _showFeedback(
+        tr('Não foi possível alterar o modo de projeção: {error}', {
+          'error': friendlyPcError(e),
+        }),
+        isSuccess: false,
+      );
     }
   }
 
@@ -352,9 +540,11 @@ class PowerControlCardState extends State<PowerControlCard> {
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: cmd.border),
       ),
-      child: Padding(
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(16),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const PowerCardHeader(),
@@ -375,6 +565,18 @@ class PowerControlCardState extends State<PowerControlCard> {
               onWakeOnLan: _handleWakeOnLan,
               onOpenDockMode: widget.onOpenDockMode,
             ),
+            DisplayControlSection(
+              isConnected: widget.client != null,
+              state: _displayState,
+              isLoading: _displayLoading,
+              fetchError: _displayFetchError,
+              isUpdatingMode: _isDisplayModeUpdating,
+              localBrightnessOverrides: _localBrightnessOverrides,
+              onRetryLoad: _loadDisplayState,
+              onBrightnessChanged: _handleBrightnessChanged,
+              onBrightnessChangeEnd: _handleBrightnessChangeEnd,
+              onSelectMode: _handleSelectDisplayMode,
+            ),
             LidPolicySection(
               isConnected: widget.client != null,
               status: _lidStatus,
@@ -385,7 +587,6 @@ class PowerControlCardState extends State<PowerControlCard> {
               onRetryLoad: _loadLidPolicyStatus,
               onToggle: _handleLidPolicyToggle,
             ),
-            DisplayControlSection(client: widget.client),
             WakeStatusBanner(
               status: _wakeState.status,
               attempt: _wakeState.attempt,

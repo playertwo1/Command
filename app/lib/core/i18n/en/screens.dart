@@ -51,6 +51,39 @@ const Map<String, String> enScreens = {
   'Arraste: Mover cursor | 2 dedos: Rolar/Zoom | Toque: Clique':
       'Drag: Move cursor | 2 fingers: Scroll/Zoom | Tap: Click',
   'Redefinir zoom para 100%': 'Reset zoom to 100%',
+  'Alternar janelas': 'Switch windows',
+  'Ações do sistema': 'System actions',
+  'Gerenciador de Tarefas (Ctrl+Shift+Esc)': 'Task Manager (Ctrl+Shift+Esc)',
+  'Mostrar área de trabalho (Win+D)': 'Show desktop (Win+D)',
+  'Desligar tela': 'Turn off display',
+  'Confirmar bloqueio do PC': 'Confirm PC lock',
+  'Deseja bloquear a sessão atual do Windows neste PC?':
+      'Do you want to lock the current Windows session on this PC?',
+  'Confirmar desligamento da tela': 'Confirm turning off display',
+  'Deseja desligar a tela do PC sem bloquear ou suspender a sessão?':
+      'Do you want to turn off the PC display without locking or sleeping the session?',
+  'PC bloqueado com sucesso.': 'PC locked successfully.',
+  'Tela do PC desligada.': 'PC display turned off.',
+  'Falha ao executar ação do sistema': 'Failed to run system action',
+  'Janelas abertas': 'Open windows',
+  'Atualizar janelas': 'Refresh windows',
+  'Carregando janelas...': 'Loading windows...',
+  'Não foi possível carregar as janelas abertas.':
+      'Could not load open windows.',
+  'Nenhuma janela aberta encontrada.': 'No open windows found.',
+  'Em foco': 'Focused',
+  'Minimizada': 'Minimized',
+  'Minimizar janela': 'Minimize window',
+  'Maximizar janela': 'Maximize window',
+  'Fechar janela': 'Close window',
+  'Confirmar fechamento de janela': 'Confirm closing window',
+  'Deseja enviar o comando para fechar "{title}"?':
+      'Do you want to send the close command to "{title}"?',
+  'Falha ao controlar janela': 'Failed to control window',
+  'Janela "{title}" focada.': 'Focused window "{title}".',
+  'Janela "{title}" minimizada.': 'Minimized window "{title}".',
+  'Janela "{title}" maximizada.': 'Maximized window "{title}".',
+  'Comando para fechar "{title}" enviado.': 'Sent close command to "{title}".',
   'Nunca nesta sessão': 'Never this session',
   'Visto': 'Seen',
   'Online': 'Online',
@@ -1546,15 +1579,10 @@ const Map<String, String> enScreens = {
   'PC bloqueado.': 'PC locked.',
   'Diagnóstico do stream': 'Stream diagnostics',
   'Taxa': 'Bitrate',
-  'Janelas abertas': 'Open windows',
   'Diagnóstico da transmissão': 'Stream diagnostics',
-  'Ações do sistema': 'System actions',
   'Não foi possível controlar a janela.': 'Could not control the window.',
-  'Fechar janela': 'Close window',
   'Deseja fechar "{title}"?': 'Close "{title}"?',
-  'Carregando janelas...': 'Loading windows...',
   'Não foi possível listar as janelas.': 'Could not list open windows.',
-  'Nenhuma janela aberta encontrada.': 'No open windows found.',
   'Minimizar': 'Minimize',
   'Maximizar': 'Maximize',
   'Não foi possível carregar o histórico da área de transferência.':
@@ -1572,4 +1600,34 @@ const Map<String, String> enScreens = {
   'Imagem PNG ({w}x{h})': 'PNG Image ({w}x{h})',
   'Texto': 'Text',
   'Restaurar no PC': 'Restore on PC',
+
+  // Display control & brightness
+  'Tela e brilho': 'Display & brightness',
+  'Modo de projeção': 'Projection mode',
+  'Brilho dos monitores': 'Monitor brightness',
+  'Brilho de {monitor}': 'Brightness for {monitor}',
+  'Conecte-se ao PC para controlar o brilho e o modo de projeção.':
+      'Connect to the PC to control brightness and projection mode.',
+  'Consultando monitores conectados...': 'Checking connected monitors...',
+  'Host desatualizado: atualize o Command no PC para controlar brilho e projeção.':
+      'Outdated host: update Command on the PC to control brightness and projection.',
+  'Nenhuma sessão interativa ativa disponível no PC.':
+      'No active interactive session available on the PC.',
+  'Modo somente leitura: este dispositivo não tem permissão para alterar brilho ou projeção.':
+      'Read-only mode: this device does not have permission to change brightness or projection.',
+  'Nenhum monitor detectado na sessão atual.':
+      'No monitor detected in the current session.',
+  'Sem suporte': 'Unsupported',
+  'Este monitor não suporta controle de brilho (DDC/CI indisponível).':
+      'This monitor does not support brightness control (DDC/CI unavailable).',
+  'Não foi possível consultar os monitores: {e}':
+      'Could not query monitors: {e}',
+  'Falha ao ajustar o brilho da tela.': 'Failed to adjust display brightness.',
+  'Não foi possível ajustar o brilho: {error}':
+      'Could not adjust brightness: {error}',
+  'Modo de projeção alterado para {mode}.':
+      'Projection mode changed to {mode}.',
+  'Falha ao alterar o modo de projeção.': 'Failed to change projection mode.',
+  'Não foi possível alterar o modo de projeção: {error}':
+      'Could not change projection mode: {error}',
 };

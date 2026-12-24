@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Command.Hubs;
 using Command.Integrations;
 using Command.Mixer;
+using Command.Models;
 using Command.Services.Tuya;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
@@ -43,7 +44,7 @@ namespace Command.Services
         public const string Event = "ReceiveSliderValue";
 
         private readonly MixerService? _mixer;
-        private readonly IDisplayControlAdapter? _display;
+        private readonly IDisplayControlService? _display;
         private readonly MediaControlService? _media;
         private readonly ObsService? _obs;
         private readonly DiscordRpcService? _discord;
@@ -55,7 +56,7 @@ namespace Command.Services
 
         public UnifiedSliderService(
             MixerService? mixer = null,
-            IDisplayControlAdapter? display = null,
+            IDisplayControlService? display = null,
             MediaControlService? media = null,
             ObsService? obs = null,
             DiscordRpcService? discord = null,
@@ -151,19 +152,19 @@ namespace Command.Services
             {
                 try
                 {
-                    var caps = _display.GetCapabilities();
-                    foreach (var monitor in caps.Monitors)
+                    var state = _display.GetState(canModify: true);
+                    foreach (var monitor in state.Displays)
                     {
                         targets.Add(new SliderTargetDto(
-                            TargetId: $"display_brightness:{monitor.Id}",
+                            TargetId: $"display_brightness:{monitor.MonitorId}",
                             Category: "display_brightness",
-                            Label: monitor.Name,
+                            Label: monitor.FriendlyName,
                             Min: 0,
                             Max: 100,
                             Step: 1,
-                            Value: Math.Clamp(monitor.Brightness, 0, 100),
+                            Value: Math.Clamp(monitor.Brightness ?? 0, 0, 100),
                             Unit: "%",
-                            Available: monitor.Supported));
+                            Available: monitor.SupportsBrightness));
                     }
                 }
 #pragma warning disable CA1031 // Graceful degradation
@@ -294,7 +295,10 @@ namespace Command.Services
                 case "display_brightness":
                     if (_display is not null)
                     {
-                        value = _display.GetBrightness(id);
+                        var state = _display.GetState(canModify: true);
+                        var monitor = state.Displays.FirstOrDefault(
+                            d => string.Equals(d.MonitorId, id, StringComparison.OrdinalIgnoreCase));
+                        value = monitor?.Brightness;
                     }
                     break;
 
@@ -357,8 +361,13 @@ namespace Command.Services
                 case "display_brightness":
                     if (_display is null) throw new InvalidOperationException("Controle de monitor indisponível.");
                     applied = Math.Clamp(Math.Round(value), 0, 100);
-                    if (!_display.SetBrightness(id, (int)applied))
-                        throw new KeyNotFoundException($"Monitor '{id}' não suportado ou indisponível.");
+                    var displayRes = await _display.SetBrightnessAsync(new SetDisplayBrightnessRequest
+                    {
+                        MonitorId = id,
+                        Brightness = (int)applied,
+                    }).ConfigureAwait(false);
+                    if (!displayRes.Success)
+                        throw new KeyNotFoundException(displayRes.ErrorMessage ?? $"Monitor '{id}' não suportado ou indisponível.");
                     break;
 
                 case "media_seek":

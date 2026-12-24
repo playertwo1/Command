@@ -122,6 +122,8 @@ const Map<String, String> enCore = {
   'Soltar': 'Release',
   'Progresso do envio': 'Upload progress',
   'Progresso do download': 'Download progress',
+  'Mantenha pressionado ou toque para alternar':
+      'Press and hold, or tap to toggle',
   'Erro na execução': 'Action failed',
   '{label}: falha ao executar ação.': '{label}: failed to run action.',
   'Falha ao executar ação.': 'Failed to run action.',

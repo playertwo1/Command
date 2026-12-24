@@ -35,6 +35,7 @@ class DeckTile extends StatefulWidget {
     this.semanticLabel,
     this.onLongPressHint,
     this.onDoubleTapHint,
+    this.onHoldHint,
   });
 
   final Widget child;
@@ -66,6 +67,7 @@ class DeckTile extends StatefulWidget {
   final String? semanticLabel;
   final String? onLongPressHint;
   final String? onDoubleTapHint;
+  final String? onHoldHint;
 
   static const pressedOverlayKey = ValueKey('deck_tile_pressed_overlay');
   static const errorIndicatorKey = ValueKey('deck_tile_error_indicator');
@@ -89,6 +91,7 @@ class DeckTile extends StatefulWidget {
 
 class _DeckTileState extends State<DeckTile> {
   bool _pressed = false;
+  bool _holding = false;
   ScrollPosition? _scrollPosition;
 
   @override
@@ -111,6 +114,10 @@ class _DeckTileState extends State<DeckTile> {
         widget.onHoldStart == null &&
         _pressed) {
       _pressed = false;
+    }
+    if (widget.onHoldStart == null && _holding) {
+      _holding = false;
+      oldWidget.onHoldEnd?.call();
     }
     if (!oldWidget.failed && widget.failed) {
       _announceFailure();
@@ -139,22 +146,54 @@ class _DeckTileState extends State<DeckTile> {
 
   @override
   void dispose() {
+    if (_holding) {
+      _holding = false;
+      widget.onHoldEnd?.call();
+    }
     _scrollPosition?.isScrollingNotifier.removeListener(_onScrollChanged);
     super.dispose();
   }
 
   void _onScrollChanged() {
-    if ((_scrollPosition?.isScrollingNotifier.value ?? false) && _pressed) {
+    if ((_scrollPosition?.isScrollingNotifier.value ?? false) &&
+        (_pressed || _holding)) {
+      _endHoldIfNeeded();
       setState(() => _pressed = false);
     }
   }
 
+  void _endHoldIfNeeded() {
+    if (!_holding) return;
+    _holding = false;
+    widget.onHoldEnd?.call();
+  }
+
   void _setPressed(bool value) {
     if (_pressed == value) return;
+    if (!mounted) {
+      _pressed = value;
+      return;
+    }
     setState(() => _pressed = value);
   }
 
+  void _handleHoldStart() {
+    if (_holding) return;
+    _holding = true;
+    playButtonHaptic(widget.haptic);
+    _setPressed(true);
+    widget.onHoldStart?.call();
+  }
+
+  void _handleHoldEnd() {
+    if (!_holding) return;
+    _holding = false;
+    _setPressed(false);
+    widget.onHoldEnd?.call();
+  }
+
   void _handleTapDown(TapDownDetails _) {
+    if (widget.onHoldStart != null) return;
     // Vibra ao encostar, não ao soltar: é o que dá a sensação de botão físico.
     if (widget.onTap != null) {
       playButtonHaptic(widget.haptic);
@@ -163,22 +202,13 @@ class _DeckTileState extends State<DeckTile> {
   }
 
   void _handleTapUp(TapUpDetails _) {
+    if (widget.onHoldStart != null) return;
     _setPressed(false);
   }
 
   void _handleTapCancel() {
+    if (widget.onHoldStart != null) return;
     _setPressed(false);
-  }
-
-  void _handleHoldStart() {
-    playButtonHaptic(widget.haptic);
-    _setPressed(true);
-    widget.onHoldStart?.call();
-  }
-
-  void _handleHoldEnd() {
-    _setPressed(false);
-    widget.onHoldEnd?.call();
   }
 
   void _handleLongPress() {
@@ -353,25 +383,28 @@ class _DeckTileState extends State<DeckTile> {
               ? '$baseLabel, ${tr('Erro na execução')}'
               : tr('Erro na execução'))
         : widget.semanticLabel;
-    final isHoldMode = widget.onHoldStart != null;
     return AccessibleSurface(
-      onTapDown: isHoldMode ? null : _handleTapDown,
-      onTapUp: isHoldMode ? null : _handleTapUp,
-      onTapCancel: isHoldMode ? null : _handleTapCancel,
-      onHoldStart: isHoldMode ? _handleHoldStart : null,
-      onHoldEnd: isHoldMode ? _handleHoldEnd : null,
-      onTap: isHoldMode ? null : widget.onTap,
-      onLongPress: isHoldMode || widget.onLongPress == null
+      onTapDown: _handleTapDown,
+      onTapUp: _handleTapUp,
+      onTapCancel: _handleTapCancel,
+      onTap: widget.onHoldStart != null ? null : widget.onTap,
+      onLongPress: widget.onHoldStart != null || widget.onLongPress == null
           ? null
           : _handleLongPress,
-      onDoubleTap: isHoldMode ? null : widget.onDoubleTap,
-      toggled: isHoldMode ? null : widget.active,
+      onDoubleTap: widget.onHoldStart != null ? null : widget.onDoubleTap,
+      onHoldStart: widget.onHoldStart != null ? _handleHoldStart : null,
+      onHoldEnd: widget.onHoldStart != null ? _handleHoldEnd : null,
+      toggled: widget.active,
       semanticLabel: effectiveSemanticLabel,
-      onLongPressHint: widget.onLongPress != null
+      onLongPressHint: widget.onHoldStart == null && widget.onLongPress != null
           ? (widget.onLongPressHint ?? tr('Editar botão'))
           : null,
-      onDoubleTapHint: widget.onDoubleTap != null
+      onDoubleTapHint: widget.onHoldStart == null && widget.onDoubleTap != null
           ? (widget.onDoubleTapHint ?? tr('Executar ação de toque duplo'))
+          : null,
+      onHoldHint: widget.onHoldStart != null
+          ? (widget.onHoldHint ??
+                tr('Segure para manter pressionado ou toque para alternar'))
           : null,
       borderRadius: focusRadius,
       focusBackgroundColor: deck.background,

@@ -88,7 +88,7 @@ namespace Command.Tests
 
             var usbBridge = new DefaultHttpContext();
             usbBridge.Connection.RemoteIpAddress = IPAddress.Loopback;
-            usbBridge.Connection.LocalPort = PairingInfo.UsbBridgePort;
+            usbBridge.Connection.LocalPort = PairingInfo.UsbControlPort;
             Assert.True(ActionPolicy.IsUsbBridgeRequest(usbBridge));
             Assert.False(ActionPolicy.IsLocal(usbBridge));
         }

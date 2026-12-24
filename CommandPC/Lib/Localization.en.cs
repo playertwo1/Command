@@ -562,9 +562,6 @@ namespace Command.Lib
             ["O perfil compartilhado excede o limite máximo suportado."] = "The shared profile exceeds the maximum supported size.",
 
             // ---- Ponte USB e Enviar para ----
-            ["Ponte USB (ADB, porta 4789)"] = "USB Bridge (ADB, port 4789)",
-            ["Ponte USB (ADB) ativada na porta 4789."] = "USB Bridge (ADB) enabled on port 4789.",
-            ["Ponte USB (ADB) desativada."] = "USB Bridge (ADB) disabled.",
             ["Atalho \"Enviar para\" do Windows"] = "Windows \"Send to\" shortcut",
             ["Não foi possível atualizar o atalho Enviar para."] = "Could not update the Send to shortcut.",
             ["Enviar arquivos para o celular"] = "Send files to phone",
@@ -601,6 +598,22 @@ namespace Command.Lib
             ["Valor"] = "Value",
             ["ex.: 1, true ou Ao vivo"] = "e.g. 1, true or Live",
             ["Incremento"] = "Increment",
+
+            // ---- Ponte USB (ADB) ----
+            ["Modo USB (ADB)"] = "USB Mode (ADB)",
+            ["Ativar ponte USB (porta {port})"] = "Enable USB bridge (port {port})",
+            ["Selecionar adb.exe…"] = "Select adb.exe…",
+            ["USB: desativado"] = "USB: disabled",
+            ["USB: adb.exe não encontrado"] = "USB: adb.exe not found",
+            ["USB: aguardando celular…"] = "USB: waiting for phone…",
+            ["USB: autorize a depuração USB no celular"] = "USB: authorize USB debugging on phone",
+            ["USB: conectado ({count} dispositivo(s))"] = "USB: connected ({count} device(s))",
+            ["USB: erro no ADB"] = "USB: ADB error",
+            ["O modo USB está ativo, mas o adb.exe não foi encontrado.\n\n1. Ative a Depuração USB nas Opções do desenvolvedor do Android.\n2. Instale o Android Platform-Tools (adb.exe) no PC ou escolha o executável em \"Selecionar adb.exe…\".\n\nO Command não baixa o adb.exe automaticamente."] =
+                "USB mode is enabled, but adb.exe was not found.\n\n1. Enable USB debugging in Android Developer options.\n2. Install Android Platform-Tools (adb.exe) on this PC or choose it via \"Select adb.exe…\".\n\nCommand does not auto-download adb.exe.",
+            ["Ponte USB desativada e encaminhamento ADB removido."] = "USB bridge disabled and ADB forwarding removed.",
+            ["Selecionar executável do ADB (adb.exe)"] = "Select ADB executable (adb.exe)",
+            ["Serviço USB ainda está inicializando. Tente novamente em instantes."] = "USB service is still starting. Please try again in a moment.",
         };
     }
 }

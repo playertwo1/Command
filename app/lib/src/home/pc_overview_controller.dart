@@ -209,7 +209,7 @@ class PcOverviewController extends ChangeNotifier {
       debugPrint(
         '[PcOverviewController] ReconnectionFallbackService unavailable in Injector: $e',
       );
-      return ReconnectionFallbackService(probeUsbBridge: true);
+      return ReconnectionFallbackService();
     }
   }
 

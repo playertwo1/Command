@@ -66,12 +66,12 @@ void main() {
         );
         expect(titleSize.width, greaterThanOrEqualTo(140.0));
         expect(
-          find.byKey(const ValueKey('deck_app_bar_overflow_menu')),
+          find.byKey(const ValueKey('deck_app_bar_more_actions')),
           findsOneWidget,
         );
 
         await tester.tap(
-          find.byKey(const ValueKey('deck_app_bar_overflow_menu')),
+          find.byKey(const ValueKey('deck_app_bar_more_actions')),
         );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Gerenciar perfis'));
@@ -116,9 +116,12 @@ void main() {
 
         final titleSize = tester.getSize(find.text('Gerenciador de Arquivos'));
         expect(titleSize.width, greaterThanOrEqualTo(140.0));
-        expect(find.byKey(const ValueKey('rfm_overflow_menu')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('file_manager_more_actions')),
+          findsOneWidget,
+        );
 
-        await tester.tap(find.byKey(const ValueKey('change_root_button')));
+        await tester.tap(find.byKey(const ValueKey('root_switcher_button')));
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('active_root_check_outbound')),

@@ -238,6 +238,20 @@ namespace Command.Hubs
                 }
 #pragma warning restore CA1031
             }
+            // Estado inicial de brilho e modo de projeção dos monitores.
+            if (_services.GetService(typeof(Services.IDisplayControlService)) is Services.IDisplayControlService displayControl)
+            {
+                try
+                {
+                    await Clients.Caller.SendAsync(Services.DisplayControlService.StateEvent, displayControl.GetState());
+                }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco para nao abortar OnConnectedAsync
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao enviar estado inicial de display ({Event}) para cliente {ConnectionId}", Services.DisplayControlService.StateEvent, connectionId);
+                }
+#pragma warning restore CA1031
+            }
             // Replay de envios PC-para-celular ainda nao expirados e nao confirmados por este dispositivo.
             if (!IsWebConfiguratorClient() &&
                 _services.GetService(typeof(Services.ISharePushService)) is Services.ISharePushService sharePush)

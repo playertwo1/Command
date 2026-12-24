@@ -1,83 +1,66 @@
+using System;
+using System.Collections.Generic;
 using Command.Auth;
+using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Command.Controllers
 {
     [ApiController]
+    [Authorize(Policy = AuthPolicies.FullControl)]
     [Route("api/windows")]
     [Route("api/v1/windows")]
-    [Authorize]
-    public sealed class WindowsController : ControllerBase
+    public class WindowsController : ControllerBase
     {
-        private readonly IWindowManagementService _windows;
+        private readonly IWindowManagementService _windowService;
 
-        public WindowsController(IWindowManagementService windows)
+        public WindowsController(IWindowManagementService windowService)
         {
-            _windows = windows;
+            _windowService = windowService ?? throw new ArgumentNullException(nameof(windowService));
         }
 
+        /// <summary>
+        /// Lista janelas visíveis do desktop Windows (excluindo o próprio processo do Command).
+        /// </summary>
         [HttpGet]
-        public IActionResult List() => Ok(new { windows = _windows.ListWindows() });
-
-        [HttpPost("{handle:long}/focus")]
-        [Authorize(Policy = AuthPolicies.FullControl)]
-        public IActionResult Focus(long handle)
+        public ActionResult<IReadOnlyList<DesktopWindowDto>> ListWindows()
         {
-            if (handle <= 0) return BadRequest(new { error = "Identificador de janela inválido." });
-            if (!_windows.FocusWindow(handle))
-                return NotFound(new { error = "Janela não encontrada ou indisponível." });
-            return Ok(new { success = true, handle });
+            return Ok(_windowService.ListWindows());
         }
 
-        [HttpPost("{handle:long}/minimize")]
-        [Authorize(Policy = AuthPolicies.FullControl)]
-        public IActionResult Minimize(long handle)
+        /// <summary>
+        /// Executa uma ação tipada (focus, minimize, maximize, close) em uma janela aberta.
+        /// A ação 'close' exige confirmed=true.
+        /// </summary>
+        [HttpPost("{handle}/action")]
+        public ActionResult<WindowActionResultDto> PerformAction(long handle, [FromBody] WindowActionRequest? request)
         {
-            if (handle <= 0) return BadRequest(new { error = "Identificador de janela inválido." });
-            if (!_windows.MinimizeWindow(handle))
-                return NotFound(new { error = "Janela não encontrada ou indisponível." });
-            return Ok(new { success = true, handle });
-        }
-
-        [HttpPost("{handle:long}/maximize")]
-        [Authorize(Policy = AuthPolicies.FullControl)]
-        public IActionResult Maximize(long handle)
-        {
-            if (handle <= 0) return BadRequest(new { error = "Identificador de janela inválido." });
-            if (!_windows.MaximizeWindow(handle))
-                return NotFound(new { error = "Janela não encontrada ou indisponível." });
-            return Ok(new { success = true, handle });
-        }
-
-        [HttpPost("{handle:long}/close")]
-        [Authorize(Policy = AuthPolicies.FullControl)]
-        public IActionResult Close(
-            long handle,
-            [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] CloseWindowRequest? body = null,
-            [FromQuery] bool? confirm = null)
-        {
-            if (handle <= 0) return BadRequest(new { error = "Identificador de janela inválido." });
-            var confirmed = body?.Confirm == true || body?.Confirmed == true || confirm == true;
-            if (!confirmed)
+            if (request == null)
             {
-                return BadRequest(new
+                return BadRequest(new WindowActionResultDto
                 {
-                    errorCode = "CONFIRMATION_REQUIRED",
-                    error = "Fechar uma janela requer confirmação explícita (confirm=true).",
+                    Success = false,
+                    Handle = handle,
+                    ErrorCode = WindowManagementService.ErrorInvalidAction,
+                    ErrorMessage = "O corpo da requisição é obrigatório."
                 });
             }
 
-            if (!_windows.CloseWindow(handle))
-                return NotFound(new { error = "Janela não encontrada ou indisponível." });
-            return Ok(new { success = true, handle });
-        }
-    }
+            var result = _windowService.ExecuteAction(handle, request);
+            if (result.Success)
+            {
+                return Ok(result);
+            }
 
-    public sealed class CloseWindowRequest
-    {
-        public bool Confirm { get; set; }
-        public bool Confirmed { get; set; }
+            return result.ErrorCode switch
+            {
+                WindowManagementService.ErrorWindowNotFound => NotFound(result),
+                WindowManagementService.ErrorInvalidAction or WindowManagementService.ErrorConfirmationRequired => BadRequest(result),
+                _ => StatusCode(StatusCodes.Status422UnprocessableEntity, result)
+            };
+        }
     }
 }

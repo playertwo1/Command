@@ -255,240 +255,355 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
     final cardSurfaceColor =
         theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
 
-    final artSize = widget.compact ? 40.0 : 56.0;
-    return Card(
-      margin: EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: widget.compact ? 4 : 8,
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(widget.compact ? 8.0 : 12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Track info with album art
-            Row(
-              children: [
-                // Album art
-                if (widget.session.thumbnailBase64 != null &&
-                    widget.session.thumbnailBase64!.isNotEmpty)
-                  _buildAlbumArt()
-                else
-                  Container(
-                    width: artSize,
-                    height: artSize,
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.music_note,
-                      size: widget.compact ? 24 : 32,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                const SizedBox(width: 12),
-                // Track and artist
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.session.title ?? tr('Faixa desconhecida'),
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        widget.session.artist ?? tr('Artista desconhecido'),
-                        style: Theme.of(context).textTheme.bodySmall,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportHeight = MediaQuery.sizeOf(context).height;
+        final isCompactHeight = widget.compact || viewportHeight < 520;
+        final useHorizontalLayout =
+            isCompactHeight && constraints.maxWidth >= 420;
+        final isNarrow = constraints.maxWidth < 420;
+        final useCompactControls = isCompactHeight || isNarrow;
+
+        final elapsedText = Text(
+          formatMediaDuration(hasDuration ? currentPos : 0.0),
+          key: const Key('media-elapsed-time'),
+          style: timeStyle,
+        );
+        final durationSurface = AccessibleSurface(
+          onTap: hasDuration
+              ? () => setState(() => _showRemaining = !_showRemaining)
+              : null,
+          semanticLabel: tr('Alternar tempo restante'),
+          toggled: _showRemaining,
+          alignment: AlignmentDirectional.centerEnd,
+          focusBackgroundColor: cardSurfaceColor,
+          child: Text(
+            _showRemaining && hasDuration
+                ? '-${formatMediaDuration(remaining)}'
+                : formatMediaDuration(duration),
+            key: const Key('media-duration-time'),
+            style: timeStyle,
+          ),
+        );
+
+        final seekSlider = SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 4,
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+          ),
+          child: LabeledSlider(
+            sliderKey: const Key('media-seek-slider'),
+            label: tr('Posição de reprodução'),
+            value: hasDuration ? currentPos : 0.0,
+            min: 0.0,
+            max: hasDuration ? duration : 1.0,
+            semanticFormatterCallback: formatMediaDuration,
+            onChangeStart: canSeek ? _handleSeekStart : null,
+            onChanged: canSeek ? _handleSeekChanged : null,
+            onChangeEnd: canSeek ? _handleSeekEnd : null,
+          ),
+        );
+
+        final notices = <Widget>[
+          if (widget.session.resolvedByPlaying) ...[
+            SizedBox(height: useHorizontalLayout ? 4 : 8),
+            Text(
+              tr(
+                'Mais de uma aba usa este player. Os comandos vão para a que está tocando agora: {title}.',
+                {'title': widget.session.title ?? tr('Faixa desconhecida')},
+              ),
+              style: theme.textTheme.bodySmall,
             ),
-            if (widget.session.resolvedByPlaying) ...[
-              const SizedBox(height: 8),
-              Text(
-                tr(
-                  'Mais de uma aba usa este player. Os comandos vão para a que está tocando agora: {title}.',
-                  {'title': widget.session.title ?? tr('Faixa desconhecida')},
-                ),
-                style: Theme.of(context).textTheme.bodySmall,
+          ],
+          if (widget.session.ambiguous) ...[
+            SizedBox(height: useHorizontalLayout ? 4 : 8),
+            Text(
+              tr(
+                'Mais de uma aba ou janela usa este player e o Windows não as distingue. Nenhuma (ou mais de uma) está tocando, então os controles ficam desligados para não pausar a errada.',
               ),
-            ],
-            if (widget.session.ambiguous) ...[
-              const SizedBox(height: 8),
-              Text(
-                tr(
-                  'Mais de uma aba ou janela usa este player e o Windows não as distingue. Nenhuma (ou mais de uma) está tocando, então os controles ficam desligados para não pausar a errada.',
-                ),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-            const SizedBox(height: 8),
-            // Seek bar and elapsed/remaining timestamps
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 4,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-              ),
-              child: LabeledSlider(
-                sliderKey: const Key('media-seek-slider'),
-                label: tr('Posição de reprodução'),
-                value: hasDuration ? currentPos : 0.0,
-                min: 0.0,
-                max: hasDuration ? duration : 1.0,
-                semanticFormatterCallback: formatMediaDuration,
-                onChangeStart: canSeek ? _handleSeekStart : null,
-                onChanged: canSeek ? _handleSeekChanged : null,
-                onChangeEnd: canSeek ? _handleSeekEnd : null,
-              ),
+              style: theme.textTheme.bodySmall,
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+          ],
+        ];
+
+        final transportControls = _buildTransportControls(
+          context: context,
+          theme: theme,
+          isPlaying: isPlaying,
+          canSeek: canSeek,
+          compact: useCompactControls,
+        );
+
+        if (useHorizontalLayout) {
+          return Card(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Padding(
+              padding: const EdgeInsets.all(10.0),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    formatMediaDuration(hasDuration ? currentPos : 0.0),
-                    key: const Key('media-elapsed-time'),
-                    style: timeStyle,
-                  ),
-                  AccessibleSurface(
-                    onTap: hasDuration
-                        ? () => setState(() => _showRemaining = !_showRemaining)
-                        : null,
-                    semanticLabel: tr('Alternar tempo restante'),
-                    toggled: _showRemaining,
-                    alignment: AlignmentDirectional.centerEnd,
-                    focusBackgroundColor: cardSurfaceColor,
-                    child: Text(
-                      _showRemaining && hasDuration
-                          ? '-${formatMediaDuration(remaining)}'
-                          : formatMediaDuration(duration),
-                      key: const Key('media-duration-time'),
-                      style: timeStyle,
+                  _buildAlbumArt(size: 64),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    widget.session.title ??
+                                        tr('Faixa desconhecida'),
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    widget.session.artist ??
+                                        tr('Artista desconhecido'),
+                                    style: theme.textTheme.bodySmall,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                elapsedText,
+                                Text(' / ', style: timeStyle),
+                                durationSurface,
+                              ],
+                            ),
+                          ],
+                        ),
+                        ...notices,
+                        seekSlider,
+                        transportControls,
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 4),
-            // Media control buttons
-            Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              runSpacing: 4,
+          );
+        }
+
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.onToggleShuffle != null)
-                  AccessibleIconButton(
-                    key: const Key('media-shuffle-button'),
-                    icon: Icon(
-                      Icons.shuffle,
-                      color: widget.session.isShuffleActive == true
-                          ? theme.colorScheme.primary
-                          : null,
+                // Track info with album art
+                Row(
+                  children: [
+                    _buildAlbumArt(size: 56),
+                    const SizedBox(width: 12),
+                    // Track and artist
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.session.title ?? tr('Faixa desconhecida'),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.session.artist ?? tr('Artista desconhecido'),
+                            style: theme.textTheme.bodySmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
                     ),
-                    tooltip: widget.session.isShuffleActive == true
-                        ? tr('Desativar aleatório')
-                        : tr('Ativar aleatório'),
-                    toggled: widget.session.isShuffleActive == true,
-                    onPressed:
-                        !widget.session.ambiguous && widget.session.canShuffle
-                        ? () => widget.onToggleShuffle!(
-                            !(widget.session.isShuffleActive ?? false),
-                          )
-                        : null,
-                    iconSize: 24,
-                  ),
-                if (widget.onSkipRelative != null)
-                  AccessibleIconButton(
-                    key: const Key('media-skip-back-10-button'),
-                    icon: const Icon(Icons.replay_10),
-                    tooltip: tr('Retroceder 10 segundos'),
-                    onPressed: canSeek
-                        ? () => widget.onSkipRelative!(-10.0)
-                        : null,
-                    iconSize: 28,
-                  ),
-                AccessibleIconButton(
-                  icon: const Icon(Icons.skip_previous),
-                  tooltip: tr('Faixa anterior'),
-                  onPressed:
-                      !widget.session.ambiguous && widget.session.canGoPrevious
-                      ? () => widget.onCommand('previous')
-                      : null,
-                  iconSize: 40,
+                  ],
                 ),
-                AccessibleIconButton(
-                  icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
-                  tooltip: isPlaying ? tr('Pausar') : tr('Reproduzir'),
-                  toggled: isPlaying,
-                  onPressed:
-                      !widget.session.ambiguous && widget.session.canPlayPause
-                      ? _handlePlayPause
-                      : null,
-                  iconSize: 48,
-                ),
-                AccessibleIconButton(
-                  icon: const Icon(Icons.skip_next),
-                  tooltip: tr('Próxima faixa'),
-                  onPressed:
-                      !widget.session.ambiguous && widget.session.canGoNext
-                      ? () => widget.onCommand('next')
-                      : null,
-                  iconSize: 40,
-                ),
-                if (widget.onSkipRelative != null)
-                  AccessibleIconButton(
-                    key: const Key('media-skip-forward-10-button'),
-                    icon: const Icon(Icons.forward_10),
-                    tooltip: tr('Avançar 10 segundos'),
-                    onPressed: canSeek
-                        ? () => widget.onSkipRelative!(10.0)
-                        : null,
-                    iconSize: 28,
+                ...notices,
+                const SizedBox(height: 8),
+                // Seek bar and elapsed/remaining timestamps
+                seekSlider,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [elapsedText, durationSurface],
                   ),
-                if (widget.onCycleRepeat != null)
-                  AccessibleIconButton(
-                    key: const Key('media-repeat-button'),
-                    icon: Icon(
-                      widget.session.repeatMode?.toLowerCase() == 'track'
-                          ? Icons.repeat_one
-                          : Icons.repeat,
-                      color:
-                          widget.session.repeatMode != null &&
-                              widget.session.repeatMode!.toLowerCase() != 'none'
-                          ? theme.colorScheme.primary
-                          : null,
-                    ),
-                    tooltip: _repeatTooltip(widget.session.repeatMode),
-                    toggled:
-                        widget.session.repeatMode != null &&
-                        widget.session.repeatMode!.toLowerCase() != 'none',
-                    onPressed:
-                        !widget.session.ambiguous && widget.session.canRepeat
-                        ? () => widget.onCycleRepeat!(
-                            _nextRepeatMode(widget.session.repeatMode),
-                          )
-                        : null,
-                    iconSize: 24,
-                  ),
+                ),
+                const SizedBox(height: 4),
+                // Media control buttons
+                transportControls,
               ],
             ),
-          ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTransportControls({
+    required BuildContext context,
+    required ThemeData theme,
+    required bool isPlaying,
+    required bool canSeek,
+    required bool compact,
+  }) {
+    final secondaryIconSize = compact ? 20.0 : 24.0;
+    final skipRelativeIconSize = compact ? 22.0 : 28.0;
+    final skipTrackIconSize = compact ? 26.0 : 40.0;
+    final playPauseIconSize = compact ? 28.0 : 48.0;
+    const minTarget = BoxConstraints(minWidth: 48, minHeight: 48);
+    final buttonPadding = compact ? EdgeInsets.zero : null;
+
+    final buttons = <Widget>[
+      if (widget.onToggleShuffle != null)
+        AccessibleIconButton(
+          key: const Key('media-shuffle-button'),
+          icon: Icon(
+            Icons.shuffle,
+            color: widget.session.isShuffleActive == true
+                ? theme.colorScheme.primary
+                : null,
+          ),
+          tooltip: widget.session.isShuffleActive == true
+              ? tr('Desativar aleatório')
+              : tr('Ativar aleatório'),
+          toggled: widget.session.isShuffleActive == true,
+          onPressed: !widget.session.ambiguous && widget.session.canShuffle
+              ? () => widget.onToggleShuffle!(
+                  !(widget.session.isShuffleActive ?? false),
+                )
+              : null,
+          iconSize: secondaryIconSize,
+          padding: buttonPadding,
+          constraints: compact ? minTarget : null,
         ),
+      if (widget.onSkipRelative != null)
+        AccessibleIconButton(
+          key: const Key('media-skip-back-10-button'),
+          icon: const Icon(Icons.replay_10),
+          tooltip: tr('Retroceder 10 segundos'),
+          onPressed: canSeek ? () => widget.onSkipRelative!(-10.0) : null,
+          iconSize: skipRelativeIconSize,
+          padding: buttonPadding,
+          constraints: compact ? minTarget : null,
+        ),
+      AccessibleIconButton(
+        icon: const Icon(Icons.skip_previous),
+        tooltip: tr('Faixa anterior'),
+        onPressed: !widget.session.ambiguous && widget.session.canGoPrevious
+            ? () => widget.onCommand('previous')
+            : null,
+        iconSize: skipTrackIconSize,
+        padding: buttonPadding,
+        constraints: compact ? minTarget : null,
       ),
+      if (compact)
+        AccessibleIconButton.filled(
+          icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+          tooltip: isPlaying ? tr('Pausar') : tr('Reproduzir'),
+          toggled: isPlaying,
+          onPressed: !widget.session.ambiguous && widget.session.canPlayPause
+              ? _handlePlayPause
+              : null,
+          iconSize: playPauseIconSize,
+          padding: EdgeInsets.zero,
+          constraints: minTarget,
+        )
+      else
+        AccessibleIconButton(
+          icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+          tooltip: isPlaying ? tr('Pausar') : tr('Reproduzir'),
+          toggled: isPlaying,
+          onPressed: !widget.session.ambiguous && widget.session.canPlayPause
+              ? _handlePlayPause
+              : null,
+          iconSize: playPauseIconSize,
+        ),
+      AccessibleIconButton(
+        icon: const Icon(Icons.skip_next),
+        tooltip: tr('Próxima faixa'),
+        onPressed: !widget.session.ambiguous && widget.session.canGoNext
+            ? () => widget.onCommand('next')
+            : null,
+        iconSize: skipTrackIconSize,
+        padding: buttonPadding,
+        constraints: compact ? minTarget : null,
+      ),
+      if (widget.onSkipRelative != null)
+        AccessibleIconButton(
+          key: const Key('media-skip-forward-10-button'),
+          icon: const Icon(Icons.forward_10),
+          tooltip: tr('Avançar 10 segundos'),
+          onPressed: canSeek ? () => widget.onSkipRelative!(10.0) : null,
+          iconSize: skipRelativeIconSize,
+          padding: buttonPadding,
+          constraints: compact ? minTarget : null,
+        ),
+      if (widget.onCycleRepeat != null)
+        AccessibleIconButton(
+          key: const Key('media-repeat-button'),
+          icon: Icon(
+            widget.session.repeatMode?.toLowerCase() == 'track'
+                ? Icons.repeat_one
+                : Icons.repeat,
+            color:
+                widget.session.repeatMode != null &&
+                    widget.session.repeatMode!.toLowerCase() != 'none'
+                ? theme.colorScheme.primary
+                : null,
+          ),
+          tooltip: _repeatTooltip(widget.session.repeatMode),
+          toggled:
+              widget.session.repeatMode != null &&
+              widget.session.repeatMode!.toLowerCase() != 'none',
+          onPressed: !widget.session.ambiguous && widget.session.canRepeat
+              ? () => widget.onCycleRepeat!(
+                  _nextRepeatMode(widget.session.repeatMode),
+                )
+              : null,
+          iconSize: secondaryIconSize,
+          padding: buttonPadding,
+          constraints: compact ? minTarget : null,
+        ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, rowConstraints) {
+        final minWidthNeeded = buttons.length * (compact ? 48.0 : 56.0);
+        if (rowConstraints.maxWidth >= minWidthNeeded) {
+          return Row(
+            mainAxisAlignment: buttons.length > 3
+                ? MainAxisAlignment.spaceBetween
+                : MainAxisAlignment.center,
+            children: buttons,
+          );
+        }
+        return Center(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
+          ),
+        );
+      },
     );
   }
 
@@ -506,30 +621,32 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
         _ => tr('Repetição desativada'),
       };
 
-  Widget _buildAlbumArt() {
+  Widget _buildAlbumArt({double size = 56}) {
     Widget fallback(BuildContext context) => Container(
-      width: 56,
-      height: 56,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Icon(
         Icons.music_note,
-        size: 32,
+        size: size * 0.55,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );
 
-    final bytes = Base64ImageCache.decode(widget.session.thumbnailBase64);
+    final thumb = widget.session.thumbnailBase64;
+    if (thumb == null || thumb.isEmpty) return fallback(context);
+    final bytes = Base64ImageCache.decode(thumb);
     if (bytes == null) return fallback(context);
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: AccessibleImage.memory(
         bytes,
         decorative: true,
-        width: 56,
-        height: 56,
+        width: size,
+        height: size,
         fit: BoxFit.cover,
         gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) => fallback(context),
