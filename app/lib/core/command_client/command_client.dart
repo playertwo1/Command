@@ -30,6 +30,7 @@ class CommandClient {
   late final DiagnosticsClient diagnostics = DiagnosticsClient(transport);
   late final RoutinesClient routinesClient = RoutinesClient(transport);
   late final PowerClient power = PowerClient(transport);
+  late final DisplayClient display = DisplayClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
   late final ClipboardClient clipboard = ClipboardClient(transport);
@@ -37,7 +38,10 @@ class CommandClient {
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
   late final CallAudioClient callAudio = CallAudioClient(transport);
+  late final TriggersClient triggers = TriggersClient(transport);
+  late final IconPacksClient iconPacks = IconPacksClient(transport);
   late final WindowsClient windows = WindowsClient(transport);
+  late final SliderClient sliders = SliderClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
     : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -212,17 +216,17 @@ class CommandClient {
       streamDeck.getStarterTemplates();
   Future<DeckProfile> applyStarterTemplate(String templateId) =>
       streamDeck.applyStarterTemplate(templateId);
-  Future<List<Map<String, dynamic>>> getActionSchema() async =>
-      (await streamDeck.getActionSchema()).map((e) => e.toJson()).toList();
+  Future<List<ActionSchema>> getActionSchema() => streamDeck.getActionSchema();
+  Future<List<FieldOption>> getActionOptions(String optionsSource) =>
+      streamDeck.getActionOptions(optionsSource);
+  Future<List<FieldOption>> getSteamGames() => streamDeck.getSteamGames();
+  Future<String?> getSteamGameIcon(String appId) =>
+      streamDeck.getSteamGameIcon(appId);
+  Future<List<FieldOption>> getSystemApps() => appsJobs.getSystemApps();
+  Future<List<FieldOption>> refreshInstalledApps() =>
+      appsJobs.refreshInstalledApps();
   Future<Map<String, dynamic>?> getActionState(String type) async =>
       (await streamDeck.getActionState(type))?.toJson();
-  @Deprecated('Use typed domain client methods instead.')
-  Future<dynamic> getJson(String path) => transport.getJson(path);
-  @Deprecated('Use typed domain client methods instead.')
-  Future<dynamic> postJson(String path, [Object? body]) =>
-      transport.postJson(path, body);
-  @Deprecated('Use typed domain client methods instead.')
-  Future<dynamic> deleteJson(String path) => transport.deleteJson(path);
   Future<void> executeAction(DeckAction action) =>
       streamDeck.executeAction(action);
   Future<Map<String, int>> getLayout() => streamDeck.getLayout();
@@ -584,6 +588,22 @@ class CommandClient {
     requestId: requestId,
   );
 
+  // ---- Display Control ----
+  Future<DisplayControlState> getDisplayState() => display.getDisplayState();
+  Future<DisplayControlResult> setDisplayBrightness({
+    required String monitorId,
+    required int brightness,
+    String? requestId,
+  }) => display.setBrightness(
+    monitorId: monitorId,
+    brightness: brightness,
+    requestId: requestId,
+  );
+  Future<DisplayControlResult> setDisplayMode({
+    required String mode,
+    String? requestId,
+  }) => display.setDisplayMode(mode: mode, requestId: requestId);
+
   // ---- Security & Updates ----
   Future<List<DevicePermissionModel>> getSecurityDevices() =>
       security.getSecurityDevices();
@@ -595,6 +615,7 @@ class CommandClient {
       security.revokePairedDevice(deviceId);
   Future<List<SecurityAuditEntryModel>> getSecurityAudit({int limit = 100}) =>
       security.getSecurityAudit(limit: limit);
+  Future<bool> getScriptsPolicy() => security.getScriptsPolicy();
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(
     String passphrase,
   ) => security.exportEncryptedBackup(passphrase);

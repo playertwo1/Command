@@ -5,11 +5,18 @@ import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/export_health_report_sheet.dart';
 import 'package:command/src/home/pc_switcher_modal.dart';
+import 'package:command/src/home/status_android_bridge_coordinator.dart';
 import 'package:command/src/home/status_diagnostics_export_card.dart';
+import 'package:command/src/home/status_disconnected_banner.dart';
 import 'package:command/src/home/status_health_alerts_banner.dart';
 import 'package:command/src/home/status_history_sparkline_card.dart';
 import 'package:command/src/home/status_metric_card.dart';
+import 'package:command/src/home/status_metrics_grid.dart';
+import 'package:command/src/home/status_network_uptime_strip.dart';
 import 'package:command/src/home/status_page.dart';
+import 'package:command/src/home/status_pc_details_card.dart';
+import 'package:command/src/home/pc_overview_controller.dart';
+import 'package:command/src/services/android_shortcut_service.dart';
 import 'package:command/src/home/status_screenshot_card.dart';
 import 'package:command/src/home/status_temp_history_card.dart';
 import 'package:command/src/home/status_top_processes_card.dart';
@@ -594,6 +601,167 @@ void main() {
       await tester.tap(find.byIcon(Icons.folder_open));
       expect(openedManager, isTrue);
     });
+
+    testWidgets(
+      'StatusDisconnectedBanner fires troubleshoot, settings, and reconnect',
+      (tester) async {
+        var troubleshoot = false;
+        var settings = false;
+        var reconnect = false;
+
+        await tester.pumpWidget(
+          _wrap(
+            StatusDisconnectedBanner(
+              onTroubleshoot: () => troubleshoot = true,
+              onOpenSettings: () => settings = true,
+              onReconnect: () => reconnect = true,
+            ),
+          ),
+        );
+
+        expect(find.text('Command Bridge Desconectado'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('troubleshoot_bridge_button')),
+        );
+        await tester.tap(find.text('Configurações'));
+        await tester.tap(find.byKey(const ValueKey('reconnect_bridge_button')));
+
+        expect(troubleshoot, isTrue);
+        expect(settings, isTrue);
+        expect(reconnect, isTrue);
+      },
+    );
+
+    testWidgets(
+      'StatusMetricsGrid renders all four metric cards with telemetry',
+      (tester) async {
+        final stats = SystemStats(
+          cpuUsage: 48.2,
+          ramUsage: 62.5,
+          ramTotal: 16384,
+          ramAvailable: 6144,
+          diskUsage: 71.0,
+          diskTotalGb: 500,
+          diskAvailableGb: 145,
+          gpuUsage: 25.0,
+          cpuTempC: 64.0,
+          gpuTempC: 55.0,
+        );
+
+        await tester.pumpWidget(
+          _wrap(
+            SingleChildScrollView(
+              child: StatusMetricsGrid(
+                stats: stats,
+                isConnected: true,
+                lastUpdatedAt: DateTime(2026, 12, 20, 10, 0),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('CPU'), findsOneWidget);
+        expect(find.text('48.2%'), findsOneWidget);
+        expect(find.text('RAM'), findsOneWidget);
+        expect(find.text('62.5%'), findsOneWidget);
+        expect(find.text('Disco'), findsOneWidget);
+        expect(find.text('71.0%'), findsOneWidget);
+        expect(find.text('GPU'), findsOneWidget);
+        expect(find.text('25.0%'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'StatusNetworkUptimeStrip renders network throughput and uptime',
+      (tester) async {
+        final stats = SystemStats(
+          netUp: 512.0,
+          netDown: 2048.0,
+          uptimeSeconds: 3665,
+        );
+
+        await tester.pumpWidget(_wrap(StatusNetworkUptimeStrip(stats: stats)));
+
+        expect(find.text('Rede'), findsOneWidget);
+        expect(find.text('512.0 KB/s'), findsOneWidget);
+        expect(find.text('2048.0 KB/s'), findsOneWidget);
+        expect(find.textContaining('1h 1m'), findsOneWidget);
+      },
+    );
+
+    testWidgets('StatusPcDetailsCard triggers onTap callback', (tester) async {
+      var tapped = false;
+      await tester.pumpWidget(
+        _wrap(StatusPcDetailsCard(onTap: () => tapped = true)),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('pc_details_entry_card')));
+      expect(tapped, isTrue);
+    });
+
+    testWidgets(
+      'StatusAndroidBridgeCoordinator defers shortcut dispatch until markReady and stops on detach',
+      (tester) async {
+        final signalR = SignalRService();
+        final overview = PcOverviewController(
+          signalRServiceOverride: signalR,
+          clientOverride: CommandClient(baseUrl: 'http://127.0.0.1:4787'),
+        );
+        addTearDown(overview.dispose);
+
+        final notifier = ValueNotifier<AndroidShortcutRequest?>(null);
+        addTearDown(notifier.dispose);
+
+        var actionsTabOpened = false;
+        late BuildContext capturedContext;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (ctx) {
+                capturedContext = ctx;
+                return const Scaffold(body: SizedBox.shrink());
+              },
+            ),
+          ),
+        );
+
+        final coordinator = StatusAndroidBridgeCoordinator(
+          getOverviewController: () => overview,
+          getContext: () => capturedContext,
+          isMounted: () => true,
+          shortcutRequestNotifier: notifier,
+          onOpenActionsTab: ({bool promptRoutineBinding = false}) {
+            actionsTabOpened = promptRoutineBinding;
+          },
+          isAndroidOverride: false,
+        )..attach();
+
+        // Shortcut arrives before markReady: deferred until ready.
+        notifier.value = const AndroidShortcutRequest(
+          action: AndroidShortcutAction.workMode,
+          rawUri: 'command://shortcut/work_mode',
+        );
+        await tester.pumpAndSettle();
+        expect(actionsTabOpened, isFalse);
+
+        // markReady flushes the pending shortcut.
+        coordinator.markReady();
+        await tester.pumpAndSettle();
+        expect(actionsTabOpened, isTrue);
+        expect(notifier.value, isNull);
+
+        // Detach stops listening to future shortcut requests.
+        actionsTabOpened = false;
+        coordinator.detach();
+        notifier.value = const AndroidShortcutRequest(
+          action: AndroidShortcutAction.workMode,
+          rawUri: 'command://shortcut/work_mode',
+        );
+        await tester.pumpAndSettle();
+        expect(actionsTabOpened, isFalse);
+      },
+    );
   });
 
   group('StatusPage Reactive Health Alert Evaluation', () {

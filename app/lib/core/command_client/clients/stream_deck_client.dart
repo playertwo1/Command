@@ -249,13 +249,54 @@ class StreamDeckClient {
   }
 
   /// Catálogo dos tipos de ação (`GET /api/actions/schema`).
-  Future<List<ActionSchemaItem>> getActionSchema() async {
+  Future<List<ActionSchema>> getActionSchema() async {
     final response = await _transport.dio.get('/api/actions/schema');
     return (response.data as List)
-        .map(
-          (e) => ActionSchemaItem.fromJson(Map<String, dynamic>.from(e as Map)),
-        )
+        .whereType<Map>()
+        .map((e) => ActionSchema.fromJson(Map<String, dynamic>.from(e)))
         .toList();
+  }
+
+  /// Carrega opções dinâmicas declaradas em `optionsSource` para um campo de ação.
+  /// Aceita apenas caminhos relativos sob `/api/` para evitar requisições externas.
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async {
+    final trimmed = optionsSource.trim();
+    if (!trimmed.startsWith('/api/') ||
+        trimmed.startsWith('//') ||
+        trimmed.contains('://')) {
+      throw ArgumentError.value(
+        optionsSource,
+        'optionsSource',
+        'Must be a relative /api/ path',
+      );
+    }
+    final response = await _transport.dio.get(trimmed);
+    final data = response.data;
+    return (data is List ? data : const [])
+        .map(FieldOption.fromJson)
+        .where((o) => o.value.isNotEmpty)
+        .toList();
+  }
+
+  /// Lista jogos instalados da Steam (`GET /api/steam/games`).
+  Future<List<FieldOption>> getSteamGames() async {
+    final response = await _transport.dio.get('/api/steam/games');
+    final data = response.data;
+    return (data is List ? data : const [])
+        .map(FieldOption.fromJson)
+        .where((o) => o.value.isNotEmpty)
+        .toList();
+  }
+
+  /// Obtém a capa em base64 de um jogo da Steam (`GET /api/steam/icon/{appId}`).
+  Future<String?> getSteamGameIcon(String appId) async {
+    final response = await _transport.dio.get('/api/steam/icon/$appId');
+    final data = response.data;
+    if (data is Map) {
+      final icon = data['iconBase64'];
+      if (icon is String && icon.isNotEmpty) return icon;
+    }
+    return null;
   }
 
   /// Estado atual de um provedor de ação (o mesmo que vai pelo SignalR).

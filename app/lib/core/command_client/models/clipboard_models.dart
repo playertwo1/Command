@@ -88,3 +88,40 @@ String? extractValidWebUrl(String text) {
 
   return uri.toString();
 }
+
+class ClipboardHistoryEntry {
+  final String id;
+  final String kind;
+  final String? previewText;
+  final String contentHash;
+  final int byteLength;
+  final int? width;
+  final int? height;
+  final DateTime? timestampUtc;
+
+  const ClipboardHistoryEntry({
+    required this.id,
+    required this.kind,
+    this.previewText,
+    required this.contentHash,
+    required this.byteLength,
+    this.width,
+    this.height,
+    this.timestampUtc,
+  });
+
+  factory ClipboardHistoryEntry.fromJson(Map<String, dynamic> json) {
+    return ClipboardHistoryEntry(
+      id: json['id']?.toString() ?? '',
+      kind: json['kind']?.toString() ?? 'text',
+      previewText: json['previewText']?.toString(),
+      contentHash: json['contentHash']?.toString() ?? '',
+      byteLength: (json['byteLength'] as num?)?.toInt() ?? 0,
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+      timestampUtc: json['timestampUtc'] != null
+          ? DateTime.tryParse(json['timestampUtc'].toString())
+          : null,
+    );
+  }
+}

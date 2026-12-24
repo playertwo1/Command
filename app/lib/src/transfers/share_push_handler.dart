@@ -1,11 +1,11 @@
 import 'package:command/core/core.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/mobile_notification_service.dart';
+import 'async_sha256.dart';
 
 class SharePushActionResult {
   const SharePushActionResult({required this.success, required this.message});
@@ -180,7 +180,7 @@ class SharePushHandler {
         fileName: fileName,
       );
 
-      final actualSha = sha256.convert(data.bytes).toString().toLowerCase();
+      final actualSha = await computeSha256Hex(data.bytes);
       final headerSha = data.checksumSha256.trim().toLowerCase();
       final eventSha = (push.sha256 ?? '').trim().toLowerCase();
 

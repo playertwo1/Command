@@ -1,6 +1,5 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/config/integrations_page.dart';
@@ -91,13 +90,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     try {
       final client = _client;
       final host = client.currentBaseUrl;
-      final data = force && url == '/api/installed-apps'
-          ? await client.postJson('/api/installed-apps/refresh')
-          : await client.getJson(url);
-      final list = (data is List ? data : const [])
-          .map(FieldOption.fromJson)
-          .where((o) => o.value.isNotEmpty)
-          .toList();
+      final list = force && url == '/api/installed-apps'
+          ? await client.refreshInstalledApps()
+          : await client.getActionOptions(url);
       if (mounted && host == client.currentBaseUrl) {
         setState(() => _options[url] = list);
       }
@@ -261,7 +256,8 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
                 : () => _chooseInstalledApp(f, url),
             child: Text(tr('Trocar aplicativo')),
           ),
-        if (loading) const LinearProgressIndicator(),
+        if (loading)
+          LinearProgressIndicator(semanticsLabel: tr('Carregando...')),
         if (_errors[url] != null)
           Text(
             _errors[url]!,

@@ -71,13 +71,8 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
 
   Future<void> _loadRunning() async {
     try {
-      final data = await Injector.get<CommandClient>().getJson(
-        '/api/system/apps',
-      );
-      final list = (data is List ? data : const [])
-          .whereType<Map>()
-          .map((m) => ('${m['value']}', '${m['label'] ?? m['value']}'))
-          .toList();
+      final options = await Injector.get<CommandClient>().getSystemApps();
+      final list = options.map((o) => (o.value, o.label)).toList();
       if (mounted) setState(() => _running = list);
     } catch (_) {
       // PC antigo ou fora do ar: dá para digitar o nome do processo.
@@ -326,9 +321,12 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 ],
               ),
               if (_loading)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: LinearProgressIndicator(minHeight: 2),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    semanticsLabel: tr('Carregando...'),
+                  ),
                 )
               else if (suggestions.isNotEmpty) ...[
                 const SizedBox(height: 12),

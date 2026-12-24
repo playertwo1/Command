@@ -16,16 +16,16 @@ const _tinyPngBase64 =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
 class _FakePickerClient extends CommandClient {
-  final Completer<List<Map<String, dynamic>>>? pending;
-  List<Map<String, dynamic>> appsPayload;
+  final Completer<List<FieldOption>>? pending;
+  List<FieldOption> appsPayload;
   bool launchCalled = false;
 
   _FakePickerClient({this.pending, this.appsPayload = const []})
     : super(baseUrl: 'http://localhost:4787');
 
   @override
-  Future<dynamic> getJson(String path) async {
-    if (path == '/api/installed-apps') {
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async {
+    if (optionsSource == '/api/installed-apps') {
       if (pending != null) return pending!.future;
       return appsPayload;
     }
@@ -33,12 +33,7 @@ class _FakePickerClient extends CommandClient {
   }
 
   @override
-  Future<dynamic> postJson(String path, [Object? body]) async {
-    if (path == '/api/installed-apps/refresh') {
-      return appsPayload;
-    }
-    return const [];
-  }
+  Future<List<FieldOption>> refreshInstalledApps() async => appsPayload;
 
   @override
   Future<CommandJob> launchApp(
@@ -365,7 +360,7 @@ void main() {
     'SchemaActionForm distinguishes loading, missing uninstalled app, legacy id, and selection without launching',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
-      final completer = Completer<List<Map<String, dynamic>>>();
+      final completer = Completer<List<FieldOption>>();
       final client = _FakePickerClient(pending: completer);
 
       const schema = ActionSchema(
@@ -408,15 +403,12 @@ void main() {
 
       // Complete load without 'installed:missing-id'.
       completer.complete([
-        {
-          'value': 'installed:win-1',
-          'label': 'Bloco de Notas — Win32',
-          'iconBase64': _tinyPngBase64,
-        },
-        {
-          'value': 'installed:store-1',
-          'label': 'Calculadora — Microsoft Store',
-        },
+        const FieldOption(
+          'installed:win-1',
+          'Bloco de Notas — Win32',
+          iconBase64: _tinyPngBase64,
+        ),
+        const FieldOption('installed:store-1', 'Calculadora — Microsoft Store'),
       ]);
       await tester.pumpAndSettle();
 
@@ -665,9 +657,19 @@ class _StatusClient extends CommandClient {
     : super(baseUrl: 'http://example.invalid');
 
   @override
-  Future<dynamic> getJson(String path) async {
-    if (path != '/api/installed-apps' || status == 200) return apps;
-    final request = RequestOptions(path: path);
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async {
+    if (optionsSource != '/api/installed-apps' || status == 200) {
+      return apps
+          .map(
+            (e) => FieldOption(
+              e['value']?.toString() ?? '',
+              e['label']?.toString() ?? '',
+              iconBase64: e['iconBase64']?.toString(),
+            ),
+          )
+          .toList();
+    }
+    final request = RequestOptions(path: optionsSource);
     throw DioException(
       requestOptions: request,
       response: status == null
@@ -677,6 +679,6 @@ class _StatusClient extends CommandClient {
   }
 
   @override
-  Future<dynamic> postJson(String path, [Object? body]) =>
-      getJson('/api/installed-apps');
+  Future<List<FieldOption>> refreshInstalledApps() =>
+      getActionOptions('/api/installed-apps');
 }

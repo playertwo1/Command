@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/routines/routine_sheet_frame.dart';
 import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -121,205 +122,162 @@ class RoutineConfirmationSheet extends StatelessWidget {
         ? tr('1 passo')
         : tr('{count} passos', {'count': routine.steps.length});
 
-    return SafeArea(
-      child: Container(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(
-            top: BorderSide(color: colors.border, width: 1.5),
-            left: BorderSide(color: colors.border, width: 1.5),
-            right: BorderSide(color: colors.border, width: 1.5),
+    return RoutineSheetFrame(
+      children: [
+        AccessibleSectionHeader.sheet(
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.auto_awesome, color: accent, size: 22),
+          ),
+          leadingSpacing: 12,
+          eyebrow: tr('Confirmar execução'),
+          eyebrowStyle: theme.textTheme.labelMedium?.copyWith(
+            color: accent,
+            fontWeight: FontWeight.w600,
+          ),
+          title: routine.name,
+          titleStyle: theme.textTheme.titleMedium?.copyWith(
+            color: colors.foreground,
+            fontWeight: FontWeight.bold,
           ),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              AccessibleSectionHeader.sheet(
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.16),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.auto_awesome, color: accent, size: 22),
-                ),
-                leadingSpacing: 12,
-                eyebrow: tr('Confirmar execução'),
-                eyebrowStyle: theme.textTheme.labelMedium?.copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.w600,
-                ),
-                title: routine.name,
-                titleStyle: theme.textTheme.titleMedium?.copyWith(
-                  color: colors.foreground,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              if (routine.description.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(
-                  routine.description,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.muted,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  _MetaChip(
-                    icon: Icons.format_list_numbered_rounded,
-                    label: stepCountLabel,
-                  ),
-                  if (targetPcName != null && targetPcName!.isNotEmpty)
-                    _MetaChip(
-                      icon: Icons.computer_rounded,
-                      label: targetPcName!,
-                    ),
-                  if (routine.isPreset)
-                    _MetaChip(
-                      icon: Icons.verified_outlined,
-                      label: tr('Preset'),
-                    ),
-                ],
-              ),
-              if (routine.steps.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Container(
-                  decoration: BoxDecoration(
-                    color: colors.elevated,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colors.border),
-                  ),
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
+        if (routine.description.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            routine.description,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _MetaChip(
+              icon: Icons.format_list_numbered_rounded,
+              label: stepCountLabel,
+            ),
+            if (targetPcName != null && targetPcName!.isNotEmpty)
+              _MetaChip(icon: Icons.computer_rounded, label: targetPcName!),
+            if (routine.isPreset)
+              _MetaChip(icon: Icons.verified_outlined, label: tr('Preset')),
+          ],
+        ),
+        if (routine.steps.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          RoutineStepsContainer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < routine.steps.length; i++) ...[
+                  if (i > 0) Divider(height: 16, color: colors.border),
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (var i = 0; i < routine.steps.length; i++) ...[
-                        if (i > 0) Divider(height: 16, color: colors.border),
-                        Row(
+                      Icon(
+                        iconForRoutineStep(routine.steps[i].actionType),
+                        size: 16,
+                        color: accent,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              iconForRoutineStep(routine.steps[i].actionType),
-                              size: 16,
-                              color: accent,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${i + 1}. ${formatRoutineActionLabel(routine.steps[i])}',
-                                    style: TextStyle(
-                                      color: colors.foreground,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  if (routine.steps[i].delayMs > 0 &&
-                                      routine.steps[i].actionType != 'delay')
-                                    Text(
-                                      tr('Espera após passo: {ms} ms', {
-                                        'ms': routine.steps[i].delayMs,
-                                      }),
-                                      style: TextStyle(
-                                        color: colors.muted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                ],
+                            Text(
+                              '${i + 1}. ${formatRoutineActionLabel(routine.steps[i])}',
+                              style: TextStyle(
+                                color: colors.foreground,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
+                            if (routine.steps[i].delayMs > 0 &&
+                                routine.steps[i].actionType != 'delay')
+                              Text(
+                                tr('Espera após passo: {ms} ms', {
+                                  'ms': routine.steps[i].delayMs,
+                                }),
+                                style: TextStyle(
+                                  color: colors.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
                           ],
                         ),
-                      ],
+                      ),
                     ],
                   ),
-                ),
-              ],
-              if (pinGuardEnabled) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(Icons.lock_outline, size: 16, color: accent),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        tr('O PIN de 4 dígitos será solicitado a seguir.'),
-                        style: TextStyle(color: colors.muted, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      key: const Key('btn_routine_confirm_cancel'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colors.muted,
-                        side: BorderSide(color: colors.border),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                      onPressed: () => Navigator.of(context).pop(false),
-                      child: Text(tr('Cancelar')),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      key: const Key('btn_routine_confirm_execute'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: accent,
-                        foregroundColor: onAccent,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                      onPressed: () => Navigator.of(context).pop(true),
-                      icon: Icon(
-                        pinGuardEnabled
-                            ? Icons.lock_outline
-                            : Icons.play_arrow_rounded,
-                        size: 18,
-                      ),
-                      label: Text(
-                        tr('Executar'),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
                 ],
+              ],
+            ),
+          ),
+        ],
+        if (pinGuardEnabled) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(Icons.lock_outline, size: 16, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('O PIN de 4 dígitos será solicitado a seguir.'),
+                  style: TextStyle(color: colors.muted, fontSize: 12),
+                ),
               ),
             ],
           ),
+        ],
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('btn_routine_confirm_cancel'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colors.muted,
+                  side: BorderSide(color: colors.border),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(tr('Cancelar')),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton.icon(
+                key: const Key('btn_routine_confirm_execute'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: onAccent,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).pop(true),
+                icon: Icon(
+                  pinGuardEnabled
+                      ? Icons.lock_outline
+                      : Icons.play_arrow_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  tr('Executar'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
         ),
-      ),
+      ],
     );
   }
 }

@@ -20,7 +20,7 @@ class _FakeDeckClient extends CommandClient {
   Future<List<DeckProfile>> getProfiles() async => [profile];
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => const [];
+  Future<List<ActionSchema>> getActionSchema() async => const [];
 
   @override
   Future<DeckProfile> saveProfile(DeckProfile next) async {

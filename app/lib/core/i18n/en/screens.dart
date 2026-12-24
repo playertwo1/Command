@@ -1566,4 +1566,69 @@ const Map<String, String> enScreens = {
   'Repetir lista': 'Repeat list',
   'Repetir faixa': 'Repeat track',
   'Repetição desativada': 'Repeat off',
+
+  // Wave 3: Display control, Desktop stream & Window switcher, Clipboard history
+  'Não foi possível ajustar o brilho.': 'Could not adjust brightness.',
+  'Modo de projeção atualizado.': 'Projection mode updated.',
+  'Não foi possível alterar o modo de projeção.':
+      'Could not change projection mode.',
+  'Tela do PC': 'PC screen only',
+  'Estender': 'Extend',
+  'Segunda tela': 'Second screen only',
+  'Monitores e projeção': 'Displays & projection',
+  'PC bloqueado.': 'PC locked.',
+  'Diagnóstico do stream': 'Stream diagnostics',
+  'Taxa': 'Bitrate',
+  'Diagnóstico da transmissão': 'Stream diagnostics',
+  'Não foi possível controlar a janela.': 'Could not control the window.',
+  'Deseja fechar "{title}"?': 'Close "{title}"?',
+  'Não foi possível listar as janelas.': 'Could not list open windows.',
+  'Minimizar': 'Minimize',
+  'Maximizar': 'Maximize',
+  'Não foi possível carregar o histórico da área de transferência.':
+      'Could not load clipboard history.',
+  'Nenhuma imagem disponível no PC.': 'No image available on the PC.',
+  'Falha ao ler imagem da área de transferência.':
+      'Failed to read clipboard image.',
+  'Item restaurado na área de transferência do PC.':
+      'Item restored to the PC clipboard.',
+  'Não foi possível restaurar o item.': 'Could not restore the item.',
+  'Histórico da área de transferência': 'Clipboard history',
+  'Ler imagem do PC': 'Read image from PC',
+  'Imagem da área de transferência do PC': 'PC clipboard image',
+  'Nenhum item recente na área de transferência.': 'No recent clipboard items.',
+  'Imagem PNG ({w}x{h})': 'PNG Image ({w}x{h})',
+  'Texto': 'Text',
+  'Restaurar no PC': 'Restore on PC',
+
+  // Display control & brightness
+  'Tela e brilho': 'Display & brightness',
+  'Modo de projeção': 'Projection mode',
+  'Brilho dos monitores': 'Monitor brightness',
+  'Brilho de {monitor}': 'Brightness for {monitor}',
+  'Conecte-se ao PC para controlar o brilho e o modo de projeção.':
+      'Connect to the PC to control brightness and projection mode.',
+  'Consultando monitores conectados...': 'Checking connected monitors...',
+  'Carregando monitores...': 'Loading monitors...',
+  'Host desatualizado: atualize o Command no PC para controlar brilho e projeção.':
+      'Outdated host: update Command on the PC to control brightness and projection.',
+  'Nenhuma sessão interativa ativa disponível no PC.':
+      'No active interactive session available on the PC.',
+  'Modo somente leitura: este dispositivo não tem permissão para alterar brilho ou projeção.':
+      'Read-only mode: this device does not have permission to change brightness or projection.',
+  'Nenhum monitor detectado na sessão atual.':
+      'No monitor detected in the current session.',
+  'Sem suporte': 'Unsupported',
+  'Este monitor não suporta controle de brilho (DDC/CI indisponível).':
+      'This monitor does not support brightness control (DDC/CI unavailable).',
+  'Não foi possível consultar os monitores: {e}':
+      'Could not query monitors: {e}',
+  'Falha ao ajustar o brilho da tela.': 'Failed to adjust display brightness.',
+  'Não foi possível ajustar o brilho: {error}':
+      'Could not adjust brightness: {error}',
+  'Modo de projeção alterado para {mode}.':
+      'Projection mode changed to {mode}.',
+  'Falha ao alterar o modo de projeção.': 'Failed to change projection mode.',
+  'Não foi possível alterar o modo de projeção: {error}':
+      'Could not change projection mode: {error}',
 };

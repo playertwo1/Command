@@ -464,7 +464,16 @@ namespace Command.Tests
             // await may resume on another pool thread, so the measured loop blocks a dedicated one.
             var measuring = Task.Factory.StartNew(() =>
             {
-                (allocatedBefore, allocatedAfter) = MeasureCaptureAllocationsOnCurrentThread(streaming, iterations);
+                allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < iterations; i++)
+                {
+#pragma warning disable xUnit1031 // Dedicated LongRunning thread intentionally blocks for per-thread GC allocation measurement
+                    using var result = streaming.CaptureStreamFrameAsync(1.0, 70, 720, null).GetAwaiter().GetResult();
+#pragma warning restore xUnit1031
+                    Assert.Equal(DesktopSessionState.Ready, result.SessionState);
+                    Assert.Equal(4, result.FrameBytes.Length);
+                }
+                allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             await measuring;
             double bytesPerFrame = (double)(allocatedAfter - allocatedBefore) / iterations;
@@ -472,21 +481,6 @@ namespace Command.Tests
             Assert.Equal(1, backend.GetDisplaysCallCount);
             Assert.Equal(5 + iterations, backend.OpenInputDesktopCallCount);
             Assert.True(bytesPerFrame < 4096, $"Expected < 4096 bytes/frame on caller thread, got {bytesPerFrame:F1} bytes/frame");
-        }
-
-        private static (long Before, long After) MeasureCaptureAllocationsOnCurrentThread(
-            IStreamingDesktopCaptureProvider streaming,
-            int iterations)
-        {
-            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < iterations; i++)
-            {
-                using var result = streaming.CaptureStreamFrameAsync(1.0, 70, 720, null).GetAwaiter().GetResult();
-                Assert.Equal(DesktopSessionState.Ready, result.SessionState);
-                Assert.Equal(4, result.FrameBytes.Length);
-            }
-            long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
-            return (allocatedBefore, allocatedAfter);
         }
 
         private sealed class CountingFlushStream : MemoryStream

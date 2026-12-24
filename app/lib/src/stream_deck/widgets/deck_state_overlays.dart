@@ -161,30 +161,12 @@ class ZeroProfilesCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  _DeckOnboardingActionButtons(
                     alignment: WrapAlignment.center,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: onChooseTemplate,
-                        icon: const Icon(Icons.auto_awesome, size: 18),
-                        label: Text(tr('Escolher modelo')),
-                      ),
-                      if (onImport != null)
-                        OutlinedButton.icon(
-                          onPressed: importing ? null : onImport,
-                          icon: importing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.upload_file, size: 18),
-                          label: Text(tr('Importar perfil')),
-                        ),
+                    onChooseTemplate: onChooseTemplate,
+                    onImport: onImport,
+                    importing: importing,
+                    trailingActions: [
                       OutlinedButton.icon(
                         onPressed: onCreateProfile,
                         icon: const Icon(Icons.add, size: 18),
@@ -355,30 +337,12 @@ class EmptyDeckHint extends StatelessWidget {
                 ),
                 if (!editing) ...[
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  _DeckOnboardingActionButtons(
                     alignment: WrapAlignment.end,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: onChooseTemplate,
-                        icon: const Icon(Icons.auto_awesome, size: 18),
-                        label: Text(tr('Escolher modelo')),
-                      ),
-                      if (onImport != null)
-                        OutlinedButton.icon(
-                          onPressed: importing ? null : onImport,
-                          icon: importing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.upload_file, size: 18),
-                          label: Text(tr('Importar perfil')),
-                        ),
+                    onChooseTemplate: onChooseTemplate,
+                    onImport: onImport,
+                    importing: importing,
+                    trailingActions: [
                       TextButton.icon(
                         onPressed: onEdit,
                         icon: const Icon(Icons.edit, size: 18),
@@ -392,6 +356,51 @@ class EmptyDeckHint extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DeckOnboardingActionButtons extends StatelessWidget {
+  final WrapAlignment alignment;
+  final VoidCallback onChooseTemplate;
+  final VoidCallback? onImport;
+  final bool importing;
+  final List<Widget> trailingActions;
+
+  const _DeckOnboardingActionButtons({
+    required this.alignment,
+    required this.onChooseTemplate,
+    required this.onImport,
+    required this.importing,
+    required this.trailingActions,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: alignment,
+      children: [
+        FilledButton.icon(
+          onPressed: onChooseTemplate,
+          icon: const Icon(Icons.auto_awesome, size: 18),
+          label: Text(tr('Escolher modelo')),
+        ),
+        if (onImport != null)
+          OutlinedButton.icon(
+            onPressed: importing ? null : onImport,
+            icon: importing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.upload_file, size: 18),
+            label: Text(tr('Importar perfil')),
+          ),
+        ...trailingActions,
+      ],
     );
   }
 }

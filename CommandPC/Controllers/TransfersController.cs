@@ -110,6 +110,82 @@ namespace Command.Controllers
             return Ok(result.Payload);
         }
 
+        public sealed class SharePushBatchRequest
+        {
+            public System.Collections.Generic.List<string>? FilePaths { get; set; }
+            public string? DeviceId { get; set; }
+        }
+
+        /// <summary>
+        /// Envia múltiplos arquivos locais do PC em lote (até 32 arquivos) para o celular pareado.
+        /// Restrito exclusivamente a chamadores locais (loopback não-USB).
+        /// </summary>
+        [HttpPost("push/batch")]
+        public async Task<IActionResult> CreateSharePushBatch([FromBody] SharePushBatchRequest? request)
+        {
+            if (!IsLoopbackCaller() || ActionPolicy.IsUsbBridgeRequest(HttpContext))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    code = "LOOPBACK_REQUIRED",
+                    message = "O envio em lote PC-para-celular só pode ser iniciado localmente neste PC."
+                });
+            }
+
+            if (_sharePushService is null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+                {
+                    code = "SHARE_PUSH_UNAVAILABLE",
+                    message = "Serviço de envio para o celular indisponível."
+                });
+            }
+
+            var paths = request?.FilePaths?
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(p => p.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(32)
+                .ToList();
+
+            if (paths is null || paths.Count == 0)
+            {
+                return BadRequest(new { code = "EMPTY_BATCH", message = "Informe ao menos um caminho de arquivo." });
+            }
+
+            var batchId = Guid.NewGuid().ToString("N")[..12];
+            var items = new System.Collections.Generic.List<object>(paths.Count);
+            int succeeded = 0;
+            int failed = 0;
+
+            foreach (var path in paths)
+            {
+                var res = await _sharePushService.PushFileAsync(
+                    path,
+                    request?.DeviceId,
+                    HttpContext.RequestAborted);
+                if (res.Success && res.Payload is not null)
+                {
+                    succeeded++;
+                    items.Add(new { success = true, payload = res.Payload });
+                }
+                else
+                {
+                    failed++;
+                    items.Add(new { success = false, filePath = path, code = res.ErrorCode, message = res.ErrorMessage });
+                }
+            }
+
+            return Ok(new
+            {
+                batchId,
+                total = paths.Count,
+                succeeded,
+                failed,
+                items,
+            });
+        }
+
         /// <summary>
         /// Baixa um arquivo enviado via share push usando token assinado de uso único e curta duração.
         /// </summary>
@@ -162,6 +238,9 @@ namespace Command.Controllers
 
         private bool IsLoopbackCaller()
         {
+            if (ActionPolicy.IsUsbBridgeRequest(HttpContext)) return false;
+            if (User?.FindFirst("device_id") != null) return false;
+
             var ip = HttpContext?.Connection?.RemoteIpAddress;
             if (ip is null)
             {

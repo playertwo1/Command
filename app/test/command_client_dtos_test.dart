@@ -203,9 +203,9 @@ void main() {
     );
 
     test(
-      'ActionSchemaItem, ActionStateData, MacroStatus, and MacroStopResult parse safely',
+      'ActionSchema, ActionStateData, MacroStatus, and MacroStopResult parse safely',
       () {
-        final schema = ActionSchemaItem.fromJson({
+        final schema = ActionSchema.fromJson({
           'type': 'obs_scene',
           'title': 'Mudar cena',
           'stateful': true,
@@ -352,6 +352,19 @@ void main() {
           'GET /api/actions/schema': [
             {'type': 'hotkey', 'title': 'Atalho'},
           ],
+          'GET /api/installed-apps': [
+            {'value': 'installed:1', 'label': 'App 1'},
+          ],
+          'POST /api/installed-apps/refresh': [
+            {'value': 'installed:2', 'label': 'App 2'},
+          ],
+          'GET /api/system/apps': [
+            {'value': 'code.exe', 'label': 'VS Code'},
+          ],
+          'GET /api/steam/games': [
+            {'value': '730', 'label': 'Counter-Strike 2'},
+          ],
+          'GET /api/steam/icon/730': {'iconBase64': 'abc123'},
           'GET /api/actions/state/timer': {'running': true},
           'GET /api/Soundboard/devices': [
             {'id': 'out-1', 'name': 'Headphones'},
@@ -429,7 +442,23 @@ void main() {
           (await client.streamDeck.getActionSchema()).first.type,
           'hotkey',
         );
-        expect((await client.getActionSchema()).first['type'], 'hotkey');
+        expect((await client.getActionSchema()).first.type, 'hotkey');
+        expect(
+          (await client.getActionOptions('/api/installed-apps')).first.value,
+          'installed:1',
+        );
+        expect(
+          () => client.getActionOptions('https://evil.example/api/apps'),
+          throwsArgumentError,
+        );
+        expect(
+          (await client.refreshInstalledApps()).first.value,
+          'installed:2',
+        );
+        expect((await client.getSystemApps()).first.value, 'code.exe');
+        expect((await client.getSteamGames()).first.value, '730');
+        expect((await client.getSteamGames()).first.label, 'Counter-Strike 2');
+        expect(await client.getSteamGameIcon('730'), 'abc123');
         expect(
           (await client.streamDeck.getActionState('timer'))?['running'],
           isTrue,

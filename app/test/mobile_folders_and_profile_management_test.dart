@@ -2,7 +2,9 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
+import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/stream_deck_page.dart';
+import 'package:command/src/stream_deck/widgets/profile_manager_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -12,7 +14,7 @@ class _FakeDeckClient extends CommandClient {
   _FakeDeckClient(this.profiles) : super(baseUrl: 'http://example.invalid');
 
   List<DeckProfile> profiles;
-  List<Map<String, dynamic>> schema = [];
+  List<ActionSchema> schema = [];
   final List<DeckProfile> savedProfiles = [];
   final List<String> deletedProfileIds = [];
   final List<List<String>> reorderCalls = [];
@@ -21,10 +23,14 @@ class _FakeDeckClient extends CommandClient {
   Future<List<DeckProfile>> getProfiles() async => List.of(profiles);
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => schema;
+  Future<List<ActionSchema>> getActionSchema() async => schema;
 
   @override
-  Future<dynamic> getJson(String path) async => const [];
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async =>
+      const [];
+
+  @override
+  Future<List<FieldOption>> getSystemApps() async => const [];
 
   @override
   Future<void> saveLayout(int rows, int columns) async {}
@@ -226,14 +232,14 @@ void main() {
                 useCustomGrid: true,
               ),
             ])
-            ..schema = [
-              {
-                'type': 'open_profile',
-                'title': 'Abrir pasta',
-                'category': 'Deck',
-                'editor': 'open_profile',
-                'fields': const [],
-              },
+            ..schema = const [
+              ActionSchema(
+                type: 'open_profile',
+                title: 'Abrir pasta',
+                category: 'Deck',
+                editor: 'open_profile',
+                fields: [],
+              ),
             ];
       _setupServices(client);
       addTearDown(GetIt.I.reset);
@@ -539,6 +545,126 @@ void main() {
       expect((newA.row, newA.column), (0, 1));
       expect((newB.row, newB.column), (0, 0));
       expect(find.text('Botões trocados.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ProfileManagerSheet provides keyboard move-up/down buttons, boundary/loading disablement, and heading semantics',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final client = _FakeDeckClient([
+          DeckProfile(
+            id: 'p1',
+            revision: 'r1',
+            name: 'Primeiro',
+            rows: 2,
+            columns: 2,
+          ),
+          DeckProfile(
+            id: 'p2',
+            revision: 'r2',
+            name: 'Segundo',
+            rows: 2,
+            columns: 2,
+          ),
+          DeckProfile(
+            id: 'f1',
+            revision: 'r3',
+            name: 'Pasta Extra',
+            isFolder: true,
+            rows: 2,
+            columns: 2,
+          ),
+        ]);
+        _setupServices(client);
+        addTearDown(GetIt.I.reset);
+
+        final controller = StreamDeckController(client: client);
+        addTearDown(controller.dispose);
+        await controller.loadProfiles();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ProfileManagerSheet(
+                controller: controller,
+                onSelectProfile: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Headings expose header semantics via AccessibleSectionHeader.
+        expect(
+          tester
+              .getSemantics(find.text('Perfis e pastas'))
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        expect(
+          tester
+              .getSemantics(find.text('Perfis principais'))
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+        expect(
+          tester.getSemantics(find.text('Pastas')).flagsCollection.isHeader,
+          isTrue,
+        );
+
+        // Boundary states: p1 move-up disabled, p1 move-down enabled; p2 move-up enabled, p2 move-down disabled.
+        final p1Up = tester.widget<AccessibleIconButton>(
+          find.byKey(const ValueKey('move_up_p1')),
+        );
+        final p1Down = tester.widget<AccessibleIconButton>(
+          find.byKey(const ValueKey('move_down_p1')),
+        );
+        final p2Up = tester.widget<AccessibleIconButton>(
+          find.byKey(const ValueKey('move_up_p2')),
+        );
+        final p2Down = tester.widget<AccessibleIconButton>(
+          find.byKey(const ValueKey('move_down_p2')),
+        );
+        expect(p1Up.onPressed, isNull);
+        expect(p1Down.onPressed, isNotNull);
+        expect(p2Up.onPressed, isNotNull);
+        expect(p2Down.onPressed, isNull);
+
+        // Loading state disables all move controls.
+        controller.isLoading.value = true;
+        await tester.pump();
+        expect(
+          tester
+              .widget<AccessibleIconButton>(
+                find.byKey(const ValueKey('move_down_p1')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<AccessibleIconButton>(
+                find.byKey(const ValueKey('move_up_p2')),
+              )
+              .onPressed,
+          isNull,
+        );
+        controller.isLoading.value = false;
+        await tester.pump();
+
+        // Tapping move-down on p1 reorders top-level profiles while keeping folders at the end.
+        await tester.tap(find.byKey(const ValueKey('move_down_p1')));
+        await tester.pumpAndSettle();
+        expect(client.reorderCalls, [
+          ['p2', 'p1', 'f1'],
+        ]);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }

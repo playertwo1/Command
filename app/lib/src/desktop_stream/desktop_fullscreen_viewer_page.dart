@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
 import 'desktop_fullscreen_overlays.dart';
 import 'desktop_stream_controller.dart';
+import 'desktop_stream_diagnostics_hud.dart';
 import 'desktop_stream_video_surface.dart';
 import 'desktop_window_switcher_sheet.dart';
 import 'live_screen_viewport_controller.dart';
@@ -58,6 +59,7 @@ class _DesktopFullScreenViewerPageState
       DesktopFullScreenInteractionMode.touch;
   String? _statusBannerMessage;
   bool _statusBannerIsError = true;
+  bool _showDiagnosticsHud = false;
   bool _sessionStarted = false;
   Future<void>? _sessionStartFuture;
 
@@ -887,10 +889,32 @@ class _DesktopFullScreenViewerPageState
                               onSelectDisplay: _handleSelectDisplay,
                               onSelectPreset: _handleSelectPreset,
                               onTogglePlayback: _handleTogglePlayback,
+                              onToggleAudio: () => unawaited(
+                                widget.controller.setAudioEnabled(
+                                  !widget.controller.audioEnabled,
+                                  baseUrl: widget.baseUrl,
+                                  apiKey: widget.apiKey,
+                                  bearerToken: widget.client?.bearerToken,
+                                  certificatePin: widget.client?.certificatePin,
+                                ),
+                              ),
                               onOpenWindowSwitcher: _openWindowSwitcher,
                               onSelectSystemAction: _handleSystemAction,
+                              showDiagnosticsHud: _showDiagnosticsHud,
+                              onToggleDiagnosticsHud: () => setState(
+                                () =>
+                                    _showDiagnosticsHud = !_showDiagnosticsHud,
+                              ),
                             ),
                           ),
+                          if (_showDiagnosticsHud)
+                            Positioned(
+                              top: 64,
+                              left: 12,
+                              child: DesktopStreamDiagnosticsHud(
+                                controller: widget.controller,
+                              ),
+                            ),
                           if (_statusBannerMessage != null)
                             DesktopFullScreenStatusBanner(
                               message: _statusBannerMessage!,

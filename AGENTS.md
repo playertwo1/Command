@@ -16,10 +16,9 @@ Contrato curto para Codex, Claude, Gemini e outros agentes. Comece por `STATE.md
 ## Comandos e Ferramentas Locais
 - **.NET 8 SDK:** `c:\Users\notefael\projetos\Command\research\upstream\.tools\dotnet-8.0.426\dotnet.exe`
 - **Flutter SDK:** `c:\Users\notefael\projetos\Command\research\upstream\.tools\flutter\bin\flutter.bat`
-- **Backend (formatação + testes CI):** `dotnet format whitespace Command.sln --verify-no-changes` e `dotnet test Command.sln -c Release -warnaserror:IDE0051,IDE0052,CA1031 --filter "Category!=RequiresDesktop"`
+- **Backend (testes CI):** `dotnet format Command.sln --verify-no-changes` e `dotnet test Command.sln -c Release -warnaserror:IDE0051,IDE0052,CA1031 --filter "Category!=RequiresDesktop"`
 - **App Flutter (CI):** em `app/`, rodar `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze`, `flutter test`, `flutter build web --release` e `flutter build apk --release`
-- **Scripts (lint/formatação Python):** `ruff check scripts/` e `ruff format --check scripts/`
-- **Scripts (versionCode Android):** `python3 scripts/test_android_version_code.py -v`
+- **Scripts (lint + versionCode Android):** `ruff check scripts/`, `ruff format --check scripts/` e `python3 scripts/test_android_version_code.py -v`
 - **Checar Governança (Ideias Standard):** `python3 scripts/check.py . --strict`
 - **Docs (MkDocs estrito):** em `website/`, rodar `mkdocs build --strict` (após `pip install -r website/requirements.txt`)
 

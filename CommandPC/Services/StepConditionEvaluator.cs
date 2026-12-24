@@ -19,6 +19,7 @@ namespace Command.Services
         private readonly ButtonToggleService? _toggles;
         private readonly ForegroundWatcher? _foreground;
         private readonly IAudioControlService? _audio;
+        private readonly VariableService? _variables;
         private readonly Func<DateTime> _localNow;
         private readonly Func<string, bool> _isProcessRunning;
 
@@ -29,13 +30,15 @@ namespace Command.Services
             ForegroundWatcher? foreground = null,
             IAudioControlService? audio = null,
             Func<DateTime>? localNow = null,
-            Func<string, bool>? isProcessRunning = null)
+            Func<string, bool>? isProcessRunning = null,
+            VariableService? variables = null)
         {
             _obs = obs;
             _discord = discord;
             _toggles = toggles;
             _foreground = foreground;
             _audio = audio;
+            _variables = variables;
             _localNow = localNow ?? (() => DateTime.Now);
             _isProcessRunning = isProcessRunning ?? DefaultIsProcessRunning;
         }
@@ -110,9 +113,139 @@ namespace Command.Services
                 case "weekday":
                     return TryEvaluateWeekday(condition.Value ?? condition.Target, _localNow().DayOfWeek);
 
+                case "var_equals":
+                case "variable_equals":
+                    {
+                        var (varName, expected) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableEquals(varName, expected);
+                    }
+
+                case "var_not_equals":
+                case "variable_not_equals":
+                    {
+                        var (varName, expected) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        var eq = TryEvaluateVariableEquals(varName, expected);
+                        return eq.HasValue ? !eq.Value : null;
+                    }
+
+                case "var_gt":
+                case "variable_gt":
+                    {
+                        var (varName, threshold) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableNumeric(varName, threshold, (a, b) => a > b);
+                    }
+
+                case "var_gte":
+                case "variable_gte":
+                    {
+                        var (varName, threshold) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableNumeric(varName, threshold, (a, b) => a >= b);
+                    }
+
+                case "var_lt":
+                case "variable_lt":
+                    {
+                        var (varName, threshold) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableNumeric(varName, threshold, (a, b) => a < b);
+                    }
+
+                case "var_lte":
+                case "variable_lte":
+                    {
+                        var (varName, threshold) = ResolveVariableNameAndOperand(condition.Target, condition.Value);
+                        return TryEvaluateVariableNumeric(varName, threshold, (a, b) => a <= b);
+                    }
+
+                case "var_truthy":
+                case "variable_truthy":
+                    return TryEvaluateVariableTruthy(condition.Target ?? condition.Value);
+
+                case "var_exists":
+                case "variable_exists":
+                    if (_variables == null || string.IsNullOrWhiteSpace(condition.Target ?? condition.Value))
+                        return null;
+                    return _variables.TryGet(condition.Target ?? condition.Value, out _);
+
                 default:
                     return null;
             }
+        }
+
+        private static (string? Name, string? Operand) ResolveVariableNameAndOperand(string? target, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(target))
+            {
+                return (target.Trim(), value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                int eqIdx = value.IndexOf('=');
+                if (eqIdx > 0)
+                {
+                    return (value[..eqIdx].Trim(), value[(eqIdx + 1)..]);
+                }
+            }
+
+            return (null, null);
+        }
+
+        private bool? TryEvaluateVariableEquals(string? name, string? expected)
+        {
+            if (_variables == null || string.IsNullOrWhiteSpace(name) || expected == null) return null;
+            if (!_variables.TryGet(name, out var variable)) return null; // Fail-closed when missing
+
+            if (string.Equals(variable.Type, VariableService.TypeNumber, StringComparison.OrdinalIgnoreCase))
+            {
+                if (double.TryParse(variable.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var actualNum) &&
+                    double.TryParse(expected.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var expectedNum))
+                {
+                    return Math.Abs(actualNum - expectedNum) < 1e-9;
+                }
+                return null;
+            }
+
+            if (string.Equals(variable.Type, VariableService.TypeBool, StringComparison.OrdinalIgnoreCase))
+            {
+                if (bool.TryParse(variable.Value, out var actualBool) &&
+                    VariableService.TryParseBool(expected, out var expectedBool))
+                {
+                    return actualBool == expectedBool;
+                }
+                return null;
+            }
+
+            return string.Equals(variable.Value, expected, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool? TryEvaluateVariableNumeric(string? name, string? threshold, Func<double, double, bool> compare)
+        {
+            if (_variables == null || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(threshold))
+                return null;
+            if (!_variables.TryGet(name, out var variable)) return null; // Fail-closed when missing
+            if (!double.TryParse(variable.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var actualNum) ||
+                !double.TryParse(threshold.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var expectedNum))
+            {
+                return null;
+            }
+            return compare(actualNum, expectedNum);
+        }
+
+        private bool? TryEvaluateVariableTruthy(string? name)
+        {
+            if (_variables == null || string.IsNullOrWhiteSpace(name)) return null;
+            if (!_variables.TryGet(name, out var variable)) return null; // Fail-closed when missing
+
+            if (string.Equals(variable.Type, VariableService.TypeBool, StringComparison.OrdinalIgnoreCase))
+                return bool.TryParse(variable.Value, out var b) ? b : null;
+
+            if (string.Equals(variable.Type, VariableService.TypeNumber, StringComparison.OrdinalIgnoreCase))
+                return double.TryParse(variable.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? Math.Abs(n) > 1e-9 : null;
+
+            var s = variable.Value.Trim();
+            if (string.IsNullOrEmpty(s)) return false;
+            if (VariableService.TryParseBool(s, out var parsedBool)) return parsedBool;
+            return true;
         }
 
         internal static bool? TryEvaluateTimeBetween(string? spec, TimeSpan now)

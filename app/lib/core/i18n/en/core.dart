@@ -118,6 +118,12 @@ const Map<String, String> enCore = {
   'Margem da tela': 'Screen margin',
   'Volume do soundboard': 'Soundboard volume',
   'Ação de toque duplo': 'Double-tap action',
+  'Manter pressionado': 'Press and hold',
+  'Soltar': 'Release',
+  'Progresso do envio': 'Upload progress',
+  'Progresso do download': 'Download progress',
+  'Mantenha pressionado ou toque para alternar':
+      'Press and hold, or tap to toggle',
   'Erro na execução': 'Action failed',
   '{label}: falha ao executar ação.': '{label}: failed to run action.',
   'Falha ao executar ação.': 'Failed to run action.',
@@ -212,4 +218,27 @@ const Map<String, String> enCore = {
   'Captura de tela do PC para anotação': 'PC screenshot for annotation',
   'Transmissão ao vivo da tela do PC': 'Live PC screen stream',
   'Logotipo do Command': 'Command logo',
+  // Transferências e gerenciador remoto
+  'Preparando retomada…': 'Preparing resume…',
+  'Preparando arquivo para envio…': 'Preparing file for upload…',
+  'Validando integridade no PC…': 'Validating integrity on PC…',
+  'Processando...': 'Processing...',
+  // Áudio ao vivo do PC
+  'Conectando ao áudio do PC...': 'Connecting to PC audio...',
+  'O áudio do PC já está em uso por outro dispositivo.':
+      'PC audio is already in use by another device.',
+  'Captura de áudio indisponível no PC no momento. Verifique o dispositivo de saída.':
+      'PC audio capture is currently unavailable. Check the output device.',
+  'Falha ao conectar ao áudio do PC.': 'Failed to connect to PC audio.',
+  'Áudio do PC não suportado neste dispositivo.':
+      'PC audio is not supported on this device.',
+  // Política de execução de scripts no Centro de Segurança
+  'Execução de scripts no PC': 'Script execution on PC',
+  'Scripts (.ps1, .py, .bat, .cmd) podem ser executados pelos botões do Deck.':
+      'Scripts (.ps1, .py, .bat, .cmd) can be executed by Deck buttons.',
+  'Para ativar, clique com o botão direito no ícone do Command na bandeja do Windows e marque "Permitir execução de scripts".':
+      'To enable, right-click the Command icon in the Windows system tray and check "Allow script execution".',
+  'Status indisponível': 'Status unavailable',
+  'Toque em "Verificar Atualizações e Estabilidade" para consultar o PC.':
+      'Tap "Check Updates & Stability" to query the PC.',
 };

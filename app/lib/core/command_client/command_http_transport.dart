@@ -184,19 +184,4 @@ class CommandHttpTransport {
       contentType: contentType,
     );
   }
-
-  Future<dynamic> getJson(String path) async {
-    final response = await dio.get(path);
-    return response.data;
-  }
-
-  Future<dynamic> postJson(String path, [Object? body]) async {
-    final response = await dio.post(path, data: body);
-    return response.data;
-  }
-
-  Future<dynamic> deleteJson(String path) async {
-    final response = await dio.delete(path);
-    return response.data;
-  }
 }

@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_overview_controller.dart';
+import 'package:command/src/transfers/async_sha256.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,6 +56,33 @@ class _FakeCommandClient extends CommandClient {
       status: 'ok',
       serverTimeUtc: DateTime.utc(2026, 1, 1),
       latencyMs: latencyMs,
+    );
+  }
+}
+
+class _BurstDownloadClient extends _FakeCommandClient {
+  _BurstDownloadClient({required this.payload, required this.expectedSha});
+
+  final Uint8List payload;
+  final String expectedSha;
+
+  @override
+  Future<FileDownloadData> downloadOutboundFile(
+    String fileName, {
+    String? deviceId,
+    int? offset,
+    int? length,
+    CancelToken? cancelToken,
+    void Function(int received, int total)? onReceiveProgress,
+  }) async {
+    const chunks = 400;
+    for (var i = 1; i <= chunks; i++) {
+      onReceiveProgress?.call((payload.length * i) ~/ chunks, payload.length);
+    }
+    return FileDownloadData(
+      fileName: fileName,
+      bytes: payload,
+      checksumSha256: expectedSha,
     );
   }
 }
@@ -393,6 +422,37 @@ void main() {
         controller.dispose();
         expect(secondaryClient.closeCalls, 1);
         expect(primaryClient.closeCalls, 0);
+      },
+    );
+
+    test(
+      'downloadFile throttles high-frequency chunk notifications and verifies async SHA-256',
+      () async {
+        final payload = Uint8List.fromList(
+          List<int>.generate(4096, (i) => i % 251),
+        );
+        final sha = await computeSha256Hex(payload);
+        final client = _BurstDownloadClient(payload: payload, expectedSha: sha);
+        final controller = PcOverviewController(clientOverride: client);
+        addTearDown(controller.dispose);
+
+        var notifications = 0;
+        controller.addListener(() => notifications++);
+
+        final item = TransferItem(
+          name: 'bundle.bin',
+          sizeBytes: payload.length,
+          sha256: sha,
+          modifiedAtUtc: DateTime.utc(2026, 12, 20),
+        );
+
+        final result = await controller.downloadFile(item);
+        expect(result, isNotNull);
+        expect(result!.isValid, isTrue);
+        expect(result.shaPrefix, sha.substring(0, 8));
+        // 400 synchronous chunk callbacks must not trigger 400 listener notifications.
+        expect(notifications, lessThan(20));
+        expect(controller.downloadProgress.containsKey('bundle.bin'), isFalse);
       },
     );
   });

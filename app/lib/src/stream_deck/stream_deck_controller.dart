@@ -13,10 +13,12 @@ class StreamDeckController {
   StreamDeckController({
     CommandClient? client,
     this.failureHighlightDuration = const Duration(milliseconds: 1400),
+    this.holdRenewInterval = const Duration(milliseconds: 1500),
   }) : _clientOverride = client;
 
   final CommandClient? _clientOverride;
   final Duration failureHighlightDuration;
+  final Duration holdRenewInterval;
   CommandClient get _client => _clientOverride ?? Injector.get<CommandClient>();
 
   // Signals state
@@ -31,7 +33,38 @@ class StreamDeckController {
 
   /// Botão que acabou de falhar na execução (para destaque breve de erro no bloco).
   final failedButtonId = signal<String?>(null);
+  final clipboardButton = signal<DeckButton?>(null);
+
   Timer? _failedButtonTimer;
+  final Map<String, Timer> _holdRenewTimers = {};
+
+  @visibleForTesting
+  int get activeHoldTimerCount => _holdRenewTimers.length;
+
+  @visibleForTesting
+  int get undoStackLength => _undoStack.length;
+
+  @visibleForTesting
+  int get redoStackLength => _redoStack.length;
+
+  static DeckButton _cloneButton(DeckButton b) => DeckButton.fromJson(
+    jsonDecode(jsonEncode(b.toJson())) as Map<String, dynamic>,
+  );
+
+  void copyButton(DeckButton button) {
+    clipboardButton.value = _cloneButton(button);
+  }
+
+  Future<String?> pasteButtonAt(int row, int column) async {
+    final source = clipboardButton.value;
+    if (source == null) return null;
+    final pasted = _cloneButton(source).copyWith(
+      id: 'btn_${DateTime.now().microsecondsSinceEpoch}',
+      row: row,
+      column: column,
+    );
+    return updateButton(pasted);
+  }
 
   static const int maxHistoryEntries = 50;
   final List<_DeckHistoryEntry> _undoStack = [];
@@ -161,6 +194,10 @@ class StreamDeckController {
   void dispose() {
     _failedButtonTimer?.cancel();
     _failedButtonTimer = null;
+    for (final timer in _holdRenewTimers.values) {
+      timer.cancel();
+    }
+    _holdRenewTimers.clear();
   }
 
   void _markButtonFailed(String buttonId) {
@@ -729,9 +766,35 @@ class StreamDeckController {
         .firstOrNull;
   }
 
+  void _cancelHoldTimer(String key) {
+    _holdRenewTimers.remove(key)?.cancel();
+  }
+
+  void _startHoldTimer(String profileId, String buttonId) {
+    final key = '$profileId:$buttonId';
+    _cancelHoldTimer(key);
+    if (holdRenewInterval <= Duration.zero) return;
+    _holdRenewTimers[key] = Timer.periodic(holdRenewInterval, (_) {
+      unawaited(_renewHoldKey(profileId, buttonId));
+    });
+  }
+
+  Future<void> _renewHoldKey(String profileId, String buttonId) async {
+    try {
+      final sr = Injector.get<SignalRService>();
+      if (await sr.renewHoldKey(profileId, buttonId)) return;
+    } catch (_) {}
+    try {
+      await _client.sendKeyEvent(profileId, buttonId, 'renew');
+    } catch (e) {
+      debugPrint('Error renewing holdKey: $e');
+    }
+  }
+
   Future<void> holdKey(DeckButton button) async {
     final owner = _ownerOfButton(button.id);
     if (owner == null) return;
+    _startHoldTimer(owner.id, button.id);
     try {
       final sr = Injector.get<SignalRService>();
       if (await sr.holdKey(owner.id, button.id)) return;
@@ -745,7 +808,17 @@ class StreamDeckController {
 
   Future<void> releaseKey(DeckButton button) async {
     final owner = _ownerOfButton(button.id);
-    if (owner == null) return;
+    if (owner == null) {
+      final suffix = ':${button.id}';
+      final matchingKeys = _holdRenewTimers.keys
+          .where((k) => k.endsWith(suffix))
+          .toList();
+      for (final key in matchingKeys) {
+        _cancelHoldTimer(key);
+      }
+      return;
+    }
+    _cancelHoldTimer('${owner.id}:${button.id}');
     try {
       final sr = Injector.get<SignalRService>();
       if (await sr.releaseKey(owner.id, button.id)) return;

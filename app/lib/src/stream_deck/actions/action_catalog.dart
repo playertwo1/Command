@@ -11,6 +11,7 @@ class ActionCatalog {
   static final instance = ActionCatalog._();
 
   final schemas = signal<List<ActionSchema>>(fallbackActionCatalog);
+  final scriptsEnabled = signal<bool?>(null);
   Future<void>? _loading;
 
   /// Idioma em que o catálogo foi buscado: o PC manda os textos traduzidos.
@@ -36,16 +37,21 @@ class ActionCatalog {
   Future<void> _fetch() async {
     try {
       final raw = await Injector.get<CommandClient>().getActionSchema();
-      final list = raw
-          .map(ActionSchema.fromJson)
-          .where((s) => s.type.isNotEmpty)
-          .toList();
+      final list = raw.where((s) => s.type.isNotEmpty).toList();
       if (list.isEmpty) return;
       schemas.value = list;
 
       // Estados ao vivo dos provedores (timers etc.) passam a ser ouvidos.
       final signalR = Injector.get<SignalRService>();
       final client = Injector.get<CommandClient>();
+      unawaited(
+        client
+            .getScriptsPolicy()
+            .then<void>((enabled) {
+              scriptsEnabled.value = enabled;
+            })
+            .catchError((_) {}),
+      );
       for (final s in list) {
         if (s.stateEvent == null) continue;
         signalR.listenState(s.stateEvent!);

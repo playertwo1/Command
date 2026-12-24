@@ -689,9 +689,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         }
       },
       onButtonHoldEnd: (button) {
-        if (!controller.offline.value) {
-          unawaited(controller.releaseKey(button));
-        }
+        unawaited(controller.releaseKey(button));
       },
       onShowButtonMenu: (button, {gridRows, gridColumns}) => _showButtonMenu(
         button,

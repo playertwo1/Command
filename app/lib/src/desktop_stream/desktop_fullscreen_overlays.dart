@@ -3,6 +3,7 @@ import 'package:command/core/core.dart';
 import 'desktop_stream_controller.dart';
 import 'live_screen_viewport_controller.dart';
 import 'live_screen_zoom_reset_chip.dart';
+import 'stream_quality_preset_menu.dart';
 import '../remote_input/trackpad_keyboard_panel.dart';
 
 /// Three-state interaction mode for [DesktopFullScreenViewerPage].
@@ -37,8 +38,11 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     required this.onSelectDisplay,
     required this.onSelectPreset,
     required this.onTogglePlayback,
+    this.onToggleAudio,
     this.onOpenWindowSwitcher,
     this.onSelectSystemAction,
+    this.showDiagnosticsHud = false,
+    this.onToggleDiagnosticsHud,
   });
 
   final DesktopStreamController controller;
@@ -55,14 +59,16 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final ValueChanged<DisplayInfo> onSelectDisplay;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onTogglePlayback;
+  final VoidCallback? onToggleAudio;
   final VoidCallback? onOpenWindowSwitcher;
   final ValueChanged<DesktopSystemMenuAction>? onSelectSystemAction;
+  final bool showDiagnosticsHud;
+  final VoidCallback? onToggleDiagnosticsHud;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final colors = CommandColors.of(context);
-    final primary = theme.colorScheme.primary;
+    final scrimPrimary = colors.onScrimPrimary;
 
     final bool modeActive =
         interactionMode != DesktopFullScreenInteractionMode.view;
@@ -154,10 +160,39 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
 
+                  // Diagnóstico da transmissão
+                  if (onToggleDiagnosticsHud != null) ...[
+                    CircleAvatar(
+                      backgroundColor: showDiagnosticsHud
+                          ? Color.alphaBlend(
+                              scrimPrimary.withValues(alpha: 0.3),
+                              colors.scrim,
+                            )
+                          : colors.scrim,
+                      child: AccessibleIconButton(
+                        key: const ValueKey('desktop_diagnostics_hud_button'),
+                        toggled: showDiagnosticsHud,
+                        icon: Icon(
+                          Icons.monitor_heart_outlined,
+                          color: showDiagnosticsHud
+                              ? scrimPrimary
+                              : colors.onScrim,
+                          size: 20,
+                        ),
+                        tooltip: tr('Diagnóstico da transmissão'),
+                        onPressed: onToggleDiagnosticsHud,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+
                   // Alternador do painel de teclado virtual
                   CircleAvatar(
                     backgroundColor: showKeyboardPanel
-                        ? colors.onScrimPrimary.withValues(alpha: 0.3)
+                        ? Color.alphaBlend(
+                            scrimPrimary.withValues(alpha: 0.3),
+                            colors.scrim,
+                          )
                         : colors.scrim,
                     child: AccessibleIconButton(
                       key: const ValueKey('desktop_keyboard_toggle_button'),
@@ -165,7 +200,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       icon: Icon(
                         Icons.keyboard,
                         color: showKeyboardPanel
-                            ? colors.onScrimPrimary
+                            ? scrimPrimary
                             : colors.onScrimMuted,
                         size: 20,
                       ),
@@ -178,16 +213,17 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                   // Alternador de Modo: Toque -> Zoom/Navegação -> Mouse Relativo
                   CircleAvatar(
                     backgroundColor: modeActive
-                        ? colors.onScrimPrimary.withValues(alpha: 0.3)
+                        ? Color.alphaBlend(
+                            scrimPrimary.withValues(alpha: 0.3),
+                            colors.scrim,
+                          )
                         : colors.scrim,
                     child: AccessibleIconButton(
                       key: const ValueKey('desktop_mode_toggle_button'),
                       toggled: modeActive,
                       icon: Icon(
                         modeIcon,
-                        color: modeActive
-                            ? colors.onScrimPrimary
-                            : colors.onScrimMuted,
+                        color: modeActive ? scrimPrimary : colors.onScrimMuted,
                         size: 20,
                       ),
                       tooltip: modeTooltip,
@@ -201,7 +237,10 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       DesktopFullScreenInteractionMode.mouse) ...[
                     CircleAvatar(
                       backgroundColor: isDragLocked
-                          ? colors.onScrimWarning.withValues(alpha: 0.3)
+                          ? Color.alphaBlend(
+                              colors.onScrimWarning.withValues(alpha: 0.3),
+                              colors.scrim,
+                            )
                           : colors.scrim,
                       child: AccessibleIconButton(
                         key: const ValueKey('desktop_drag_lock_toggle_button'),
@@ -246,6 +285,69 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       );
                     },
                   ),
+
+                  // Alternador de áudio do PC (apenas Android / plataformas suportadas)
+                  if (onToggleAudio != null && controller.isAudioSupported)
+                    ValueListenableBuilder<DesktopStreamControlState>(
+                      valueListenable: controller.controlStateListenable,
+                      builder: (context, state, _) {
+                        if (!state.isPlaying) {
+                          return const SizedBox.shrink();
+                        }
+                        final isConnecting =
+                            state.audioState == PcAudioStreamState.connecting;
+                        final enabled =
+                            state.audioEnabled ||
+                            state.audioState == PcAudioStreamState.playing;
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: enabled
+                                  ? Color.alphaBlend(
+                                      scrimPrimary.withValues(alpha: 0.3),
+                                      colors.scrim,
+                                    )
+                                  : colors.scrim,
+                              child: AccessibleIconButton(
+                                key: const ValueKey(
+                                  'desktop_fullscreen_audio_toggle_button',
+                                ),
+                                toggled: enabled,
+                                icon: isConnecting
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: scrimPrimary,
+                                          semanticsLabel: tr(
+                                            'Conectando ao áudio do PC...',
+                                          ),
+                                        ),
+                                      )
+                                    : Icon(
+                                        enabled
+                                            ? Icons.volume_up
+                                            : Icons.volume_off,
+                                        color: enabled
+                                            ? scrimPrimary
+                                            : colors.onScrimMuted,
+                                        size: 20,
+                                      ),
+                                tooltip: isConnecting
+                                    ? tr('Conectando ao áudio do PC...')
+                                    : enabled
+                                    ? tr('Silenciar áudio do PC')
+                                    : tr('Ouvir áudio do PC'),
+                                onPressed: onToggleAudio,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        );
+                      },
+                    ),
 
                   // Alternador de janelas abertas
                   if (onOpenWindowSwitcher != null) ...[
@@ -370,34 +472,11 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                     builder: (context, state, _) {
                       return CircleAvatar(
                         backgroundColor: colors.scrim,
-                        child: PopupMenuButton<StreamQualityPreset>(
-                          tooltip: tr('Qualidade'),
-                          icon: Icon(
-                            Icons.tune,
-                            color: colors.onScrim,
-                            size: 20,
-                          ),
+                        child: StreamQualityPresetMenu(
+                          selectedPreset: state.preset,
                           onSelected: onSelectPreset,
-                          itemBuilder: (context) => [
-                            for (final preset in StreamQualityPreset.values)
-                              PopupMenuItem(
-                                value: preset,
-                                child: Row(
-                                  children: [
-                                    if (preset == state.preset)
-                                      Icon(
-                                        Icons.check,
-                                        size: 16,
-                                        color: primary,
-                                      )
-                                    else
-                                      const SizedBox(width: 16),
-                                    const SizedBox(width: 8),
-                                    Text(tr(preset.label)),
-                                  ],
-                                ),
-                              ),
-                          ],
+                          tooltip: tr('Qualidade'),
+                          iconColor: colors.onScrim,
                         ),
                       );
                     },
@@ -458,9 +537,12 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: bannerColor.withValues(alpha: 0.2),
+            color: Color.alphaBlend(
+              bannerColor.withValues(alpha: 0.2),
+              colors.scrim,
+            ),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: bannerColor.withValues(alpha: 0.5)),
+            border: Border.all(color: bannerColor.withValues(alpha: 0.6)),
           ),
           child: Row(
             children: [
@@ -501,6 +583,7 @@ class DesktopFullScreenModeHint extends StatelessWidget {
     }
 
     final colors = CommandColors.of(context);
+    final scrimPrimary = colors.onScrimPrimary;
     final isMouse = interactionMode == DesktopFullScreenInteractionMode.mouse;
 
     return Positioned(
@@ -529,7 +612,7 @@ class DesktopFullScreenModeHint extends StatelessWidget {
                   Icon(
                     isMouse ? Icons.mouse_outlined : Icons.touch_app,
                     size: 16,
-                    color: colors.onScrimPrimary,
+                    color: scrimPrimary,
                   ),
                   const SizedBox(width: 8),
                   Flexible(
@@ -560,7 +643,7 @@ class DesktopFullScreenTapRipple extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final scrimPrimary = CommandColors.of(context).onScrimPrimary;
     return Positioned(
       left: position.dx - 18,
       top: position.dy - 18,
@@ -570,11 +653,11 @@ class DesktopFullScreenTapRipple extends StatelessWidget {
           height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: primary.withValues(alpha: 0.4),
-            border: Border.all(color: primary, width: 2),
+            color: scrimPrimary.withValues(alpha: 0.4),
+            border: Border.all(color: scrimPrimary, width: 2),
             boxShadow: [
               BoxShadow(
-                color: primary.withValues(alpha: 0.6),
+                color: scrimPrimary.withValues(alpha: 0.6),
                 blurRadius: 10,
                 spreadRadius: 2,
               ),

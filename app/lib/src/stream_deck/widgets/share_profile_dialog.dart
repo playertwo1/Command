@@ -1,7 +1,10 @@
 import 'dart:convert';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/config/qr_scan_page.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,6 +45,12 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
   }
 
   Future<void> _load() async {
+    if (mounted && !_loading) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     final result = await widget.controller.encodeSharedProfile(
       widget.profile.id,
     );
@@ -79,16 +88,26 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
       content: SizedBox(
         width: 360,
         child: _loading
-            ? Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: CircularProgressIndicator(
-                    semanticsLabel: tr('Carregando...'),
+            ? AccessibleStatusRegion(
+                announcement: tr('Carregando...'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      semanticsLabel: tr('Carregando...'),
+                    ),
                   ),
                 ),
               )
             : _error != null
-            ? Text(_error!)
+            ? AccessibleStatusRegion(
+                announcement: _error!,
+                assertiveness: Assertiveness.assertive,
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              )
             : SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -112,6 +131,36 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
                             height: 200,
                             fit: BoxFit.contain,
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ] else ...[
+                      Container(
+                        key: const ValueKey('share_qr_limit_notice'),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: CommandColors.of(context).info,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                tr(
+                                  'Este perfil excede o limite do QR code. Use "Copiar código" para compartilhar.',
+                                ),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -147,6 +196,13 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(tr('Fechar')),
         ),
+        if (_error != null)
+          FilledButton.icon(
+            key: const ValueKey('share_profile_retry_button'),
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh, size: 18),
+            label: Text(tr('Tentar novamente')),
+          ),
         if (_encoded != null)
           FilledButton.icon(
             onPressed: _copyCode,
@@ -162,14 +218,24 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
 class ImportSharedProfileDialog extends StatefulWidget {
   final StreamDeckController controller;
 
-  const ImportSharedProfileDialog({super.key, required this.controller});
+  /// Optional test hook overriding the mobile QR scan flow.
+  @visibleForTesting
+  final Future<String?> Function()? onScanQr;
+
+  const ImportSharedProfileDialog({
+    super.key,
+    required this.controller,
+    this.onScanQr,
+  });
 
   static Future<DeckProfile?> show(
     BuildContext context, {
     required StreamDeckController controller,
+    Future<String?> Function()? onScanQr,
   }) => showDialog<DeckProfile?>(
     context: context,
-    builder: (_) => ImportSharedProfileDialog(controller: controller),
+    builder: (_) =>
+        ImportSharedProfileDialog(controller: controller, onScanQr: onScanQr),
   );
 
   @override
@@ -184,11 +250,43 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
   String? _error;
   bool _busy = false;
 
+  bool get _canScanQr =>
+      widget.onScanQr != null ||
+      (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS));
+
   @override
   void dispose() {
     _codeController.dispose();
     _nameController.dispose();
     super.dispose();
+  }
+
+  Future<void> _scanQr() async {
+    if (_busy) return;
+    final String? scanned;
+    if (widget.onScanQr != null) {
+      scanned = await widget.onScanQr!();
+    } else {
+      scanned = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => const QrScanPage(
+            acceptPrefixes: ['CMD1:'],
+            title: 'Importar perfil — aponte para o QR',
+            hint: 'Aponte a câmera para o QR code do perfil compartilhado',
+            showPinFallback: false,
+          ),
+        ),
+      );
+    }
+    if (!mounted || scanned == null || scanned.trim().isEmpty) return;
+    _codeController.text = scanned.trim();
+    setState(() {
+      _preview = null;
+      _error = null;
+    });
+    await _previewCode();
   }
 
   Future<void> _previewCode() async {
@@ -251,6 +349,7 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
             children: [
               TextField(
                 controller: _codeController,
+                enabled: !_busy,
                 maxLines: 3,
                 decoration: InputDecoration(
                   labelText: tr('Código de compartilhamento'),
@@ -258,16 +357,57 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
                   border: const OutlineInputBorder(),
                 ),
                 onChanged: (_) {
-                  if (_preview != null) {
-                    setState(() => _preview = null);
+                  if (_preview != null || _error != null) {
+                    setState(() {
+                      _preview = null;
+                      _error = null;
+                    });
                   }
                 },
               ),
+              if (_canScanQr) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const ValueKey('import_scan_qr_button'),
+                  onPressed: _busy ? null : _scanQr,
+                  icon: const Icon(Icons.qr_code_scanner, size: 18),
+                  label: Text(tr('Escanear QR')),
+                ),
+              ],
               const SizedBox(height: 12),
+              if (_busy)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AccessibleStatusRegion(
+                    announcement: tr('Carregando...'),
+                    child: LinearProgressIndicator(
+                      key: const ValueKey('import_profile_loading'),
+                      semanticsLabel: tr('Carregando...'),
+                    ),
+                  ),
+                ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(_error!, style: TextStyle(color: scheme.error)),
+                  child: AccessibleStatusRegion(
+                    announcement: _error!,
+                    assertiveness: Assertiveness.assertive,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_error!, style: TextStyle(color: scheme.error)),
+                        const SizedBox(height: 4),
+                        TextButton.icon(
+                          key: const ValueKey('import_profile_retry_button'),
+                          onPressed: _busy
+                              ? null
+                              : (_preview == null ? _previewCode : _import),
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: Text(tr('Tentar novamente')),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               if (_preview != null) ...[
                 TextField(

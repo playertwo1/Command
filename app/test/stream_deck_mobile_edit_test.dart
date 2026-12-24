@@ -29,13 +29,13 @@ class _DeckClient extends CommandClient {
   Future<List<DeckProfile>> getProfiles() async =>
       onGetProfiles != null ? await onGetProfiles!() : [profile];
 
-  List<Map<String, dynamic>> schema = [];
+  List<ActionSchema> schema = [];
   DeckProfile? saved;
   final List<({String profileId, String buttonId, String gesture})> presses =
       [];
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => schema;
+  Future<List<ActionSchema>> getActionSchema() async => schema;
 
   @override
   Future<void> pressButton(
@@ -48,10 +48,9 @@ class _DeckClient extends CommandClient {
   }
 
   @override
-  Future<dynamic> getJson(String path) async => path == '/api/installed-apps'
-      ? [
-          {'value': 'installed:fake', 'label': 'Editor Fictício — Win32'},
-        ]
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async =>
+      optionsSource == '/api/installed-apps'
+      ? const [FieldOption('installed:fake', 'Editor Fictício — Win32')]
       : const [];
 
   @override
@@ -140,20 +139,20 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     SharedPreferences.setMockInitialValues({});
     final client = _DeckClient()
-      ..schema = [
-        {
-          'type': 'catalog_app',
-          'title': 'Abrir app',
-          'category': 'Sistema',
-          'fields': [
-            {
-              'key': 'appId',
-              'label': 'Aplicativo',
-              'kind': 'select',
-              'optionsSource': '/api/installed-apps',
-            },
+      ..schema = const [
+        ActionSchema(
+          type: 'catalog_app',
+          title: 'Abrir app',
+          category: 'Sistema',
+          fields: [
+            ActionField(
+              key: 'appId',
+              label: 'Aplicativo',
+              kind: 'select',
+              optionsSource: '/api/installed-apps',
+            ),
           ],
-        },
+        ),
       ];
     GetIt.I.registerSingleton<CommandClient>(client);
     GetIt.I.registerSingleton<SignalRService>(SignalRService());

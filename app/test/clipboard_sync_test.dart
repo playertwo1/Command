@@ -539,6 +539,7 @@ void main() {
           isConnectedOverride: () => true,
           invokeOverride: (method, args) async {
             invokedHubCalls.add((method, args));
+            return null;
           },
         );
         signalR.connectionStatus.value = 'Connected';

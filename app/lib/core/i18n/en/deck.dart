@@ -97,6 +97,9 @@ const Map<String, String> enDeck = {
   'Perfis e pastas': 'Profiles and folders',
   'Perfis principais': 'Main profiles',
   'Arraste para reordenar': 'Drag to reorder',
+  'Mover {name} para cima': 'Move {name} up',
+  'Mover {name} para baixo': 'Move {name} down',
+  'Arrastar {name} para reordenar': 'Drag {name} to reorder',
   'Pastas': 'Folders',
   'Nenhuma pasta criada.': 'No folders created.',
   'Excluir pasta': 'Delete folder',
@@ -374,6 +377,8 @@ const Map<String, String> enDeck = {
   'Adicionar botão': 'Add button',
   'Executar ação de toque duplo': 'Run double-tap action',
   'Executar ação de toque longo': 'Run long-press action',
+  'Segure para manter pressionado ou toque para alternar':
+      'Hold to keep pressed, or tap to toggle',
   'Opções do botão': 'Button options',
   'Importando backup para o PC...': 'Importing backup to the PC...',
   'Importando botões seguros para o PC...':
@@ -441,4 +446,87 @@ const Map<String, String> enDeck = {
   'Condição (opcional)': 'Condition (optional)',
   'Nome da cena': 'Scene name',
   'Inverter condição (NÃO)': 'Negate condition (NOT)',
+
+  // Compartilhamento de perfis (QR, limites, retry)
+  'Este perfil excede o limite do QR code. Use "Copiar código" para compartilhar.':
+      'This profile exceeds the QR code limit. Use "Copy code" to share.',
+  'Escanear QR': 'Scan QR',
+  'Importar perfil — aponte para o QR': 'Import profile — point at the QR',
+  'Aponte a câmera para o QR code do perfil compartilhado':
+      'Point the camera at the shared profile QR code',
+
+  // Política de scripts no host
+  'Desativado no PC': 'Disabled on PC',
+  'Ativado no PC': 'Enabled on PC',
+  'A execução de scripts está desativada no PC. Ative "Permitir execução de scripts" no ícone do Command na bandeja do Windows para executar este botão.':
+      'Script execution is disabled on the PC. Enable "Allow script execution" in the Command icon on the Windows tray to run this button.',
+
+  // Wave 3: Triggers, Unified Sliders, Icon Packs
+  'Gatilhos do Deck': 'Deck Triggers',
+  'Ao iniciar o PC': 'On PC startup',
+  'Ao retornar da suspensão': 'On resume from sleep',
+  'Ao abrir aplicativo': 'On app launch',
+  'Ao fechar aplicativo': 'On app close',
+  'Horário agendado': 'Scheduled time',
+  'Não foi possível atualizar o gatilho.': 'Could not update trigger.',
+  'Gatilho executado com sucesso.': 'Trigger executed successfully.',
+  'Não foi possível testar o gatilho.': 'Could not test trigger.',
+  'Excluir gatilho': 'Delete trigger',
+  'Deseja excluir o gatilho "{name}"?': 'Delete trigger "{name}"?',
+  'Não foi possível excluir o gatilho.': 'Could not delete trigger.',
+  'Crie pelo menos um botão no Stream Deck antes de criar gatilhos.':
+      'Create at least one Stream Deck button before adding triggers.',
+  'Novo gatilho': 'New trigger',
+  'Editar gatilho': 'Edit trigger',
+  'Evento': 'Event',
+  'Botão salvo': 'Saved button',
+  'Processo (ex.: obs64)': 'Process (e.g. obs64)',
+  'Horário (HH:mm)': 'Time (HH:mm)',
+  'Dias da semana (opcional, ex.: mon,wed,fri)':
+      'Days of week (optional, e.g. mon,wed,fri)',
+  'Não foi possível salvar o gatilho.': 'Could not save trigger.',
+  'Não foi possível carregar os gatilhos.': 'Could not load triggers.',
+  'Nenhum gatilho configurado': 'No triggers configured',
+  'Execute botões salvos automaticamente ao iniciar o PC, abrir apps ou em horários agendados.':
+      'Automatically run saved buttons on PC startup, app launch, or scheduled times.',
+  'Controle deslizante': 'Slider control',
+  'Controle indisponível': 'Control unavailable',
+  'Controla continuamente volume, brilho, mídia, OBS, Discord ou luzes conectadas ao PC.':
+      'Continuously controls volume, brightness, media, OBS, Discord, or lights connected to the PC.',
+  'Categoria': 'Category',
+  'Selecione o alvo do controle': 'Select control target',
+  'Alvo indisponível': 'Target unavailable',
+  'Não foi possível listar os alvos disponíveis.':
+      'Could not list available targets.',
+  'Biblioteca de ícones': 'Icon library',
+  'Buscar': 'Search',
+  'Buscar ícones embutidos e pacotes do PC...':
+      'Search built-in icons and PC packs...',
+  'Carregando ícone...': 'Loading icon...',
+  'Ícones embutidos ({count})': 'Built-in icons ({count})',
+  'Pacotes do PC ({count})': 'PC packs ({count})',
+  'Buscando pacotes...': 'Searching packs...',
+  'Nenhum ícone de pacote encontrado.': 'No pack icons found.',
+
+  // Display brightness slider & projection actions
+  'Atualize o Command no PC': 'Update Command on PC',
+  'Sem suporte a brilho': 'Brightness unsupported',
+  'Monitor indisponível': 'Monitor unavailable',
+  'Sem suporte DDC/CI': 'No DDC/CI support',
+  'Brilho indisponível': 'Brightness unavailable',
+  'Brilho da tela': 'Display brightness',
+  'Carregando brilho…': 'Loading brightness…',
+  'Ajusta o brilho do monitor selecionado ou de todos os monitores compatíveis no PC atual.':
+      'Adjusts brightness for the selected monitor or all supported monitors on the current PC.',
+  'Monitor': 'Monitor',
+  'Todos os monitores': 'All monitors',
+  'sem suporte': 'unsupported',
+  'Atualize o Command no PC para listar monitores compatíveis.':
+      'Update Command on the PC to list supported monitors.',
+  'Não foi possível listar os monitores conectados.':
+      'Could not list connected monitors.',
+  'Tela do PC': 'PC screen only',
+  'Estender': 'Extend',
+  'Segunda tela': 'Second screen only',
+  'Projeção': 'Projection',
 };

@@ -16,6 +16,7 @@ import 'package:command/src/stream_deck/widgets/share_profile_dialog.dart';
 import 'package:command/src/stream_deck/widgets/share_push_dialog.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
+import 'package:command/src/stream_deck/triggers/triggers_page.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -225,6 +226,10 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       );
     }
 
+    final compactDesktop = MediaQuery.sizeOf(context).width < 1200;
+    final leftSidebarWidth = compactDesktop ? 210.0 : 250.0;
+    final rightSidebarWidth = compactDesktop ? 290.0 : 350.0;
+
     return Shortcuts(
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.keyZ, control: true):
@@ -232,6 +237,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _UndoDeckIntent(),
         SingleActivator(LogicalKeyboardKey.keyY, control: true):
             _RedoDeckIntent(),
+        SingleActivator(LogicalKeyboardKey.keyY, meta: true): _RedoDeckIntent(),
         SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true):
             _RedoDeckIntent(),
         SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
@@ -286,7 +292,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
               children: [
                 // Left Sidebar: Profiles
                 SizedBox(
-                  width: 250,
+                  width: leftSidebarWidth,
                   child: DecoratedBox(
                     position: DecorationPosition.foreground,
                     decoration: BoxDecoration(
@@ -489,29 +495,62 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                   ),
                 ),
 
-                // Center: Grid
+                // Center: Docked Top Bar + Grid
                 Expanded(
                   child: Container(
                     color: DeckTheme.of(context).background,
-                    child: Stack(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Center(
-                          child: currentProfile == null
-                              ? Text(tr('Nenhum perfil selecionado'))
-                              : _buildDeckGrid(currentProfile),
-                        ),
-                        Positioned(
-                          top: 16,
-                          right: 16,
-                          child: Row(
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 8),
-                                child: ConnectionChip(),
+                        Container(
+                          key: const ValueKey('desktop_deck_top_bar'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.outlineVariant,
                               ),
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: OutlinedButton.icon(
+                            ),
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Wrap(
+                              alignment: WrapAlignment.end,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                const ConnectionChip(),
+                                IconButton(
+                                  key: const ValueKey('deck-undo-button'),
+                                  icon: const Icon(Icons.undo),
+                                  tooltip: tr('Desfazer'),
+                                  onPressed: canUndo ? _handleUndo : null,
+                                ),
+                                IconButton(
+                                  key: const ValueKey('deck-redo-button'),
+                                  icon: const Icon(Icons.redo),
+                                  tooltip: tr('Refazer'),
+                                  onPressed: canRedo ? _handleRedo : null,
+                                ),
+                                AccessibleIconButton(
+                                  key: const ValueKey('deck-triggers-button'),
+                                  icon: const Icon(Icons.bolt_outlined),
+                                  tooltip: tr('Gatilhos do Deck'),
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => TriggersPage(
+                                        initialProfiles: profiles,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                OutlinedButton.icon(
                                   key: const ValueKey('send-to-phone-button'),
                                   onPressed: () =>
                                       SharePushDialog.show(context),
@@ -528,10 +567,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                                     ),
                                   ),
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: OutlinedButton.icon(
+                                OutlinedButton.icon(
                                   key: const ValueKey('pair-device-qr-button'),
                                   onPressed: () =>
                                       PairingQrDialog.show(context),
@@ -545,55 +581,44 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                                     ),
                                   ),
                                 ),
-                              ),
-                              IconButton(
-                                key: const ValueKey('deck-undo-button'),
-                                icon: const Icon(Icons.undo),
-                                tooltip: tr('Desfazer'),
-                                onPressed: canUndo ? _handleUndo : null,
-                              ),
-                              IconButton(
-                                key: const ValueKey('deck-redo-button'),
-                                icon: const Icon(Icons.redo),
-                                tooltip: tr('Refazer'),
-                                onPressed: canRedo ? _handleRedo : null,
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.extension_outlined),
-                                tooltip: tr('Integrações'),
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => const IntegrationsPage(),
+                                IconButton(
+                                  icon: const Icon(Icons.palette_outlined),
+                                  tooltip: tr('Aparência'),
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const AppearanceSettingsPage(),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.palette_outlined),
-                                tooltip: tr('Aparência'),
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        const AppearanceSettingsPage(),
+                                IconButton(
+                                  icon: const Icon(Icons.edit),
+                                  tooltip: tr(
+                                    'Perfil (nome e troca automática)',
                                   ),
+                                  onPressed: () =>
+                                      _renameProfile(currentProfile),
                                 ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.edit),
-                                tooltip: tr('Perfil (nome e troca automática)'),
-                                onPressed: () => _renameProfile(currentProfile),
-                              ),
-                              IconButton(
-                                icon: Icon(
-                                  widget.isFullscreen
-                                      ? Icons.fullscreen_exit
-                                      : Icons.fullscreen,
+                                IconButton(
+                                  icon: Icon(
+                                    widget.isFullscreen
+                                        ? Icons.fullscreen_exit
+                                        : Icons.fullscreen,
+                                  ),
+                                  tooltip: widget.isFullscreen
+                                      ? tr('Sair da tela cheia')
+                                      : tr('Tela cheia'),
+                                  onPressed: widget.onToggleFullscreen,
                                 ),
-                                tooltip: widget.isFullscreen
-                                    ? tr('Sair da tela cheia')
-                                    : tr('Tela cheia'),
-                                onPressed: widget.onToggleFullscreen,
-                              ),
-                            ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: currentProfile == null
+                                ? Text(tr('Nenhum perfil selecionado'))
+                                : _buildDeckGrid(currentProfile),
                           ),
                         ),
                       ],
@@ -603,7 +628,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
 
                 // Right Sidebar: Properties
                 SizedBox(
-                  width: 350,
+                  width: rightSidebarWidth,
                   child: DecoratedBox(
                     position: DecorationPosition.foreground,
                     decoration: BoxDecoration(
@@ -874,8 +899,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           ),
           const SizedBox(height: 16),
           Center(
-            child: SizedBox(
-              width: 800, // Constrain width for desktop
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   const spacing = 16.0;
