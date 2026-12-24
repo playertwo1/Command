@@ -55,7 +55,6 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = CommandColors.of(context);
-    final cmd = CommandTheme.of(context);
     final primary = theme.colorScheme.primary;
 
     final bool modeActive =
@@ -134,7 +133,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                           color: colors.scrim,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: colors.success,
+                            color: colors.onScrimSuccess,
                           ),
                         ),
                         child: ValueListenableBuilder<int>(
@@ -142,7 +141,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                           builder: (context, fps, _) => Text(
                             '$fps FPS',
                             style: TextStyle(
-                              color: colors.success,
+                              color: colors.onScrimSuccess,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                             ),
@@ -156,15 +155,16 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                   // Alternador do painel de teclado virtual
                   CircleAvatar(
                     backgroundColor: showKeyboardPanel
-                        ? primary.withValues(alpha: 0.3)
+                        ? colors.onScrimPrimary.withValues(alpha: 0.3)
                         : colors.scrim,
                     child: AccessibleIconButton(
                       key: const ValueKey('desktop_keyboard_toggle_button'),
                       toggled: showKeyboardPanel,
                       icon: Icon(
                         Icons.keyboard,
-                        color:
-                            showKeyboardPanel ? primary : colors.onScrimMuted,
+                        color: showKeyboardPanel
+                            ? colors.onScrimPrimary
+                            : colors.onScrimMuted,
                         size: 20,
                       ),
                       tooltip: tr('Alternar Teclado'),
@@ -176,14 +176,16 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                   // Alternador de Modo: Toque -> Zoom/Navegação -> Mouse Relativo
                   CircleAvatar(
                     backgroundColor: modeActive
-                        ? primary.withValues(alpha: 0.3)
+                        ? colors.onScrimPrimary.withValues(alpha: 0.3)
                         : colors.scrim,
                     child: AccessibleIconButton(
                       key: const ValueKey('desktop_mode_toggle_button'),
                       toggled: modeActive,
                       icon: Icon(
                         modeIcon,
-                        color: modeActive ? primary : colors.onScrimMuted,
+                        color: modeActive
+                            ? colors.onScrimPrimary
+                            : colors.onScrimMuted,
                         size: 20,
                       ),
                       tooltip: modeTooltip,
@@ -197,7 +199,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       DesktopFullScreenInteractionMode.mouse) ...[
                     CircleAvatar(
                       backgroundColor: isDragLocked
-                          ? cmd.warning.withValues(alpha: 0.3)
+                          ? colors.onScrimWarning.withValues(alpha: 0.3)
                           : colors.scrim,
                       child: AccessibleIconButton(
                         key: const ValueKey('desktop_drag_lock_toggle_button'),
@@ -205,7 +207,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                         icon: Icon(
                           isDragLocked ? Icons.lock : Icons.lock_open_outlined,
                           color: isDragLocked
-                              ? cmd.warning
+                              ? colors.onScrimWarning
                               : colors.onScrimMuted,
                           size: 20,
                         ),
@@ -325,7 +327,7 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
-    final bannerColor = isError ? colors.danger : colors.success;
+    final bannerColor = isError ? colors.onScrimDanger : colors.onScrimSuccess;
 
     return Positioned(
       top: 68,
@@ -390,7 +392,6 @@ class DesktopFullScreenModeHint extends StatelessWidget {
     }
 
     final colors = CommandColors.of(context);
-    final primary = Theme.of(context).colorScheme.primary;
     final isMouse = interactionMode == DesktopFullScreenInteractionMode.mouse;
 
     return Positioned(
@@ -422,7 +423,7 @@ class DesktopFullScreenModeHint extends StatelessWidget {
                   Icon(
                     isMouse ? Icons.mouse_outlined : Icons.touch_app,
                     size: 16,
-                    color: primary,
+                    color: colors.onScrimPrimary,
                   ),
                   const SizedBox(width: 8),
                   Flexible(
