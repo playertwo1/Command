@@ -430,4 +430,26 @@ const Map<String, String> enDeck = {
   'Condição (opcional)': 'Condition (optional)',
   'Nome da cena': 'Scene name',
   'Inverter condição (NÃO)': 'Negate condition (NOT)',
+
+  // Display brightness slider & projection actions
+  'Atualize o Command no PC': 'Update Command on PC',
+  'Sem suporte a brilho': 'Brightness unsupported',
+  'Monitor indisponível': 'Monitor unavailable',
+  'Sem suporte DDC/CI': 'No DDC/CI support',
+  'Brilho indisponível': 'Brightness unavailable',
+  'Brilho da tela': 'Display brightness',
+  'Carregando brilho…': 'Loading brightness…',
+  'Ajusta o brilho do monitor selecionado ou de todos os monitores compatíveis no PC atual.':
+      'Adjusts brightness for the selected monitor or all supported monitors on the current PC.',
+  'Monitor': 'Monitor',
+  'Todos os monitores': 'All monitors',
+  'sem suporte': 'unsupported',
+  'Atualize o Command no PC para listar monitores compatíveis.':
+      'Update Command on the PC to list supported monitors.',
+  'Não foi possível listar os monitores conectados.':
+      'Could not list connected monitors.',
+  'Tela do PC': 'PC screen only',
+  'Estender': 'Extend',
+  'Segunda tela': 'Second screen only',
+  'Projeção': 'Projection',
 };

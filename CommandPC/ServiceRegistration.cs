@@ -56,6 +56,12 @@ namespace Command
                 power.AllowNativeExecution = true;
                 return power;
             });
+            services.AddSingleton<IDisplayControlService>(sp =>
+            {
+                var display = ActivatorUtilities.CreateInstance<DisplayControlService>(sp);
+                display.AllowNativeExecution = true;
+                return display;
+            });
             services.AddSingleton<ISecurityPolicyService, SecurityPolicyService>();
             services.AddSingleton<LocalBackupCatalogService>();
             services.AddSingleton<StagedRestoreCoordinator>();

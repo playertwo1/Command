@@ -1366,4 +1366,35 @@ const Map<String, String> enScreens = {
   'Repetir lista': 'Repeat list',
   'Repetir faixa': 'Repeat track',
   'Repetição desativada': 'Repeat off',
+
+  // Display control & brightness
+  'Tela e brilho': 'Display & brightness',
+  'Modo de projeção': 'Projection mode',
+  'Brilho dos monitores': 'Monitor brightness',
+  'Brilho de {monitor}': 'Brightness for {monitor}',
+  'Conecte-se ao PC para controlar o brilho e o modo de projeção.':
+      'Connect to the PC to control brightness and projection mode.',
+  'Consultando monitores conectados...': 'Checking connected monitors...',
+  'Host desatualizado: atualize o Command no PC para controlar brilho e projeção.':
+      'Outdated host: update Command on the PC to control brightness and projection.',
+  'Nenhuma sessão interativa ativa disponível no PC.':
+      'No active interactive session available on the PC.',
+  'Modo somente leitura: este dispositivo não tem permissão para alterar brilho ou projeção.':
+      'Read-only mode: this device does not have permission to change brightness or projection.',
+  'Nenhum monitor detectado na sessão atual.':
+      'No monitor detected in the current session.',
+  'Sem suporte': 'Unsupported',
+  'Este monitor não suporta controle de brilho (DDC/CI indisponível).':
+      'This monitor does not support brightness control (DDC/CI unavailable).',
+  'Não foi possível consultar os monitores: {e}':
+      'Could not query monitors: {e}',
+  'Falha ao ajustar o brilho da tela.': 'Failed to adjust display brightness.',
+  'Não foi possível ajustar o brilho: {error}':
+      'Could not adjust brightness: {error}',
+  'Modo de projeção alterado para {mode}.':
+      'Projection mode changed to {mode}.',
+  'Falha ao alterar o modo de projeção.':
+      'Failed to change projection mode.',
+  'Não foi possível alterar o modo de projeção: {error}':
+      'Could not change projection mode: {error}',
 };

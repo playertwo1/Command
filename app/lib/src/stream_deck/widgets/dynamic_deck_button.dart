@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:command/src/stream_deck/widgets/deck_grid_button.dart';
+import 'package:command/src/stream_deck/widgets/display_brightness_slider_deck_button.dart';
 import 'package:command/src/stream_deck/widgets/mixer_slider_deck_button.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -58,6 +59,20 @@ class DynamicDeckButton extends StatelessWidget {
       final parameters = button.dynamicParameters ?? const <String, String>{};
       return MixerSliderDeckButton(
         key: ValueKey('${PcStore.currentId}:${button.id}:${parameters['deviceKind']}:${parameters['deviceId']}'),
+        button: button,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        onDoubleTap: onDoubleTap,
+        onLongPressHint: onLongPressHint,
+        onDoubleTapHint: onDoubleTapHint,
+        failed: failed,
+      );
+    }
+
+    if (button.dynamicType == 'display_brightness_slider') {
+      final parameters = button.dynamicParameters ?? const <String, String>{};
+      return DisplayBrightnessSliderDeckButton(
+        key: ValueKey('${PcStore.currentId}:${button.id}:${parameters['monitorId'] ?? 'all'}'),
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
