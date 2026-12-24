@@ -79,16 +79,26 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
       content: SizedBox(
         width: 360,
         child: _loading
-            ? Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: CircularProgressIndicator(
-                    semanticsLabel: tr('Carregando...'),
+            ? AccessibleStatusRegion(
+                announcement: tr('Carregando...'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      semanticsLabel: tr('Carregando...'),
+                    ),
                   ),
                 ),
               )
             : _error != null
-            ? Text(_error!)
+            ? AccessibleStatusRegion(
+                announcement: _error!,
+                assertiveness: Assertiveness.assertive,
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              )
             : SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -267,7 +277,11 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(_error!, style: TextStyle(color: scheme.error)),
+                  child: AccessibleStatusRegion(
+                    announcement: _error!,
+                    assertiveness: Assertiveness.assertive,
+                    child: Text(_error!, style: TextStyle(color: scheme.error)),
+                  ),
                 ),
               if (_preview != null) ...[
                 TextField(

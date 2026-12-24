@@ -27,10 +27,14 @@ class AccessibleSurface extends StatefulWidget {
     this.onTapCancel,
     this.onLongPress,
     this.onDoubleTap,
+    this.onHoldStart,
+    this.onHoldEnd,
     this.semanticLabel,
     this.semanticHint,
     this.onLongPressHint,
     this.onDoubleTapHint,
+    this.onHoldStartHint,
+    this.onHoldEndHint,
     this.tooltip,
     this.button = true,
     this.selected,
@@ -61,10 +65,14 @@ class AccessibleSurface extends StatefulWidget {
   final GestureTapCancelCallback? onTapCancel;
   final VoidCallback? onLongPress;
   final VoidCallback? onDoubleTap;
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
   final String? semanticLabel;
   final String? semanticHint;
   final String? onLongPressHint;
   final String? onDoubleTapHint;
+  final String? onHoldStartHint;
+  final String? onHoldEndHint;
   final String? tooltip;
   final bool button;
   final bool? selected;
@@ -123,6 +131,7 @@ class AccessibleSurface extends StatefulWidget {
 
 class _AccessibleSurfaceState extends State<AccessibleSurface> {
   bool _focused = false;
+  bool _holding = false;
 
   static const Map<ShortcutActivator, Intent> _shortcuts = {
     SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -137,13 +146,126 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
     SingleActivator(LogicalKeyboardKey.contextMenu): _SecondaryActivateIntent(),
   };
 
+  static const Map<ShortcutActivator, Intent> _holdShortcuts = {
+    SingleActivator(LogicalKeyboardKey.enter, shift: true):
+        _DoubleTapActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter, shift: true):
+        _DoubleTapActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.f10, shift: true):
+        _SecondaryActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.contextMenu): _SecondaryActivateIntent(),
+  };
+
+  bool get _hasHold => widget.onHoldStart != null;
+
   bool get _isInteractive =>
       widget.onTap != null ||
       widget.onLongPress != null ||
       widget.onDoubleTap != null ||
       widget.onTapDown != null ||
       widget.onTapUp != null ||
-      widget.onTapCancel != null;
+      widget.onTapCancel != null ||
+      widget.onHoldStart != null ||
+      widget.onHoldEnd != null;
+
+  @override
+  void didUpdateWidget(covariant AccessibleSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onHoldStart == null && _holding) {
+      _holding = false;
+      oldWidget.onHoldEnd?.call();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_holding) {
+      _holding = false;
+      widget.onHoldEnd?.call();
+    }
+    super.dispose();
+  }
+
+  void _startHold() {
+    if (_holding || widget.onHoldStart == null) return;
+    if (mounted) {
+      setState(() => _holding = true);
+    } else {
+      _holding = true;
+    }
+    widget.onHoldStart!.call();
+  }
+
+  void _endHold() {
+    if (!_holding) return;
+    if (mounted) {
+      setState(() => _holding = false);
+    } else {
+      _holding = false;
+    }
+    widget.onHoldEnd?.call();
+  }
+
+  void _toggleHoldForSemantics() {
+    if (_holding) {
+      _endHold();
+    } else {
+      _startHold();
+    }
+  }
+
+  void _handlePointerTapDown(TapDownDetails details) {
+    widget.onTapDown?.call(details);
+    if (_hasHold) {
+      _startHold();
+    }
+  }
+
+  void _handlePointerTapUp(TapUpDetails details) {
+    if (_hasHold) {
+      _endHold();
+    }
+    widget.onTapUp?.call(details);
+  }
+
+  void _handlePointerTapCancel() {
+    if (_hasHold) {
+      _endHold();
+    }
+    widget.onTapCancel?.call();
+  }
+
+  static bool _isHoldTriggerKey(LogicalKeyboardKey key) =>
+      key == LogicalKeyboardKey.space ||
+      key == LogicalKeyboardKey.enter ||
+      key == LogicalKeyboardKey.numpadEnter;
+
+  KeyEventResult _handleHoldKeyEvent(FocusNode _, KeyEvent event) {
+    if (!_hasHold || !_isHoldTriggerKey(event.logicalKey)) {
+      return KeyEventResult.ignored;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed ||
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      _startHold();
+      return KeyEventResult.handled;
+    }
+    if (event is KeyRepeatEvent) {
+      return _holding ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    if (event is KeyUpEvent) {
+      if (_holding) {
+        _endHold();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.ignored;
+  }
 
   BoxDecoration _focusDecoration(BuildContext context) {
     final ringColor = AccessibleSurface.resolveFocusColor(
@@ -243,6 +365,16 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       ),
     );
 
+    final effectiveTapDown = (widget.onTapDown != null || _hasHold)
+        ? _handlePointerTapDown
+        : null;
+    final effectiveTapUp = (widget.onTapUp != null || _hasHold)
+        ? _handlePointerTapUp
+        : null;
+    final effectiveTapCancel = (widget.onTapCancel != null || _hasHold)
+        ? _handlePointerTapCancel
+        : null;
+
     final Widget interactiveChild;
     if (widget.enableInkSplash) {
       final resolvedRadius = widget.shape == BoxShape.rectangle
@@ -259,9 +391,9 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
           borderRadius: resolvedRadius,
           splashColor: widget.splashColor,
           highlightColor: widget.highlightColor,
-          onTapDown: widget.onTapDown,
-          onTapUp: widget.onTapUp,
-          onTapCancel: widget.onTapCancel,
+          onTapDown: effectiveTapDown,
+          onTapUp: effectiveTapUp,
+          onTapCancel: effectiveTapCancel,
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
           onDoubleTap: widget.onDoubleTap,
@@ -272,9 +404,9 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       interactiveChild = GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        onTapDown: widget.onTapDown,
-        onTapUp: widget.onTapUp,
-        onTapCancel: widget.onTapCancel,
+        onTapDown: effectiveTapDown,
+        onTapUp: effectiveTapUp,
+        onTapCancel: effectiveTapCancel,
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
         onDoubleTap: widget.onDoubleTap,
@@ -287,14 +419,19 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
-      shortcuts: _shortcuts,
+      shortcuts: _hasHold ? _holdShortcuts : _shortcuts,
       actions: actions,
       onShowFocusHighlight: (focused) {
         if (_focused != focused) {
           setState(() => _focused = focused);
         }
       },
-      onFocusChange: widget.onFocusChange,
+      onFocusChange: (hasFocus) {
+        if (!hasFocus && _holding) {
+          _endHold();
+        }
+        widget.onFocusChange?.call(hasFocus);
+      },
       child: ConstrainedBox(
         constraints: BoxConstraints(
           minWidth: widget.minWidth,
@@ -310,6 +447,15 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       ),
     );
 
+    if (_hasHold) {
+      surface = Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _handleHoldKeyEvent,
+        child: surface,
+      );
+    }
+
     final tooltipText = widget.tooltip?.trim();
     if (tooltipText != null && tooltipText.isNotEmpty) {
       surface = Tooltip(
@@ -319,6 +465,14 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       );
     }
 
+    final semanticOnTap =
+        widget.onTap ?? (_hasHold ? _toggleHoldForSemantics : null);
+    final semanticOnTapHint = _hasHold && widget.onTap == null
+        ? (_holding
+              ? (widget.onHoldEndHint ?? tr('Soltar'))
+              : (widget.onHoldStartHint ?? tr('Manter pressionado')))
+        : null;
+
     return Semantics(
       container: true,
       button: widget.button,
@@ -327,10 +481,11 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
           widget.semanticLabel ??
           (tooltipText != null && tooltipText.isNotEmpty ? tooltipText : null),
       hint: widget.semanticHint,
+      onTapHint: semanticOnTapHint,
       onLongPressHint: widget.onLongPressHint,
       selected: widget.selected,
-      toggled: widget.toggled,
-      onTap: widget.onTap,
+      toggled: widget.toggled ?? (_hasHold ? _holding : null),
+      onTap: semanticOnTap,
       onLongPress: widget.onLongPress,
       customSemanticsActions: customActions,
       child: surface,

@@ -90,11 +90,18 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                           final canDelete = widget.controller.canDeleteProfile(
                             profile,
                           );
+                          final scheme = Theme.of(context).colorScheme;
+                          final selectedFg = CommandColors.onTintedPrimary(
+                            scheme,
+                            surfaceColor: scheme.surfaceContainer,
+                            tintAlpha: 0.2,
+                          );
                           return ListTile(
                             selected: isSelected,
-                            selectedTileColor: Theme.of(
-                              context,
-                            ).primaryColor.withValues(alpha: 0.2),
+                            selectedColor: selectedFg,
+                            selectedTileColor: scheme.primary.withValues(
+                              alpha: 0.2,
+                            ),
                             leading: profile.isFolder
                                 ? const Icon(Icons.folder_outlined, size: 18)
                                 : null,
@@ -237,29 +244,36 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
             ),
           ),
 
-          // Center: Grid
+          // Center: Docked Top Bar + Grid
           Expanded(
             child: Container(
               color: DeckTheme.of(context).background,
-              child: Stack(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: currentProfile == null
-                        ? Text(tr('Nenhum perfil selecionado'))
-                        : _buildDeckGrid(currentProfile),
-                  ),
-                  Positioned(
-                    top: 16,
-                    right: 16,
-                    child: Row(
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
-                          child: ConnectionChip(),
+                  Container(
+                    key: const ValueKey('desktop_deck_top_bar'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: OutlinedButton.icon(
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          const ConnectionChip(),
+                          OutlinedButton.icon(
                             key: const ValueKey('send-to-phone-button'),
                             onPressed: () => SharePushDialog.show(context),
                             icon: const Icon(Icons.send_to_mobile, size: 18),
@@ -272,10 +286,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                               ),
                             ),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: OutlinedButton.icon(
+                          OutlinedButton.icon(
                             key: const ValueKey('pair-device-qr-button'),
                             onPressed: () => PairingQrDialog.show(context),
                             icon: const Icon(Icons.qr_code_2, size: 18),
@@ -288,42 +299,40 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                               ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.extension_outlined),
-                          tooltip: tr('Integrações'),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const IntegrationsPage(),
+                          IconButton(
+                            icon: const Icon(Icons.palette_outlined),
+                            tooltip: tr('Aparência'),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const AppearanceSettingsPage(),
+                              ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.palette_outlined),
-                          tooltip: tr('Aparência'),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const AppearanceSettingsPage(),
+                          IconButton(
+                            icon: const Icon(Icons.edit),
+                            tooltip: tr('Perfil (nome e troca automática)'),
+                            onPressed: () => _renameProfile(currentProfile),
+                          ),
+                          IconButton(
+                            icon: Icon(
+                              widget.isFullscreen
+                                  ? Icons.fullscreen_exit
+                                  : Icons.fullscreen,
                             ),
+                            tooltip: widget.isFullscreen
+                                ? tr('Sair da tela cheia')
+                                : tr('Tela cheia'),
+                            onPressed: widget.onToggleFullscreen,
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.edit),
-                          tooltip: tr('Perfil (nome e troca automática)'),
-                          onPressed: () => _renameProfile(currentProfile),
-                        ),
-                        IconButton(
-                          icon: Icon(
-                            widget.isFullscreen
-                                ? Icons.fullscreen_exit
-                                : Icons.fullscreen,
-                          ),
-                          tooltip: widget.isFullscreen
-                              ? tr('Sair da tela cheia')
-                              : tr('Tela cheia'),
-                          onPressed: widget.onToggleFullscreen,
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: currentProfile == null
+                          ? Text(tr('Nenhum perfil selecionado'))
+                          : _buildDeckGrid(currentProfile),
                     ),
                   ),
                 ],
@@ -584,8 +593,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           ),
           const SizedBox(height: 16),
           Center(
-            child: SizedBox(
-              width: 800, // Constrain width for desktop
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   const spacing = 16.0;

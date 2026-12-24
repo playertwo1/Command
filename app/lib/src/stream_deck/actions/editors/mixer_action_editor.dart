@@ -187,9 +187,12 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
             onChanged: (val) => _update(() => _deviceId = val ?? 'default'),
           ),
           if (_loading)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: LinearProgressIndicator(minHeight: 2),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                semanticsLabel: tr('Carregando...'),
+              ),
             ),
           const SizedBox(height: 16),
         ],

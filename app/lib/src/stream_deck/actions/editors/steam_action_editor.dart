@@ -101,7 +101,10 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
           ),
         const SizedBox(height: 8),
         if (_loading)
-          const LinearProgressIndicator(minHeight: 2)
+          LinearProgressIndicator(
+            minHeight: 2,
+            semanticsLabel: tr('Carregando...'),
+          )
         else if (_error != null)
           Text(_error!, style: TextStyle(color: muted))
         else ...[

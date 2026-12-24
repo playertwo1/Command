@@ -94,9 +94,10 @@ class StatusTransferCard extends StatelessWidget {
           const SizedBox(height: 10),
         ],
 
-        Text(
-          tr('Disponíveis para Download (Pasta de saída)'),
-          style: theme.textTheme.labelMedium?.copyWith(
+        AccessibleSectionHeader.section(
+          title: tr('Disponíveis para Download (Pasta de saída)'),
+          headingLevel: 4,
+          titleStyle: theme.textTheme.labelMedium?.copyWith(
             color: theme.colorScheme.primary,
             fontWeight: FontWeight.w600,
           ),
@@ -104,9 +105,17 @@ class StatusTransferCard extends StatelessWidget {
         const SizedBox(height: 8),
 
         if (loading && outboundFiles.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          AccessibleStatusRegion(
+            announcement: tr('Carregando...'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: tr('Carregando...'),
+                ),
+              ),
+            ),
           )
         else if (outboundFiles.isEmpty)
           Padding(
@@ -164,6 +173,7 @@ class StatusTransferCard extends StatelessWidget {
                             value: progress?.fraction,
                             minHeight: 4,
                             borderRadius: BorderRadius.circular(4),
+                            semanticsLabel: tr('Progresso do download'),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -193,22 +203,26 @@ class StatusTransferCard extends StatelessWidget {
                         tooltip: tr('Cancelar download'),
                         onPressed: () => onCancelDownload!(file.fileName),
                       )
-                    : SizedBox(
-                        height: 32,
+                    : ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                           icon: isDownloading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 14,
                                   height: 14,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
+                                    semanticsLabel: tr('Baixando...'),
                                   ),
                                 )
                               : const Icon(Icons.download, size: 16),
@@ -228,36 +242,48 @@ class StatusTransferCard extends StatelessWidget {
         const Divider(height: 1, thickness: 0.5),
         const SizedBox(height: 14),
 
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
-              foregroundColor: theme.colorScheme.primary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: theme.colorScheme.primary, width: 1),
+        Builder(
+          builder: (context) {
+            final tintedPrimaryFg = CommandColors.onTintedPrimary(
+              theme.colorScheme,
+              surfaceColor: CommandColors.of(context).surface,
+              tintAlpha: 0.2,
+            );
+            return SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: theme.colorScheme.primary.withValues(
+                    alpha: 0.2,
+                  ),
+                  foregroundColor: tintedPrimaryFg,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: tintedPrimaryFg, width: 1),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: uploadingInbound
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tintedPrimaryFg,
+                          semanticsLabel: tr('Enviando para o PC...'),
+                        ),
+                      )
+                    : const Icon(Icons.upload_file, size: 18),
+                label: Text(
+                  uploadingInbound
+                      ? tr('Enviando para o PC...')
+                      : tr('Enviar Arquivo para o PC'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onPressed: uploadingInbound ? null : onPickAndSendFile,
               ),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-            icon: uploadingInbound
-                ? SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: theme.colorScheme.primary,
-                    ),
-                  )
-                : const Icon(Icons.upload_file, size: 18),
-            label: Text(
-              uploadingInbound
-                  ? tr('Enviando para o PC...')
-                  : tr('Enviar Arquivo para o PC'),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            onPressed: uploadingInbound ? null : onPickAndSendFile,
-          ),
+            );
+          },
         ),
       ],
     );

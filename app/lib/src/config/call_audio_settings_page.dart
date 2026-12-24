@@ -271,8 +271,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
               padding: const EdgeInsets.all(16),
               children: [
                 if (_refreshing) ...[
-                  const LinearProgressIndicator(
-                    key: Key('call_audio_refresh_progress'),
+                  LinearProgressIndicator(
+                    key: const Key('call_audio_refresh_progress'),
+                    semanticsLabel: tr('Carregando...'),
                   ),
                   const SizedBox(height: 12),
                 ],

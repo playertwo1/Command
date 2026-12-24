@@ -77,6 +77,7 @@ class StatusScreenshotCard extends StatelessWidget {
           LinearProgressIndicator(
             color: theme.colorScheme.primary,
             backgroundColor: colors.border.withValues(alpha: 0.4),
+            semanticsLabel: tr('Carregando...'),
           ),
           const SizedBox(height: 10),
         ],

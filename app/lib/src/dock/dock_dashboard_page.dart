@@ -1107,6 +1107,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 color: barColor,
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(3),
+                semanticsLabel: label,
               ),
             ],
           ),

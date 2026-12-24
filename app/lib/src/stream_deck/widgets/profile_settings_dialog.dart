@@ -321,9 +321,12 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 ],
               ),
               if (_loading)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: LinearProgressIndicator(minHeight: 2),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    semanticsLabel: tr('Carregando...'),
+                  ),
                 )
               else if (suggestions.isNotEmpty) ...[
                 const SizedBox(height: 12),

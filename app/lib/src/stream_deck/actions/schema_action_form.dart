@@ -256,7 +256,8 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
                 : () => _chooseInstalledApp(f, url),
             child: Text(tr('Trocar aplicativo')),
           ),
-        if (loading) const LinearProgressIndicator(),
+        if (loading)
+          LinearProgressIndicator(semanticsLabel: tr('Carregando...')),
         if (_errors[url] != null)
           Text(
             _errors[url]!,

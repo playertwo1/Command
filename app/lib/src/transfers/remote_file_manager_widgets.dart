@@ -111,67 +111,72 @@ class RemoteFileUploadBanner extends StatelessWidget {
     final statusText = statusParts.isEmpty
         ? tr('Enviando...')
         : statusParts.join(' · ');
+    final bannerTitle = uploadingFileName ?? tr('Enviando arquivos...');
 
-    return Container(
-      key: const ValueKey('active_upload_banner'),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(
-          alpha: 0.45,
-        ),
-        border: Border(
-          bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+    return AccessibleStatusRegion(
+      announcement: '$bannerTitle — $statusText',
+      child: Container(
+        key: const ValueKey('active_upload_banner'),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.45,
+          ),
+          border: Border(
+            bottom: BorderSide(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+            ),
           ),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.upload_file_outlined,
-                size: 18,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      uploadingFileName ?? tr('Enviando arquivos...'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      statusText,
-                      style: TextStyle(fontSize: 12, color: colors.muted),
-                    ),
-                  ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.upload_file_outlined,
+                  size: 18,
+                  color: theme.colorScheme.primary,
                 ),
-              ),
-              IconButton(
-                key: const ValueKey('cancel_upload_button'),
-                icon: const Icon(Icons.close, size: 20),
-                tooltip: tr('Cancelar envio'),
-                onPressed: onCancel,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: progress?.fraction,
-            minHeight: 4,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        bannerTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        statusText,
+                        style: TextStyle(fontSize: 12, color: colors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('cancel_upload_button'),
+                  icon: const Icon(Icons.close, size: 20),
+                  tooltip: tr('Cancelar envio'),
+                  onPressed: onCancel,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: progress?.fraction,
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(4),
+              semanticsLabel: tr('Progresso do envio'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -379,6 +384,7 @@ class RemoteFileRowTile extends StatelessWidget {
                   value: downloadProgress?.fraction,
                   minHeight: 4,
                   borderRadius: BorderRadius.circular(4),
+                  semanticsLabel: tr('Progresso do download'),
                 ),
                 const SizedBox(height: 4),
                 Text(

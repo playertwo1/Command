@@ -222,6 +222,108 @@ void main() {
         semantics.dispose();
       },
     );
+
+    testWidgets(
+      'supports onHoldStart/onHoldEnd via pointer down/up/cancel, Space/Enter key hold, focus-loss release, and semantic toggle',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final events = <String>[];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: Row(
+                children: [
+                  AccessibleSurface(
+                    key: const Key('hold-surface'),
+                    semanticLabel: 'Push to talk',
+                    onHoldStart: () => events.add('start'),
+                    onHoldEnd: () => events.add('end'),
+                    child: const SizedBox(width: 48, height: 48),
+                  ),
+                  AccessibleSurface(
+                    key: const Key('next-focus-surface'),
+                    semanticLabel: 'Outro botão',
+                    onTap: () {},
+                    child: const SizedBox(width: 48, height: 48),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        final holdFinder = find.byKey(const Key('hold-surface'));
+
+        // Pointer down/up lifecycle.
+        final gesture = await tester.startGesture(tester.getCenter(holdFinder));
+        await tester.pump();
+        expect(events, ['start']);
+        await gesture.up();
+        await tester.pump();
+        expect(events, ['start', 'end']);
+
+        // Pointer cancel releases active hold.
+        events.clear();
+        final cancelGesture = await tester.startGesture(
+          tester.getCenter(holdFinder),
+        );
+        await tester.pump();
+        expect(events, ['start']);
+        await cancelGesture.cancel();
+        await tester.pump();
+        expect(events, ['start', 'end']);
+
+        // Keyboard Tab focus -> Space key down / repeat / key up.
+        events.clear();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(events, ['start']);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(events, ['start', 'end']);
+
+        // Enter key down + Tab focus loss automatically releases hold.
+        events.clear();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(events, ['start']);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(events, ['start', 'end']);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(events, ['start', 'end']);
+
+        // Screen-reader semantic tap toggles hold on and off with toggled state.
+        events.clear();
+        expect(
+          tester.getSemantics(holdFinder).flagsCollection.isToggled,
+          Tristate.isFalse,
+        );
+        tester.semantics.tap(find.semantics.byLabel('Push to talk'));
+        await tester.pumpAndSettle();
+        expect(events, ['start']);
+        expect(
+          tester.getSemantics(holdFinder).flagsCollection.isToggled,
+          Tristate.isTrue,
+        );
+        tester.semantics.tap(find.semantics.byLabel('Push to talk'));
+        await tester.pumpAndSettle();
+        expect(events, ['start', 'end']);
+        expect(
+          tester.getSemantics(holdFinder).flagsCollection.isToggled,
+          Tristate.isFalse,
+        );
+
+        semantics.dispose();
+      },
+    );
   });
 
   group('DeckTile & DeckEmptyTile accessibility', () {
@@ -422,6 +524,40 @@ void main() {
         expect(doubleTaps, 1);
 
         semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'DeckTile delegates hold mode to AccessibleSurface for pointer and keyboard Space hold',
+      (tester) async {
+        final events = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: SizedBox(
+                width: 96,
+                height: 96,
+                child: DeckTile(
+                  key: const Key('deck-tile-hold'),
+                  semanticLabel: 'Segurar microfone',
+                  onHoldStart: () => events.add('hold-start'),
+                  onHoldEnd: () => events.add('hold-end'),
+                  child: const Text('PTT'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(events, ['hold-start']);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(events, ['hold-start', 'hold-end']);
       },
     );
   });

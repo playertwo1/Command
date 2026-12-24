@@ -118,9 +118,15 @@ void main() {
     return violations;
   }
 
+  final centeredCircularLoaderPattern = RegExp(
+    r'\bCenter\s*\(\s*child\s*:\s*(?:const\s+)?CircularProgressIndicator\s*\(',
+  );
+
   /// Flags bare [CircularProgressIndicator] calls outside shared UI primitives
   /// that omit [semanticsLabel] and are not compact decorative inline spinners
-  /// (e.g. inside buttons or badges with explicit [strokeWidth]).
+  /// (e.g. inside buttons or badges with explicit [strokeWidth]). Standalone
+  /// `Center(child: CircularProgressIndicator(...))` loaders always require a
+  /// [semanticsLabel] even when [strokeWidth] is set.
   List<String> findBareCircularProgressIndicators(
     String source,
     String filePath, {
@@ -129,7 +135,6 @@ void main() {
       'lib/core/ui/atoms/accessible_status_region.dart',
       'lib/core/ui/atoms/accessible_badge.dart',
       'lib/core/ui/molecules/blocking_progress_dialog.dart',
-      'lib/src/desktop_stream/desktop_live_stream_viewer.dart',
     },
   }) {
     final normalizedPath = filePath.replaceAll(r'\', '/');
@@ -142,6 +147,64 @@ void main() {
       if (hasStrokeWidth.hasMatch(call.snippet)) continue;
       violations.add(
         '$filePath:${call.line} bare CircularProgressIndicator missing semanticsLabel (use SectionStateView or AccessibleStatusRegion)',
+      );
+    }
+    for (final match in centeredCircularLoaderPattern.allMatches(source)) {
+      final start = match.start;
+      var i = match.end - 1;
+      var depth = 0;
+      String? inString;
+      while (i < source.length) {
+        final ch = source[i];
+        if (inString != null) {
+          if (ch == r'\') {
+            i += 2;
+            continue;
+          }
+          if (ch == inString) inString = null;
+        } else {
+          if (ch == "'" || ch == '"') {
+            inString = ch;
+          } else if (ch == '(') {
+            depth++;
+          } else if (ch == ')') {
+            depth--;
+            if (depth == 0) break;
+          }
+        }
+        i++;
+      }
+      final snippet = source.substring(start, (i + 1).clamp(start, source.length));
+      if (!hasNonEmptySemanticsLabel.hasMatch(snippet) &&
+          hasStrokeWidth.hasMatch(snippet)) {
+        final line = '\n'.allMatches(source.substring(0, start)).length + 1;
+        violations.add(
+          '$filePath:$line standalone Center(child: CircularProgressIndicator) missing semanticsLabel',
+        );
+      }
+    }
+    return violations;
+  }
+
+  /// Flags standalone [LinearProgressIndicator] calls outside shared UI
+  /// primitives that omit [semanticsLabel].
+  List<String> findBareLinearProgressIndicators(
+    String source,
+    String filePath, {
+    Set<String> decorativeAllowlistSuffixes = const {
+      'lib/core/ui/molecules/section_state_view.dart',
+      'lib/core/ui/atoms/accessible_status_region.dart',
+    },
+  }) {
+    final normalizedPath = filePath.replaceAll(r'\', '/');
+    if (decorativeAllowlistSuffixes.any(normalizedPath.endsWith)) {
+      return const [];
+    }
+    final violations = <String>[];
+    for (final call in findWidgetCalls(source, 'LinearProgressIndicator')) {
+      if (hasNonEmptySemanticsLabel.hasMatch(call.snippet)) continue;
+      violations.add(
+        '$filePath:${call.line} bare LinearProgressIndicator missing semanticsLabel',
       );
     }
     return violations;
@@ -671,6 +734,18 @@ Widget build() {
   );
 
   test(
+    'no file in lib/ outside shared UI primitives uses a bare LinearProgressIndicator without semanticsLabel',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final source = file.readAsStringSync();
+        violations.addAll(findBareLinearProgressIndicators(source, file.path));
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
+
+  test(
     'contract detectors reject synthetic unlabeled TextField, undersized target, and bare body loader',
     () {
       const syntheticUnlabeledField = '''
@@ -973,6 +1048,44 @@ Widget build(BuildContext context) {
       expect(
         findBareCircularProgressIndicators(
           syntheticInlineButtonSpinner,
+          'lib/src/sample.dart',
+        ),
+        isEmpty,
+      );
+
+      const syntheticCenteredStrokeSpinner = '''
+Widget build(BuildContext context) {
+  return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+}
+''';
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticCenteredStrokeSpinner,
+          'lib/src/sample.dart',
+        ),
+        hasLength(1),
+      );
+
+      const syntheticBareLinear = '''
+Widget build(BuildContext context) {
+  return const LinearProgressIndicator(minHeight: 4);
+}
+''';
+      const syntheticLabeledLinear = '''
+Widget build(BuildContext context) {
+  return const LinearProgressIndicator(minHeight: 4, semanticsLabel: 'Loading');
+}
+''';
+      expect(
+        findBareLinearProgressIndicators(
+          syntheticBareLinear,
+          'lib/src/sample.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findBareLinearProgressIndicators(
+          syntheticLabeledLinear,
           'lib/src/sample.dart',
         ),
         isEmpty,

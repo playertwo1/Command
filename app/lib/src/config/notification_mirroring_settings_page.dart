@@ -646,8 +646,11 @@ class _NotificationMirroringSettingsPageState
                   sliver: SliverList.list(
                     children: [
                       if (_refreshing) ...[
-                        const LinearProgressIndicator(
-                          key: Key('notification_mirror_refresh_progress'),
+                        LinearProgressIndicator(
+                          key: const Key(
+                            'notification_mirror_refresh_progress',
+                          ),
+                          semanticsLabel: tr('Carregando...'),
                         ),
                         const SizedBox(height: 12),
                       ],

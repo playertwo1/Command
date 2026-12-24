@@ -173,21 +173,14 @@ class _LiveStreamCardHeader extends StatelessWidget {
       builder: (context, constraints) {
         final isCompactHeader = constraints.maxWidth < compactHeaderBreakpoint;
 
-        final titleRow = Row(
-          children: [
-            Icon(Icons.videocam_outlined, size: 20, color: primary),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                tr('Tela ao Vivo'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
+        final titleRow = AccessibleSectionHeader.card(
+          title: tr('Tela ao Vivo'),
+          leading: Icon(Icons.videocam_outlined, size: 20, color: primary),
+          titleStyle: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         );
 
         final fpsBadge = ValueListenableBuilder<DesktopStreamControlState>(
@@ -282,8 +275,9 @@ class _LiveStreamCardHeader extends StatelessWidget {
               builder: (context, state, _) {
                 if (!state.isPlaying) return const SizedBox.shrink();
                 final enabled = state.audioEnabled;
-                return IconButton(
+                return AccessibleIconButton(
                   key: const Key('live-stream-audio-toggle'),
+                  toggled: enabled,
                   icon: Icon(
                     enabled ? Icons.volume_up : Icons.volume_off,
                     size: 20,
@@ -451,19 +445,25 @@ class _LiveStreamCardPreview extends StatelessWidget {
                       expand: true,
                     )
                   else if (state.isPlaying)
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(color: primary),
-                        const SizedBox(height: 12),
-                        Text(
-                          tr('Conectando ao stream do PC...'),
-                          style: TextStyle(
-                            color: colors.onScrimMuted,
-                            fontSize: 12,
+                    AccessibleStatusRegion(
+                      announcement: tr('Conectando ao stream do PC...'),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircularProgressIndicator(
+                            color: primary,
+                            semanticsLabel: tr('Conectando ao stream do PC...'),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+                          Text(
+                            tr('Conectando ao stream do PC...'),
+                            style: TextStyle(
+                              color: colors.onScrimMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
                     )
                   else
                     Column(

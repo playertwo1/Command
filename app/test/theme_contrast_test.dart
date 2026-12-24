@@ -1272,4 +1272,81 @@ void main() {
       },
     );
   });
+
+  group(
+    'WCAG 2.2 — CommandColors dark-scrim tokens across all presets & accents',
+    () {
+      void verifyOnScrimTokens(CommandColors colors, String label) {
+        final worstScrim = Color.alphaBlend(colors.scrim, Colors.white);
+        final tokens = <String, Color>{
+          'onScrimPrimary': colors.onScrimPrimary,
+          'onScrimSuccess': colors.onScrimSuccess,
+          'onScrimWarning': colors.onScrimWarning,
+          'onScrimDanger': colors.onScrimDanger,
+        };
+        for (final entry in tokens.entries) {
+          final token = entry.value;
+          final onMedia = contrastRatio(token, colors.mediaCanvas);
+          final onScrim = contrastRatio(token, worstScrim);
+          final onTinted = contrastRatio(
+            token,
+            Color.alphaBlend(token.withValues(alpha: 0.30), colors.mediaCanvas),
+          );
+          expect(
+            onMedia,
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            reason:
+                '$label ${entry.key} vs mediaCanvas: ${onMedia.toStringAsFixed(2)}',
+          );
+          expect(
+            onScrim,
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            reason:
+                '$label ${entry.key} vs worstScrim: ${onScrim.toStringAsFixed(2)}',
+          );
+          expect(
+            onTinted,
+            greaterThanOrEqualTo(kWcagMinNonTextContrast),
+            reason:
+                '$label ${entry.key} vs tinted dark pill: ${onTinted.toStringAsFixed(2)}',
+          );
+        }
+      }
+
+      for (final preset in kThemePresets) {
+        for (final brightness in [Brightness.dark, Brightness.light]) {
+          test(
+            '${preset.id} (${brightness.name}) onScrim* tokens meet >= 4.5:1 text & >= 3.0:1 active pill',
+            () {
+              final theme = buildAppTheme(
+                ThemeSettings(presetId: preset.id),
+                brightness,
+              );
+              final colors = theme.extension<CommandColors>()!;
+              verifyOnScrimTokens(colors, '${preset.id} ${brightness.name}');
+            },
+          );
+        }
+      }
+
+      for (final choice in kAccentChoices) {
+        for (final brightness in [Brightness.dark, Brightness.light]) {
+          test(
+            'accent ${choice.ptName} (${brightness.name}) onScrim* tokens meet WCAG AA',
+            () {
+              final theme = buildAppTheme(
+                ThemeSettings(accent: choice.color),
+                brightness,
+              );
+              final colors = theme.extension<CommandColors>()!;
+              verifyOnScrimTokens(
+                colors,
+                'accent ${choice.ptName} ${brightness.name}',
+              );
+            },
+          );
+        }
+      }
+    },
+  );
 }

@@ -39,6 +39,10 @@ class CommandColors extends ThemeExtension<CommandColors> {
     required this.scrim,
     required this.onScrim,
     required this.onScrimMuted,
+    required this.onScrimPrimary,
+    required this.onScrimSuccess,
+    required this.onScrimWarning,
+    required this.onScrimDanger,
   });
 
   /// Fundo principal da janela/tela (`DESIGN.md` canvas: `#050408` no Ametista, `#000000` no OLED).
@@ -99,6 +103,18 @@ class CommandColors extends ThemeExtension<CommandColors> {
   /// Texto secundário sobre [mediaCanvas] ou [scrim].
   final Color onScrimMuted;
 
+  /// Destaque primário com contraste garantido sobre [mediaCanvas] ou [scrim].
+  final Color onScrimPrimary;
+
+  /// Estado positivo com contraste garantido sobre [mediaCanvas] ou [scrim].
+  final Color onScrimSuccess;
+
+  /// Estado de atenção com contraste garantido sobre [mediaCanvas] ou [scrim].
+  final Color onScrimWarning;
+
+  /// Estado de erro/crítico com contraste garantido sobre [mediaCanvas] ou [scrim].
+  final Color onScrimDanger;
+
   /// Paleta padrão Amethyst Dark (`DESIGN.md:L4-L17`), útil como fallback fora de árvores de widgets.
   static const CommandColors darkDefault = CommandColors(
     canvas: Color(0xFF050408),
@@ -127,6 +143,10 @@ class CommandColors extends ThemeExtension<CommandColors> {
     scrim: Color(0xB3000000),
     onScrim: Color(0xFFFFFFFF),
     onScrimMuted: Color(0xB3FFFFFF),
+    onScrimPrimary: Color(0xFFC4B5FD),
+    onScrimSuccess: Color(0xFF34D5A0),
+    onScrimWarning: Color(0xFFF0B65F),
+    onScrimDanger: Color(0xFFFDB2B2),
   );
 
   /// Lê os tokens do tema atual, derivando do [ColorScheme] se a extensão não estiver registrada.
@@ -205,6 +225,40 @@ class CommandColors extends ThemeExtension<CommandColors> {
     return token;
   }
 
+  static Color _guardOnScrimToken(
+    Color seed,
+    Color scrim,
+    Color mediaCanvas,
+  ) {
+    final worstScrim = Color.alphaBlend(scrim, Colors.white);
+    var token = ensureMinContrast(
+      seed.withValues(alpha: 1.0),
+      worstScrim,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    for (var i = 0; i < 6; i++) {
+      final tinted = Color.alphaBlend(
+        token.withValues(alpha: 0.30),
+        mediaCanvas,
+      );
+      final scrimRatio = contrastRatio(token, worstScrim);
+      final tintedRatio = contrastRatio(token, tinted);
+      if (scrimRatio >= kWcagMinNormalTextContrast &&
+          tintedRatio >= kWcagMinNormalTextContrast) {
+        break;
+      }
+      final targetBg = tintedRatio < scrimRatio ? tinted : worstScrim;
+      final next = ensureMinContrast(
+        token,
+        targetBg,
+        minRatio: kWcagMinNormalTextContrast,
+      );
+      if (next == token) break;
+      token = next;
+    }
+    return token;
+  }
+
   /// Deriva tokens para um [ThemePreset] escuro e [ColorScheme] atual.
   factory CommandColors.fromPreset(ThemePreset preset, ColorScheme scheme) {
     final isAmetista = preset.id == 'ametista';
@@ -245,6 +299,26 @@ class CommandColors extends ThemeExtension<CommandColors> {
       danger: _guardStatusToken(status.error, referenceSurface),
       info: _guardStatusToken(status.info, referenceSurface),
       neutral: _guardStatusToken(status.neutral, referenceSurface),
+      onScrimPrimary: _guardOnScrimToken(
+        scheme.primary,
+        darkDefault.scrim,
+        darkDefault.mediaCanvas,
+      ),
+      onScrimSuccess: _guardOnScrimToken(
+        status.success,
+        darkDefault.scrim,
+        darkDefault.mediaCanvas,
+      ),
+      onScrimWarning: _guardOnScrimToken(
+        status.warning,
+        darkDefault.scrim,
+        darkDefault.mediaCanvas,
+      ),
+      onScrimDanger: _guardOnScrimToken(
+        status.error,
+        darkDefault.scrim,
+        darkDefault.mediaCanvas,
+      ),
     );
   }
 
@@ -282,6 +356,26 @@ class CommandColors extends ThemeExtension<CommandColors> {
         danger: _guardStatusToken(status.error, referenceSurface),
         info: _guardStatusToken(status.info, referenceSurface),
         neutral: _guardStatusToken(status.neutral, referenceSurface),
+        onScrimPrimary: _guardOnScrimToken(
+          scheme.primary,
+          darkDefault.scrim,
+          darkDefault.mediaCanvas,
+        ),
+        onScrimSuccess: _guardOnScrimToken(
+          status.success,
+          darkDefault.scrim,
+          darkDefault.mediaCanvas,
+        ),
+        onScrimWarning: _guardOnScrimToken(
+          status.warning,
+          darkDefault.scrim,
+          darkDefault.mediaCanvas,
+        ),
+        onScrimDanger: _guardOnScrimToken(
+          status.error,
+          darkDefault.scrim,
+          darkDefault.mediaCanvas,
+        ),
       );
     }
 
@@ -299,6 +393,8 @@ class CommandColors extends ThemeExtension<CommandColors> {
       scheme,
       referenceSurface: referenceSurface,
     );
+    const mediaCanvas = Color(0xFF000000);
+    const scrim = Color(0xB3000000);
 
     return CommandColors(
       canvas: canvas,
@@ -327,10 +423,14 @@ class CommandColors extends ThemeExtension<CommandColors> {
       neutral: _guardStatusToken(status.neutral, referenceSurface),
       onNeutral: const Color(0xFFFFFFFF),
       neutralContainer: const Color(0xFFF3F4F6),
-      mediaCanvas: const Color(0xFF000000),
-      scrim: const Color(0xB3000000),
+      mediaCanvas: mediaCanvas,
+      scrim: scrim,
       onScrim: const Color(0xFFFFFFFF),
       onScrimMuted: const Color(0xB3FFFFFF),
+      onScrimPrimary: _guardOnScrimToken(scheme.primary, scrim, mediaCanvas),
+      onScrimSuccess: _guardOnScrimToken(status.success, scrim, mediaCanvas),
+      onScrimWarning: _guardOnScrimToken(status.warning, scrim, mediaCanvas),
+      onScrimDanger: _guardOnScrimToken(status.error, scrim, mediaCanvas),
     );
   }
 
@@ -362,6 +462,10 @@ class CommandColors extends ThemeExtension<CommandColors> {
     Color? scrim,
     Color? onScrim,
     Color? onScrimMuted,
+    Color? onScrimPrimary,
+    Color? onScrimSuccess,
+    Color? onScrimWarning,
+    Color? onScrimDanger,
   }) {
     return CommandColors(
       canvas: canvas ?? this.canvas,
@@ -390,6 +494,10 @@ class CommandColors extends ThemeExtension<CommandColors> {
       scrim: scrim ?? this.scrim,
       onScrim: onScrim ?? this.onScrim,
       onScrimMuted: onScrimMuted ?? this.onScrimMuted,
+      onScrimPrimary: onScrimPrimary ?? this.onScrimPrimary,
+      onScrimSuccess: onScrimSuccess ?? this.onScrimSuccess,
+      onScrimWarning: onScrimWarning ?? this.onScrimWarning,
+      onScrimDanger: onScrimDanger ?? this.onScrimDanger,
     );
   }
 
@@ -435,6 +543,10 @@ class CommandColors extends ThemeExtension<CommandColors> {
       scrim: Color.lerp(scrim, other.scrim, t)!,
       onScrim: Color.lerp(onScrim, other.onScrim, t)!,
       onScrimMuted: Color.lerp(onScrimMuted, other.onScrimMuted, t)!,
+      onScrimPrimary: Color.lerp(onScrimPrimary, other.onScrimPrimary, t)!,
+      onScrimSuccess: Color.lerp(onScrimSuccess, other.onScrimSuccess, t)!,
+      onScrimWarning: Color.lerp(onScrimWarning, other.onScrimWarning, t)!,
+      onScrimDanger: Color.lerp(onScrimDanger, other.onScrimDanger, t)!,
     );
   }
 }
