@@ -3,6 +3,7 @@ import 'package:command/core/core.dart';
 import 'desktop_stream_controller.dart';
 import 'live_screen_viewport_controller.dart';
 import 'live_screen_zoom_reset_chip.dart';
+import 'stream_quality_preset_menu.dart';
 import '../remote_input/trackpad_keyboard_panel.dart';
 
 /// Three-state interaction mode for [DesktopFullScreenViewerPage].
@@ -245,34 +246,11 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                     builder: (context, state, _) {
                       return CircleAvatar(
                         backgroundColor: colors.scrim,
-                        child: PopupMenuButton<StreamQualityPreset>(
-                          tooltip: tr('Qualidade'),
-                          icon: Icon(
-                            Icons.tune,
-                            color: colors.onScrim,
-                            size: 20,
-                          ),
+                        child: StreamQualityPresetMenu(
+                          selectedPreset: state.preset,
                           onSelected: onSelectPreset,
-                          itemBuilder: (context) => [
-                            for (final preset in StreamQualityPreset.values)
-                              PopupMenuItem(
-                                value: preset,
-                                child: Row(
-                                  children: [
-                                    if (preset == state.preset)
-                                      Icon(
-                                        Icons.check,
-                                        size: 16,
-                                        color: primary,
-                                      )
-                                    else
-                                      const SizedBox(width: 16),
-                                    const SizedBox(width: 8),
-                                    Text(tr(preset.label)),
-                                  ],
-                                ),
-                              ),
-                          ],
+                          tooltip: tr('Qualidade'),
+                          iconColor: colors.onScrim,
                         ),
                       );
                     },

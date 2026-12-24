@@ -422,102 +422,83 @@ class _NotificationMirroringSettingsPageState
     }).toList();
   }
 
+  Widget _buildWarningBanner({
+    required Key key,
+    required ThemeData theme,
+    required IconData icon,
+    required String title,
+    required String body,
+    Widget? action,
+  }) {
+    return StatusBanner(
+      key: key,
+      tone: StatusBannerTone.warning,
+      icon: icon,
+      iconSize: 22,
+      borderRadius: 12,
+      padding: const EdgeInsets.all(14),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AccessibleSectionHeader.card(
+            title: title,
+            titleStyle: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(body, style: theme.textTheme.bodySmall),
+          if (action != null) ...[const SizedBox(height: 10), action],
+        ],
+      ),
+    );
+  }
+
   Widget? _buildUnifiedStatusBanner(ThemeData theme) {
     // Prioridade: 1) Permissão Android ausente, 2) Pausa na bandeja do Windows,
     // 3) Espelhamento ativo com zero apps permitidos.
     if (!_permissionGranted) {
-      final title = tr('Acesso às notificações desativado');
-      final body = tr(
-        'Conceda permissão de acesso às notificações nas configurações do Android para espelhar alertas no Windows.',
-      );
-      return StatusBanner(
+      return _buildWarningBanner(
         key: const Key('notification_permission_card'),
-        tone: StatusBannerTone.warning,
+        theme: theme,
         icon: Icons.warning_amber_rounded,
-        iconSize: 22,
-        borderRadius: 12,
-        padding: const EdgeInsets.all(14),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AccessibleSectionHeader.card(
-              title: title,
-              titleStyle: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(body, style: theme.textTheme.bodySmall),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.tonalIcon(
-                key: const Key('btn_open_notification_access'),
-                onPressed: _openPermissionSettings,
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: Text(tr('Conceder acesso às notificações')),
-              ),
-            ),
-          ],
+        title: tr('Acesso às notificações desativado'),
+        body: tr(
+          'Conceda permissão de acesso às notificações nas configurações do Android para espelhar alertas no Windows.',
+        ),
+        action: Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton.tonalIcon(
+            key: const Key('btn_open_notification_access'),
+            onPressed: _openPermissionSettings,
+            icon: const Icon(Icons.settings_outlined, size: 18),
+            label: Text(tr('Conceder acesso às notificações')),
+          ),
         ),
       );
     }
 
     if (_windowsPaused == true) {
-      final title = tr('Espelhamento pausado no Windows');
-      final body = tr(
-        'Os alertas do celular não serão exibidos até você retomar o espelhamento na bandeja do Windows.',
-      );
-      return StatusBanner(
+      return _buildWarningBanner(
         key: const Key('windows_paused_banner'),
-        tone: StatusBannerTone.warning,
+        theme: theme,
         icon: Icons.pause_circle_filled_rounded,
-        iconSize: 22,
-        borderRadius: 12,
-        padding: const EdgeInsets.all(14),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AccessibleSectionHeader.card(
-              title: title,
-              titleStyle: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(body, style: theme.textTheme.bodySmall),
-          ],
+        title: tr('Espelhamento pausado no Windows'),
+        body: tr(
+          'Os alertas do celular não serão exibidos até você retomar o espelhamento na bandeja do Windows.',
         ),
       );
     }
 
     if (_enabled && _allowedPackages.isEmpty) {
-      final title = tr('Nenhum app permitido');
-      final body = tr(
-        'Escolha pelo menos um aplicativo abaixo para começar a espelhar notificações para o Windows.',
-      );
-      return StatusBanner(
+      return _buildWarningBanner(
         key: const Key('empty_allowlist_banner'),
-        tone: StatusBannerTone.warning,
+        theme: theme,
         icon: Icons.warning_amber_rounded,
-        iconSize: 22,
-        borderRadius: 12,
-        padding: const EdgeInsets.all(14),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AccessibleSectionHeader.card(
-              title: title,
-              titleStyle: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(body, style: theme.textTheme.bodySmall),
-          ],
+        title: tr('Nenhum app permitido'),
+        body: tr(
+          'Escolha pelo menos um aplicativo abaixo para começar a espelhar notificações para o Windows.',
         ),
       );
     }

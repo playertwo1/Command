@@ -573,34 +573,50 @@ class TrackpadPcSelector extends StatelessWidget {
     required this.onSelectPc,
   });
 
+  Widget _buildPcPill({
+    required ColorScheme scheme,
+    required CommandTheme cmd,
+    required bool interactive,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: cmd.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cmd.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.computer, size: 14, color: scheme.primary),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              activePc?.name ?? 'PC',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: interactive ? scheme.onSurface : cmd.muted,
+                fontSize: 12,
+                fontWeight: interactive ? FontWeight.bold : null,
+              ),
+            ),
+          ),
+          if (interactive) ...[
+            const SizedBox(width: 2),
+            Icon(Icons.arrow_drop_down, size: 16, color: cmd.muted),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cmd = CommandTheme.of(context);
     if (availablePcs.length <= 1) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: cmd.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: cmd.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.computer, size: 14, color: scheme.primary),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                activePc?.name ?? 'PC',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: cmd.muted, fontSize: 12),
-              ),
-            ),
-          ],
-        ),
-      );
+      return _buildPcPill(scheme: scheme, cmd: cmd, interactive: false);
     }
 
     return PopupMenuButton<SavedPc>(
@@ -635,35 +651,7 @@ class TrackpadPcSelector extends StatelessWidget {
         );
       }).toList(),
       onSelected: onSelectPc,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: cmd.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: cmd.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.computer, size: 14, color: scheme.primary),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                activePc?.name ?? 'PC',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: scheme.onSurface,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Icon(Icons.arrow_drop_down, size: 16, color: cmd.muted),
-          ],
-        ),
-      ),
+      child: _buildPcPill(scheme: scheme, cmd: cmd, interactive: true),
     );
   }
 }

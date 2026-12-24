@@ -10,7 +10,6 @@ import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/call_audio_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
-import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/schema_action_form.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';

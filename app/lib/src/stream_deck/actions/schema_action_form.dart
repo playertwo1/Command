@@ -1,6 +1,5 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/config/integrations_page.dart';

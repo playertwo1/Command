@@ -5,6 +5,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/routines/routine_builder_page.dart';
 import 'package:command/src/routines/routine_execution_sheet.dart';
+import 'package:command/src/routines/routine_sheet_frame.dart';
 import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -845,170 +846,135 @@ class _RoutineInspectSheet extends StatelessWidget {
       minRatio: kWcagMinNormalTextContrast,
     );
     final onAccent = bestForegroundColor(accent);
-    return SafeArea(
-      child: Container(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(
-            top: BorderSide(color: colors.border, width: 1.5),
-            left: BorderSide(color: colors.border, width: 1.5),
-            right: BorderSide(color: colors.border, width: 1.5),
+    return RoutineSheetFrame(
+      children: [
+        Text(
+          routine.name,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: colors.foreground,
+            fontWeight: FontWeight.bold,
           ),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: SingleChildScrollView(
+        if (routine.description.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            routine.description,
+            style: TextStyle(color: colors.muted, fontSize: 13),
+          ),
+        ],
+        const SizedBox(height: 14),
+        RoutineStepsContainer(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
               Text(
-                routine.name,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: colors.foreground,
-                  fontWeight: FontWeight.bold,
+                tr('Passos ({count})', {'count': routine.steps.length}),
+                style: TextStyle(
+                  color: accent,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
                 ),
               ),
-              if (routine.description.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  routine.description,
-                  style: TextStyle(color: colors.muted, fontSize: 13),
-                ),
-              ],
-              const SizedBox(height: 14),
-              Container(
-                decoration: BoxDecoration(
-                  color: colors.elevated,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: colors.border),
-                ),
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 8),
+              for (var i = 0; i < routine.steps.length; i++) ...[
+                if (i > 0) Divider(height: 14, color: colors.border),
+                Row(
                   children: [
-                    Text(
-                      tr('Passos ({count})', {'count': routine.steps.length}),
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (var i = 0; i < routine.steps.length; i++) ...[
-                      if (i > 0) Divider(height: 14, color: colors.border),
-                      Row(
-                        children: [
-                          Icon(
-                            iconForRoutineStep(routine.steps[i].actionType),
-                            size: 16,
-                            color: accent,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${i + 1}. ${formatRoutineActionLabel(routine.steps[i])}',
-                              style: TextStyle(
-                                color: colors.foreground,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: onToggleBind,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: accent,
-                      side: BorderSide(color: colors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    icon: Icon(
-                      isBound ? Icons.push_pin : Icons.push_pin_outlined,
+                    Icon(
+                      iconForRoutineStep(routine.steps[i].actionType),
                       size: 16,
+                      color: accent,
                     ),
-                    label: Text(
-                      isBound
-                          ? tr('Remover Atalho Android')
-                          : tr('Definir como Atalho Android'),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: onEdit,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.foreground,
-                      side: BorderSide(color: colors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: Text(tr('Editar')),
-                  ),
-                  if (onDelete != null)
-                    OutlinedButton.icon(
-                      onPressed: onDelete,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: errorColor,
-                        side: BorderSide(color: errorColor),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${i + 1}. ${formatRoutineActionLabel(routine.steps[i])}',
+                        style: TextStyle(
+                          color: colors.foreground,
+                          fontSize: 13,
                         ),
                       ),
-                      icon: const Icon(Icons.delete_outline, size: 16),
-                      label: Text(tr('Excluir')),
                     ),
-                ],
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: onToggleBind,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent,
+                side: BorderSide(color: colors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: onAccent,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+              icon: Icon(
+                isBound ? Icons.push_pin : Icons.push_pin_outlined,
+                size: 16,
+              ),
+              label: Text(
+                isBound
+                    ? tr('Remover Atalho Android')
+                    : tr('Definir como Atalho Android'),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: onEdit,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.foreground,
+                side: BorderSide(color: colors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: Text(tr('Editar')),
+            ),
+            if (onDelete != null)
+              OutlinedButton.icon(
+                onPressed: onDelete,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: errorColor,
+                  side: BorderSide(color: errorColor),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-                onPressed: onExecute,
-                icon: Icon(
-                  (pinGuardEnabled || routine.requiresConfirmation)
-                      ? Icons.lock_outline
-                      : Icons.play_arrow_rounded,
-                  size: 18,
-                ),
-                label: Text(
-                  tr('Executar'),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
+                icon: const Icon(Icons.delete_outline, size: 16),
+                label: Text(tr('Excluir')),
               ),
-            ],
+          ],
+        ),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: accent,
+            foregroundColor: onAccent,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          onPressed: onExecute,
+          icon: Icon(
+            (pinGuardEnabled || routine.requiresConfirmation)
+                ? Icons.lock_outline
+                : Icons.play_arrow_rounded,
+            size: 18,
+          ),
+          label: Text(
+            tr('Executar'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
-      ),
+      ],
     );
   }
 }

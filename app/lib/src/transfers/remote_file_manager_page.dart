@@ -364,31 +364,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       if (e.type == DioExceptionType.cancel || cancelToken.isCancelled) {
         return;
       }
-      if (mounted) {
-        final colors = CommandColors.of(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr('Erro no download: {error}', {'error': friendlyPcError(e)}),
-              style: TextStyle(color: colors.onDanger),
-            ),
-            backgroundColor: colors.danger,
-          ),
-        );
-      }
+      _showDownloadErrorSnackBar(e);
     } catch (e) {
-      if (mounted) {
-        final colors = CommandColors.of(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr('Erro no download: {error}', {'error': friendlyPcError(e)}),
-              style: TextStyle(color: colors.onDanger),
-            ),
-            backgroundColor: colors.danger,
-          ),
-        );
-      }
+      _showDownloadErrorSnackBar(e);
     } finally {
       if (mounted) {
         setState(() {
@@ -398,6 +376,20 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         });
       }
     }
+  }
+
+  void _showDownloadErrorSnackBar(Object error) {
+    if (!mounted) return;
+    final colors = CommandColors.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr('Erro no download: {error}', {'error': friendlyPcError(error)}),
+          style: TextStyle(color: colors.onDanger),
+        ),
+        backgroundColor: colors.danger,
+      ),
+    );
   }
 
   Future<void> _shareFile(DirectoryBrowseItem item) async {

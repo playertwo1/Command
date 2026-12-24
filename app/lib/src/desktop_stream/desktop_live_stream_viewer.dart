@@ -4,6 +4,7 @@ import 'package:command/core/core.dart';
 import 'desktop_fullscreen_viewer_page.dart';
 import 'desktop_stream_controller.dart';
 import 'desktop_stream_video_surface.dart';
+import 'stream_quality_preset_menu.dart';
 
 export 'desktop_fullscreen_viewer_page.dart'
     show DesktopFullScreenViewerPage, DesktopFullScreenInteractionMode;
@@ -267,26 +268,10 @@ class _LiveStreamCardHeader extends StatelessWidget {
         final qualityMenu = ValueListenableBuilder<DesktopStreamControlState>(
           valueListenable: controller.controlStateListenable,
           builder: (context, state, _) {
-            return PopupMenuButton<StreamQualityPreset>(
-              tooltip: tr('Qualidade do Stream'),
-              icon: const Icon(Icons.tune, size: 20),
+            return StreamQualityPresetMenu(
+              selectedPreset: state.preset,
               onSelected: onSelectPreset,
-              itemBuilder: (context) => [
-                for (final preset in StreamQualityPreset.values)
-                  PopupMenuItem(
-                    value: preset,
-                    child: Row(
-                      children: [
-                        if (preset == state.preset)
-                          Icon(Icons.check, size: 16, color: primary)
-                        else
-                          const SizedBox(width: 16),
-                        const SizedBox(width: 8),
-                        Text(tr(preset.label)),
-                      ],
-                    ),
-                  ),
-              ],
+              tooltip: tr('Qualidade do Stream'),
             );
           },
         );

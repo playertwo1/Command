@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
-import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/stream_deck/actions/searchable_grouped_picker_dialog.dart';
 import 'package:material_ui/material_ui.dart';

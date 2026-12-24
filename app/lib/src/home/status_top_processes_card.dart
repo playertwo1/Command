@@ -1,6 +1,8 @@
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'status_card_shell.dart';
+
 /// Card listing top PC processes sortable by Memory (RAM) or CPU usage.
 class StatusTopProcessesCard extends StatefulWidget {
   final TopProcessesData? topProcesses;
@@ -105,6 +107,49 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
     );
   }
 
+  Widget _buildSortTab({
+    required ThemeData theme,
+    required int index,
+    required int activeIndex,
+    required String label,
+  }) {
+    final isSelected = activeIndex == index;
+    return Expanded(
+      child: AccessibleSurface(
+        onTap: () => _selectSortIndex(index),
+        selected: isSelected,
+        borderRadius: BorderRadius.circular(8),
+        enableInkSplash: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? theme.colorScheme.primary.withValues(alpha: 0.25)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: isSelected
+                ? Border.all(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.6),
+                  )
+                : null,
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                color: isSelected
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -114,186 +159,74 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
         ? (widget.topProcesses?.byMemory ?? const <TopProcessItem>[])
         : (widget.topProcesses?.byCpu ?? const <TopProcessItem>[]);
 
-    return Card(
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+    return StatusCardShell(
+      icon: Icons.analytics_outlined,
+      title: tr('Top Processos'),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.refresh, size: 18),
+          tooltip: tr('Atualizar processos'),
+          onPressed: widget.loading ? null : widget.onRefresh,
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.analytics_outlined,
-                        size: 20,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          tr('Top Processos'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 18),
-                  tooltip: tr('Atualizar processos'),
-                  onPressed: widget.loading ? null : widget.onRefresh,
-                ),
-              ],
+      ],
+      children: [
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.5,
             ),
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.5,
-                ),
-                borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              _buildSortTab(
+                theme: theme,
+                index: 0,
+                activeIndex: sortIndex,
+                label: tr('Por Memória (RAM)'),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AccessibleSurface(
-                      onTap: () => _selectSortIndex(0),
-                      selected: sortIndex == 0,
-                      borderRadius: BorderRadius.circular(8),
-                      enableInkSplash: true,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          color: sortIndex == 0
-                              ? theme.colorScheme.primary.withValues(
-                                  alpha: 0.25,
-                                )
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: sortIndex == 0
-                              ? Border.all(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: 0.6,
-                                  ),
-                                )
-                              : null,
-                        ),
-                        child: Center(
-                          child: Text(
-                            tr('Por Memória (RAM)'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: sortIndex == 0
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: sortIndex == 0
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: AccessibleSurface(
-                      onTap: () => _selectSortIndex(1),
-                      selected: sortIndex == 1,
-                      borderRadius: BorderRadius.circular(8),
-                      enableInkSplash: true,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          color: sortIndex == 1
-                              ? theme.colorScheme.primary.withValues(
-                                  alpha: 0.25,
-                                )
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: sortIndex == 1
-                              ? Border.all(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: 0.6,
-                                  ),
-                                )
-                              : null,
-                        ),
-                        child: Center(
-                          child: Text(
-                            tr('Por CPU'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: sortIndex == 1
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: sortIndex == 1
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              _buildSortTab(
+                theme: theme,
+                index: 1,
+                activeIndex: sortIndex,
+                label: tr('Por CPU'),
               ),
-            ),
-            const SizedBox(height: 12),
-            if (widget.loading && widget.topProcesses == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-              )
-            else if (widget.topProcesses == null || procs.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  widget.error != null
-                      ? '${tr('Erro ao carregar processos:')} ${widget.error}'
-                      : tr('Nenhum processo retornado pelo PC.'),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              )
-            else ...[
-              for (final proc in procs) ...[
-                _buildTopProcessRow(
-                  proc,
-                  theme,
-                  colors,
-                  isMemory: sortIndex == 0,
-                ),
-                if (proc != procs.last)
-                  Divider(
-                    height: 1,
-                    thickness: 0.5,
-                    color: theme.colorScheme.outlineVariant.withValues(
-                      alpha: 0.2,
-                    ),
-                  ),
-              ],
             ],
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        if (widget.loading && widget.topProcesses == null)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else if (widget.topProcesses == null || procs.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              widget.error != null
+                  ? '${tr('Erro ao carregar processos:')} ${widget.error}'
+                  : tr('Nenhum processo retornado pelo PC.'),
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        else ...[
+          for (final proc in procs) ...[
+            _buildTopProcessRow(proc, theme, colors, isMemory: sortIndex == 0),
+            if (proc != procs.last)
+              Divider(
+                height: 1,
+                thickness: 0.5,
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.2),
+              ),
+          ],
+        ],
+      ],
     );
   }
 }

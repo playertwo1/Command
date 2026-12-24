@@ -205,46 +205,38 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
 
     if (!authorized || !mounted) return;
 
-    setState(() {
-      _runningAction = _DockAction.lock;
-      _feedback = null;
-    });
-
-    try {
-      await callback();
-      if (!mounted) return;
-      final timestamp = _formatClock(_currentTime());
-      setState(() {
-        _feedback = _DockFeedback(
-          tone: _DockFeedbackTone.success,
-          message: tr('PC bloqueado com sucesso · {time}', {'time': timestamp}),
-        );
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _feedback = _DockFeedback(
-          tone: _DockFeedbackTone.error,
-          message: tr('Falha ao bloquear PC: {error}', {
-            'error': friendlyPcError(e),
-          }),
-        );
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _runningAction = null;
-        });
-      }
-    }
+    await _runDockAction(
+      action: _DockAction.lock,
+      callback: callback,
+      successMessage: (timestamp) =>
+          tr('PC bloqueado com sucesso · {time}', {'time': timestamp}),
+      errorMessage: (error) => tr('Falha ao bloquear PC: {error}', {
+        'error': friendlyPcError(error),
+      }),
+    );
   }
 
   Future<void> _handleCaptureScreen() async {
     final callback = widget.onCaptureScreen;
     if (callback == null || _runningAction != null) return;
 
+    await _runDockAction(
+      action: _DockAction.capture,
+      callback: callback,
+      successMessage: (timestamp) =>
+          tr('Captura de tela salva · {time}', {'time': timestamp}),
+      errorMessage: friendlyScreenshotError,
+    );
+  }
+
+  Future<void> _runDockAction({
+    required _DockAction action,
+    required FutureOr<void> Function() callback,
+    required String Function(String timestamp) successMessage,
+    required String Function(Object error) errorMessage,
+  }) async {
     setState(() {
-      _runningAction = _DockAction.capture;
+      _runningAction = action;
       _feedback = null;
     });
 
@@ -255,7 +247,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
       setState(() {
         _feedback = _DockFeedback(
           tone: _DockFeedbackTone.success,
-          message: tr('Captura de tela salva · {time}', {'time': timestamp}),
+          message: successMessage(timestamp),
         );
       });
     } catch (e) {
@@ -263,7 +255,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
       setState(() {
         _feedback = _DockFeedback(
           tone: _DockFeedbackTone.error,
-          message: friendlyScreenshotError(e),
+          message: errorMessage(e),
         );
       });
     } finally {
