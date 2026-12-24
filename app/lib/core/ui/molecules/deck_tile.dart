@@ -35,6 +35,7 @@ class DeckTile extends StatefulWidget {
     this.semanticLabel,
     this.onLongPressHint,
     this.onDoubleTapHint,
+    this.onHoldHint,
   });
 
   final Widget child;
@@ -66,6 +67,7 @@ class DeckTile extends StatefulWidget {
   final String? semanticLabel;
   final String? onLongPressHint;
   final String? onDoubleTapHint;
+  final String? onHoldHint;
 
   static const pressedOverlayKey = ValueKey('deck_tile_pressed_overlay');
   static const errorIndicatorKey = ValueKey('deck_tile_error_indicator');
@@ -167,28 +169,44 @@ class _DeckTileState extends State<DeckTile> {
 
   void _setPressed(bool value) {
     if (_pressed == value) return;
+    if (!mounted) {
+      _pressed = value;
+      return;
+    }
     setState(() => _pressed = value);
   }
 
+  void _handleHoldStart() {
+    if (_holding) return;
+    _holding = true;
+    playButtonHaptic(widget.haptic);
+    _setPressed(true);
+    widget.onHoldStart?.call();
+  }
+
+  void _handleHoldEnd() {
+    if (!_holding) return;
+    _holding = false;
+    _setPressed(false);
+    widget.onHoldEnd?.call();
+  }
+
   void _handleTapDown(TapDownDetails _) {
+    if (widget.onHoldStart != null) return;
     // Vibra ao encostar, não ao soltar: é o que dá a sensação de botão físico.
-    if (widget.onTap != null || widget.onHoldStart != null) {
+    if (widget.onTap != null) {
       playButtonHaptic(widget.haptic);
     }
     _setPressed(true);
-    if (widget.onHoldStart != null && !_holding) {
-      _holding = true;
-      widget.onHoldStart?.call();
-    }
   }
 
   void _handleTapUp(TapUpDetails _) {
-    _endHoldIfNeeded();
+    if (widget.onHoldStart != null) return;
     _setPressed(false);
   }
 
   void _handleTapCancel() {
-    _endHoldIfNeeded();
+    if (widget.onHoldStart != null) return;
     _setPressed(false);
   }
 
@@ -366,13 +384,19 @@ class _DeckTileState extends State<DeckTile> {
           ? null
           : _handleLongPress,
       onDoubleTap: widget.onHoldStart != null ? null : widget.onDoubleTap,
+      onHoldStart: widget.onHoldStart != null ? _handleHoldStart : null,
+      onHoldEnd: widget.onHoldStart != null ? _handleHoldEnd : null,
       toggled: widget.active,
       semanticLabel: effectiveSemanticLabel,
-      onLongPressHint: widget.onLongPress != null
+      onLongPressHint: widget.onHoldStart == null && widget.onLongPress != null
           ? (widget.onLongPressHint ?? tr('Editar botão'))
           : null,
-      onDoubleTapHint: widget.onDoubleTap != null
+      onDoubleTapHint: widget.onHoldStart == null && widget.onDoubleTap != null
           ? (widget.onDoubleTapHint ?? tr('Executar ação de toque duplo'))
+          : null,
+      onHoldHint: widget.onHoldStart != null
+          ? (widget.onHoldHint ??
+              tr('Segure para manter pressionado ou toque para alternar'))
           : null,
       borderRadius: focusRadius,
       focusBackgroundColor: deck.background,
