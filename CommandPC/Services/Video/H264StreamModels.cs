@@ -198,7 +198,7 @@ namespace Command.Services.Video
         public AdaptiveStepResult RecordFrameDrop()
         {
             _consecutiveHealthySends = 0;
-            _consecutiveSlowSends++;
+            _consecutiveSlowSends = 0;
 
             int nextBitrate = Math.Max(H264StreamOptions.MinBitrateKbps, (int)Math.Round(_currentBitrateKbps * 0.75));
             int nextFps = _currentFps;
