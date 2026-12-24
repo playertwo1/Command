@@ -639,7 +639,31 @@ class _HomeChromeLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final compactLandscape = size.width > size.height && size.height < 600;
+    final compactRail = size.height < 420 || textScale > 1.15;
+    final destinationPadding =
+        compactRail ? const EdgeInsets.symmetric(vertical: 2) : null;
+
+    NavigationRailDestination railDestination({
+      required IconData icon,
+      required IconData selectedIcon,
+      required String label,
+    }) {
+      return NavigationRailDestination(
+        padding: destinationPadding,
+        icon: Tooltip(
+          message: label,
+          child: Icon(icon),
+        ),
+        selectedIcon: Tooltip(
+          message: label,
+          child: Icon(selectedIcon),
+        ),
+        label: Text(label),
+      );
+    }
+
     return Scaffold(
       body: compactLandscape
           ? Row(
@@ -654,37 +678,54 @@ class _HomeChromeLayout extends StatelessWidget {
                     builder: (context, selectedIndex, _) {
                       return SafeArea(
                         right: false,
-                        child: NavigationRail(
-                          selectedIndex: selectedIndex,
-                          onDestinationSelected: onSelectTab,
-                          labelType: NavigationRailLabelType.all,
-                          destinations: [
-                            NavigationRailDestination(
-                              icon: const Icon(Icons.home_outlined),
-                              selectedIcon: const Icon(Icons.home),
-                              label: Text(tr('Início')),
-                            ),
-                            NavigationRailDestination(
-                              icon: const Icon(Icons.bolt_outlined),
-                              selectedIcon: const Icon(Icons.bolt),
-                              label: Text(tr('Ações')),
-                            ),
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.grid_view),
-                              selectedIcon: Icon(Icons.grid_view_rounded),
-                              label: Text('Deck'),
-                            ),
-                            NavigationRailDestination(
-                              icon: const Icon(Icons.volume_up_outlined),
-                              selectedIcon: const Icon(Icons.volume_up),
-                              label: Text(tr('Áudio')),
-                            ),
-                            NavigationRailDestination(
-                              icon: const Icon(Icons.timeline_outlined),
-                              selectedIcon: const Icon(Icons.timeline),
-                              label: Text(tr('Atividade')),
-                            ),
-                          ],
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            return SingleChildScrollView(
+                              key: const Key('home_navigation_rail_scroll'),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: IntrinsicHeight(
+                                  child: NavigationRail(
+                                    selectedIndex: selectedIndex,
+                                    onDestinationSelected: onSelectTab,
+                                    minWidth: compactRail ? 64 : null,
+                                    labelType: compactRail
+                                        ? NavigationRailLabelType.selected
+                                        : NavigationRailLabelType.all,
+                                    destinations: [
+                                      railDestination(
+                                        icon: Icons.home_outlined,
+                                        selectedIcon: Icons.home,
+                                        label: tr('Início'),
+                                      ),
+                                      railDestination(
+                                        icon: Icons.bolt_outlined,
+                                        selectedIcon: Icons.bolt,
+                                        label: tr('Ações'),
+                                      ),
+                                      railDestination(
+                                        icon: Icons.grid_view,
+                                        selectedIcon: Icons.grid_view_rounded,
+                                        label: 'Deck',
+                                      ),
+                                      railDestination(
+                                        icon: Icons.volume_up_outlined,
+                                        selectedIcon: Icons.volume_up,
+                                        label: tr('Áudio'),
+                                      ),
+                                      railDestination(
+                                        icon: Icons.timeline_outlined,
+                                        selectedIcon: Icons.timeline,
+                                        label: tr('Atividade'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       );
                     },
