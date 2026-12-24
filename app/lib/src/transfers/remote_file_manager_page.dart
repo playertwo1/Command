@@ -1049,17 +1049,163 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     };
   }
 
+  bool _isRootSelected(String rootId) {
+    if (_rootId == rootId) return true;
+    final lower = rootId.toLowerCase();
+    return (lower == 'outbound' || lower == 'inbound') &&
+        _rootId.toLowerCase() == lower;
+  }
+
+  PopupMenuItem<String> _buildRootMenuItem({
+    required String value,
+    required String label,
+    required IconData inactiveIcon,
+    required ColorScheme scheme,
+  }) {
+    final isSelected = _isRootSelected(value);
+    return PopupMenuItem<String>(
+      value: value,
+      child: Semantics(
+        selected: isSelected,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: isSelected
+              ? BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                )
+              : null,
+          child: Row(
+            children: [
+              Icon(
+                isSelected ? Icons.check : inactiveIcon,
+                size: 18,
+                color: isSelected ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                    color: isSelected
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRootSwitcherButton(ColorScheme scheme) {
+    return PopupMenuButton<String>(
+      key: const ValueKey('root_switcher_button'),
+      tooltip: tr('Alterar Raiz'),
+      icon: const Icon(Icons.folder_shared_outlined),
+      onSelected: (newRoot) {
+        if (_isRootSelected(newRoot)) return;
+        setState(() {
+          _rootId = newRoot;
+          _currentPath = '';
+        });
+        _fetchDirectory();
+      },
+      itemBuilder: (_) => [
+        _buildRootMenuItem(
+          value: 'outbound',
+          label: tr('Pasta de saída'),
+          inactiveIcon: Icons.folder_outlined,
+          scheme: scheme,
+        ),
+        _buildRootMenuItem(
+          value: 'inbound',
+          label: tr('Pasta de entrada'),
+          inactiveIcon: Icons.folder_outlined,
+          scheme: scheme,
+        ),
+        if (_destinations.isNotEmpty) const PopupMenuDivider(),
+        for (final destination in _destinations)
+          _buildRootMenuItem(
+            value: destination.id,
+            label: destination.name,
+            inactiveIcon: _destinationIconFor(destination.icon),
+            scheme: scheme,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCompactOverflowMenu() {
+    return PopupMenuButton<String>(
+      key: const ValueKey('file_manager_more_actions'),
+      tooltip: tr('Mais ações'),
+      icon: const Icon(Icons.more_vert),
+      onSelected: (choice) {
+        switch (choice) {
+          case 'upload':
+            if (!_isUploading) _uploadFiles();
+            break;
+          case 'create_folder':
+            _promptCreateFolder();
+            break;
+          case 'refresh':
+            _fetchDirectory();
+            break;
+        }
+      },
+      itemBuilder: (_) => [
+        if (_canUpload) ...[
+          PopupMenuItem<String>(
+            value: 'upload',
+            enabled: !_isUploading,
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.upload_file_outlined),
+              title: Text(tr('Enviar arquivos')),
+            ),
+          ),
+          PopupMenuItem<String>(
+            value: 'create_folder',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.create_new_folder_outlined),
+              title: Text(tr('Nova pasta')),
+            ),
+          ),
+        ],
+        PopupMenuItem<String>(
+          value: 'refresh',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.refresh),
+            title: Text(tr('Atualizar')),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = CommandColors.of(context);
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
     final crumbs = _currentPath.isEmpty ? <String>[] : _currentPath.split('/');
     final rootLabel = _rootLabel;
     final location = '$rootLabel${_currentPath.isNotEmpty ? '/$_currentPath' : ''}';
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: isCompact ? 8 : null,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1079,65 +1225,32 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
             ),
           ],
         ),
-        actions: [
-          if (_canUpload) ...[
-            IconButton(
-              key: const ValueKey('create_folder_button'),
-              icon: const Icon(Icons.create_new_folder_outlined),
-              tooltip: tr('Nova pasta'),
-              onPressed: _promptCreateFolder,
-            ),
-            IconButton(
-              icon: const Icon(Icons.upload_file_outlined),
-              tooltip: tr('Enviar arquivos'),
-              onPressed: _isUploading ? null : _uploadFiles,
-            ),
-          ],
-          PopupMenuButton<String>(
-            tooltip: tr('Alterar Raiz'),
-            icon: const Icon(Icons.folder_shared_outlined),
-            onSelected: (newRoot) {
-              if (_rootId == newRoot) return;
-              setState(() {
-                _rootId = newRoot;
-                _currentPath = '';
-              });
-              _fetchDirectory();
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem<String>(
-                value: 'outbound',
-                child: Text(tr('Pasta de saída')),
-              ),
-              PopupMenuItem<String>(
-                value: 'inbound',
-                child: Text(tr('Pasta de entrada')),
-              ),
-              if (_destinations.isNotEmpty) const PopupMenuDivider(),
-              for (final destination in _destinations)
-                PopupMenuItem<String>(
-                  value: destination.id,
-                  child: Row(
-                    children: [
-                      Icon(_destinationIconFor(destination.icon), size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          destination.name,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
+        actions: isCompact
+            ? [
+                _buildRootSwitcherButton(scheme),
+                _buildCompactOverflowMenu(),
+              ]
+            : [
+                if (_canUpload) ...[
+                  IconButton(
+                    key: const ValueKey('create_folder_button'),
+                    icon: const Icon(Icons.create_new_folder_outlined),
+                    tooltip: tr('Nova pasta'),
+                    onPressed: _promptCreateFolder,
                   ),
+                  IconButton(
+                    icon: const Icon(Icons.upload_file_outlined),
+                    tooltip: tr('Enviar arquivos'),
+                    onPressed: _isUploading ? null : _uploadFiles,
+                  ),
+                ],
+                _buildRootSwitcherButton(scheme),
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  tooltip: tr('Atualizar'),
+                  onPressed: _fetchDirectory,
                 ),
-            ],
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: tr('Atualizar'),
-            onPressed: _fetchDirectory,
-          ),
-        ],
+              ],
       ),
       body: Column(
         children: [
