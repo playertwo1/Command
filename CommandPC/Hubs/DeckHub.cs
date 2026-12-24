@@ -159,12 +159,18 @@ namespace Command.Hubs
                 }
 #pragma warning restore CA1031
             }
-            // Estado de cada provedor com estado ao vivo (Discord, OBS, Tuya, timers...).
+            // Estado de cada provedor com estado ao vivo (Discord, OBS, Tuya, timers, variaveis...).
+            bool variablesSent = false;
             if (_services.GetService(typeof(Services.ActionExecutorService)) is Services.ActionExecutorService executor)
             {
                 foreach (var provider in executor.StatefulProviders)
                 {
-                    try { await Clients.Caller.SendAsync(provider.StateEvent, provider.GetState()); }
+                    try
+                    {
+                        await Clients.Caller.SendAsync(provider.StateEvent, provider.GetState());
+                        if (string.Equals(provider.StateEvent, Services.VariableService.Event, StringComparison.Ordinal))
+                            variablesSent = true;
+                    }
 #pragma warning disable CA1031 // Envio inicial SignalR e best-effort por provedor
                     catch (Exception ex)
                     {
@@ -172,6 +178,16 @@ namespace Command.Hubs
                     }
 #pragma warning restore CA1031
                 }
+            }
+            if (!variablesSent && _services.GetService(typeof(Services.VariableService)) is Services.VariableService variables)
+            {
+                try { await Clients.Caller.SendAsync(Services.VariableService.Event, variables.GetState()); }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao enviar estado inicial de variaveis ({Event}) para cliente {ConnectionId}", Services.VariableService.Event, connectionId);
+                }
+#pragma warning restore CA1031
             }
             // Botoes de dois estados ligados e valores dos botoes de informacao.
             if (_services.GetService(typeof(Services.ButtonToggleService)) is Services.ButtonToggleService toggles)

@@ -37,6 +37,7 @@ class CommandClient {
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
   late final CallAudioClient callAudio = CallAudioClient(transport);
+  late final VariablesClient variables = VariablesClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -361,4 +362,20 @@ class CommandClient {
       callAudio.resumeCallAudio();
   Future<CallStateEventResult> dismissCallAudio() =>
       callAudio.dismissCallAudio();
+
+  // ---- Variables ----
+  Future<List<UserVariableModel>> getVariables() => variables.getVariables();
+  Future<UserVariableModel> upsertVariable({
+    required String name,
+    required String type,
+    required String value,
+    String? initialValue,
+  }) =>
+      variables.upsertVariable(
+        name: name,
+        type: type,
+        value: value,
+        initialValue: initialValue,
+      );
+  Future<void> deleteVariable(String name) => variables.deleteVariable(name);
 }

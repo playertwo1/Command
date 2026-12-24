@@ -43,10 +43,11 @@ class SignalRProviderStateRegistry {
   final Logger _logger;
 
   final Set<String> _stateEvents = {
-    // Botões de dois estados ligados e botões de informação (não vêm do schema).
+    // Botões de dois estados ligados, botões de informação e variáveis personalizadas (não vêm do schema).
     'ReceiveButtonToggles',
     'ReceiveInfoState',
     'ReceiveNowPlaying',
+    'ReceiveVariables',
   };
 
   Iterable<String> get stateEvents => _stateEvents;

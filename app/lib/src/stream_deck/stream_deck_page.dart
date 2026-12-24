@@ -21,6 +21,7 @@ import 'package:command/src/stream_deck/widgets/profile_backdrop.dart';
 import 'package:command/src/stream_deck/widgets/profile_manager_sheet.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
+import 'package:command/src/stream_deck/widgets/variable_manager_sheet.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -743,6 +744,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                   onSelectProfile: _openProfileFromManager,
                   onProfileDeleted: _handleProfileDeleted,
                 ),
+                onManageVariables: () => VariableManagerSheet.show(context),
                 onOpenProfileSettings: () =>
                     _openProfileSettings(activeProfile, profiles),
                 onOpenStarterTemplates: _openStarterTemplates,

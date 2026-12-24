@@ -8,6 +8,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../actions/action_catalog.dart';
 import 'button_icons.dart';
 import 'colors.dart';
+import 'label_template.dart';
 
 /// Como um tipo de ação desenha o botão no deck. Cada tipo com visual próprio (OBS,
 /// Discord, Spotify...) tem o seu; os demais usam o [DefaultButtonRenderer].
@@ -80,6 +81,19 @@ class ButtonLook {
     }
   }
 
+  /// Resolve templates `{{ vars.name }}` dentro do escopo `Watch` do botão, sem
+  /// criar assinaturas extras para botões com rótulo estático.
+  String? _resolveLabelText(String? raw) {
+    if (raw == null || !hasLabelTemplate(raw)) return raw;
+    Map<String, dynamic> vars = const {};
+    try {
+      vars = Injector.get<SignalRService>().stateOf('ReceiveVariables');
+    } catch (_) {
+      vars = const {};
+    }
+    return interpolateLabelTemplate(raw, vars);
+  }
+
   /// O ícone escolhido pelo usuário; sem ele, [fallback] ou o ícone do tipo de ação.
   Widget icon({IconData? fallback, double size = 32}) {
     if (button.iconBase64?.isNotEmpty ?? false) return base64Icon(button.iconBase64!);
@@ -109,9 +123,10 @@ class ButtonLook {
     } else if (on && (button.activeIconName?.isNotEmpty ?? false)) {
       icon = Icon(buttonIconData(button.activeIconName!), size: 32);
     }
-    final text = button.hideLabel
+    final rawText = button.hideLabel
         ? null
         : (on && (button.activeLabel?.isNotEmpty ?? false) ? button.activeLabel : label);
+    final text = _resolveLabelText(rawText);
     final vertical = switch (button.labelVAlign) {
       'top' => MainAxisAlignment.start,
       'bottom' => MainAxisAlignment.end,

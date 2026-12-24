@@ -545,6 +545,36 @@ namespace Command.Lib
             ["Script encerrou com código {code}."] = "Script exited with code {code}.",
             ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
             ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
+
+            // ---- Variáveis personalizadas ----
+            ["Variável"] = "Variable",
+            ["Altera o valor de uma variável personalizada (texto, número ou booleano) exibida em rótulos e condições."] =
+                "Updates a custom variable (string, number, or bool) displayed in labels and conditions.",
+            ["Nome da variável personalizada (letras, números, _ e .)."] =
+                "Custom variable name (letters, numbers, _ and .).",
+            ["Operação"] = "Operation",
+            ["Definir valor"] = "Set value",
+            ["Somar"] = "Add",
+            ["Subtrair"] = "Subtract",
+            ["Alternar (verdadeiro/falso)"] = "Toggle (true/false)",
+            ["Restaurar valor inicial"] = "Reset to initial value",
+            ["Valor"] = "Value",
+            ["Ex.: Ao vivo, 10, true"] = "E.g. Live, 10, true",
+            ["Limite máximo de {max} variáveis atingido."] = "Maximum limit of {max} variables reached.",
+            ["O passo deve ser um número válido."] = "Step must be a valid number.",
+            ["A variável \"{name}\" não é numérica."] = "Variable \"{name}\" is not numeric.",
+            ["O resultado numérico ultrapassou o limite suportado."] = "Numeric result exceeded supported bounds.",
+            ["A variável \"{name}\" não é booleana."] = "Variable \"{name}\" is not boolean.",
+            ["Variável \"{name}\" não encontrada."] = "Variable \"{name}\" not found.",
+            ["Operação de variável desconhecida: {operation}."] = "Unknown variable operation: {operation}.",
+            ["Nome de variável inválido. Use apenas letras, números, sublinhado (_) e ponto (.), até 64 caracteres."] =
+                "Invalid variable name. Use only letters, numbers, underscore (_), and dot (.), up to 64 characters.",
+            ["Tipo de variável inválido. Use string, number ou bool."] =
+                "Invalid variable type. Use string, number, or bool.",
+            ["Valor da variável excede o limite de {max} caracteres."] =
+                "Variable value exceeds the {max}-character limit.",
+            ["Valor numérico inválido."] = "Invalid numeric value.",
+            ["Valor booleano inválido. Use true ou false."] = "Invalid boolean value. Use true or false.",
         };
     }
 }

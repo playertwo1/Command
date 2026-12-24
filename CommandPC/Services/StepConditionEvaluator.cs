@@ -21,6 +21,7 @@ namespace Command.Services
         private readonly IAudioControlService? _audio;
         private readonly Func<DateTime> _localNow;
         private readonly Func<string, bool> _isProcessRunning;
+        private readonly VariableService? _variables;
 
         public StepConditionEvaluator(
             ObsService? obs = null,
@@ -29,7 +30,8 @@ namespace Command.Services
             ForegroundWatcher? foreground = null,
             IAudioControlService? audio = null,
             Func<DateTime>? localNow = null,
-            Func<string, bool>? isProcessRunning = null)
+            Func<string, bool>? isProcessRunning = null,
+            VariableService? variables = null)
         {
             _obs = obs;
             _discord = discord;
@@ -38,6 +40,7 @@ namespace Command.Services
             _audio = audio;
             _localNow = localNow ?? (() => DateTime.Now);
             _isProcessRunning = isProcessRunning ?? DefaultIsProcessRunning;
+            _variables = variables;
         }
 
         public bool Evaluate(StepCondition? condition, string? buttonId = null)
@@ -75,34 +78,34 @@ namespace Command.Services
                     return _discord is { IsConnected: true } ? _discord.SelfDeaf : null;
 
                 case "toggle_on":
-                {
-                    if (_toggles == null) return null;
-                    var targetId = !string.IsNullOrWhiteSpace(condition.Target) ? condition.Target.Trim() : buttonId;
-                    if (string.IsNullOrWhiteSpace(targetId)) return null;
-                    return _toggles.IsOn(targetId);
-                }
+                    {
+                        if (_toggles == null) return null;
+                        var targetId = !string.IsNullOrWhiteSpace(condition.Target) ? condition.Target.Trim() : buttonId;
+                        if (string.IsNullOrWhiteSpace(targetId)) return null;
+                        return _toggles.IsOn(targetId);
+                    }
 
                 case "app_focused":
-                {
-                    var target = NormalizeProcessName(condition.Target ?? condition.Value);
-                    if (string.IsNullOrEmpty(target) || _foreground == null) return null;
-                    var current = NormalizeProcessName(_foreground.CurrentProcess);
-                    return string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
-                }
+                    {
+                        var target = NormalizeProcessName(condition.Target ?? condition.Value);
+                        if (string.IsNullOrEmpty(target) || _foreground == null) return null;
+                        var current = NormalizeProcessName(_foreground.CurrentProcess);
+                        return string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
+                    }
 
                 case "app_running":
-                {
-                    var target = NormalizeProcessName(condition.Target ?? condition.Value);
-                    if (string.IsNullOrEmpty(target)) return null;
-                    return _isProcessRunning(target);
-                }
+                    {
+                        var target = NormalizeProcessName(condition.Target ?? condition.Value);
+                        if (string.IsNullOrEmpty(target)) return null;
+                        return _isProcessRunning(target);
+                    }
 
                 case "app_muted":
-                {
-                    var target = NormalizeProcessName(condition.Target ?? condition.Value);
-                    if (string.IsNullOrEmpty(target) || _audio == null) return null;
-                    return _audio.GetMuteStateByProcessName(target) ?? false;
-                }
+                    {
+                        var target = NormalizeProcessName(condition.Target ?? condition.Value);
+                        if (string.IsNullOrEmpty(target) || _audio == null) return null;
+                        return _audio.GetMuteStateByProcessName(target) ?? false;
+                    }
 
                 case "time_between":
                     return TryEvaluateTimeBetween(condition.Value ?? condition.Target, _localNow().TimeOfDay);
@@ -110,9 +113,88 @@ namespace Command.Services
                 case "weekday":
                     return TryEvaluateWeekday(condition.Value ?? condition.Target, _localNow().DayOfWeek);
 
+                case "var_equals":
+                    return TryEvaluateVariableEquals(condition.Target, condition.Value);
+
+                case "var_not_equals":
+                    {
+                        var eq = TryEvaluateVariableEquals(condition.Target, condition.Value);
+                        return eq.HasValue ? !eq.Value : null;
+                    }
+
+                case "var_gt":
+                    return TryEvaluateVariableComparison(condition.Target, condition.Value, static (a, b) => a > b);
+
+                case "var_gte":
+                    return TryEvaluateVariableComparison(condition.Target, condition.Value, static (a, b) => a >= b);
+
+                case "var_lt":
+                    return TryEvaluateVariableComparison(condition.Target, condition.Value, static (a, b) => a < b);
+
+                case "var_lte":
+                    return TryEvaluateVariableComparison(condition.Target, condition.Value, static (a, b) => a <= b);
+
+                case "var_truthy":
+                    return TryEvaluateVariableTruthy(condition.Target);
+
                 default:
                     return null;
             }
+        }
+
+        private bool? TryEvaluateVariableEquals(string? name, string? expected)
+        {
+            if (_variables == null || string.IsNullOrWhiteSpace(name)) return null;
+            if (!_variables.TryGet(name, out var variable)) return null;
+
+            var rhs = expected ?? string.Empty;
+            if (variable.Type == VariableTypes.Number)
+            {
+                if (!VariableService.TryParseFiniteDouble(variable.Value, out var a) ||
+                    !VariableService.TryParseFiniteDouble(rhs, out var b))
+                {
+                    return null;
+                }
+                return Math.Abs(a - b) <= 1e-9;
+            }
+
+            if (variable.Type == VariableTypes.Bool)
+            {
+                if (!VariableService.TryParseBool(variable.Value, out var a) ||
+                    !VariableService.TryParseBool(rhs, out var b))
+                {
+                    return null;
+                }
+                return a == b;
+            }
+
+            return string.Equals(variable.Value, rhs, StringComparison.Ordinal);
+        }
+
+        private bool? TryEvaluateVariableComparison(string? name, string? expected, Func<double, double, bool> compare)
+        {
+            if (_variables == null || string.IsNullOrWhiteSpace(name)) return null;
+            if (!_variables.TryGet(name, out var variable)) return null;
+            if (variable.Type != VariableTypes.Number) return null;
+            if (!VariableService.TryParseFiniteDouble(variable.Value, out var a) ||
+                !VariableService.TryParseFiniteDouble(expected, out var b))
+            {
+                return null;
+            }
+            return compare(a, b);
+        }
+
+        private bool? TryEvaluateVariableTruthy(string? name)
+        {
+            if (_variables == null || string.IsNullOrWhiteSpace(name)) return null;
+            if (!_variables.TryGet(name, out var variable)) return null;
+
+            return variable.Type switch
+            {
+                VariableTypes.Bool => VariableService.TryParseBool(variable.Value, out var b) && b,
+                VariableTypes.Number => VariableService.TryParseFiniteDouble(variable.Value, out var d) && Math.Abs(d) > 1e-12,
+                _ => !string.IsNullOrEmpty(variable.Value),
+            };
         }
 
         internal static bool? TryEvaluateTimeBetween(string? spec, TimeSpan now)
@@ -165,19 +247,50 @@ namespace Command.Services
         {
             switch (token.Trim().ToLowerInvariant())
             {
-                case "0": case "sun": case "sunday": case "dom": case "domingo":
+                case "0":
+                case "sun":
+                case "sunday":
+                case "dom":
+                case "domingo":
                     day = DayOfWeek.Sunday; return true;
-                case "1": case "mon": case "monday": case "seg": case "segunda":
+                case "1":
+                case "mon":
+                case "monday":
+                case "seg":
+                case "segunda":
                     day = DayOfWeek.Monday; return true;
-                case "2": case "tue": case "tuesday": case "ter": case "terca": case "terça":
+                case "2":
+                case "tue":
+                case "tuesday":
+                case "ter":
+                case "terca":
+                case "terça":
                     day = DayOfWeek.Tuesday; return true;
-                case "3": case "wed": case "wednesday": case "qua": case "quarta":
+                case "3":
+                case "wed":
+                case "wednesday":
+                case "qua":
+                case "quarta":
                     day = DayOfWeek.Wednesday; return true;
-                case "4": case "thu": case "thursday": case "qui": case "quinta":
+                case "4":
+                case "thu":
+                case "thursday":
+                case "qui":
+                case "quinta":
                     day = DayOfWeek.Thursday; return true;
-                case "5": case "fri": case "friday": case "sex": case "sexta":
+                case "5":
+                case "fri":
+                case "friday":
+                case "sex":
+                case "sexta":
                     day = DayOfWeek.Friday; return true;
-                case "6": case "sat": case "saturday": case "sab": case "sáb": case "sabado": case "sábado":
+                case "6":
+                case "sat":
+                case "saturday":
+                case "sab":
+                case "sáb":
+                case "sabado":
+                case "sábado":
                     day = DayOfWeek.Saturday; return true;
                 default:
                     day = default; return false;

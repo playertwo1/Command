@@ -13,6 +13,7 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback onOpenConnectionTroubleshooter;
   final VoidCallback? onToggleEditMode;
   final VoidCallback onManageProfiles;
+  final VoidCallback? onManageVariables;
   final VoidCallback onOpenProfileSettings;
   final VoidCallback onOpenStarterTemplates;
   final VoidCallback onImportProfile;
@@ -29,6 +30,7 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onOpenConnectionTroubleshooter,
     required this.onToggleEditMode,
     required this.onManageProfiles,
+    this.onManageVariables,
     required this.onOpenProfileSettings,
     required this.onOpenStarterTemplates,
     required this.onImportProfile,
@@ -144,6 +146,9 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
               case 'settings':
                 onOpenProfileSettings();
                 break;
+              case 'variables':
+                onManageVariables?.call();
+                break;
               case 'templates':
                 onOpenStarterTemplates();
                 break;
@@ -161,6 +166,16 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.tune),
                   title: Text(tr('Configurar perfil')),
+                ),
+              ),
+            if (onManageVariables != null)
+              PopupMenuItem(
+                value: 'variables',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.code),
+                  title: Text(tr('Variáveis')),
                 ),
               ),
             PopupMenuItem(

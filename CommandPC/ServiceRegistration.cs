@@ -30,6 +30,7 @@ namespace Command
             services.AddSingleton<BackupService>();
             services.AddSingleton<StarterTemplateService>();
             services.AddSingleton<ButtonToggleService>();
+            services.AddSingleton<VariableService>();
             services.AddSingleton<Lib.Input.MacroRecorder>();
             services.AddSingleton<IJobHistoryService, JobHistoryService>();
             services.AddSingleton<IAppCatalogService, AppCatalogService>();
@@ -121,6 +122,7 @@ namespace Command
             services.AddSingleton<IActionProvider, HttpProvider>();
             services.AddSingleton<IActionProvider, ScriptProvider>();
             services.AddSingleton<IActionProvider, TimerProvider>();
+            services.AddSingleton<IActionProvider, VariableProvider>();
             services.AddSingleton<IActionProvider, SteamProvider>();
             services.AddSingleton<IActionProvider, HomeAssistantProvider>();
             services.AddSingleton<IActionProvider, SpotifyProvider>();
