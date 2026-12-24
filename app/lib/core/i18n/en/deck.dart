@@ -73,7 +73,14 @@ const Map<String, String> enDeck = {
   'Criar': 'Create',
   'Excluir perfil?': 'Delete profile?',
   'Excluir "{name}"? Não dá para desfazer.': 'Delete "{name}"? This can\'t be undone.',
+  'Excluir "{name}"? Você poderá desfazer esta ação.':
+      'Delete "{name}"? You can undo this action.',
+  'Perfil "{name}" excluído.': 'Profile "{name}" deleted.',
   'Excluir': 'Delete',
+  'Refazer': 'Redo',
+  'Botão copiado.': 'Button copied.',
+  'Botão recortado.': 'Button cut.',
+  'Botão colado.': 'Button pasted.',
 
   // Perfil
   'Nome': 'Name',
@@ -363,6 +370,8 @@ const Map<String, String> enDeck = {
   'Adicionar botão': 'Add button',
   'Executar ação de toque duplo': 'Run double-tap action',
   'Executar ação de toque longo': 'Run long-press action',
+  'Segure para manter pressionado ou toque para alternar':
+      'Hold to keep pressed, or tap to toggle',
   'Opções do botão': 'Button options',
   'Importando backup para o PC...': 'Importing backup to the PC...',
   'Importando botões seguros para o PC...':
@@ -430,4 +439,26 @@ const Map<String, String> enDeck = {
   'Condição (opcional)': 'Condition (optional)',
   'Nome da cena': 'Scene name',
   'Inverter condição (NÃO)': 'Negate condition (NOT)',
+
+  // Display brightness slider & projection actions
+  'Atualize o Command no PC': 'Update Command on PC',
+  'Sem suporte a brilho': 'Brightness unsupported',
+  'Monitor indisponível': 'Monitor unavailable',
+  'Sem suporte DDC/CI': 'No DDC/CI support',
+  'Brilho indisponível': 'Brightness unavailable',
+  'Brilho da tela': 'Display brightness',
+  'Carregando brilho…': 'Loading brightness…',
+  'Ajusta o brilho do monitor selecionado ou de todos os monitores compatíveis no PC atual.':
+      'Adjusts brightness for the selected monitor or all supported monitors on the current PC.',
+  'Monitor': 'Monitor',
+  'Todos os monitores': 'All monitors',
+  'sem suporte': 'unsupported',
+  'Atualize o Command no PC para listar monitores compatíveis.':
+      'Update Command on the PC to list supported monitors.',
+  'Não foi possível listar os monitores conectados.':
+      'Could not list connected monitors.',
+  'Tela do PC': 'PC screen only',
+  'Estender': 'Extend',
+  'Segunda tela': 'Second screen only',
+  'Projeção': 'Projection',
 };

@@ -80,7 +80,7 @@ namespace Command.Services
         internal static DisplayDescriptor ResolveDisplay(IReadOnlyList<DisplayDescriptor> displays, string? displayId)
             => DisplayTopologyCache.ResolveDisplay(displays, displayId);
 
-        internal void InvalidateDisplayCache()
+        public void InvalidateDisplayCache()
             => _displayCache.Invalidate();
 
         internal void NotifyDisplaySettingsChanged()

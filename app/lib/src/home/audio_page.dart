@@ -4,8 +4,9 @@ import 'home_controller.dart';
 import 'mixer_page.dart';
 
 /// Tela única de áudio: saídas e entradas juntas.
-/// Deitado (largura > 600) = lado a lado; em pé = um scroll contínuo
-/// (seção Saídas e logo abaixo Entradas), aproveitando o espaço.
+/// Deitado com altura suficiente (largura > 600 e altura >= 520) = lado a lado;
+/// em pé ou paisagem compacta = um scroll contínuo (banner, Tocando agora,
+/// Saídas e logo abaixo Entradas), aproveitando o espaço sem overflow.
 class AudioPage extends StatelessWidget {
   final HomeController controller;
   final bool isFullscreen;
@@ -79,7 +80,8 @@ class AudioPage extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, c) {
-                  final wide = c.maxWidth > 600; // deitado/tablet
+                  final useSplitLayout = c.maxWidth > 600 && c.maxHeight >= 520;
+                  final isCompactHeight = c.maxHeight < 520;
                   final callBanner =
                       (callAudioState != null && callAudioState.active)
                           ? _activeCallBanner(
@@ -93,10 +95,11 @@ class AudioPage extends StatelessWidget {
                           context,
                           mediaSessions.values.toList(),
                           activeSession,
+                          compact: isCompactHeight,
                         )
                       : null;
 
-                  if (wide) {
+                  if (useSplitLayout) {
                     // Lado a lado, cada coluna com seu próprio scroll/refresh.
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -191,8 +194,9 @@ class AudioPage extends StatelessWidget {
   Widget _nowPlayingSection(
     BuildContext context,
     List<MediaSession> sessions,
-    MediaSession activeSession,
-  ) {
+    MediaSession activeSession, {
+    bool compact = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -234,6 +238,7 @@ class AudioPage extends StatelessWidget {
         ),
         MediaControlWidget(
           session: activeSession,
+          compact: compact,
           onCommand: (command) async {
             final id = activeSession.id;
             if (id == null) return;

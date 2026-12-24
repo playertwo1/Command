@@ -18,6 +18,7 @@ namespace Command
         {
             services.AddSingleton<IAudioControlService, AudioControlService>();
             services.AddSingleton<IAppActivator, AppActivator>();
+            services.AddSingleton<IWindowManagementService, WindowManagementService>();
             services.AddSingleton<MediaControlService>();
             services.AddSingleton<StreamDeckConfigService>();
             services.AddSingleton<ProfileShareService>();
@@ -55,6 +56,12 @@ namespace Command
                 // No processo da Bridge, lock/sleep/shutdown/restart são nativos.
                 power.AllowNativeExecution = true;
                 return power;
+            });
+            services.AddSingleton<IDisplayControlService>(sp =>
+            {
+                var display = ActivatorUtilities.CreateInstance<DisplayControlService>(sp);
+                display.AllowNativeExecution = true;
+                return display;
             });
             services.AddSingleton<ISecurityPolicyService, SecurityPolicyService>();
             services.AddSingleton<LocalBackupCatalogService>();

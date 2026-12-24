@@ -211,7 +211,7 @@ class PcReachabilityController {
     if (pc.hasPinnedControl) {
       return _fallbackService.probeAddress(
         pc.ip,
-        pc.controlPort,
+        pc.effectiveControlPort,
         bearerToken: pc.controlCredential,
         certificatePin: pc.controlCertificatePin,
         timeout: _probeTimeout,

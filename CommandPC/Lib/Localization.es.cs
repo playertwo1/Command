@@ -163,6 +163,20 @@ namespace Command.Lib
             ["Documento"] = "Documento",
             ["Remover a pasta de destino \"{name}\"?"] = "¿Eliminar la carpeta de destino \"{name}\"?",
             ["cópia"] = "copia",
+            ["Modo USB (ADB)"] = "Modo USB (ADB)",
+            ["Ativar ponte USB (porta {port})"] = "Activar puente USB (puerto {port})",
+            ["Selecionar adb.exe…"] = "Seleccionar adb.exe…",
+            ["USB: desativado"] = "USB: desactivado",
+            ["USB: adb.exe não encontrado"] = "USB: adb.exe no encontrado",
+            ["USB: aguardando celular…"] = "USB: esperando teléfono…",
+            ["USB: autorize a depuração USB no celular"] = "USB: autoriza la depuración USB en el teléfono",
+            ["USB: conectado ({count} dispositivo(s))"] = "USB: conectado ({count} dispositivo(s))",
+            ["USB: erro no ADB"] = "USB: error de ADB",
+            ["O modo USB está ativo, mas o adb.exe não foi encontrado.\n\n1. Ative a Depuração USB nas Opções do desenvolvedor do Android.\n2. Instale o Android Platform-Tools (adb.exe) no PC ou escolha o executável em \"Selecionar adb.exe…\".\n\nO Command não baixa o adb.exe automaticamente."] =
+                "El modo USB está activado, pero no se encontró adb.exe.\n\n1. Activa la Depuración USB en las Opciones de desarrollador de Android.\n2. Instala Android Platform-Tools (adb.exe) en este PC o selecciónalo en \"Seleccionar adb.exe…\".\n\nCommand no descarga adb.exe automáticamente.",
+            ["Ponte USB desativada e encaminhamento ADB removido."] = "Puente USB desactivado y reenvío ADB eliminado.",
+            ["Selecionar executável do ADB (adb.exe)"] = "Seleccionar ejecutable de ADB (adb.exe)",
+            ["Serviço USB ainda está inicializando. Tente novamente em instantes."] = "El servicio USB aún se está iniciando. Inténtalo de nuevo en un momento.",
         };
     }
 }
