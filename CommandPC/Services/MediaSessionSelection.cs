@@ -157,7 +157,7 @@ namespace Command.Services
                     return Fail(MediaErrors.Rejected, id);
                 }
 
-                logger.LogInformation("Sent command {command} to session {sessionId}", command, id);
+                logger.LogInformation("Sent command {Command} to session {SessionId}", command, id);
                 // Estado logo depois do comando, para o cliente corrigir o palpite otimista.
                 return new MediaCommandResult { Success = true, SessionId = id, Playing = session.IsPlaying };
             });
@@ -261,7 +261,7 @@ namespace Command.Services
                 return Fail(MediaErrors.Rejected, id);
             }
 
-            logger.LogInformation("Seeked session {sessionId} to {positionSeconds}s", id, clamped);
+            logger.LogInformation("Seeked session {SessionId} to {PositionSeconds}s", id, clamped);
             return new MediaCommandResult
             {
                 Success = true,

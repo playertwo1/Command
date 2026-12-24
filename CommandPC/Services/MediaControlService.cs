@@ -144,7 +144,7 @@ namespace Command.Services
             var normalized = MediaCommands.Normalize(command);
             if (normalized == null)
             {
-                _logger.LogWarning("Unknown command: {command}", command);
+                _logger.LogWarning("Unknown command: {Command}", command);
                 return Task.FromResult(new MediaCommandResult { Success = false, Error = MediaErrors.UnknownCommand });
             }
 
@@ -160,7 +160,7 @@ namespace Command.Services
         {
             if (!double.IsFinite(positionSeconds) || positionSeconds < 0)
             {
-                _logger.LogWarning("Invalid seek position: {positionSeconds}", positionSeconds);
+                _logger.LogWarning("Invalid seek position: {PositionSeconds}", positionSeconds);
                 return Task.FromResult(new MediaCommandResult { Success = false, Error = MediaErrors.InvalidPosition });
             }
 

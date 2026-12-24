@@ -485,7 +485,7 @@ namespace Command.Services
                 {
                     var cat = new PerformanceCounterCategory("GPU Engine");
                     var names = cat.GetInstanceNames()
-                        .Where(n => n.EndsWith("engtype_3D"))
+                        .Where(n => n.EndsWith("engtype_3D", StringComparison.Ordinal))
                         .ToHashSet();
 
                     foreach (var n in names)

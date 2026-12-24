@@ -32,7 +32,7 @@ namespace Command
         {
             // construct from abstraction
             Id = device.Id;
-            Title = device.FriendlyName.Contains("(") ? device.FriendlyName.Substring(0, device.FriendlyName.IndexOf("(")).Trim() : device.FriendlyName;
+            Title = device.FriendlyName.Contains('(') ? device.FriendlyName.Substring(0, device.FriendlyName.IndexOf('(')).Trim() : device.FriendlyName;
             Description = device.DeviceFriendlyName;
             Volume = (int)(device.MasterVolumeLevelScalar * 100);
             Mute = device.Mute;
@@ -93,7 +93,7 @@ namespace Command
         {
             Id = device.ID;
             var friendly = device.FriendlyName ?? string.Empty;
-            var idx = friendly.IndexOf("(");
+            var idx = friendly.IndexOf('(');
             Title = idx >= 0 ? friendly.Substring(0, idx).Trim() : friendly.Trim();
             Description = device.DeviceFriendlyName;
             var masterVolume = device.AudioEndpointVolume.MasterVolumeLevelScalar;
