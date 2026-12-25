@@ -24,7 +24,7 @@ namespace Command.Services
         void UpdateSensors();
     }
 
-    public class HardwareSensorProvider : IHardwareSensorProvider
+    public partial class HardwareSensorProvider : IHardwareSensorProvider
     {
         private static readonly TimeSpan DefaultWmiProbeCooldown = TimeSpan.FromSeconds(60);
 
@@ -412,8 +412,9 @@ namespace Command.Services
             }
         }
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct SYSTEM_POWER_STATUS
