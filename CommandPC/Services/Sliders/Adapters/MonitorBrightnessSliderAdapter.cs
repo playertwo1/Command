@@ -26,16 +26,18 @@ namespace Command.Services.Sliders.Adapters
 
         public Task<IReadOnlyList<SliderTargetItemDto>> ListItemsAsync(CancellationToken ct = default)
         {
-            var items = _monitors.ListMonitors()
-                .Select(m => new SliderTargetItemDto
-                {
-                    Id = m.Id,
-                    Label = m.Label,
-                    Available = m.Supported,
-                })
-                .ToList();
-
-            return Task.FromResult<IReadOnlyList<SliderTargetItemDto>>(items);
+            return Task.Run<IReadOnlyList<SliderTargetItemDto>>(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return _monitors.ListMonitors()
+                    .Select(m => new SliderTargetItemDto
+                    {
+                        Id = m.Id,
+                        Label = m.Label,
+                        Available = m.Supported,
+                    })
+                    .ToList();
+            }, ct);
         }
 
         public Task<SliderValueDto> GetValueAsync(string entityId, CancellationToken ct = default)

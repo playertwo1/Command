@@ -12,13 +12,6 @@ using Command.Lib.Mdns;
 
 namespace Command.Services
 {
-    public enum DiagnosticCheckStatus
-    {
-        Pass,
-        Warning,
-        Fail,
-    }
-
     public sealed record NetworkDiagnosticCheck(
         string Id,
         string Title,

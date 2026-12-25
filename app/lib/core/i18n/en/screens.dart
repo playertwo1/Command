@@ -1387,6 +1387,8 @@ const Map<String, String> enScreens = {
 
   // Share Push (PC -> Celular)
   'Arquivo recebido de {host}': 'File received from {host}',
+  '{count} arquivos recebidos de {host}': '{count} files received from {host}',
+  'Baixar todos': 'Download all',
   'Link recebido de {host}': 'Link received from {host}',
   'Abrir': 'Open',
   'Copiar': 'Copy',
@@ -1402,13 +1404,24 @@ const Map<String, String> enScreens = {
   'Link aberto no navegador.': 'Link opened in browser.',
   'Dados do arquivo recebido estão incompletos.':
       'Received file payload is incomplete.',
+  'Dados do lote de arquivos recebidos estão incompletos.':
+      'Received file batch payload is incomplete.',
+  'Dados de um arquivo do lote estão incompletos.':
+      'A file entry in the batch payload is incomplete.',
   'Falha na verificação SHA-256 do arquivo baixado.':
       'SHA-256 verification failed for the downloaded file.',
+  'Falha na verificação SHA-256 de {name}.':
+      'SHA-256 verification failed for {name}.',
   'Arquivo recebido do PC: {name}': 'File received from PC: {name}',
+  '{count} arquivos recebidos do PC': '{count} files received from PC',
   '{name} baixado e verificado com sucesso.':
       '{name} downloaded and verified successfully.',
+  '{count} arquivos baixados e verificados com sucesso.':
+      '{count} files downloaded and verified successfully.',
   'Não foi possível baixar o arquivo do PC. O link pode ter expirado.':
       'Could not download the file from the PC. The link may have expired.',
+  'Não foi possível baixar todos os arquivos do PC. Um dos links pode ter expirado.':
+      'Could not download all files from the PC. One of the links may have expired.',
   'Enviar para o celular': 'Send to phone',
   'Link': 'Link',
   'Link (URL)': 'Link (URL)',
