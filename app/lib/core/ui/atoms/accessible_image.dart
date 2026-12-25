@@ -12,6 +12,8 @@ class AccessibleImage extends StatelessWidget {
   final bool decorative;
   final double? width;
   final double? height;
+  final int? cacheWidth;
+  final int? cacheHeight;
   final BoxFit? fit;
   final bool gaplessPlayback;
   final ImageErrorWidgetBuilder? errorBuilder;
@@ -23,6 +25,8 @@ class AccessibleImage extends StatelessWidget {
     this.decorative = false,
     this.width,
     this.height,
+    this.cacheWidth,
+    this.cacheHeight,
     this.fit,
     this.gaplessPlayback = false,
     this.errorBuilder,
@@ -42,6 +46,8 @@ class AccessibleImage extends StatelessWidget {
     this.decorative = false,
     this.width,
     this.height,
+    this.cacheWidth,
+    this.cacheHeight,
     this.fit,
     this.gaplessPlayback = false,
     this.errorBuilder,
@@ -66,6 +72,8 @@ class AccessibleImage extends StatelessWidget {
         _assetName,
         width: width,
         height: height,
+        cacheWidth: cacheWidth,
+        cacheHeight: cacheHeight,
         fit: fit,
         gaplessPlayback: gaplessPlayback,
         errorBuilder: errorBuilder,
@@ -78,6 +86,8 @@ class AccessibleImage extends StatelessWidget {
       _bytes!,
       width: width,
       height: height,
+      cacheWidth: cacheWidth,
+      cacheHeight: cacheHeight,
       fit: fit,
       gaplessPlayback: gaplessPlayback,
       errorBuilder: errorBuilder,

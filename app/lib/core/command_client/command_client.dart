@@ -721,8 +721,10 @@ class CommandClient {
   }) => clipboard.setClipboardImage(bytes, mimeType: mimeType);
   Future<ClipboardHistorySnapshot> getClipboardHistory() =>
       clipboard.getClipboardHistory();
-  Future<Uint8List?> getClipboardHistoryImage(String entryId) =>
-      clipboard.getClipboardHistoryImage(entryId);
+  Future<Uint8List?> getClipboardHistoryImage(
+    String entryId, {
+    int? maxDimension,
+  }) => clipboard.getClipboardHistoryImage(entryId, maxDimension: maxDimension);
   Future<ClipboardHistoryRestoreResult> restoreClipboardHistoryEntry(
     String entryId,
   ) => clipboard.restoreClipboardHistoryEntry(entryId);
