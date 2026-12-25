@@ -207,7 +207,13 @@ class RemoteFileUploadBanner extends StatelessWidget {
                       ),
                       Text(
                         statusText,
-                        style: TextStyle(fontSize: 12, color: colors.muted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.muted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ],
                   ),
@@ -398,11 +404,12 @@ class RemoteFileRowTile extends StatelessWidget {
 
     if (item.isDirectory) {
       return ListTile(
+        enabled: !isBusy,
         selected: isSelected,
         leading: isSelectionMode
             ? Checkbox(
                 value: isSelected,
-                onChanged: (_) => onToggleSelect?.call(),
+                onChanged: isBusy ? null : (_) => onToggleSelect?.call(),
               )
             : CircleAvatar(
                 backgroundColor: scheme.primary.withValues(alpha: 0.14),
@@ -410,27 +417,39 @@ class RemoteFileRowTile extends StatelessWidget {
               ),
         title: Text(
           item.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(
-          tr('Pasta de arquivos'),
-          style: TextStyle(fontSize: 12, color: colors.muted),
+          isBusy ? tr('Executando...') : tr('Pasta de arquivos'),
+          style: TextStyle(
+            fontSize: 12,
+            color: isBusy ? scheme.primary : colors.muted,
+            fontWeight: isBusy ? FontWeight.w500 : FontWeight.normal,
+          ),
         ),
         trailing: isSelectionMode
             ? null
+            : isBusy
+            ? SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: tr('Processando...'),
+                    ),
+                  ),
+                ),
+              )
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (isBusy)
-                    SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        semanticsLabel: tr('Processando...'),
-                      ),
-                    )
-                  else
+                  if (canUpload || onDownloadZip != null)
                     RemoteFileItemActionsMenu(
                       onDownloadZip: onDownloadZip,
                       onRename: canUpload ? onRename : null,
@@ -457,8 +476,8 @@ class RemoteFileRowTile extends StatelessWidget {
     final Widget trailing;
     if (isBusy) {
       trailing = SizedBox(
-        width: 40,
-        height: 40,
+        width: 48,
+        height: 48,
         child: Center(
           child: SizedBox(
             width: 20,
@@ -508,11 +527,12 @@ class RemoteFileRowTile extends StatelessWidget {
     }
 
     return ListTile(
+      enabled: !isBusy,
       selected: isSelected,
       leading: isSelectionMode
           ? Checkbox(
               value: isSelected,
-              onChanged: (_) => onToggleSelect?.call(),
+              onChanged: isBusy ? null : (_) => onToggleSelect?.call(),
             )
           : CircleAvatar(
               backgroundColor: iconColor.withValues(alpha: 0.15),
@@ -524,7 +544,16 @@ class RemoteFileRowTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w500),
       ),
-      subtitle: isDownloading
+      subtitle: isBusy
+          ? Text(
+              tr('Executando...'),
+              style: TextStyle(
+                fontSize: 12,
+                color: scheme.primary,
+                fontWeight: FontWeight.w500,
+              ),
+            )
+          : isDownloading
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -546,13 +575,10 @@ class RemoteFileRowTile extends StatelessWidget {
                 ),
               ],
             )
-          : Row(
+          : isDownloaded && isCompactMobile
+          ? Row(
               children: [
-                if (isDownloaded && isCompactMobile) ...[
-                  Icon(Icons.check_circle, color: colors.success, size: 14),
-                  const SizedBox(width: 4),
-                ],
-                Expanded(
+                Flexible(
                   child: Text(
                     '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
                     maxLines: 1,
@@ -560,7 +586,27 @@ class RemoteFileRowTile extends StatelessWidget {
                     style: TextStyle(fontSize: 12, color: colors.muted),
                   ),
                 ),
+                Text(
+                  ' · ',
+                  style: TextStyle(fontSize: 12, color: colors.muted),
+                ),
+                Icon(Icons.check_circle, color: colors.success, size: 14),
+                const SizedBox(width: 4),
+                Text(
+                  tr('Baixado'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: colors.success,
+                  ),
+                ),
               ],
+            )
+          : Text(
+              '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: colors.muted),
             ),
       trailing: isSelectionMode ? null : trailing,
       onTap: isSelectionMode ? onToggleSelect : null,

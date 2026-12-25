@@ -107,7 +107,9 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   bool get _isStatefulAction => _catalog.find(_tap?.type)?.stateful ?? false;
 
   bool get _isMixerSlider =>
-      _infoType == 'mixer_slider' || _infoType == 'display_brightness_slider';
+      _infoType == 'slider' ||
+      _infoType == 'mixer_slider' ||
+      _infoType == 'display_brightness_slider';
 
   bool get _showsActive =>
       !_isMixerSlider && (_isStatefulAction || _twoState.toggle);
@@ -392,7 +394,8 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                       onChanged: (type, params) => setState(() {
                         _infoType = type;
                         _infoParams = params;
-                        if ((type == 'mixer_slider' ||
+                        if ((type == 'slider' ||
+                                type == 'mixer_slider' ||
                                 type == 'display_brightness_slider') &&
                             _columnSpan == 1 &&
                             _rowSpan == 1) {

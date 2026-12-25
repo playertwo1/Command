@@ -14,6 +14,7 @@ import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
 import 'package:command/src/remote_input/trackpad_settings.dart';
 import 'package:command/src/remote_input/trackpad_settings_sheet.dart';
 import 'package:command/src/remote_input/trackpad_surface.dart';
+import 'package:command/src/services/clipboard_media_channel.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -251,7 +252,33 @@ class _TrackpadPageState extends State<TrackpadPage>
     final client = _sessionCoordinator.client;
     if (_clipboardBusy || client == null) return;
     setState(() => _clipboardBusy = true);
+    var sendingImage = false;
     try {
+      final image = await ClipboardMediaChannel.instance.readClipboardImage();
+      if (image != null && image.bytes.isNotEmpty) {
+        sendingImage = true;
+        final normalizedMime = normalizeAllowedClipboardImageMimeType(
+          image.mimeType,
+        );
+        if (normalizedMime == null) {
+          _showClipboardSnackBar(
+            tr('Formato de imagem da área de transferência não suportado.'),
+          );
+          return;
+        }
+        if (image.bytes.length > kMaxClipboardImageBytes) {
+          _showClipboardSnackBar(tr('A imagem excede o limite de 10 MiB.'));
+          return;
+        }
+        await client.setClipboardImage(image.bytes, mimeType: normalizedMime);
+        final sizeKb = (image.bytes.length / 1024).ceil();
+        _showClipboardSnackBar(
+          tr('Imagem enviada para o PC ({size} KiB).', {'size': '$sizeKb'}),
+          isSuccess: true,
+        );
+        return;
+      }
+
       final data = await Clipboard.getData(Clipboard.kTextPlain);
       final text = data?.text;
       if (text == null || text.isEmpty) {
@@ -272,14 +299,28 @@ class _TrackpadPageState extends State<TrackpadPage>
         isSuccess: true,
       );
     } on ClipboardTooLargeException {
-      _showClipboardSnackBar(tr('O texto excede o limite de 64 KiB.'));
+      _showClipboardSnackBar(
+        sendingImage
+            ? tr('A imagem excede o limite de 10 MiB.')
+            : tr('O texto excede o limite de 64 KiB.'),
+      );
+    } on ClipboardUnsupportedMediaTypeException {
+      _showClipboardSnackBar(
+        tr('Formato de imagem da área de transferência não suportado.'),
+      );
     } on ClipboardUnauthorizedException {
       _showClipboardSnackBar(
         tr('Permissão expirada. Confira o pareamento com o PC.'),
       );
     } catch (_) {
       _showClipboardSnackBar(
-        tr('Não foi possível enviar o texto para o PC. Confira a conexão.'),
+        sendingImage
+            ? tr(
+                'Não foi possível enviar a imagem para o PC. Confira a conexão.',
+              )
+            : tr(
+                'Não foi possível enviar o texto para o PC. Confira a conexão.',
+              ),
       );
     } finally {
       if (mounted) setState(() => _clipboardBusy = false);
@@ -292,22 +333,42 @@ class _TrackpadPageState extends State<TrackpadPage>
     setState(() => _clipboardBusy = true);
     try {
       final payload = await client.getClipboardText();
-      if (!payload.hasText || payload.text == null || payload.text!.isEmpty) {
+      if (payload.hasText && payload.text != null && payload.text!.isNotEmpty) {
+        await Clipboard.setData(ClipboardData(text: payload.text!));
         _showClipboardSnackBar(
-          tr('A área de transferência do PC não contém texto.'),
+          tr('Texto do PC copiado: "{preview}"', {
+            'preview': _clipboardPreview(payload.text!),
+          }),
+          isSuccess: true,
         );
         return;
       }
-      await Clipboard.setData(ClipboardData(text: payload.text!));
+
+      final imagePayload = await client.getClipboardImage();
+      if (imagePayload != null && imagePayload.bytes.isNotEmpty) {
+        final ok = await ClipboardMediaChannel.instance.writeClipboardImage(
+          imagePayload.bytes,
+          mimeType: imagePayload.mimeType,
+        );
+        if (ok) {
+          _showClipboardSnackBar(
+            tr('Imagem do PC copiada para este dispositivo.'),
+            isSuccess: true,
+          );
+        } else {
+          _showClipboardSnackBar(
+            tr('Não foi possível copiar a imagem neste dispositivo.'),
+          );
+        }
+        return;
+      }
+
       _showClipboardSnackBar(
-        tr('Texto do PC copiado: "{preview}"', {
-          'preview': _clipboardPreview(payload.text!),
-        }),
-        isSuccess: true,
+        tr('A área de transferência do PC não contém texto nem imagem.'),
       );
     } on ClipboardTooLargeException {
       _showClipboardSnackBar(
-        tr('A área de transferência do PC excede o limite de 64 KiB.'),
+        tr('A área de transferência do PC excede o limite permitido.'),
       );
     } on ClipboardUnauthorizedException {
       _showClipboardSnackBar(
@@ -324,6 +385,16 @@ class _TrackpadPageState extends State<TrackpadPage>
     }
   }
 
+  Future<void> _openClipboardHistory() async {
+    final client = _sessionCoordinator.client;
+    if (client == null) return;
+    await showClipboardHistorySheet(
+      context: context,
+      client: client,
+      onFeedback: _showClipboardSnackBar,
+    );
+  }
+
   Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
     if (!_keyboardController.showPanel) return const SizedBox.shrink();
     return TrackpadKeyboardPanel(
@@ -331,11 +402,7 @@ class _TrackpadPageState extends State<TrackpadPage>
       wrapShortcuts: wrapShortcuts,
       onSendClipboard: _sendClipboardToPc,
       onPullClipboard: _pullPcClipboard,
-      onOpenClipboardHistory: () {
-        final client = _sessionCoordinator.client;
-        if (client == null) return;
-        ClipboardHistorySheet.show(context, client: client);
-      },
+      onOpenClipboardHistory: () => unawaited(_openClipboardHistory()),
       clipboardEnabled: !_clipboardBusy && _sessionCoordinator.client != null,
     );
   }

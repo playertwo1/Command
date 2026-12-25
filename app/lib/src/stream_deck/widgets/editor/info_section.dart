@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/stream_deck/widgets/mixer_slider_deck_button.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// "Mostrar no botão": monitor do PC ou informação (relógio, clima, comando, URL...),
@@ -35,8 +36,8 @@ class InfoSection extends StatelessWidget {
     'now_playing': 'Tocando agora',
     'command': 'Saída de um comando (PC)',
     'url': 'Valor de uma URL (PC)',
+    'slider': 'Controle deslizante',
     'mixer_slider': 'Controle de volume do PC',
-    'slider': 'Controle deslizante unificado',
     'display_brightness_slider': 'Brilho do monitor (PC)',
   };
 
@@ -64,7 +65,11 @@ class InfoSection extends StatelessWidget {
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
     final options = labels.entries
-        .where((e) => !remote || !privileged.contains(e.key) || e.key == type)
+        .where(
+          (e) =>
+              (!remote || !privileged.contains(e.key) || e.key == type) &&
+              (e.key != 'mixer_slider' || type == 'mixer_slider'),
+        )
         .toList();
     final hasType = type != null && type!.isNotEmpty;
     return Card(
@@ -227,33 +232,15 @@ class InfoSection extends StatelessWidget {
             number: true,
           ),
         ];
-      case 'mixer_slider':
-        return [
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              tr(
-                'Ajusta o volume do dispositivo selecionado no PC atual. Este controle não executa comandos.',
-              ),
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          MixerSliderSettings(
-            parameters: params,
-            onChanged: (next) => onChanged(type, next),
-          ),
-        ];
       case 'slider':
+      case 'mixer_slider':
       case 'display_brightness':
         return [
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               tr(
-                'Controla continuamente volume, brilho, mídia, OBS, Discord ou luzes conectadas ao PC.',
+                'Ajusta um controle contínuo no PC ou casa inteligente. Este controle não executa comandos.',
               ),
               style: TextStyle(
                 fontSize: 12,
@@ -261,11 +248,9 @@ class InfoSection extends StatelessWidget {
               ),
             ),
           ),
-          UnifiedSliderSettings(
+          SliderSettings(
+            dynamicType: type,
             parameters: params,
-            fixedKind: type == 'display_brightness'
-                ? 'display_brightness'
-                : null,
             onChanged: (next) => onChanged(type, next),
           ),
         ];
@@ -294,51 +279,62 @@ class InfoSection extends StatelessWidget {
   }
 }
 
-class MixerSliderSettings extends StatefulWidget {
+class SliderSettings extends StatefulWidget {
+  final String? dynamicType;
   final Map<String, String> parameters;
   final ValueChanged<Map<String, String>> onChanged;
 
-  const MixerSliderSettings({
+  const SliderSettings({
     super.key,
+    this.dynamicType,
     required this.parameters,
     required this.onChanged,
   });
 
   @override
-  State<MixerSliderSettings> createState() => _MixerSliderSettingsState();
+  State<SliderSettings> createState() => _SliderSettingsState();
 }
 
-class _MixerSliderSettingsState extends State<MixerSliderSettings> {
-  late String _deviceKind = widget.parameters['deviceKind'] == 'input'
-      ? 'input'
-      : 'output';
-  late String? _deviceId = widget.parameters['deviceId'];
-  List<MixerEntity> _outputs = const [];
-  List<MixerEntity> _inputs = const [];
+class _SliderSettingsState extends State<SliderSettings> {
+  String? _target;
+  String? _entityId;
+  List<SliderTargetCategory> _categories = const [];
   bool _loading = false;
   bool _loadFailed = false;
 
-  List<MixerEntity> get _devices => _deviceKind == 'input' ? _inputs : _outputs;
+  SliderTargetCategory? get _selectedCategory {
+    if (_target == null) return null;
+    for (final category in _categories) {
+      if (category.target == _target) return category;
+    }
+    return null;
+  }
+
+  List<SliderTargetItem> get _items => _selectedCategory?.items ?? const [];
 
   @override
   void initState() {
     super.initState();
-    _loadDevices();
+    final initial = SliderBinding.fromParameters(
+      widget.dynamicType,
+      widget.parameters,
+    );
+    _target = initial.target.isEmpty ? null : initial.target;
+    _entityId = initial.entityId.isEmpty ? null : initial.entityId;
+    _loadTargets();
   }
 
-  Future<void> _loadDevices() async {
+  Future<void> _loadTargets() async {
     setState(() {
       _loading = true;
       _loadFailed = false;
     });
     try {
       final client = Injector.get<CommandClient>();
-      final outputs = await client.getOutputs();
-      final inputs = await client.getInputs();
+      final categories = await client.getSliderTargets();
       if (!mounted) return;
       setState(() {
-        _outputs = outputs;
-        _inputs = inputs;
+        _categories = categories;
       });
     } catch (_) {
       if (mounted) setState(() => _loadFailed = true);
@@ -347,81 +343,98 @@ class _MixerSliderSettingsState extends State<MixerSliderSettings> {
     }
   }
 
-  void _publish({String? kind, String? id, bool clearId = false}) {
-    final next = Map<String, String>.of(widget.parameters);
-    final resolvedKind = kind ?? _deviceKind;
-    next['deviceKind'] = resolvedKind;
-    if (clearId || id == null || id.isEmpty) {
-      next.remove('deviceId');
+  void _publish({String? target, String? entityId, bool clearEntity = false}) {
+    final next = Map<String, String>.of(widget.parameters)
+      ..remove('deviceKind')
+      ..remove('deviceId');
+    final resolvedTarget = target ?? _target;
+    if (resolvedTarget == null || resolvedTarget.isEmpty) {
+      next.remove('target');
     } else {
-      next['deviceId'] = id;
+      next['target'] = resolvedTarget;
+    }
+    if (clearEntity || entityId == null || entityId.isEmpty) {
+      next.remove('entityId');
+    } else {
+      next['entityId'] = entityId;
     }
     widget.onChanged(next);
   }
 
-  String _label(MixerEntity entity) {
-    final name = entity.device.title?.trim();
-    return name == null || name.isEmpty ? entity.id ?? tr('Dispositivo') : name;
-  }
+  String _itemLabel(SliderTargetItem item) =>
+      item.available ? item.label : '${item.label} (${tr('Indisponível')})';
 
   @override
   Widget build(BuildContext context) {
-    final availableIds = _devices.map((d) => d.id).whereType<String>().toSet();
-    final currentId = _deviceId;
+    final availableTargets = _categories.map((c) => c.target).toSet();
+    final availableEntityIds = _items.map((item) => item.id).toSet();
+    final currentTarget = _target;
+    final currentEntityId = _entityId;
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          initialValue: _deviceKind,
+          key: ValueKey('slider_target_${currentTarget ?? ''}'),
+          initialValue: currentTarget,
           decoration: InputDecoration(
-            labelText: tr('Tipo'),
+            labelText: tr('Alvo'),
+            hintText: tr('Selecione um alvo'),
             border: const OutlineInputBorder(),
           ),
           items: [
-            DropdownMenuItem(
-              value: 'output',
-              child: Text(tr('Saída (alto-falante/fone)')),
-            ),
-            DropdownMenuItem(
-              value: 'input',
-              child: Text(tr('Entrada (microfone)')),
-            ),
+            if (currentTarget != null &&
+                !availableTargets.contains(currentTarget))
+              DropdownMenuItem(
+                value: currentTarget,
+                child: Text(tr('Alvo indisponível')),
+              ),
+            for (final category in _categories)
+              DropdownMenuItem(
+                value: category.target,
+                child: Text(
+                  category.available
+                      ? category.label
+                      : '${category.label} (${tr('Indisponível')})',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
           ],
           onChanged: (value) {
-            if (value == null || value == _deviceKind) return;
+            if (value == null || value == _target) return;
             setState(() {
-              _deviceKind = value;
-              _deviceId = null;
+              _target = value;
+              _entityId = null;
             });
-            _publish(kind: value, clearId: true);
+            _publish(target: value, clearEntity: true);
           },
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          initialValue: currentId != null && availableIds.contains(currentId)
-              ? currentId
-              : null,
+          key: ValueKey('slider_entity_${currentTarget ?? ''}'),
+          initialValue: currentEntityId,
           decoration: InputDecoration(
-            labelText: tr('Dispositivo'),
-            hintText: tr('Selecione um dispositivo de áudio'),
+            labelText: tr('Item'),
+            hintText: tr('Selecione um item'),
             border: const OutlineInputBorder(),
           ),
           items: [
-            if (currentId != null && !availableIds.contains(currentId))
+            if (currentEntityId != null &&
+                !availableEntityIds.contains(currentEntityId))
               DropdownMenuItem(
-                value: currentId,
-                child: Text(tr('Dispositivo indisponível')),
+                value: currentEntityId,
+                child: Text(tr('Item indisponível')),
               ),
-            for (final device in _devices)
-              if (device.id != null)
-                DropdownMenuItem(
-                  value: device.id!,
-                  child: Text(_label(device), overflow: TextOverflow.ellipsis),
-                ),
+            for (final item in _items)
+              DropdownMenuItem(
+                value: item.id,
+                child: Text(_itemLabel(item), overflow: TextOverflow.ellipsis),
+              ),
           ],
           onChanged: (value) {
-            setState(() => _deviceId = value);
-            _publish(id: value, clearId: value == null);
+            setState(() => _entityId = value);
+            _publish(entityId: value, clearEntity: value == null);
           },
         ),
         if (_loading)
@@ -436,169 +449,7 @@ class _MixerSliderSettingsState extends State<MixerSliderSettings> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              tr('Não foi possível listar os dispositivos de áudio.'),
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-          ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _loading ? null : _loadDevices,
-            icon: const Icon(Icons.refresh, size: 16),
-            label: Text(tr('Atualizar lista')),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class UnifiedSliderSettings extends StatefulWidget {
-  final Map<String, String> parameters;
-  final String? fixedKind;
-  final ValueChanged<Map<String, String>> onChanged;
-
-  const UnifiedSliderSettings({
-    super.key,
-    required this.parameters,
-    this.fixedKind,
-    required this.onChanged,
-  });
-
-  @override
-  State<UnifiedSliderSettings> createState() => _UnifiedSliderSettingsState();
-}
-
-class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
-  static const _kindLabels = <String, String>{
-    'pc_audio': 'Volume do PC',
-    'app_volume': 'Volume de aplicativo',
-    'display_brightness': 'Brilho do monitor',
-    'media_seek': 'Posição da mídia',
-    'obs_audio': 'Áudio do OBS',
-    'discord_volume': 'Áudio do Discord',
-    'ha_light': 'Luz (Home Assistant)',
-    'tuya_light': 'Luz (Tuya)',
-  };
-
-  late String _kind =
-      widget.fixedKind ?? widget.parameters['targetKind'] ?? 'pc_audio';
-  late String? _targetId = widget.parameters['targetId'];
-  List<SliderTarget> _targets = const [];
-  bool _loading = false;
-  bool _loadFailed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadTargets();
-  }
-
-  Future<void> _loadTargets() async {
-    setState(() {
-      _loading = true;
-      _loadFailed = false;
-    });
-    try {
-      final client = Injector.get<CommandClient>();
-      final all = await client.sliders.listTargets();
-      final list = all.where((t) => t.category == _kind).toList();
-      if (!mounted) return;
-      setState(() => _targets = list);
-    } catch (_) {
-      if (mounted) setState(() => _loadFailed = true);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  void _publish({String? kind, String? id, bool clearId = false}) {
-    final next = Map<String, String>.of(widget.parameters);
-    next['targetKind'] = kind ?? _kind;
-    if (clearId || id == null || id.isEmpty) {
-      next.remove('targetId');
-    } else {
-      next['targetId'] = id;
-    }
-    widget.onChanged(next);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final availableIds = _targets.map((t) => t.targetId).toSet();
-    final currentId = _targetId;
-    return Column(
-      children: [
-        if (widget.fixedKind == null) ...[
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _kindLabels.containsKey(_kind) ? _kind : 'pc_audio',
-            decoration: InputDecoration(
-              labelText: tr('Categoria'),
-              border: const OutlineInputBorder(),
-            ),
-            items: [
-              for (final entry in _kindLabels.entries)
-                DropdownMenuItem(
-                  value: entry.key,
-                  child: Text(tr(entry.value)),
-                ),
-            ],
-            onChanged: (value) {
-              if (value == null || value == _kind) return;
-              setState(() {
-                _kind = value;
-                _targetId = null;
-                _targets = const [];
-              });
-              _publish(kind: value, clearId: true);
-              _loadTargets();
-            },
-          ),
-        ],
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: currentId != null && availableIds.contains(currentId)
-              ? currentId
-              : null,
-          decoration: InputDecoration(
-            labelText: tr('Alvo'),
-            hintText: tr('Selecione o alvo do controle'),
-            border: const OutlineInputBorder(),
-          ),
-          items: [
-            if (currentId != null && !availableIds.contains(currentId))
-              DropdownMenuItem(
-                value: currentId,
-                child: Text(tr('Alvo indisponível')),
-              ),
-            for (final target in _targets)
-              DropdownMenuItem(
-                value: target.targetId,
-                child: Text(target.label, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: (value) {
-            setState(() => _targetId = value);
-            _publish(id: value, clearId: value == null);
-          },
-        ),
-        if (_loading)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: LinearProgressIndicator(
-              minHeight: 2,
-              semanticsLabel: tr('Carregando…'),
-            ),
-          ),
-        if (_loadFailed)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              tr('Não foi possível listar os alvos disponíveis.'),
+              tr('Não foi possível listar os controles deslizantes.'),
               style: TextStyle(
                 fontSize: 12,
                 color: Theme.of(context).colorScheme.error,

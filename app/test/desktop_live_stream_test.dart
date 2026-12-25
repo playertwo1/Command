@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2645,6 +2647,419 @@ void main() {
         await tester.pump();
         expect(resetCount, 1);
       },
+    );
+  });
+
+  group('PC Audio Callbacks, Platform Gating, and Fullscreen Controls', () {
+    const audioChannel = MethodChannel('command/pc_audio_stream');
+
+    Future<void> dispatchNativeAudioCallback(
+      String method, [
+      Object? arguments,
+    ]) async {
+      const codec = StandardMethodCodec();
+      final message = codec.encodeMethodCall(MethodCall(method, arguments));
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(audioChannel.name, message, (_) {});
+    }
+
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(audioChannel, null);
+    });
+
+    test(
+      'supportsPcAudio is true only on Android and non-Android setAudioEnabled(true) is a no-op',
+      () async {
+        final recordedCalls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(audioChannel, (call) async {
+              recordedCalls.add(call);
+              return null;
+            });
+
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+
+        for (final platform in const [
+          TargetPlatform.iOS,
+          TargetPlatform.linux,
+          TargetPlatform.macOS,
+          TargetPlatform.windows,
+        ]) {
+          debugDefaultTargetPlatformOverride = platform;
+          expect(controller.supportsPcAudio, isFalse);
+
+          await controller.setAudioEnabled(
+            true,
+            baseUrl: 'https://192.168.1.10:5000',
+          );
+
+          expect(controller.audioEnabled, isFalse);
+          expect(controller.audioState, PcAudioStreamState.idle);
+          expect(controller.audioErrorMessage, isNull);
+          expect(recordedCalls, isEmpty);
+        }
+
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        expect(controller.supportsPcAudio, isTrue);
+      },
+    );
+
+    test(
+      'Android audio transitions connecting -> playing -> error/idle via native callbacks without affecting video',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final recordedCalls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(audioChannel, (call) async {
+              recordedCalls.add(call);
+              return null;
+            });
+
+        final controller = DesktopStreamController();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await controller.setAudioEnabled(
+          true,
+          baseUrl: 'https://192.168.1.10:5000',
+          apiKey: 'secret-key',
+        );
+
+        expect(controller.audioState, PcAudioStreamState.connecting);
+        expect(controller.audioEnabled, isTrue);
+        expect(controller.audioErrorMessage, isNull);
+        expect(recordedCalls.length, 1);
+        expect(recordedCalls.single.method, 'start');
+        expect(
+          (recordedCalls.single.arguments as Map)['url'],
+          'wss://192.168.1.10:5000/api/stream/audio',
+        );
+
+        // WebSocket onOpen -> onAudioConnected
+        await dispatchNativeAudioCallback('onAudioConnected');
+        expect(controller.audioState, PcAudioStreamState.playing);
+        expect(controller.audioEnabled, isTrue);
+        expect(controller.audioErrorMessage, isNull);
+        expect(controller.isPlaying, isTrue);
+
+        // Unexpected disconnect -> onAudioClosed
+        await dispatchNativeAudioCallback('onAudioClosed');
+        expect(controller.audioState, PcAudioStreamState.idle);
+        expect(controller.audioEnabled, isFalse);
+        expect(
+          controller.audioErrorMessage,
+          tr('A conexão de áudio do PC foi encerrada.'),
+        );
+        expect(controller.isPlaying, isTrue);
+        expect(controller.errorMessage, isNull);
+
+        // HTTP 409 STREAM_BUSY
+        await controller.setAudioEnabled(
+          true,
+          baseUrl: 'https://192.168.1.10:5000',
+        );
+        expect(controller.audioState, PcAudioStreamState.connecting);
+        await dispatchNativeAudioCallback('onAudioError', {
+          'code': 'STREAM_BUSY',
+          'message': '409',
+        });
+        expect(controller.audioState, PcAudioStreamState.error);
+        expect(controller.audioEnabled, isFalse);
+        expect(
+          controller.audioErrorMessage,
+          tr('O áudio do PC já está em uso por outro dispositivo.'),
+        );
+        expect(controller.audioErrorMessage, isNot(contains('STREAM_BUSY')));
+        expect(controller.isPlaying, isTrue);
+        expect(controller.errorMessage, isNull);
+
+        // HTTP 503 AUDIO_STREAM_UNAVAILABLE / AUDIO_UNAVAILABLE
+        await controller.setAudioEnabled(
+          true,
+          baseUrl: 'https://192.168.1.10:5000',
+        );
+        await dispatchNativeAudioCallback('onAudioError', {
+          'code': 'AUDIO_UNAVAILABLE',
+          'statusCode': 503,
+          'message': '503',
+        });
+        expect(controller.audioState, PcAudioStreamState.error);
+        expect(
+          controller.audioErrorMessage,
+          tr(
+            'Captura de áudio indisponível no PC no momento. Verifique o dispositivo de saída.',
+          ),
+        );
+        expect(
+          controller.audioErrorMessage,
+          isNot(contains('AUDIO_UNAVAILABLE')),
+        );
+
+        // Dispose clears the method call handler and stops audio, so subsequent callbacks are ignored.
+        controller.dispose();
+        expect(controller.audioState, PcAudioStreamState.idle);
+        ByteData? responseData;
+        const codec = StandardMethodCodec();
+        final message = codec.encodeMethodCall(
+          const MethodCall('onAudioConnected'),
+        );
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage(audioChannel.name, message, (data) {
+              responseData = data;
+            });
+        expect(responseData, isNull);
+        expect(controller.audioState, PcAudioStreamState.idle);
+      },
+    );
+
+    testWidgets(
+      'DesktopLiveStreamViewer hides live-stream-audio-toggle on non-Android platforms',
+      (tester) async {
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'https://192.168.1.10:5000',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const Key('live-stream-audio-toggle')), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      'DesktopLiveStreamViewer on Android shows audio toggle, separate dismissible audio error strip, and working retry',
+      (tester) async {
+        final recordedCalls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(audioChannel, (call) async {
+              recordedCalls.add(call);
+              return null;
+            });
+
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'https://192.168.1.10:5000',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final toggleFinder = find.byKey(const Key('live-stream-audio-toggle'));
+        expect(toggleFinder, findsOneWidget);
+
+        // Tap audio toggle -> enters connecting state
+        await tester.tap(toggleFinder);
+        await tester.pump();
+        expect(controller.audioState, PcAudioStreamState.connecting);
+        expect(recordedCalls.length, 1);
+
+        // Native reports STREAM_BUSY -> dedicated audio error strip appears while video stays active
+        await dispatchNativeAudioCallback('onAudioError', {
+          'code': 'STREAM_BUSY',
+        });
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('live-stream-audio-error-strip')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(tr('O áudio do PC já está em uso por outro dispositivo.')),
+          findsOneWidget,
+        );
+        expect(controller.isPlaying, isTrue);
+        expect(controller.errorMessage, isNull);
+
+        // Tap Retry -> clears error and invokes start again
+        await tester.tap(find.byKey(const Key('live-stream-audio-retry')));
+        await tester.pump();
+        expect(recordedCalls.length, 2);
+        expect(controller.audioState, PcAudioStreamState.connecting);
+        expect(
+          find.byKey(const Key('live-stream-audio-error-strip')),
+          findsNothing,
+        );
+
+        // Native confirms connection -> playing state with volume_up icon
+        await dispatchNativeAudioCallback('onAudioConnected');
+        await tester.pump();
+        expect(controller.audioState, PcAudioStreamState.playing);
+        expect(find.byIcon(Icons.volume_up), findsOneWidget);
+
+        // Native reports unavailable -> dismiss button clears banner
+        await dispatchNativeAudioCallback('onAudioError', {
+          'code': 'AUDIO_UNAVAILABLE',
+          'statusCode': 503,
+        });
+        await tester.pump();
+        expect(
+          find.byKey(const Key('live-stream-audio-error-strip')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const Key('live-stream-audio-dismiss-button')),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const Key('live-stream-audio-error-strip')),
+          findsNothing,
+        );
+        expect(controller.audioState, PcAudioStreamState.idle);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
+      'DesktopFullScreenViewerPage hides audio toggle on non-Android platforms',
+      (tester) async {
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'https://192.168.1.10:5000',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const ValueKey('desktop_fullscreen_audio_toggle_button')),
+          findsNothing,
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      'DesktopFullScreenViewerPage on Android toggles PC audio and surfaces errors/disconnects in status banner with retry',
+      (tester) async {
+        final recordedCalls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(audioChannel, (call) async {
+              recordedCalls.add(call);
+              return null;
+            });
+
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'https://192.168.1.10:5000',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final audioBtn = find.byKey(
+          const ValueKey('desktop_fullscreen_audio_toggle_button'),
+        );
+        expect(audioBtn, findsOneWidget);
+
+        // Tap fullscreen audio button -> connecting -> onAudioConnected -> playing
+        await tester.tap(audioBtn);
+        await tester.pump();
+        expect(controller.audioState, PcAudioStreamState.connecting);
+        expect(recordedCalls.length, 1);
+
+        await dispatchNativeAudioCallback('onAudioConnected');
+        await tester.pump();
+        expect(controller.audioState, PcAudioStreamState.playing);
+        expect(find.byIcon(Icons.volume_up), findsOneWidget);
+
+        // Unexpected disconnect -> shows status banner with volume_off icon and retry button
+        await dispatchNativeAudioCallback('onAudioClosed');
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('desktop_fullscreen_audio_error_banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(tr('A conexão de áudio do PC foi encerrada.')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('desktop_fullscreen_banner_action_button')),
+          findsOneWidget,
+        );
+        expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
+
+        // Tap retry inside fullscreen status banner -> reconnects
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_fullscreen_banner_action_button')),
+        );
+        await tester.pump();
+        expect(recordedCalls.length, 2);
+        expect(controller.audioState, PcAudioStreamState.connecting);
+        expect(
+          find.byKey(const ValueKey('desktop_fullscreen_audio_error_banner')),
+          findsNothing,
+        );
+
+        // Audio error (STREAM_BUSY) surfaces in status banner while video keeps playing
+        await dispatchNativeAudioCallback('onAudioError', {
+          'code': 'STREAM_BUSY',
+        });
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('desktop_fullscreen_audio_error_banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(tr('O áudio do PC já está em uso por outro dispositivo.')),
+          findsOneWidget,
+        );
+        expect(controller.isPlaying, isTrue);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
     );
   });
 }

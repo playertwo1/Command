@@ -59,6 +59,7 @@ class SignalRService {
   final displayState = signal<DisplayControlState?>(null);
   final currentUrl = signal<String>("Not Initialized");
   final volumeUpdates = signal<Map<String, dynamic>>({});
+  final sliderValues = signal<Map<String, SliderValue>>({});
   final mediaStateUpdates = signal<Map<String, dynamic>?>(null);
   final deckUpdated = signal<int>(0);
   final muteStates = signal<Map<String, bool>>({});
@@ -141,6 +142,7 @@ class SignalRService {
     onReceiveSystemStats: handleReceiveSystemStats,
     onReceiveSystemStatsHistory: handleReceiveSystemStatsHistory,
     volumeUpdates: volumeUpdates,
+    sliderValues: sliderValues,
     mediaStateUpdates: mediaStateUpdates,
     callAudioState: callAudioState,
     displayState: displayState,
@@ -214,6 +216,18 @@ class SignalRService {
       _telemetryStore.handleReceiveSystemStats(arguments);
   void applyTuyaButtonState(Map<String, dynamic> msg) =>
       _tuyaStateMerger.applyButtonState(msg);
+  @visibleForTesting
+  void handleReceiveSliderValue(List<Object?>? arguments) {
+    if (arguments == null || arguments.isEmpty || arguments[0] is! Map) return;
+    final value = SliderValue.fromJson(
+      Map<String, dynamic>.from(arguments[0] as Map),
+    );
+    if (value.target.isEmpty || value.entityId.isEmpty) return;
+    final next = Map<String, SliderValue>.from(sliderValues.value);
+    next[value.key] = value;
+    sliderValues.value = next;
+  }
+
   void listenState(String event) => _providerStateRegistry.listenState(event);
   void seedState(String event, Map<String, dynamic> state) =>
       _providerStateRegistry.seedState(event, state);
@@ -232,6 +246,16 @@ class SignalRService {
       _clipboardSyncBridge.clipboardWriter;
   set clipboardWriter(Future<void> Function(String text)? value) =>
       _clipboardSyncBridge.clipboardWriter = value;
+  Future<Uint8List?> Function(ClipboardUpdatePayload payload)?
+  get clipboardImageDownloader => _clipboardSyncBridge.clipboardImageDownloader;
+  set clipboardImageDownloader(
+    Future<Uint8List?> Function(ClipboardUpdatePayload payload)? value,
+  ) => _clipboardSyncBridge.clipboardImageDownloader = value;
+  Future<bool> Function(Uint8List bytes, String mimeType)?
+  get clipboardImageWriter => _clipboardSyncBridge.clipboardImageWriter;
+  set clipboardImageWriter(
+    Future<bool> Function(Uint8List bytes, String mimeType)? value,
+  ) => _clipboardSyncBridge.clipboardImageWriter = value;
   Future<bool> loadAutoClipboardSyncPreference() =>
       _clipboardSyncBridge.loadPreference();
   Future<void> setAutoClipboardSyncEnabled(bool enabled) =>
