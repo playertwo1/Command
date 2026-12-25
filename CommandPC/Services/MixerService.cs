@@ -12,8 +12,16 @@ namespace Command.Services
 
         public MixerService(
             ILogger<MixerService> logger,
+            Command.Audio.IAudioDeviceEnumerator enumerator)
+            : this(logger, enumerator, null)
+        {
+        }
+
+        [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
+        public MixerService(
+            ILogger<MixerService> logger,
             Command.Audio.IAudioDeviceEnumerator enumerator,
-            Command.Audio.IAudioPolicyConfigService? audioPolicy = null)
+            Command.Audio.IAudioPolicyConfigService? audioPolicy)
         {
             _logger = logger;
             _enumerator = enumerator;
