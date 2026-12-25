@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -138,6 +139,8 @@ namespace Command.Services
     public sealed class UsbBridgeService : IUsbBridgeService, IHostedService, IDisposable
     {
         private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan DefaultMissingAdbProbeInterval = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan DefaultReverseVerifyInterval = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(5);
         private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
@@ -150,17 +153,27 @@ namespace Command.Services
         private readonly ILogger<UsbBridgeService> _logger;
         private readonly IAdbProcessRunner _runner;
         private readonly Func<string?, string?> _adbLocator;
+        private readonly Func<DateTimeOffset> _utcNowProvider;
+        private readonly Func<string, bool> _fileExists;
         private readonly string _configPath;
         private readonly TimeSpan _pollInterval;
+        private readonly TimeSpan _missingAdbProbeInterval;
+        private readonly TimeSpan _reverseVerifyInterval;
         private readonly SemaphoreSlim _syncLock = new(1, 1);
         private readonly HashSet<string> _forwardedSerials = new(StringComparer.Ordinal);
         private readonly object _statusGate = new();
 
         private CancellationTokenSource? _loopCts;
         private Task? _loopTask;
+        private CancellationTokenSource? _activeCycleCts;
+        private long _stateGeneration;
         private bool _enabled;
         private string? _customAdbPath;
         private string? _resolvedAdbPath;
+        private bool _hasAdbPathCache;
+        private bool _cachedAdbExistedOnDisk;
+        private DateTimeOffset? _lastAdbMissingProbeUtc;
+        private DateTimeOffset? _lastReverseVerifyUtc;
         private UsbBridgeStatus _status;
         private bool _disposed;
 
@@ -181,18 +194,40 @@ namespace Command.Services
             IAdbProcessRunner runner,
             Func<string?, string?>? adbLocator = null,
             string? configPath = null,
-            TimeSpan? pollInterval = null)
+            TimeSpan? pollInterval = null,
+            Func<DateTimeOffset>? utcNowProvider = null,
+            Func<string, bool>? fileExists = null,
+            TimeSpan? missingAdbProbeInterval = null,
+            TimeSpan? reverseVerifyInterval = null)
         {
             _logger = logger;
             _runner = runner;
             _adbLocator = adbLocator ?? DefaultFindAdbPath;
+            _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
+            _fileExists = fileExists ?? File.Exists;
             _configPath = configPath ?? Path.Combine(AppPaths.LocalDir, "usb-bridge.json");
             _pollInterval = pollInterval ?? DefaultPollInterval;
+            _missingAdbProbeInterval = missingAdbProbeInterval ?? DefaultMissingAdbProbeInterval;
+            _reverseVerifyInterval = reverseVerifyInterval ?? DefaultReverseVerifyInterval;
 
             var cfg = LoadConfig(_configPath);
             _enabled = cfg.Enabled;
             _customAdbPath = NormalizeOptionalPath(cfg.CustomAdbPath);
-            _resolvedAdbPath = _enabled ? _adbLocator(_customAdbPath) : null;
+            if (_enabled)
+            {
+                _resolvedAdbPath = _adbLocator(_customAdbPath);
+                _hasAdbPathCache = true;
+                _cachedAdbExistedOnDisk = !string.IsNullOrWhiteSpace(_resolvedAdbPath)
+                    && _fileExists(_resolvedAdbPath);
+                _lastAdbMissingProbeUtc = string.IsNullOrWhiteSpace(_resolvedAdbPath)
+                    ? _utcNowProvider()
+                    : null;
+            }
+            else
+            {
+                _resolvedAdbPath = null;
+            }
+
             _status = BuildStatus(
                 enabled: _enabled,
                 adbPath: _resolvedAdbPath,
@@ -209,47 +244,164 @@ namespace Command.Services
             }
         }
 
-        public string? FindAdbPath(string? customPath = null) =>
-            _adbLocator(NormalizeOptionalPath(customPath) ?? _customAdbPath);
+        public string? FindAdbPath(string? customPath = null)
+        {
+            string? effectiveCustomPath;
+            _syncLock.Wait();
+            try
+            {
+                effectiveCustomPath = NormalizeOptionalPath(customPath) ?? _customAdbPath;
+            }
+            finally
+            {
+                _syncLock.Release();
+            }
+
+            return _adbLocator(effectiveCustomPath);
+        }
 
         public async Task StartAsync(CancellationToken cancellationToken)
         {
-            if (!_enabled)
+            bool enabled;
+            await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                enabled = _enabled;
+            }
+            finally
+            {
+                _syncLock.Release();
+            }
+
+            if (!enabled)
             {
                 return;
             }
 
-            await SyncOnceAsync(cancellationToken).ConfigureAwait(false);
-            StartPollingLoop();
+            await SyncOnceAsync(cancellationToken, isBackgroundPoll: false, forceAdbProbe: true).ConfigureAwait(false);
+            if (IsEnabled())
+            {
+                StartPollingLoop();
+            }
         }
 
         public async Task StopAsync(CancellationToken cancellationToken)
         {
+            CancellationTokenSource? ctsToCancel;
+            string? adbPath;
+            string? customAdbPath;
+            List<string> serialsToRemove;
+
+            await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                _stateGeneration++;
+                ctsToCancel = _activeCycleCts;
+                _activeCycleCts = null;
+                serialsToRemove = _forwardedSerials.ToList();
+                _forwardedSerials.Clear();
+                _lastReverseVerifyUtc = null;
+                adbPath = _resolvedAdbPath;
+                customAdbPath = _customAdbPath;
+            }
+            finally
+            {
+                _syncLock.Release();
+            }
+
+            TryCancel(ctsToCancel);
             await StopPollingLoopAsync().ConfigureAwait(false);
-            await RemoveAllReverseRulesAsync(cancellationToken).ConfigureAwait(false);
+            await RemoveReverseRulesForSerialsAsync(adbPath, customAdbPath, serialsToRemove, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         public async Task<UsbBridgeStatus> SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
         {
             if (enabled)
             {
-                _enabled = true;
-                SaveConfig();
-                await SyncOnceAsync(cancellationToken).ConfigureAwait(false);
-                StartPollingLoop();
+                CancellationTokenSource? ctsToCancel;
+                string? customAdbPath;
+
+                await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    _enabled = true;
+                    _stateGeneration++;
+                    ctsToCancel = _activeCycleCts;
+                    _activeCycleCts = null;
+                    customAdbPath = _customAdbPath;
+                }
+                finally
+                {
+                    _syncLock.Release();
+                }
+
+                TryCancel(ctsToCancel);
+                SaveConfig(enabled: true, customAdbPath);
+                await SyncOnceAsync(cancellationToken, isBackgroundPoll: false, forceAdbProbe: true)
+                    .ConfigureAwait(false);
+
+                if (IsEnabled())
+                {
+                    StartPollingLoop();
+                }
             }
             else
             {
-                _enabled = false;
-                SaveConfig();
+                CancellationTokenSource? ctsToCancel;
+                long generation;
+                string? adbPath;
+                string? customAdbPath;
+                List<string> serialsToRemove;
+
+                await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    _enabled = false;
+                    _stateGeneration++;
+                    generation = _stateGeneration;
+                    ctsToCancel = _activeCycleCts;
+                    _activeCycleCts = null;
+                    serialsToRemove = _forwardedSerials.ToList();
+                    _forwardedSerials.Clear();
+                    _lastReverseVerifyUtc = null;
+                    adbPath = _resolvedAdbPath;
+                    customAdbPath = _customAdbPath;
+                }
+                finally
+                {
+                    _syncLock.Release();
+                }
+
+                TryCancel(ctsToCancel);
+                SaveConfig(enabled: false, customAdbPath);
                 await StopPollingLoopAsync().ConfigureAwait(false);
-                await RemoveAllReverseRulesAsync(cancellationToken).ConfigureAwait(false);
-                PublishStatus(BuildStatus(
-                    enabled: false,
-                    adbPath: _resolvedAdbPath,
-                    forwardedCount: 0,
-                    unauthorizedCount: 0,
-                    lastError: null));
+                await RemoveReverseRulesForSerialsAsync(adbPath, customAdbPath, serialsToRemove, cancellationToken)
+                    .ConfigureAwait(false);
+
+                UsbBridgeStatus? disabledStatus = null;
+                await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (_stateGeneration == generation && !_enabled)
+                    {
+                        disabledStatus = BuildStatus(
+                            enabled: false,
+                            adbPath: _resolvedAdbPath,
+                            forwardedCount: 0,
+                            unauthorizedCount: 0,
+                            lastError: null);
+                    }
+                }
+                finally
+                {
+                    _syncLock.Release();
+                }
+
+                if (disabledStatus != null)
+                {
+                    PublishStatus(disabledStatus);
+                }
             }
 
             return GetStatus();
@@ -257,72 +409,256 @@ namespace Command.Services
 
         public async Task<UsbBridgeStatus> SetCustomAdbPathAsync(string? adbPath, CancellationToken cancellationToken = default)
         {
-            _customAdbPath = NormalizeOptionalPath(adbPath);
-            SaveConfig();
+            var normalized = NormalizeOptionalPath(adbPath);
+            CancellationTokenSource? ctsToCancel;
+            bool enabled;
+            long generation;
 
-            if (_enabled)
+            await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                await SyncOnceAsync(cancellationToken).ConfigureAwait(false);
+                _customAdbPath = normalized;
+                InvalidateAdbPathCacheLocked();
+                _stateGeneration++;
+                generation = _stateGeneration;
+                ctsToCancel = _activeCycleCts;
+                _activeCycleCts = null;
+                enabled = _enabled;
+            }
+            finally
+            {
+                _syncLock.Release();
+            }
+
+            TryCancel(ctsToCancel);
+            SaveConfig(enabled, normalized);
+
+            if (enabled)
+            {
+                await SyncOnceAsync(cancellationToken, isBackgroundPoll: false, forceAdbProbe: true)
+                    .ConfigureAwait(false);
             }
             else
             {
-                var found = _adbLocator(_customAdbPath);
-                _resolvedAdbPath = found;
-                PublishStatus(BuildStatus(
-                    enabled: false,
-                    adbPath: found,
-                    forwardedCount: 0,
-                    unauthorizedCount: 0,
-                    lastError: null));
+                var found = _adbLocator(normalized);
+                var existedOnDisk = !string.IsNullOrWhiteSpace(found) && _fileExists(found);
+                UsbBridgeStatus? nextStatus = null;
+
+                await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (_stateGeneration == generation && !_enabled)
+                    {
+                        _resolvedAdbPath = found;
+                        _hasAdbPathCache = true;
+                        _cachedAdbExistedOnDisk = existedOnDisk;
+                        _lastAdbMissingProbeUtc = string.IsNullOrWhiteSpace(found)
+                            ? _utcNowProvider()
+                            : null;
+
+                        nextStatus = BuildStatus(
+                            enabled: false,
+                            adbPath: found,
+                            forwardedCount: 0,
+                            unauthorizedCount: 0,
+                            lastError: null);
+                    }
+                }
+                finally
+                {
+                    _syncLock.Release();
+                }
+
+                if (nextStatus != null)
+                {
+                    PublishStatus(nextStatus);
+                }
             }
 
             return GetStatus();
         }
 
-        internal async Task SyncOnceAsync(CancellationToken cancellationToken = default)
+        internal Task SyncOnceAsync(CancellationToken cancellationToken = default) =>
+            SyncOnceAsync(cancellationToken, isBackgroundPoll: false, forceAdbProbe: false);
+
+        internal async Task SyncOnceAsync(
+            CancellationToken cancellationToken,
+            bool isBackgroundPoll,
+            bool forceAdbProbe)
         {
+            CancellationTokenSource? cycleCts = null;
+            CancellationTokenSource? previousCtsToCancel = null;
+            long cycleGeneration;
+            string? customAdbPath;
+            string? cachedAdbPath;
+            bool hasAdbPathCache;
+            bool cachedAdbExistedOnDisk;
+            DateTimeOffset? lastAdbMissingProbeUtc;
+            DateTimeOffset? lastReverseVerifyUtc;
+            HashSet<string> knownForwarded;
+
             await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                if (!_enabled)
+                if (_disposed || !_enabled)
                 {
                     return;
                 }
 
-                var adbPath = _adbLocator(_customAdbPath);
-                _resolvedAdbPath = adbPath;
-                if (string.IsNullOrWhiteSpace(adbPath))
+                if (isBackgroundPoll && _activeCycleCts != null)
                 {
-                    _forwardedSerials.Clear();
-                    PublishStatus(BuildStatus(
-                        enabled: true,
-                        adbPath: null,
-                        forwardedCount: 0,
-                        unauthorizedCount: 0,
-                        lastError: null));
+                    // Evita sobreposição de ciclos de polling em segundo plano.
                     return;
                 }
 
+                previousCtsToCancel = _activeCycleCts;
+                cycleCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                _activeCycleCts = cycleCts;
+
+                cycleGeneration = _stateGeneration;
+                customAdbPath = _customAdbPath;
+                cachedAdbPath = _resolvedAdbPath;
+                hasAdbPathCache = _hasAdbPathCache;
+                cachedAdbExistedOnDisk = _cachedAdbExistedOnDisk;
+                lastAdbMissingProbeUtc = _lastAdbMissingProbeUtc;
+                lastReverseVerifyUtc = _lastReverseVerifyUtc;
+                knownForwarded = new HashSet<string>(_forwardedSerials, StringComparer.Ordinal);
+            }
+            finally
+            {
+                _syncLock.Release();
+            }
+
+            TryCancel(previousCtsToCancel);
+            var cycleToken = cycleCts.Token;
+
+            try
+            {
+                var now = _utcNowProvider();
+                var adbPath = cachedAdbPath;
+                var existedOnDisk = cachedAdbExistedOnDisk;
+                var probedAdb = false;
+
+                var needsProbe = !hasAdbPathCache;
+                if (!needsProbe && !string.IsNullOrWhiteSpace(adbPath))
+                {
+                    if (existedOnDisk && !_fileExists(adbPath))
+                    {
+                        needsProbe = true;
+                        adbPath = null;
+                        existedOnDisk = false;
+                    }
+                }
+                else if (!needsProbe && string.IsNullOrWhiteSpace(adbPath))
+                {
+                    needsProbe = forceAdbProbe
+                        || !lastAdbMissingProbeUtc.HasValue
+                        || (now - lastAdbMissingProbeUtc.Value) >= _missingAdbProbeInterval;
+                }
+
+                if (needsProbe)
+                {
+                    adbPath = _adbLocator(customAdbPath);
+                    existedOnDisk = !string.IsNullOrWhiteSpace(adbPath) && _fileExists(adbPath);
+                    probedAdb = true;
+                }
+
+                UsbBridgeStatus? missingStatus = null;
+                var stale = false;
+                await _syncLock.WaitAsync(cycleToken).ConfigureAwait(false);
+                try
+                {
+                    if (_disposed || !_enabled || _stateGeneration != cycleGeneration)
+                    {
+                        stale = true;
+                    }
+                    else
+                    {
+                        if (probedAdb)
+                        {
+                            _resolvedAdbPath = adbPath;
+                            _hasAdbPathCache = true;
+                            _cachedAdbExistedOnDisk = existedOnDisk;
+                            _lastAdbMissingProbeUtc = string.IsNullOrWhiteSpace(adbPath)
+                                ? _utcNowProvider()
+                                : null;
+                        }
+
+                        if (string.IsNullOrWhiteSpace(adbPath))
+                        {
+                            _forwardedSerials.Clear();
+                            _lastReverseVerifyUtc = null;
+                            missingStatus = BuildStatus(
+                                enabled: true,
+                                adbPath: null,
+                                forwardedCount: 0,
+                                unauthorizedCount: 0,
+                                lastError: null);
+                        }
+                    }
+                }
+                finally
+                {
+                    _syncLock.Release();
+                }
+
+                if (stale)
+                {
+                    return;
+                }
+
+                if (missingStatus != null)
+                {
+                    PublishStatus(missingStatus);
+                    return;
+                }
+
+                var resolvedAdbPath = adbPath!;
                 var listResult = await _runner.RunAsync(
-                    adbPath,
+                    resolvedAdbPath,
                     new[] { "devices" },
                     CommandTimeout,
-                    cancellationToken).ConfigureAwait(false);
+                    cycleToken).ConfigureAwait(false);
 
                 if (listResult.TimedOut || listResult.ExitCode != 0)
                 {
-                    var sanitizedErr = SanitizeAdbOutput(listResult.StandardError, _forwardedSerials);
+                    var startFailed = IsProcessStartFailure(listResult);
+                    var sanitizedErr = SanitizeAdbOutput(listResult.StandardError, knownForwarded);
                     _logger.LogWarning("USB Bridge: falha ao consultar dispositivos ADB (exit={ExitCode}, timeout={TimedOut}): {Error}",
                         listResult.ExitCode, listResult.TimedOut, sanitizedErr);
-                    PublishStatus(BuildStatus(
-                        enabled: true,
-                        adbPath: adbPath,
-                        forwardedCount: _forwardedSerials.Count,
-                        unauthorizedCount: 0,
-                        lastError: string.IsNullOrWhiteSpace(sanitizedErr) ? "ADB error" : sanitizedErr));
+
+                    UsbBridgeStatus? errorStatus = null;
+                    await _syncLock.WaitAsync(cycleToken).ConfigureAwait(false);
+                    try
+                    {
+                        if (!_disposed && _enabled && _stateGeneration == cycleGeneration)
+                        {
+                            if (startFailed)
+                            {
+                                InvalidateAdbPathCacheLocked();
+                            }
+
+                            errorStatus = BuildStatus(
+                                enabled: true,
+                                adbPath: resolvedAdbPath,
+                                forwardedCount: _forwardedSerials.Count,
+                                unauthorizedCount: 0,
+                                lastError: string.IsNullOrWhiteSpace(sanitizedErr) ? "ADB error" : sanitizedErr);
+                        }
+                    }
+                    finally
+                    {
+                        _syncLock.Release();
+                    }
+
+                    if (errorStatus != null)
+                    {
+                        PublishStatus(errorStatus);
+                    }
                     return;
                 }
 
+                var daemonRestarted = IndicatesDaemonRestart(listResult.StandardOutput, listResult.StandardError);
                 var devices = ParseDevicesOutput(listResult.StandardOutput);
                 var authorizedSerials = devices
                     .Where(d => string.Equals(d.State, "device", StringComparison.OrdinalIgnoreCase))
@@ -332,22 +668,55 @@ namespace Command.Services
                     string.Equals(d.State, "unauthorized", StringComparison.OrdinalIgnoreCase));
 
                 // Remove regras de dispositivos desconectados ou não mais autorizados.
-                var detached = _forwardedSerials.Where(s => !authorizedSerials.Contains(s)).ToList();
+                var detached = knownForwarded.Where(s => !authorizedSerials.Contains(s)).ToList();
                 foreach (var serial in detached)
                 {
-                    await RemoveReverseForSerialAsync(adbPath, serial, cancellationToken).ConfigureAwait(false);
-                    _forwardedSerials.Remove(serial);
+                    await RemoveReverseForSerialAsync(resolvedAdbPath, serial, cycleToken).ConfigureAwait(false);
+                    knownForwarded.Remove(serial);
                     _logger.LogInformation("USB Bridge: dispositivo desconectado ({DeviceTag}); encaminhamento removido.",
                         RedactSerial(serial));
                 }
 
-                // Garante reverse tcp:4789 tcp:4789 para cada dispositivo autorizado.
+                var verifyNow = _utcNowProvider();
+                var shouldVerifyExisting = daemonRestarted
+                    || (lastReverseVerifyUtc.HasValue && (verifyNow - lastReverseVerifyUtc.Value) >= _reverseVerifyInterval);
+                var verifiedAnyExisting = false;
+                var startFailedDuringReverse = false;
                 string? lastError = null;
+
+                // Garante reverse tcp:4789 tcp:4789 para novos dispositivos e verifica regras existentes na cadência lenta ou após reinício do daemon.
                 foreach (var serial in authorizedSerials)
                 {
-                    var alreadyForwarded = _forwardedSerials.Contains(serial);
+                    var alreadyForwarded = knownForwarded.Contains(serial);
+                    if (alreadyForwarded)
+                    {
+                        if (!shouldVerifyExisting)
+                        {
+                            continue;
+                        }
+
+                        verifiedAnyExisting = true;
+                        var verifyResult = await _runner.RunAsync(
+                            resolvedAdbPath,
+                            new[] { "-s", serial, "reverse", "--list" },
+                            CommandTimeout,
+                            cycleToken).ConfigureAwait(false);
+
+                        if (IsProcessStartFailure(verifyResult))
+                        {
+                            startFailedDuringReverse = true;
+                        }
+
+                        if (!verifyResult.TimedOut
+                            && verifyResult.ExitCode == 0
+                            && HasReverseRule(verifyResult.StandardOutput, PairingInfo.UsbControlPort))
+                        {
+                            continue;
+                        }
+                    }
+
                     var reverseResult = await _runner.RunAsync(
-                        adbPath,
+                        resolvedAdbPath,
                         new[]
                         {
                             "-s",
@@ -357,54 +726,204 @@ namespace Command.Services
                             $"tcp:{PairingInfo.UsbControlPort}",
                         },
                         CommandTimeout,
-                        cancellationToken).ConfigureAwait(false);
+                        cycleToken).ConfigureAwait(false);
+
+                    if (IsProcessStartFailure(reverseResult))
+                    {
+                        startFailedDuringReverse = true;
+                    }
 
                     if (!reverseResult.TimedOut && reverseResult.ExitCode == 0)
                     {
                         if (!alreadyForwarded)
                         {
-                            _forwardedSerials.Add(serial);
+                            knownForwarded.Add(serial);
                             _logger.LogInformation("USB Bridge: túnel HTTPS USB ativo na porta {Port} para {DeviceTag}.",
+                                PairingInfo.UsbControlPort, RedactSerial(serial));
+                        }
+                        else
+                        {
+                            _logger.LogInformation("USB Bridge: regra adb reverse restaurada na porta {Port} para {DeviceTag}.",
                                 PairingInfo.UsbControlPort, RedactSerial(serial));
                         }
                     }
                     else
                     {
-                        _forwardedSerials.Remove(serial);
+                        knownForwarded.Remove(serial);
                         lastError = SanitizeAdbOutput(reverseResult.StandardError, authorizedSerials);
                         _logger.LogWarning("USB Bridge: falha ao aplicar adb reverse na porta {Port} para {DeviceTag} (exit={ExitCode}): {Error}",
                             PairingInfo.UsbControlPort, RedactSerial(serial), reverseResult.ExitCode, lastError);
                     }
                 }
 
-                PublishStatus(BuildStatus(
-                    enabled: true,
-                    adbPath: adbPath,
-                    forwardedCount: _forwardedSerials.Count,
-                    unauthorizedCount: unauthorizedCount,
-                    lastError: _forwardedSerials.Count == 0 ? lastError : null));
+                UsbBridgeStatus? finalStatus = null;
+                await _syncLock.WaitAsync(cycleToken).ConfigureAwait(false);
+                try
+                {
+                    if (!_disposed && _enabled && _stateGeneration == cycleGeneration)
+                    {
+                        if (startFailedDuringReverse)
+                        {
+                            InvalidateAdbPathCacheLocked();
+                        }
+
+                        _forwardedSerials.Clear();
+                        foreach (var serial in knownForwarded)
+                        {
+                            _forwardedSerials.Add(serial);
+                        }
+
+                        if (_forwardedSerials.Count == 0)
+                        {
+                            _lastReverseVerifyUtc = null;
+                        }
+                        else if (verifiedAnyExisting || !_lastReverseVerifyUtc.HasValue)
+                        {
+                            _lastReverseVerifyUtc = _utcNowProvider();
+                        }
+
+                        finalStatus = BuildStatus(
+                            enabled: true,
+                            adbPath: resolvedAdbPath,
+                            forwardedCount: _forwardedSerials.Count,
+                            unauthorizedCount: unauthorizedCount,
+                            lastError: _forwardedSerials.Count == 0 ? lastError : null);
+                    }
+                }
+                finally
+                {
+                    _syncLock.Release();
+                }
+
+                if (finalStatus != null)
+                {
+                    PublishStatus(finalStatus);
+                }
             }
             catch (OperationCanceledException)
             {
-                // Encerramento normal ou desativação.
+                // Encerramento normal, desativação ou troca de configuração.
+            }
+            catch (ObjectDisposedException) when (_disposed)
+            {
+                // Encerramento durante Dispose().
             }
 #pragma warning disable CA1031 // Poll loop must never crash the host process
             catch (Exception ex)
             {
+                var startFailed = ex is Win32Exception or FileNotFoundException or DirectoryNotFoundException;
                 _logger.LogWarning(ex, "USB Bridge: erro inesperado ao sincronizar dispositivos ADB.");
-                PublishStatus(BuildStatus(
-                    enabled: _enabled,
-                    adbPath: _resolvedAdbPath,
-                    forwardedCount: _forwardedSerials.Count,
-                    unauthorizedCount: 0,
-                    lastError: SensitiveTextSanitizer.SanitizeText(ex.Message)));
+
+                UsbBridgeStatus? errorStatus = null;
+                try
+                {
+                    await _syncLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+                    try
+                    {
+                        if (!_disposed && _stateGeneration == cycleGeneration)
+                        {
+                            if (startFailed)
+                            {
+                                InvalidateAdbPathCacheLocked();
+                            }
+
+                            errorStatus = BuildStatus(
+                                enabled: _enabled,
+                                adbPath: _resolvedAdbPath,
+                                forwardedCount: _forwardedSerials.Count,
+                                unauthorizedCount: 0,
+                                lastError: SensitiveTextSanitizer.SanitizeText(ex.Message));
+                        }
+                    }
+                    finally
+                    {
+                        _syncLock.Release();
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Serviço descartado durante tratamento de erro.
+                }
+
+                if (errorStatus != null)
+                {
+                    PublishStatus(errorStatus);
+                }
             }
 #pragma warning restore CA1031
             finally
             {
-                _syncLock.Release();
+                if (cycleCts != null)
+                {
+                    try
+                    {
+                        await _syncLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+                        try
+                        {
+                            if (ReferenceEquals(_activeCycleCts, cycleCts))
+                            {
+                                _activeCycleCts = null;
+                            }
+                        }
+                        finally
+                        {
+                            _syncLock.Release();
+                        }
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // Serviço descartado durante cleanup.
+                    }
+
+                    cycleCts.Dispose();
+                }
             }
         }
+
+        private bool IsEnabled()
+        {
+            if (_disposed) return false;
+            try
+            {
+                _syncLock.Wait();
+                try
+                {
+                    return !_disposed && _enabled;
+                }
+                finally
+                {
+                    _syncLock.Release();
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
+        }
+
+        private void InvalidateAdbPathCacheLocked()
+        {
+            _resolvedAdbPath = null;
+            _hasAdbPathCache = false;
+            _cachedAdbExistedOnDisk = false;
+            _lastAdbMissingProbeUtc = null;
+        }
+
+        private static void TryCancel(CancellationTokenSource? cts)
+        {
+            if (cts == null) return;
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ciclo já encerrado e descartado.
+            }
+        }
+
+        private static bool IsProcessStartFailure(AdbProcessResult result) =>
+            !result.TimedOut && result.ExitCode < 0;
 
         private void StartPollingLoop()
         {
@@ -423,8 +942,8 @@ namespace Command.Services
                 {
                     while (await periodic.WaitForNextTickAsync(ct).ConfigureAwait(false))
                     {
-                        if (!_enabled) break;
-                        await SyncOnceAsync(ct).ConfigureAwait(false);
+                        if (!IsEnabled()) break;
+                        await SyncOnceAsync(ct, isBackgroundPoll: true, forceAdbProbe: false).ConfigureAwait(false);
                     }
                 }
                 catch (OperationCanceledException)
@@ -459,20 +978,20 @@ namespace Command.Services
             cts?.Dispose();
         }
 
-        private async Task RemoveAllReverseRulesAsync(CancellationToken cancellationToken)
+        private async Task RemoveReverseRulesForSerialsAsync(
+            string? cachedAdbPath,
+            string? customAdbPath,
+            List<string> serials,
+            CancellationToken cancellationToken)
         {
-            await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (serials.Count == 0)
+            {
+                return;
+            }
+
             try
             {
-                if (_forwardedSerials.Count == 0)
-                {
-                    return;
-                }
-
-                var adbPath = _resolvedAdbPath ?? _adbLocator(_customAdbPath);
-                var serials = _forwardedSerials.ToList();
-                _forwardedSerials.Clear();
-
+                var adbPath = cachedAdbPath ?? _adbLocator(customAdbPath);
                 if (string.IsNullOrWhiteSpace(adbPath))
                 {
                     return;
@@ -488,10 +1007,6 @@ namespace Command.Services
             catch (OperationCanceledException)
             {
                 // Encerramento interrompido.
-            }
-            finally
-            {
-                _syncLock.Release();
             }
         }
 
@@ -661,6 +1176,41 @@ namespace Command.Services
             return result;
         }
 
+        internal static bool IndicatesDaemonRestart(string? standardOutput, string? standardError)
+        {
+            static bool ContainsDaemonMarker(string? text) =>
+                !string.IsNullOrWhiteSpace(text)
+                && (text.Contains("daemon not running", StringComparison.OrdinalIgnoreCase)
+                    || text.Contains("daemon started successfully", StringComparison.OrdinalIgnoreCase));
+
+            return ContainsDaemonMarker(standardOutput) || ContainsDaemonMarker(standardError);
+        }
+
+        internal static bool HasReverseRule(string? reverseListOutput, int port)
+        {
+            if (string.IsNullOrWhiteSpace(reverseListOutput))
+            {
+                return false;
+            }
+
+            var expectedEndpoint = $"tcp:{port}";
+            var lines = reverseListOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var rawLine in lines)
+            {
+                var parts = rawLine.Split(new[] { '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                for (var i = 0; i + 1 < parts.Length; i++)
+                {
+                    if (string.Equals(parts[i], expectedEndpoint, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(parts[i + 1], expectedEndpoint, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         internal static string? DefaultFindAdbPath(string? customPath)
         {
             var exeName = OperatingSystem.IsWindows() ? "adb.exe" : "adb";
@@ -769,7 +1319,7 @@ namespace Command.Services
 #pragma warning restore CA1031
         }
 
-        private void SaveConfig()
+        private void SaveConfig(bool enabled, string? customAdbPath)
         {
             try
             {
@@ -781,8 +1331,8 @@ namespace Command.Services
 
                 var payload = JsonSerializer.Serialize(new UsbBridgeConfig
                 {
-                    Enabled = _enabled,
-                    CustomAdbPath = _customAdbPath,
+                    Enabled = enabled,
+                    CustomAdbPath = customAdbPath,
                 }, JsonOpts);
                 File.WriteAllText(_configPath, payload);
             }
@@ -798,6 +1348,7 @@ namespace Command.Services
         {
             if (_disposed) return;
             _disposed = true;
+            TryCancel(_activeCycleCts);
             _loopCts?.Cancel();
             _loopCts?.Dispose();
             _syncLock.Dispose();
