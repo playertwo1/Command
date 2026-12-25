@@ -54,15 +54,13 @@ class DynamicDeckButton extends StatelessWidget {
       );
     }
 
-    if (button.dynamicType == 'mixer_slider' ||
-        button.dynamicType == 'slider' ||
+    if (button.dynamicType == 'slider' ||
+        button.dynamicType == 'mixer_slider' ||
         button.dynamicType == 'display_brightness') {
-      final parameters = button.dynamicParameters ?? const <String, String>{};
+      final binding = SliderBinding.fromButton(button);
       return MixerSliderDeckButton(
         key: ValueKey(
-          '${PcStore.currentId}:${button.id}:${button.dynamicType}:'
-          '${parameters['deviceKind'] ?? parameters['targetKind']}:'
-          '${parameters['deviceId'] ?? parameters['targetId']}',
+          '${PcStore.currentId}:${button.id}:${binding.target}:${binding.entityId}',
         ),
         button: button,
         onTap: onTap,
@@ -267,13 +265,15 @@ class DynamicDeckButton extends StatelessWidget {
         return Stack(
           alignment: Alignment.center,
           children: [
-            SizedBox.square(
-              dimension: diameter,
-              child: CircularProgressIndicator(
-                value: p,
-                strokeWidth: small ? 4 : 6,
-                backgroundColor: fg.withValues(alpha: 0.12),
-                valueColor: AlwaysStoppedAnimation<Color>(color),
+            ExcludeSemantics(
+              child: SizedBox.square(
+                dimension: diameter,
+                child: CircularProgressIndicator(
+                  value: p,
+                  strokeWidth: small ? 4 : 6,
+                  backgroundColor: fg.withValues(alpha: 0.12),
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
               ),
             ),
             // Encolhe o texto para caber dentro do anel em botões pequenos.

@@ -3,13 +3,14 @@ using Command.Lib.Input;
 
 namespace Command.Services
 {
-    public class AppActivator : IAppActivator
+    public partial class AppActivator : IAppActivator
     {
-        [DllImport("USER32.DLL")]
-        private static extern bool SetForegroundWindow(System.IntPtr hWnd);
+        [LibraryImport("USER32.DLL")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetForegroundWindow(System.IntPtr hWnd);
 
-        [DllImport("USER32.DLL", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-        private static extern System.IntPtr FindWindow(string? lpClassName, string? lpWindowName);
+        [LibraryImport("USER32.DLL", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial System.IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
         public void ActivateWindow(string? name)
         {

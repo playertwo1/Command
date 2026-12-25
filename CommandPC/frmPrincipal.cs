@@ -925,9 +925,10 @@ namespace Command
             {
                 var answer = MessageBox.Show(
                     L.Ui("Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."),
-                    "Command",
+                    L.Ui("Permitir execução de scripts"),
                     MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning);
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2);
                 if (answer != DialogResult.Yes)
                 {
                     _allowScriptsItem.Checked = false;
@@ -967,7 +968,7 @@ namespace Command
 #pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
             catch (Exception ex)
             {
-                Lib.Log.Debug($"Tray: falha ao sincronizar estado de permissão de scripts ({ex.GetType().Name})");
+                Lib.Log.Debug($"Tray: falha ao sincronizar estado de execução de scripts ({ex.GetType().Name})");
             }
 #pragma warning restore CA1031
         }

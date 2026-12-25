@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import '../home/friendly_pc_error.dart';
 import 'async_sha256.dart';
+import 'transfer_device_id.dart';
 
 /// Tracks transfer byte progress, 250 ms EWMA transfer speed, and 100 ms UI
 /// notification throttling.
@@ -123,11 +124,25 @@ class CrudOutcome {
   final String? errorMessage;
 }
 
+/// Supported client-side sort modes for [RemoteFileManagerController].
+enum RemoteFileSortField { name, type, modified, size }
+
+/// SharedPreferences key for the active [RemoteFileSortField] name.
+const String remoteFileSortFieldPrefsKey = 'remote_file_manager_sort_field';
+
+/// SharedPreferences key for the active sort direction (`true` = ascending).
+const String remoteFileSortAscendingPrefsKey =
+    'remote_file_manager_sort_ascending';
+
 /// Coordinates remote directory browsing, bidirectional file transfers,
 /// cancellation, and CRUD operations independently of [BuildContext].
 class RemoteFileManagerController extends ChangeNotifier {
   static const int resumableThresholdBytes = 4 * 1024 * 1024;
-  static const String _persistedDeviceIdKey = 'transfer_device_id';
+
+  static bool defaultAscendingFor(RemoteFileSortField field) => switch (field) {
+    RemoteFileSortField.name || RemoteFileSortField.type => true,
+    RemoteFileSortField.modified || RemoteFileSortField.size => false,
+  };
 
   final CommandClient client;
   final String? deviceId;
@@ -138,6 +153,11 @@ class RemoteFileManagerController extends ChangeNotifier {
   String _rootId;
   String _currentPath = '';
   List<DirectoryBrowseItem> _items = [];
+  List<DirectoryBrowseItem> _visibleItems = const [];
+  String _searchQuery = '';
+  RemoteFileSortField _sortField = RemoteFileSortField.name;
+  bool _sortAscending = true;
+  bool _userChangedSort = false;
   List<DestinationFolder> _destinations = [];
   bool _isLoading = false;
   bool _isPickingFiles = false;
@@ -172,8 +192,14 @@ class RemoteFileManagerController extends ChangeNotifier {
   String get rootId => _rootId;
   String get currentPath => _currentPath;
   List<DirectoryBrowseItem> get items => _items;
+  List<DirectoryBrowseItem> get visibleItems => _visibleItems;
+  String get searchQuery => _searchQuery;
+  RemoteFileSortField get sortField => _sortField;
+  bool get sortAscending => _sortAscending;
+  bool get hasActiveSearch => _searchQuery.trim().isNotEmpty;
   List<DestinationFolder> get destinations => _destinations;
   bool get isLoading => _isLoading;
+  bool get isPickingFiles => _isPickingFiles;
   bool get isUploading => _isUploading;
   bool get isCreatingFolder => _isCreatingFolder;
   String? get uploadingFileName => _uploadingFileName;
@@ -188,24 +214,10 @@ class RemoteFileManagerController extends ChangeNotifier {
   bool isItemBusy(String key) => _busyItemKeys.contains(key);
 
   Future<String> _resolveTransferDeviceId() async {
-    final explicit = deviceId?.trim();
-    if (explicit != null && explicit.isNotEmpty) {
-      return explicit;
-    }
-    if (_resolvedDeviceId != null) {
-      return _resolvedDeviceId!;
-    }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final existing = prefs.getString(_persistedDeviceIdKey)?.trim();
-      if (existing != null && existing.isNotEmpty) {
-        _resolvedDeviceId = existing;
-        return existing;
-      }
-      final created = const Uuid().v4();
-      await prefs.setString(_persistedDeviceIdKey, created);
-      _resolvedDeviceId = created;
-      return created;
+      final resolved = await getOrCreateTransferDeviceId();
+      _resolvedDeviceId = resolved;
+      return resolved;
     } catch (_) {
       _resolvedDeviceId ??= const Uuid().v4();
       return _resolvedDeviceId!;
@@ -237,8 +249,117 @@ class RemoteFileManagerController extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
+    await _restoreSortPreference();
     unawaited(loadDestinations());
     await fetchDirectory();
+  }
+
+  Future<void> _restoreSortPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed || _userChangedSort) return;
+      final savedFieldName = prefs.getString(remoteFileSortFieldPrefsKey);
+      RemoteFileSortField? parsedField;
+      if (savedFieldName != null) {
+        for (final field in RemoteFileSortField.values) {
+          if (field.name == savedFieldName) {
+            parsedField = field;
+            break;
+          }
+        }
+      }
+      if (parsedField != null) {
+        _sortField = parsedField;
+        _sortAscending =
+            prefs.getBool(remoteFileSortAscendingPrefsKey) ??
+            defaultAscendingFor(parsedField);
+      } else {
+        _sortField = RemoteFileSortField.name;
+        _sortAscending = true;
+      }
+      _rebuildVisibleItems();
+      _notify();
+    } catch (_) {
+      // Missing plugin or storage errors fall back to default ascending name sort.
+    }
+  }
+
+  Future<void> _persistSortPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(remoteFileSortFieldPrefsKey, _sortField.name);
+      await prefs.setBool(remoteFileSortAscendingPrefsKey, _sortAscending);
+    } catch (_) {
+      // Best-effort persistence; never block sorting on storage errors.
+    }
+  }
+
+  void setSearchQuery(String query) {
+    if (_searchQuery == query) return;
+    _searchQuery = query;
+    _rebuildVisibleItems();
+    _notify();
+  }
+
+  void clearSearch() {
+    if (_searchQuery.isEmpty) return;
+    _searchQuery = '';
+    _rebuildVisibleItems();
+    _notify();
+  }
+
+  void selectSortField(RemoteFileSortField field) {
+    _userChangedSort = true;
+    if (_sortField == field) {
+      _sortAscending = !_sortAscending;
+    } else {
+      _sortField = field;
+      _sortAscending = defaultAscendingFor(field);
+    }
+    _rebuildVisibleItems();
+    _notify();
+    unawaited(_persistSortPreference());
+  }
+
+  void _rebuildVisibleItems() {
+    final normalizedQuery = _searchQuery.trim().toLowerCase();
+    final filtered = normalizedQuery.isEmpty
+        ? List<DirectoryBrowseItem>.of(_items)
+        : _items
+              .where(
+                (item) => item.name.toLowerCase().contains(normalizedQuery),
+              )
+              .toList();
+
+    filtered.sort(_compareItems);
+    _visibleItems = List.unmodifiable(filtered);
+  }
+
+  int _compareItems(DirectoryBrowseItem a, DirectoryBrowseItem b) {
+    if (a.isDirectory != b.isDirectory) {
+      return a.isDirectory ? -1 : 1;
+    }
+
+    final int primaryCompare = switch (_sortField) {
+      RemoteFileSortField.name => a.name.toLowerCase().compareTo(
+        b.name.toLowerCase(),
+      ),
+      RemoteFileSortField.type => a.extension.toLowerCase().compareTo(
+        b.extension.toLowerCase(),
+      ),
+      RemoteFileSortField.modified => a.modifiedAtUtc.compareTo(
+        b.modifiedAtUtc,
+      ),
+      RemoteFileSortField.size => a.sizeBytes.compareTo(b.sizeBytes),
+    };
+
+    if (primaryCompare != 0) {
+      return _sortAscending ? primaryCompare : -primaryCompare;
+    }
+
+    final tieBreaker = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    if (tieBreaker != 0) return tieBreaker;
+    return a.name.compareTo(b.name);
   }
 
   Future<void> loadDestinations() async {
@@ -266,6 +387,7 @@ class RemoteFileManagerController extends ChangeNotifier {
 
       if (_disposed) return;
       _items = result.items;
+      _rebuildVisibleItems();
       _isLoading = false;
       _notify();
     } catch (e) {
@@ -282,12 +404,16 @@ class RemoteFileManagerController extends ChangeNotifier {
     if (_rootId == newRoot) return;
     _rootId = newRoot;
     _currentPath = '';
+    _searchQuery = '';
+    _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
   }
 
   Future<void> navigateToSubfolder(String relativePath) async {
     _currentPath = relativePath;
+    _searchQuery = '';
+    _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
   }
@@ -301,6 +427,8 @@ class RemoteFileManagerController extends ChangeNotifier {
       parts.removeLast();
       _currentPath = parts.join('/');
     }
+    _searchQuery = '';
+    _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
   }
@@ -312,6 +440,8 @@ class RemoteFileManagerController extends ChangeNotifier {
       final parts = _currentPath.split('/');
       _currentPath = parts.take(index + 1).join('/');
     }
+    _searchQuery = '';
+    _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
   }
@@ -395,14 +525,11 @@ class RemoteFileManagerController extends ChangeNotifier {
       token.cancel('user_cancelled');
     }
     final sessionId = _activeStreamSessionId;
-    if (sessionId != null) {
-      final cancelDeviceId =
-          _activeStreamDeviceId ??
-          deviceId ??
-          _resolvedDeviceId ??
-          const Uuid().v4();
+    final streamDeviceId = _activeStreamDeviceId;
+    _activeStreamSessionId = null;
+    if (sessionId != null && streamDeviceId != null) {
       unawaited(
-        client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
+        client.cancelStreamUpload(sessionId, streamDeviceId).catchError((_) {}),
       );
     }
   }
@@ -483,6 +610,7 @@ class RemoteFileManagerController extends ChangeNotifier {
     if (!canUpload || _isUploading || _isPickingFiles) return null;
 
     _isPickingFiles = true;
+    _notify();
     List<PlatformFile> pickedFiles;
     try {
       final pickFn = pickFiles ?? _defaultPickFiles;
@@ -491,6 +619,7 @@ class RemoteFileManagerController extends ChangeNotifier {
       return UploadOutcome(errorMessage: friendlyPcError(e));
     } finally {
       _isPickingFiles = false;
+      _notify();
     }
 
     if (_disposed || pickedFiles.isEmpty) {
@@ -521,8 +650,8 @@ class RemoteFileManagerController extends ChangeNotifier {
         final filePath = picked.path;
         final canStreamFromDisk =
             !kIsWeb &&
-            bytes == null &&
             filePath != null &&
+            filePath.isNotEmpty &&
             await File(filePath).exists();
 
         if (canStreamFromDisk) {
@@ -794,14 +923,11 @@ class RemoteFileManagerController extends ChangeNotifier {
       _uploadCancelToken!.cancel('disposed');
     }
     final sessionId = _activeStreamSessionId;
-    if (sessionId != null) {
-      final cancelDeviceId =
-          _activeStreamDeviceId ??
-          deviceId ??
-          _resolvedDeviceId ??
-          const Uuid().v4();
+    final streamDeviceId = _activeStreamDeviceId;
+    _activeStreamSessionId = null;
+    if (sessionId != null && streamDeviceId != null) {
       unawaited(
-        client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
+        client.cancelStreamUpload(sessionId, streamDeviceId).catchError((_) {}),
       );
     }
     super.dispose();

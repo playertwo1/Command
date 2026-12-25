@@ -185,174 +185,11 @@ class _TriggersPageState extends State<TriggersPage> {
       return;
     }
 
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final appCtrl = TextEditingController(text: existing?.targetApp ?? '');
-    final timeCtrl = TextEditingController(
-      text: existing?.scheduleTime ?? '09:00',
-    );
-    final weekdaysCtrl = TextEditingController(text: existing?.weekdays ?? '');
-    String eventType = existing?.eventType ?? 'startup';
-    String buttonId = existing?.buttonId ?? allButtons.first.button.id;
-    bool enabled = existing?.enabled ?? true;
-
     final saved = await showDialog<DeckTrigger>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(
-            existing == null ? tr('Novo gatilho') : tr('Editar gatilho'),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(
-                    labelText: tr('Nome'),
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: eventType,
-                  decoration: InputDecoration(
-                    labelText: tr('Evento'),
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: [
-                    DropdownMenuItem(
-                      value: 'startup',
-                      child: Text(tr('Ao iniciar o PC')),
-                    ),
-                    DropdownMenuItem(
-                      value: 'resume',
-                      child: Text(tr('Ao retornar da suspensão')),
-                    ),
-                    DropdownMenuItem(
-                      value: 'app_start',
-                      child: Text(tr('Ao abrir aplicativo')),
-                    ),
-                    DropdownMenuItem(
-                      value: 'app_exit',
-                      child: Text(tr('Ao fechar aplicativo')),
-                    ),
-                    DropdownMenuItem(
-                      value: 'schedule',
-                      child: Text(tr('Horário agendado')),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => eventType = v);
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: allButtons.any((e) => e.button.id == buttonId)
-                      ? buttonId
-                      : allButtons.first.button.id,
-                  decoration: InputDecoration(
-                    labelText: tr('Botão salvo'),
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: allButtons.map((entry) {
-                    final label = entry.button.label?.trim();
-                    final text =
-                        '${entry.profile.name} › ${(label != null && label.isNotEmpty) ? label : entry.button.id}';
-                    return DropdownMenuItem(
-                      value: entry.button.id,
-                      child: Text(text, overflow: TextOverflow.ellipsis),
-                    );
-                  }).toList(),
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => buttonId = v);
-                  },
-                ),
-                if (eventType == 'app_start' || eventType == 'app_exit') ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: appCtrl,
-                    decoration: InputDecoration(
-                      labelText: tr('Processo (ex.: obs64)'),
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-                if (eventType == 'schedule') ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: timeCtrl,
-                    decoration: InputDecoration(
-                      labelText: tr('Horário (HH:mm)'),
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: weekdaysCtrl,
-                    decoration: InputDecoration(
-                      labelText: tr(
-                        'Dias da semana (opcional, ex.: mon,wed,fri)',
-                      ),
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tr('Ativo')),
-                  value: enabled,
-                  onChanged: (v) => setDialogState(() => enabled = v),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(tr('Cancelar')),
-            ),
-            FilledButton(
-              onPressed: () {
-                final match = allButtons.firstWhere(
-                  (e) => e.button.id == buttonId,
-                  orElse: () => allButtons.first,
-                );
-                Navigator.of(ctx).pop(
-                  DeckTrigger(
-                    id: existing?.id ?? '',
-                    name: nameCtrl.text.trim(),
-                    enabled: enabled,
-                    eventType: eventType,
-                    buttonId: buttonId,
-                    profileId: match.profile.id,
-                    targetApp:
-                        (eventType == 'app_start' || eventType == 'app_exit')
-                        ? appCtrl.text.trim()
-                        : null,
-                    scheduleTime: eventType == 'schedule'
-                        ? timeCtrl.text.trim()
-                        : null,
-                    weekdays:
-                        eventType == 'schedule' &&
-                            weekdaysCtrl.text.trim().isNotEmpty
-                        ? weekdaysCtrl.text.trim()
-                        : null,
-                  ),
-                );
-              },
-              child: Text(tr('Salvar')),
-            ),
-          ],
-        ),
-      ),
+      builder: (ctx) =>
+          _TriggerEditorDialog(existing: existing, allButtons: allButtons),
     );
-
-    nameCtrl.dispose();
-    appCtrl.dispose();
-    timeCtrl.dispose();
-    weekdaysCtrl.dispose();
 
     if (saved == null || !mounted) return;
     try {
@@ -482,6 +319,201 @@ class _TriggersPageState extends State<TriggersPage> {
                 );
               },
             ),
+    );
+  }
+}
+
+class _TriggerEditorDialog extends StatefulWidget {
+  final DeckTrigger? existing;
+  final List<({DeckProfile profile, DeckButton button})> allButtons;
+
+  const _TriggerEditorDialog({
+    required this.existing,
+    required this.allButtons,
+  });
+
+  @override
+  State<_TriggerEditorDialog> createState() => _TriggerEditorDialogState();
+}
+
+class _TriggerEditorDialogState extends State<_TriggerEditorDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _appCtrl;
+  late final TextEditingController _timeCtrl;
+  late final TextEditingController _weekdaysCtrl;
+  late String _eventType;
+  late String _buttonId;
+  late bool _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _nameCtrl = TextEditingController(text: existing?.name ?? '');
+    _appCtrl = TextEditingController(text: existing?.targetApp ?? '');
+    _timeCtrl = TextEditingController(text: existing?.scheduleTime ?? '09:00');
+    _weekdaysCtrl = TextEditingController(text: existing?.weekdays ?? '');
+    _eventType = existing?.eventType ?? 'startup';
+    _buttonId = existing?.buttonId ?? widget.allButtons.first.button.id;
+    _enabled = existing?.enabled ?? true;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _appCtrl.dispose();
+    _timeCtrl.dispose();
+    _weekdaysCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final existing = widget.existing;
+    final allButtons = widget.allButtons;
+    return AlertDialog(
+      title: Text(existing == null ? tr('Novo gatilho') : tr('Editar gatilho')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              decoration: InputDecoration(
+                labelText: tr('Nome'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _eventType,
+              decoration: InputDecoration(
+                labelText: tr('Evento'),
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: 'startup',
+                  child: Text(tr('Ao iniciar o PC')),
+                ),
+                DropdownMenuItem(
+                  value: 'resume',
+                  child: Text(tr('Ao retornar da suspensão')),
+                ),
+                DropdownMenuItem(
+                  value: 'app_start',
+                  child: Text(tr('Ao abrir aplicativo')),
+                ),
+                DropdownMenuItem(
+                  value: 'app_exit',
+                  child: Text(tr('Ao fechar aplicativo')),
+                ),
+                DropdownMenuItem(
+                  value: 'schedule',
+                  child: Text(tr('Horário agendado')),
+                ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _eventType = v);
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: allButtons.any((e) => e.button.id == _buttonId)
+                  ? _buttonId
+                  : allButtons.first.button.id,
+              decoration: InputDecoration(
+                labelText: tr('Botão salvo'),
+                border: const OutlineInputBorder(),
+              ),
+              items: allButtons.map((entry) {
+                final label = entry.button.label?.trim();
+                final text =
+                    '${entry.profile.name} › ${(label != null && label.isNotEmpty) ? label : entry.button.id}';
+                return DropdownMenuItem(
+                  value: entry.button.id,
+                  child: Text(text, overflow: TextOverflow.ellipsis),
+                );
+              }).toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _buttonId = v);
+              },
+            ),
+            if (_eventType == 'app_start' || _eventType == 'app_exit') ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _appCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Processo (ex.: obs64)'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+            if (_eventType == 'schedule') ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _timeCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Horário (HH:mm)'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _weekdaysCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('Dias da semana (opcional, ex.: mon,wed,fri)'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Ativo')),
+              value: _enabled,
+              onChanged: (v) => setState(() => _enabled = v),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(tr('Cancelar')),
+        ),
+        FilledButton(
+          onPressed: () {
+            final match = allButtons.firstWhere(
+              (e) => e.button.id == _buttonId,
+              orElse: () => allButtons.first,
+            );
+            Navigator.of(context).pop(
+              DeckTrigger(
+                id: existing?.id ?? '',
+                name: _nameCtrl.text.trim(),
+                enabled: _enabled,
+                eventType: _eventType,
+                buttonId: _buttonId,
+                profileId: match.profile.id,
+                targetApp:
+                    (_eventType == 'app_start' || _eventType == 'app_exit')
+                    ? _appCtrl.text.trim()
+                    : null,
+                scheduleTime: _eventType == 'schedule'
+                    ? _timeCtrl.text.trim()
+                    : null,
+                weekdays:
+                    _eventType == 'schedule' &&
+                        _weekdaysCtrl.text.trim().isNotEmpty
+                    ? _weekdaysCtrl.text.trim()
+                    : null,
+              ),
+            );
+          },
+          child: Text(tr('Salvar')),
+        ),
+      ],
     );
   }
 }

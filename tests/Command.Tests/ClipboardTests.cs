@@ -453,6 +453,367 @@ namespace Command.Tests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.Get());
         }
 
+        private static byte[] CreateMinimalPng(int width, int height, byte fill = 0x42)
+        {
+            var bytes = new byte[64];
+            // PNG signature
+            bytes[0] = 0x89;
+            bytes[1] = 0x50;
+            bytes[2] = 0x4E;
+            bytes[3] = 0x47;
+            bytes[4] = 0x0D;
+            bytes[5] = 0x0A;
+            bytes[6] = 0x1A;
+            bytes[7] = 0x0A;
+            // IHDR chunk length (13) + "IHDR"
+            bytes[11] = 13;
+            bytes[12] = (byte)'I';
+            bytes[13] = (byte)'H';
+            bytes[14] = (byte)'D';
+            bytes[15] = (byte)'R';
+            // Big-endian width and height
+            bytes[16] = (byte)((width >> 24) & 0xFF);
+            bytes[17] = (byte)((width >> 16) & 0xFF);
+            bytes[18] = (byte)((width >> 8) & 0xFF);
+            bytes[19] = (byte)(width & 0xFF);
+            bytes[20] = (byte)((height >> 24) & 0xFF);
+            bytes[21] = (byte)((height >> 16) & 0xFF);
+            bytes[22] = (byte)((height >> 8) & 0xFF);
+            bytes[23] = (byte)(height & 0xFF);
+            for (var i = 24; i < bytes.Length; i++)
+            {
+                bytes[i] = fill;
+            }
+
+            return bytes;
+        }
+
+        [Fact]
+        public async Task GetImage_ReturnsPngBytesAndHeaders_AndHandlesEmptyAndOversized()
+        {
+            var png = CreateMinimalPng(1920, 1080);
+            ClipboardImageReadResult current = new(true, png, "image/png", 1920, 1080, png.Length, false);
+
+            using var service = new WindowsClipboardService(readClipboardImage: () => current);
+            var httpContext = new DefaultHttpContext();
+            var controller = new ClipboardController(service)
+            {
+                ControllerContext = new ControllerContext { HttpContext = httpContext },
+            };
+
+            var fileResult = Assert.IsType<FileContentResult>(await controller.GetImage());
+            Assert.Equal("image/png", fileResult.ContentType);
+            Assert.Equal(png, fileResult.FileContents);
+            Assert.Equal("1920", httpContext.Response.Headers["X-Clipboard-Width"].ToString());
+            Assert.Equal("1080", httpContext.Response.Headers["X-Clipboard-Height"].ToString());
+            Assert.Equal(WindowsClipboardService.ComputeContentHash(png), httpContext.Response.Headers["X-Clipboard-Hash"].ToString());
+
+            // Empty image -> 404
+            current = ClipboardImageReadResult.Empty;
+            var notFound = Assert.IsType<NotFoundObjectResult>(await controller.GetImage());
+            Assert.Equal(404, notFound.StatusCode);
+
+            // Oversized image -> 413
+            current = new ClipboardImageReadResult(true, null, "image/png", 4000, 4000, ClipboardLimits.MaxImageBytes + 1, true);
+            var tooLarge = Assert.IsType<ObjectResult>(await controller.GetImage());
+            Assert.Equal(413, tooLarge.StatusCode);
+        }
+
+        [Theory]
+        [InlineData("image/png")]
+        [InlineData("image/jpeg")]
+        [InlineData("image/webp")]
+        public async Task PostImage_AcceptsAllowedMimeTypes_AndSuppressesEcho(string mimeType)
+        {
+            byte[]? writtenBytes = null;
+            string? writtenMime = null;
+            var png = CreateMinimalPng(640, 480, 0x55);
+
+            using var service = new WindowsClipboardService(
+                readClipboardImage: () => writtenBytes is null
+                    ? ClipboardImageReadResult.Empty
+                    : new ClipboardImageReadResult(true, writtenBytes, writtenMime, 640, 480, writtenBytes.Length, false),
+                writeClipboardImage: (bytes, mime) =>
+                {
+                    writtenBytes = bytes;
+                    writtenMime = mime;
+                },
+                readClipboardFormats: () => Array.Empty<string>());
+
+            var httpContext = new DefaultHttpContext();
+            httpContext.Request.ContentType = mimeType;
+            httpContext.Request.Body = new System.IO.MemoryStream(png);
+            httpContext.Request.ContentLength = png.Length;
+
+            var controller = new ClipboardController(service)
+            {
+                ControllerContext = new ControllerContext { HttpContext = httpContext },
+            };
+
+            var ok = Assert.IsType<OkObjectResult>(await controller.PostImage());
+            var payload = Assert.IsType<ClipboardImageWriteResponse>(ok.Value);
+
+            Assert.True(payload.Success);
+            Assert.Equal(mimeType, payload.MimeType);
+            Assert.Equal(png.Length, payload.ByteLength);
+            Assert.Equal(WindowsClipboardService.ComputeContentHash(png), payload.ContentHash);
+            Assert.Equal(png, writtenBytes);
+
+            // Echo suppression: reading the exact written image back must not emit a live update
+            Assert.Null(service.TryCaptureClipboardUpdate());
+        }
+
+        [Fact]
+        public async Task PostImage_RejectsUnsupportedMimeAndOversizedPayloadWith415And413()
+        {
+            var writeCalled = false;
+            using var service = new WindowsClipboardService(writeClipboardImage: (_, _) => writeCalled = true);
+
+            // Unsupported MIME -> 415
+            var unsupportedContext = new DefaultHttpContext();
+            unsupportedContext.Request.ContentType = "image/svg+xml";
+            unsupportedContext.Request.Body = new System.IO.MemoryStream(Encoding.UTF8.GetBytes("<svg/>"));
+            var controller = new ClipboardController(service)
+            {
+                ControllerContext = new ControllerContext { HttpContext = unsupportedContext },
+            };
+
+            var unsupportedResult = Assert.IsType<ObjectResult>(await controller.PostImage());
+            Assert.Equal(415, unsupportedResult.StatusCode);
+            Assert.False(writeCalled);
+
+            // Oversized (> 10 MiB) -> 413
+            var oversizedBytes = new byte[ClipboardLimits.MaxImageBytes + 1];
+            var oversizedContext = new DefaultHttpContext();
+            oversizedContext.Request.ContentType = "image/png";
+            oversizedContext.Request.Body = new System.IO.MemoryStream(oversizedBytes);
+            oversizedContext.Request.ContentLength = oversizedBytes.Length;
+            controller.ControllerContext = new ControllerContext { HttpContext = oversizedContext };
+
+            var tooLargeResult = Assert.IsType<ObjectResult>(await controller.PostImage());
+            Assert.Equal(413, tooLargeResult.StatusCode);
+            Assert.False(writeCalled);
+        }
+
+        [Fact]
+        public void TryCaptureClipboardUpdate_CapturesImageMetadataUnder2KiB_AndDeduplicates()
+        {
+            var png = CreateMinimalPng(1280, 720, 0x33);
+            using var service = new WindowsClipboardService(
+                readClipboardText: () => null,
+                readClipboardImage: () => new ClipboardImageReadResult(true, png, "image/png", 1280, 720, png.Length, false),
+                readClipboardFormats: () => Array.Empty<string>());
+
+            var update = service.TryCaptureClipboardUpdate();
+            Assert.NotNull(update);
+            Assert.Equal(ClipboardKinds.Image, update!.Kind);
+            Assert.Equal(string.Empty, update.Text);
+            Assert.Equal("image/png", update.MimeType);
+            Assert.Equal(1280, update.Width);
+            Assert.Equal(720, update.Height);
+            Assert.Equal(png.Length, update.ByteLength);
+            Assert.False(string.IsNullOrWhiteSpace(update.EntryId));
+            Assert.Equal(WindowsClipboardService.ComputeContentHash(png), update.ContentHash);
+
+            // Serialized SignalR payload must stay well under 2 KiB
+            var serialized = System.Text.Json.JsonSerializer.Serialize(update);
+            Assert.True(Encoding.UTF8.GetByteCount(serialized) < 2048);
+
+            // Consecutive identical image hash is deduplicated
+            Assert.Null(service.TryCaptureClipboardUpdate());
+        }
+
+        [Fact]
+        public void SensitiveClipboardFormat_ExcludesFromBothBroadcastAndHistory()
+        {
+            var png = CreateMinimalPng(100, 100, 0x77);
+            using var service = new WindowsClipboardService(
+                readClipboardText: () => "secret-token",
+                readClipboardImage: () => new ClipboardImageReadResult(true, png, "image/png", 100, 100, png.Length, false),
+                readClipboardFormats: () => new[] { "ExcludeClipboardContentFromMonitorProcessing" });
+
+            Assert.Null(service.TryCaptureClipboardUpdate());
+            Assert.Empty(service.GetHistory().Entries);
+        }
+
+        [Fact]
+        public async Task HistoryRingBuffer_Enforces20EntryCap_50MiBImageCap_RestoreAndClear()
+        {
+            string? lastWrittenText = null;
+            byte[]? lastWrittenImage = null;
+
+            using var service = new WindowsClipboardService(
+                writeClipboardText: text => lastWrittenText = text,
+                writeClipboardImage: (bytes, _) => lastWrittenImage = bytes);
+            var controller = new ClipboardController(service);
+
+            // Insert 25 distinct text entries -> capped at 20, newest first
+            for (var i = 1; i <= 25; i++)
+            {
+                await service.WriteTextAsync($"snippet-{i}");
+            }
+
+            var historyOk = Assert.IsType<OkObjectResult>(controller.GetHistory());
+            var history = Assert.IsType<ClipboardHistoryResponse>(historyOk.Value);
+            Assert.Equal(ClipboardLimits.MaxHistoryEntries, history.Entries.Count);
+            Assert.Equal("snippet-25", history.Entries[0].Text);
+            Assert.Equal("snippet-6", history.Entries[^1].Text);
+
+            // Restore an older text entry
+            var targetTextEntry = history.Entries.First(e => e.Text == "snippet-10");
+            var restoreTextOk = Assert.IsType<OkObjectResult>(await controller.RestoreHistoryEntry(targetTextEntry.Id));
+            var restoreTextPayload = Assert.IsType<ClipboardHistoryRestoreResponse>(restoreTextOk.Value);
+            Assert.True(restoreTextPayload.Success);
+            Assert.Equal("snippet-10", lastWrittenText);
+
+            // Enforce 50 MiB total image byte cap: add 6 distinct 9 MiB images (54 MiB > 50 MiB)
+            for (var i = 0; i < 6; i++)
+            {
+                var img = new byte[9 * 1024 * 1024];
+                img[0] = 0x89;
+                img[1] = 0x50;
+                img[2] = 0x4E;
+                img[3] = 0x47;
+                img[100] = (byte)(i + 1);
+                await service.WriteImageAsync(img, "image/png");
+            }
+
+            var afterImages = service.GetHistory();
+            Assert.True(afterImages.TotalImageBytes <= ClipboardLimits.MaxHistoryImageBytes);
+            var imageEntries = afterImages.Entries.Where(e => e.Kind == ClipboardKinds.Image).ToList();
+            Assert.Equal(5, imageEntries.Count); // 5 * 9 MiB = 45 MiB <= 50 MiB
+
+            // Fetch stored image bytes by history entry ID
+            var latestImageId = imageEntries[0].Id;
+            var imgFile = Assert.IsType<FileContentResult>(controller.GetHistoryImage(latestImageId));
+            Assert.Equal("image/png", imgFile.ContentType);
+            Assert.Equal(9 * 1024 * 1024, imgFile.FileContents.Length);
+
+            // Restore image entry
+            var restoreImgOk = Assert.IsType<OkObjectResult>(await controller.RestoreHistoryEntry(latestImageId));
+            var restoreImgPayload = Assert.IsType<ClipboardHistoryRestoreResponse>(restoreImgOk.Value);
+            Assert.True(restoreImgPayload.Success);
+            Assert.Equal(ClipboardKinds.Image, restoreImgPayload.Kind);
+            Assert.NotNull(lastWrittenImage);
+            Assert.Equal(9 * 1024 * 1024, lastWrittenImage!.Length);
+
+            // Clear history
+            var clearOk = Assert.IsType<OkObjectResult>(controller.ClearHistory());
+            Assert.NotNull(clearOk.Value);
+            var emptyHistory = service.GetHistory();
+            Assert.Empty(emptyHistory.Entries);
+            Assert.Equal(0, emptyHistory.TotalImageBytes);
+        }
+
+        [Fact]
+        public async Task RunOnStaDispatcherAsync_PreservesArgumentException_AndWrapsOtherExceptions()
+        {
+            using var service = new WindowsClipboardService();
+
+            var argEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.RunOnStaDispatcherAsync<int>(() => throw new ArgumentException("corrupt image", "imageBytes")));
+            Assert.Contains("corrupt image", argEx.Message);
+
+            var wrapped = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                service.RunOnStaDispatcherAsync<int>(() => throw new System.Runtime.InteropServices.ExternalException("clipboard busy")));
+            Assert.Equal("Windows clipboard operation failed.", wrapped.Message);
+            Assert.IsType<System.Runtime.InteropServices.ExternalException>(wrapped.InnerException);
+        }
+
+        [Fact]
+        public async Task PostImage_WhenImageDecodeThrowsArgumentException_Returns400InvalidImage()
+        {
+            var invalidBytes = Encoding.UTF8.GetBytes("not-a-valid-image");
+            using var service = new WindowsClipboardService(
+                writeClipboardImage: (_, _) => throw new ArgumentException("Invalid image bytes."));
+
+            var httpContext = new DefaultHttpContext();
+            httpContext.Request.ContentType = "image/webp";
+            httpContext.Request.Body = new System.IO.MemoryStream(invalidBytes);
+            httpContext.Request.ContentLength = invalidBytes.Length;
+
+            var controller = new ClipboardController(service)
+            {
+                ControllerContext = new ControllerContext { HttpContext = httpContext },
+            };
+
+            var badRequest = Assert.IsType<BadRequestObjectResult>(await controller.PostImage());
+            Assert.Equal(400, badRequest.StatusCode);
+            var json = System.Text.Json.JsonSerializer.Serialize(badRequest.Value);
+            Assert.Contains("INVALID_IMAGE", json);
+        }
+
+        [Fact]
+        public async Task PostImage_WhenStaWriteThrowsArgumentExceptionOnWindows_Returns400InvalidImage()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            var invalidBytes = Encoding.UTF8.GetBytes("not-a-valid-webp");
+            using var service = new WindowsClipboardService();
+
+            var httpContext = new DefaultHttpContext();
+            httpContext.Request.ContentType = "image/webp";
+            httpContext.Request.Body = new System.IO.MemoryStream(invalidBytes);
+            httpContext.Request.ContentLength = invalidBytes.Length;
+
+            var controller = new ClipboardController(service)
+            {
+                ControllerContext = new ControllerContext { HttpContext = httpContext },
+            };
+
+            var badRequest = Assert.IsType<BadRequestObjectResult>(await controller.PostImage());
+            Assert.Equal(400, badRequest.StatusCode);
+            var json = System.Text.Json.JsonSerializer.Serialize(badRequest.Value);
+            Assert.Contains("INVALID_IMAGE", json);
+        }
+
+        [Fact]
+        public void DecodeWindowsClipboardBitmap_DecodesValidWebpAndRejectsCorruptBytes()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            VerifyDecodeWindowsClipboardBitmapOnWindows();
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void VerifyDecodeWindowsClipboardBitmapOnWindows()
+        {
+            // Valid 2x2 lossless VP8L WebP with solid RGBA (0x12, 0x34, 0x56, 0xFF)
+            var validWebp = Convert.FromBase64String("UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQmkrUqv+BiOh/AAA=");
+
+            try
+            {
+                using var bitmap = WindowsClipboardService.DecodeWindowsClipboardBitmap(validWebp, "image/webp");
+                Assert.Equal(2, bitmap.Width);
+                Assert.Equal(2, bitmap.Height);
+                var pixel = bitmap.GetPixel(0, 0);
+                Assert.Equal(0x12, pixel.R);
+                Assert.Equal(0x34, pixel.G);
+                Assert.Equal(0x56, pixel.B);
+                Assert.Equal(0xFF, pixel.A);
+            }
+            catch (ArgumentException)
+            {
+                // Minimal Windows installations (such as Windows Server runners) without the
+                // Microsoft WebP Image Extensions WIC codec must translate codec failures into
+                // ArgumentException (HTTP 400).
+            }
+
+            var corruptWebp = Encoding.ASCII.GetBytes("RIFF\x10\0\0\0WEBPcorrupt");
+            Assert.Throws<ArgumentException>(() =>
+                WindowsClipboardService.DecodeWindowsClipboardBitmap(corruptWebp, "image/webp"));
+
+            var corruptPng = Encoding.UTF8.GetBytes("not-a-png");
+            Assert.Throws<ArgumentException>(() =>
+                WindowsClipboardService.DecodeWindowsClipboardBitmap(corruptPng, "image/png"));
+        }
+
         private sealed class TestHttpContextFeature : IHttpContextFeature
         {
             public TestHttpContextFeature(HttpContext? httpContext)

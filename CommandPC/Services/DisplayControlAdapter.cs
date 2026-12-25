@@ -20,7 +20,15 @@ namespace Command.Services
         bool TrySetProjectionMode(string mode, out string? errorMessage);
     }
 
-    public sealed class WindowsDisplayControlAdapter : IDisplayControlAdapter, IDisposable
+    internal interface IAsyncDisplayControlAdapter : IDisplayControlAdapter
+    {
+        Task<IReadOnlyList<DisplayMonitorStateDto>> GetDisplaysAsync(CancellationToken cancellationToken = default);
+        Task<string> GetProjectionModeAsync(CancellationToken cancellationToken = default);
+        Task<(bool Success, int AppliedBrightness, string? ErrorMessage)> TrySetBrightnessAsync(string monitorId, int brightness, CancellationToken cancellationToken = default);
+        Task<(bool Success, string? ErrorMessage)> TrySetProjectionModeAsync(string mode, CancellationToken cancellationToken = default);
+    }
+
+    public sealed partial class WindowsDisplayControlAdapter : IAsyncDisplayControlAdapter, IDisposable
     {
         private const uint InvalidSessionId = 0xFFFFFFFF;
         private const uint MonitorInfoPrimaryFlag = 0x00000001;
@@ -87,6 +95,16 @@ namespace Command.Services
             return ExecuteSerialized(() => EnumerateDisplaysWindows());
         }
 
+        public Task<IReadOnlyList<DisplayMonitorStateDto>> GetDisplaysAsync(CancellationToken cancellationToken = default)
+        {
+            if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
+            {
+                return Task.FromResult<IReadOnlyList<DisplayMonitorStateDto>>(Array.Empty<DisplayMonitorStateDto>());
+            }
+
+            return ExecuteSerializedAsync(() => EnumerateDisplaysWindowsAsync(cancellationToken), cancellationToken);
+        }
+
         public string GetProjectionMode()
         {
             if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
@@ -95,6 +113,16 @@ namespace Command.Services
             }
 
             return ExecuteSerialized(() => QueryProjectionModeWindows());
+        }
+
+        public Task<string> GetProjectionModeAsync(CancellationToken cancellationToken = default)
+        {
+            if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
+            {
+                return Task.FromResult(DisplayProjectionModes.Unknown);
+            }
+
+            return ExecuteSerializedAsync(() => Task.Run(QueryProjectionModeWindows, cancellationToken), cancellationToken);
         }
 
         public bool TrySetBrightness(string monitorId, int brightness, out int appliedBrightness, out string? errorMessage)
@@ -131,6 +159,38 @@ namespace Command.Services
             appliedBrightness = localApplied;
             errorMessage = localError;
             return ok;
+        }
+
+        public Task<(bool Success, int AppliedBrightness, string? ErrorMessage)> TrySetBrightnessAsync(
+            string monitorId,
+            int brightness,
+            CancellationToken cancellationToken = default)
+        {
+            if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
+            {
+                return Task.FromResult<(bool, int, string?)>(
+                    (false, brightness, "Nenhuma sessão interativa válida disponível para ajustar o brilho."));
+            }
+
+            int clamped = Math.Clamp(brightness, 0, 100);
+            return ExecuteSerializedAsync(async () =>
+            {
+                if (monitorId.StartsWith("wmi:", StringComparison.OrdinalIgnoreCase))
+                {
+                    return await Task.Run(() =>
+                    {
+                        bool ok = TrySetWmiBrightnessWindows(monitorId, clamped, out var applied, out var error);
+                        return (ok, applied, error);
+                    }, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (monitorId.StartsWith("ddcci:", StringComparison.OrdinalIgnoreCase))
+                {
+                    return await TrySetDdcciBrightnessWindowsAsync(monitorId, clamped, cancellationToken).ConfigureAwait(false);
+                }
+
+                return (false, clamped, (string?)"Monitor não suporta controle de brilho por WMI ou DDC/CI.");
+            }, cancellationToken);
         }
 
         public bool TrySetProjectionMode(string mode, out string? errorMessage)
@@ -186,6 +246,53 @@ namespace Command.Services
             return ok;
         }
 
+        public Task<(bool Success, string? ErrorMessage)> TrySetProjectionModeAsync(
+            string mode,
+            CancellationToken cancellationToken = default)
+        {
+            if (!DisplayProjectionModes.TryNormalize(mode, out var normalized))
+            {
+                return Task.FromResult<(bool, string?)>((false, "Modo de projeção inválido."));
+            }
+
+            if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
+            {
+                return Task.FromResult<(bool, string?)>(
+                    (false, "Nenhuma sessão interativa válida disponível para alterar o modo de projeção."));
+            }
+
+            uint topologyFlag = normalized switch
+            {
+                DisplayProjectionModes.Internal => SdcTopologyInternal,
+                DisplayProjectionModes.Clone => SdcTopologyClone,
+                DisplayProjectionModes.Extend => SdcTopologyExtend,
+                DisplayProjectionModes.External => SdcTopologyExternal,
+                _ => 0u
+            };
+
+            if (topologyFlag == 0u)
+            {
+                return Task.FromResult<(bool, string?)>((false, "Modo de projeção não suportado."));
+            }
+
+            return ExecuteSerializedAsync(() => Task.Run<(bool, string?)>(() =>
+            {
+                int result = SetDisplayConfigNative(
+                    0,
+                    IntPtr.Zero,
+                    0,
+                    IntPtr.Zero,
+                    topologyFlag | SdcApply | SdcAllowChanges);
+
+                if (result != ErrorSuccess)
+                {
+                    return (false, $"Falha ao aplicar modo de projeção '{normalized}' (Win32={result}).");
+                }
+
+                return (true, null);
+            }, cancellationToken), cancellationToken);
+        }
+
         private T ExecuteSerialized<T>(Func<T> action)
         {
             _hardwareLock.Wait();
@@ -197,6 +304,97 @@ namespace Command.Services
             {
                 _hardwareLock.Release();
             }
+        }
+
+        private async Task<T> ExecuteSerializedAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+        {
+            await _hardwareLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await action().ConfigureAwait(false);
+            }
+            finally
+            {
+                _hardwareLock.Release();
+            }
+        }
+
+        internal static async Task<(bool Completed, T Result)> WaitWithTimeoutAsync<T>(
+            Task<T> operationTask,
+            TimeSpan timeout,
+            CancellationToken cancellationToken = default)
+        {
+            using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var delayTask = Task.Delay(timeout, delayCts.Token);
+            var completed = await Task.WhenAny(operationTask, delayTask).ConfigureAwait(false);
+            if (completed == operationTask)
+            {
+                delayCts.Cancel();
+                return (true, await operationTask.ConfigureAwait(false));
+            }
+
+            // Observe eventual faults on timed-out background tasks so they never trigger UnobservedTaskException.
+            _ = operationTask.ContinueWith(
+                static t => _ = t.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return (false, default!);
+        }
+
+        [SupportedOSPlatform("windows")]
+        private async Task<IReadOnlyList<DisplayMonitorStateDto>> EnumerateDisplaysWindowsAsync(CancellationToken cancellationToken)
+        {
+            var displays = new List<DisplayMonitorStateDto>();
+            var wmiDisplays = await Task.Run(ReadWmiDisplaysWindows, cancellationToken).ConfigureAwait(false);
+            displays.AddRange(wmiDisplays);
+
+            var monitors = await Task.Run(EnumerateHMonitorsWindows, cancellationToken).ConfigureAwait(false);
+            bool hasWmiInternal = wmiDisplays.Count > 0;
+            int externalIndex = 0;
+
+            foreach (var mon in monitors)
+            {
+                string deviceId = NormalizeDeviceName(mon.DeviceName, ++externalIndex);
+                var probe = await TryReadDdcciMonitorWithTimeoutAsync(mon.Handle, cancellationToken).ConfigureAwait(false);
+
+                if (probe.Probed && probe.Supported)
+                {
+                    displays.Add(new DisplayMonitorStateDto
+                    {
+                        MonitorId = $"ddcci:{deviceId}",
+                        FriendlyName = string.IsNullOrWhiteSpace(probe.FriendlyName) ? $"Monitor {deviceId}" : probe.FriendlyName,
+                        IsPrimary = mon.IsPrimary,
+                        IsInternal = false,
+                        ControlMethod = DisplayControlMethods.Ddcci,
+                        SupportsBrightness = true,
+                        Brightness = probe.Brightness
+                    });
+                }
+                else if (mon.IsPrimary && hasWmiInternal)
+                {
+                    // Painel interno já representado via WMI.
+                    continue;
+                }
+                else
+                {
+                    displays.Add(new DisplayMonitorStateDto
+                    {
+                        MonitorId = $"display:{deviceId}",
+                        FriendlyName = string.IsNullOrWhiteSpace(probe.FriendlyName) ? $"Monitor {deviceId}" : probe.FriendlyName,
+                        IsPrimary = mon.IsPrimary,
+                        IsInternal = false,
+                        ControlMethod = DisplayControlMethods.Unsupported,
+                        SupportsBrightness = false,
+                        Brightness = null,
+                        UnsupportedReason = "Este monitor não responde a DDC/CI ou o recurso está desativado no menu OSD."
+                    });
+                }
+            }
+
+            return displays;
         }
 
         [SupportedOSPlatform("windows")]
@@ -336,22 +534,27 @@ namespace Command.Services
             out int brightness,
             out bool supported)
         {
-            friendlyName = null;
-            brightness = 0;
-            supported = false;
-
-            var task = Task.Run(() => TryReadDdcciMonitorSync(hMonitor));
-            if (!task.Wait(_ddcciTimeout))
-            {
-                Lib.Log.Debug("DisplayControlAdapter: timeout ao consultar monitor DDC/CI");
-                return false;
-            }
-
-            var probe = task.Result;
+            var probe = TryReadDdcciMonitorWithTimeoutAsync(hMonitor, CancellationToken.None).GetAwaiter().GetResult();
             friendlyName = probe.FriendlyName;
             brightness = probe.Brightness;
             supported = probe.Supported;
             return probe.Probed;
+        }
+
+        [SupportedOSPlatform("windows")]
+        private async Task<(bool Probed, bool Supported, int Brightness, string? FriendlyName)> TryReadDdcciMonitorWithTimeoutAsync(
+            IntPtr hMonitor,
+            CancellationToken cancellationToken)
+        {
+            var task = Task.Run(() => TryReadDdcciMonitorSync(hMonitor));
+            var (completed, probe) = await WaitWithTimeoutAsync(task, _ddcciTimeout, cancellationToken).ConfigureAwait(false);
+            if (!completed)
+            {
+                Lib.Log.Debug("DisplayControlAdapter: timeout ao consultar monitor DDC/CI");
+                return (false, false, 0, null);
+            }
+
+            return probe;
         }
 
         [SupportedOSPlatform("windows")]
@@ -370,7 +573,7 @@ namespace Command.Services
 
             try
             {
-                string? name = physicalMonitors[0].SzPhysicalMonitorDescription?.Trim();
+                string? name = physicalMonitors[0].GetDescription().Trim();
                 if (GetMonitorBrightness(physicalMonitors[0].HPhysicalMonitor, out uint min, out uint current, out uint max) &&
                     max > min)
                 {
@@ -389,11 +592,21 @@ namespace Command.Services
         [SupportedOSPlatform("windows")]
         private bool TrySetDdcciBrightnessWindows(string monitorId, int brightness, out int appliedBrightness, out string? errorMessage)
         {
-            appliedBrightness = brightness;
-            errorMessage = null;
+            var result = TrySetDdcciBrightnessWindowsAsync(monitorId, brightness, CancellationToken.None).GetAwaiter().GetResult();
+            appliedBrightness = result.AppliedBrightness;
+            errorMessage = result.ErrorMessage;
+            return result.Success;
+        }
+
+        [SupportedOSPlatform("windows")]
+        private async Task<(bool Success, int AppliedBrightness, string? ErrorMessage)> TrySetDdcciBrightnessWindowsAsync(
+            string monitorId,
+            int brightness,
+            CancellationToken cancellationToken)
+        {
             string targetDevice = monitorId.Substring("ddcci:".Length);
 
-            var monitors = EnumerateHMonitorsWindows();
+            var monitors = await Task.Run(EnumerateHMonitorsWindows, cancellationToken).ConfigureAwait(false);
             int index = 0;
             IntPtr targetHandle = IntPtr.Zero;
             foreach (var mon in monitors)
@@ -408,21 +621,17 @@ namespace Command.Services
 
             if (targetHandle == IntPtr.Zero)
             {
-                errorMessage = "Monitor externo não encontrado.";
-                return false;
+                return (false, brightness, "Monitor externo não encontrado.");
             }
 
             var task = Task.Run(() => TrySetDdcciBrightnessSync(targetHandle, brightness));
-            if (!task.Wait(_ddcciTimeout))
+            var (completed, result) = await WaitWithTimeoutAsync(task, _ddcciTimeout, cancellationToken).ConfigureAwait(false);
+            if (!completed)
             {
-                errorMessage = "Tempo esgotado ao enviar comando DDC/CI para o monitor.";
-                return false;
+                return (false, brightness, "Tempo esgotado ao enviar comando DDC/CI para o monitor.");
             }
 
-            var result = task.Result;
-            appliedBrightness = result.AppliedBrightness;
-            errorMessage = result.ErrorMessage;
-            return result.Success;
+            return result;
         }
 
         [SupportedOSPlatform("windows")]
@@ -506,19 +715,21 @@ namespace Command.Services
         private static List<(IntPtr Handle, string DeviceName, bool IsPrimary)> EnumerateHMonitorsWindows()
         {
             var monitors = new List<(IntPtr Handle, string DeviceName, bool IsPrimary)>();
+            MonitorEnumProc callback = (IntPtr hMonitor, IntPtr _, ref Rect _, IntPtr _) =>
+            {
+                var info = new MonitorInfoEx { CbSize = (uint)Marshal.SizeOf<MonitorInfoEx>() };
+                if (GetMonitorInfo(hMonitor, ref info))
+                {
+                    monitors.Add((hMonitor, info.GetDeviceName(), (info.DwFlags & MonitorInfoPrimaryFlag) != 0));
+                }
+                return true;
+            };
             EnumDisplayMonitors(
                 IntPtr.Zero,
                 IntPtr.Zero,
-                (IntPtr hMonitor, IntPtr _, ref Rect _, IntPtr _) =>
-                {
-                    var info = new MonitorInfoEx { CbSize = (uint)Marshal.SizeOf<MonitorInfoEx>() };
-                    if (GetMonitorInfo(hMonitor, ref info))
-                    {
-                        monitors.Add((hMonitor, info.SzDevice ?? string.Empty, (info.DwFlags & MonitorInfoPrimaryFlag) != 0));
-                    }
-                    return true;
-                },
+                Marshal.GetFunctionPointerForDelegate(callback),
                 IntPtr.Zero);
+            GC.KeepAlive(callback);
             return monitors;
         }
 
@@ -545,6 +756,8 @@ namespace Command.Services
 
         // ---- Win32 P/Invoke ----
 
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref Rect lprcMonitor, IntPtr dwData);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -556,23 +769,41 @@ namespace Command.Services
             public int Bottom;
         }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct MonitorInfoEx
+        [StructLayout(LayoutKind.Sequential)]
+        private unsafe struct MonitorInfoEx
         {
             public uint CbSize;
             public Rect RcMonitor;
             public Rect RcWork;
             public uint DwFlags;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-            public string SzDevice;
+            public fixed char SzDevice[32];
+
+            public string GetDeviceName()
+            {
+                fixed (char* ptr = SzDevice)
+                {
+                    var span = new ReadOnlySpan<char>(ptr, 32);
+                    int nullIdx = span.IndexOf('\0');
+                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
+                }
+            }
         }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct PhysicalMonitor
+        [StructLayout(LayoutKind.Sequential)]
+        private unsafe struct PhysicalMonitor
         {
             public IntPtr HPhysicalMonitor;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
-            public string SzPhysicalMonitorDescription;
+            public fixed char SzPhysicalMonitorDescription[128];
+
+            public string GetDescription()
+            {
+                fixed (char* ptr = SzPhysicalMonitorDescription)
+                {
+                    var span = new ReadOnlySpan<char>(ptr, 128);
+                    int nullIdx = span.IndexOf('\0');
+                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
+                }
+            }
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -609,8 +840,7 @@ namespace Command.Services
             public uint Scaling;
             public DisplayConfigRational RefreshRate;
             public uint ScanLineOrdering;
-            [MarshalAs(UnmanagedType.Bool)]
-            public bool TargetAvailable;
+            public int TargetAvailable;
             public uint StatusFlags;
         }
 
@@ -623,71 +853,70 @@ namespace Command.Services
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct DisplayConfigModeInfo
+        private unsafe struct DisplayConfigModeInfo
         {
             public uint InfoType;
             public uint Id;
             public Luid AdapterId;
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)]
-            public byte[] ModeData;
+            public fixed byte ModeData[48];
         }
 
-        [DllImport("kernel32.dll", SetLastError = false)]
-        private static extern uint WTSGetActiveConsoleSessionId();
+        [LibraryImport("kernel32.dll", SetLastError = false)]
+        private static partial uint WTSGetActiveConsoleSessionId();
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool EnumDisplayMonitors(
+        private static partial bool EnumDisplayMonitors(
             IntPtr hdc,
             IntPtr lprcClip,
-            MonitorEnumProc lpfnEnum,
+            IntPtr lpfnEnum,
             IntPtr dwData);
 
-        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfoEx lpmi);
+        private static partial bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfoEx lpmi);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(
+        private static partial bool GetNumberOfPhysicalMonitorsFromHMONITOR(
             IntPtr hMonitor,
             out uint pdwNumberOfPhysicalMonitors);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetPhysicalMonitorsFromHMONITOR(
+        private static partial bool GetPhysicalMonitorsFromHMONITOR(
             IntPtr hMonitor,
             uint dwPhysicalMonitorArraySize,
             [Out] PhysicalMonitor[] pPhysicalMonitorArray);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetMonitorBrightness(
+        private static partial bool GetMonitorBrightness(
             IntPtr hMonitor,
             out uint pdwMinimumBrightness,
             out uint pdwCurrentBrightness,
             out uint pdwMaximumBrightness);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetMonitorBrightness(
+        private static partial bool SetMonitorBrightness(
             IntPtr hMonitor,
             uint dwNewBrightness);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DestroyPhysicalMonitors(
+        private static partial bool DestroyPhysicalMonitors(
             uint dwPhysicalMonitorArraySize,
             [In] PhysicalMonitor[] pPhysicalMonitorArray);
 
-        [DllImport("user32.dll", SetLastError = false)]
-        private static extern int GetDisplayConfigBufferSizes(
+        [LibraryImport("user32.dll", SetLastError = false)]
+        private static partial int GetDisplayConfigBufferSizes(
             uint flags,
             out uint numPathArrayElements,
             out uint numModeInfoArrayElements);
 
-        [DllImport("user32.dll", SetLastError = false)]
-        private static extern int QueryDisplayConfig(
+        [LibraryImport("user32.dll", SetLastError = false)]
+        private static partial int QueryDisplayConfig(
             uint flags,
             ref uint numPathArrayElements,
             [Out] DisplayConfigPathInfo[] pathArray,
@@ -695,8 +924,8 @@ namespace Command.Services
             [Out] DisplayConfigModeInfo[] modeInfoArray,
             out uint currentTopologyId);
 
-        [DllImport("user32.dll", EntryPoint = "SetDisplayConfig", SetLastError = false)]
-        private static extern int SetDisplayConfigNative(
+        [LibraryImport("user32.dll", EntryPoint = "SetDisplayConfig", SetLastError = false)]
+        private static partial int SetDisplayConfigNative(
             uint numPathArrayElements,
             IntPtr pathArray,
             uint numModeInfoArrayElements,
