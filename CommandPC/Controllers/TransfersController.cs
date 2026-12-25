@@ -21,6 +21,12 @@ namespace Command.Controllers
         private readonly IDestinationFolderStore _destinations;
         private readonly ISharePushService? _sharePushService;
 
+        /// <summary>
+        /// Aviso na bandeja após envio em lote. Ligado pelo app de bandeja no Program.Main; nulo em headless e
+        /// testes, para o controller não acionar o inicializador estático de Program (AppUpdater/Velopack).
+        /// </summary>
+        internal static Action<SharePushBatchResult>? BatchPushNotifier { get; set; }
+
         public TransfersController(
             ITransferService transferService,
             IDestinationFolderStore destinations,
@@ -110,15 +116,10 @@ namespace Command.Controllers
             return Ok(result.Payload);
         }
 
-        public sealed class SharePushBatchRequest
-        {
-            public System.Collections.Generic.List<string>? FilePaths { get; set; }
-            public string? DeviceId { get; set; }
-        }
-
         /// <summary>
-        /// Envia múltiplos arquivos locais do PC em lote (até 32 arquivos) para o celular pareado.
-        /// Restrito exclusivamente a chamadores locais (loopback não-USB).
+        /// Envia um lote de arquivos locais do PC para o celular pareado via SignalR.
+        /// Emite payload padrão 'file' quando apenas 1 arquivo válido é enviado, ou 'file_batch' para múltiplos.
+        /// Restrito exclusivamente a chamadores autenticados via loopback (próprio PC).
         /// </summary>
         [HttpPost("push/batch")]
         public async Task<IActionResult> CreateSharePushBatch([FromBody] SharePushBatchRequest? request)
@@ -128,7 +129,7 @@ namespace Command.Controllers
                 return StatusCode(StatusCodes.Status403Forbidden, new
                 {
                     code = "LOOPBACK_REQUIRED",
-                    message = "O envio em lote PC-para-celular só pode ser iniciado localmente neste PC."
+                    message = "O envio PC-para-celular só pode ser iniciado localmente neste PC."
                 });
             }
 
@@ -141,49 +142,36 @@ namespace Command.Controllers
                 });
             }
 
-            var paths = request?.FilePaths?
-                .Where(p => !string.IsNullOrWhiteSpace(p))
-                .Select(p => p.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(32)
-                .ToList();
-
-            if (paths is null || paths.Count == 0)
+            if (request is null)
             {
-                return BadRequest(new { code = "EMPTY_BATCH", message = "Informe ao menos um caminho de arquivo." });
+                return BadRequest(new { code = "INVALID_REQUEST", message = "Corpo da requisição ausente." });
             }
 
-            var batchId = Guid.NewGuid().ToString("N")[..12];
-            var items = new System.Collections.Generic.List<object>(paths.Count);
-            int succeeded = 0;
-            int failed = 0;
+            var result = await _sharePushService.PushFilesAsync(
+                request.FilePaths ?? Array.Empty<string>(),
+                request.DeviceId,
+                HttpContext.RequestAborted);
 
-            foreach (var path in paths)
+            if (!result.Success)
             {
-                var res = await _sharePushService.PushFileAsync(
-                    path,
-                    request?.DeviceId,
-                    HttpContext.RequestAborted);
-                if (res.Success && res.Payload is not null)
+                var errorBody = new
                 {
-                    succeeded++;
-                    items.Add(new { success = true, payload = res.Payload });
-                }
-                else
+                    code = result.ErrorCode,
+                    message = result.ErrorMessage,
+                    errors = result.Errors
+                };
+
+                return result.ErrorCode switch
                 {
-                    failed++;
-                    items.Add(new { success = false, filePath = path, code = res.ErrorCode, message = res.ErrorMessage });
-                }
+                    "FILE_NOT_FOUND" => NotFound(errorBody),
+                    "ACCESS_DENIED" => StatusCode(StatusCodes.Status403Forbidden, errorBody),
+                    "FILE_TOO_LARGE" => StatusCode(StatusCodes.Status413PayloadTooLarge, errorBody),
+                    _ => BadRequest(errorBody)
+                };
             }
 
-            return Ok(new
-            {
-                batchId,
-                total = paths.Count,
-                succeeded,
-                failed,
-                items,
-            });
+            BatchPushNotifier?.Invoke(result);
+            return Ok(result);
         }
 
         /// <summary>

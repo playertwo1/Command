@@ -21,11 +21,6 @@ class StreamDeckClient {
         .toList();
   }
 
-  Future<DeckProfile> getProfile(String id) async {
-    final response = await _transport.dio.get('/api/StreamDeck/profiles/$id');
-    return DeckProfile.fromJson(response.data as Map<String, dynamic>);
-  }
-
   Future<DeckProfile> saveProfile(DeckProfile profile) async {
     final response = await _transport.dio.post(
       '/api/StreamDeck/profiles',
@@ -217,12 +212,6 @@ class StreamDeckClient {
       }
       rethrow;
     }
-  }
-
-  /// Restaura backup .command ou .droiddeck legado. Devolve quantos perfis entraram.
-  Future<int> importBackup(List<int> bytes) async {
-    final result = await importBackupDetailed(bytes);
-    return result.imported;
   }
 
   /// Lista os modelos iniciais (starter templates) embutidos no CommandPC.

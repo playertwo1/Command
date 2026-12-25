@@ -88,6 +88,18 @@ namespace Command.Models
         string? RootId = null,
         string? RelativePath = null);
 
+    public sealed record SharePushBatchRequest(
+        IReadOnlyList<string>? FilePaths = null,
+        string? DeviceId = null);
+
+    public sealed class SharePushFileItemDto
+    {
+        public string FileName { get; set; } = string.Empty;
+        public long SizeBytes { get; set; }
+        public string Sha256 { get; set; } = string.Empty;
+        public string Token { get; set; } = string.Empty;
+    }
+
     public sealed class SharePushPayloadDto
     {
         public string PushId { get; set; } = string.Empty;
@@ -97,6 +109,7 @@ namespace Command.Models
         public string? Sha256 { get; set; }
         public string? Token { get; set; }
         public string? Url { get; set; }
+        public List<SharePushFileItemDto>? Files { get; set; }
         public string SenderHost { get; set; } = string.Empty;
         public DateTimeOffset ExpiresAtUtc { get; set; }
     }
@@ -119,6 +132,22 @@ namespace Command.Models
         public string ErrorCode { get; set; } = string.Empty;
         public string ErrorMessage { get; set; } = string.Empty;
         public SharePushPayloadDto? Payload { get; set; }
+    }
+
+    public sealed class SharePushBatchItemError
+    {
+        public string FilePath { get; set; } = string.Empty;
+        public string ErrorCode { get; set; } = string.Empty;
+        public string ErrorMessage { get; set; } = string.Empty;
+    }
+
+    public sealed class SharePushBatchResult
+    {
+        public bool Success { get; set; }
+        public string ErrorCode { get; set; } = string.Empty;
+        public string ErrorMessage { get; set; } = string.Empty;
+        public SharePushPayloadDto? Payload { get; set; }
+        public List<SharePushBatchItemError> Errors { get; set; } = new();
     }
 
     public sealed record CreateDirectoryRequest(string? SubPath, string Name);

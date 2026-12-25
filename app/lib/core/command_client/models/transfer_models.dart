@@ -234,6 +234,37 @@ class ResumableUploadStatus {
   }
 }
 
+class SharePushFileItem {
+  final String fileName;
+  final int sizeBytes;
+  final String sha256;
+  final String token;
+
+  const SharePushFileItem({
+    required this.fileName,
+    required this.sizeBytes,
+    required this.sha256,
+    required this.token,
+  });
+
+  factory SharePushFileItem.fromJson(Map<String, dynamic> json) {
+    final rawSize = json['sizeBytes'] ?? json['SizeBytes'];
+    return SharePushFileItem(
+      fileName: (json['fileName'] ?? json['FileName'] ?? '').toString(),
+      sizeBytes: rawSize is num ? rawSize.toInt() : 0,
+      sha256: (json['sha256'] ?? json['Sha256'] ?? '').toString(),
+      token: (json['token'] ?? json['Token'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'fileName': fileName,
+    'sizeBytes': sizeBytes,
+    'sha256': sha256,
+    'token': token,
+  };
+}
+
 class SharePushPayload {
   final String pushId;
   final String kind;
@@ -242,6 +273,7 @@ class SharePushPayload {
   final String? sha256;
   final String? token;
   final String? url;
+  final List<SharePushFileItem> files;
   final String senderHost;
   final DateTime? expiresAtUtc;
 
@@ -253,12 +285,22 @@ class SharePushPayload {
     this.sha256,
     this.token,
     this.url,
+    this.files = const [],
     this.senderHost = '',
     this.expiresAtUtc,
   });
 
   bool get isFile => kind == 'file';
+  bool get isFileBatch => kind == 'file_batch';
   bool get isUrl => kind == 'url';
+
+  int get totalSizeBytes {
+    if (isFileBatch) {
+      if (sizeBytes != null) return sizeBytes!;
+      return files.fold<int>(0, (sum, item) => sum + item.sizeBytes);
+    }
+    return sizeBytes ?? 0;
+  }
 
   bool get hasValidHttpUrl {
     final raw = url?.trim();
@@ -270,7 +312,7 @@ class SharePushPayload {
   }
 
   String get formattedSize {
-    final bytes = sizeBytes ?? 0;
+    final bytes = totalSizeBytes;
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
@@ -282,6 +324,17 @@ class SharePushPayload {
         .trim()
         .toLowerCase();
     final rawExpires = json['expiresAtUtc'] ?? json['ExpiresAtUtc'];
+    final rawFiles = json['files'] ?? json['Files'];
+    final parsedFiles = <SharePushFileItem>[];
+    if (rawFiles is List) {
+      for (final entry in rawFiles) {
+        if (entry is Map) {
+          parsedFiles.add(
+            SharePushFileItem.fromJson(Map<String, dynamic>.from(entry)),
+          );
+        }
+      }
+    }
     return SharePushPayload(
       pushId: (json['pushId'] ?? json['PushId'] ?? '').toString().trim(),
       kind: rawKind,
@@ -292,6 +345,7 @@ class SharePushPayload {
       sha256: (json['sha256'] ?? json['Sha256'])?.toString(),
       token: (json['token'] ?? json['Token'])?.toString(),
       url: (json['url'] ?? json['Url'])?.toString(),
+      files: parsedFiles,
       senderHost: (json['senderHost'] ?? json['SenderHost'] ?? '')
           .toString()
           .trim(),
@@ -309,6 +363,7 @@ class SharePushPayload {
     if (sha256 != null) 'sha256': sha256,
     if (token != null) 'token': token,
     if (url != null) 'url': url,
+    if (files.isNotEmpty) 'files': files.map((f) => f.toJson()).toList(),
     'senderHost': senderHost,
     if (expiresAtUtc != null) 'expiresAtUtc': expiresAtUtc!.toIso8601String(),
   };

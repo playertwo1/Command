@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
 import 'desktop_stream_controller.dart';
 import 'live_screen_viewport_controller.dart';
-import 'live_screen_zoom_reset_chip.dart';
 import 'stream_quality_preset_menu.dart';
 import '../remote_input/trackpad_keyboard_panel.dart';
 
@@ -86,224 +85,127 @@ class DesktopFullScreenTopBar extends StatelessWidget {
         modeTooltip = tr('Zoom/Navegação ativo');
     }
 
+    final zoomControls = ListenableBuilder(
+      listenable: viewportController,
+      builder: (context, _) => ViewportZoomControls(
+        key: const ValueKey('desktop_viewport_zoom_controls'),
+        zoomOutKey: const ValueKey('desktop_zoom_out_button'),
+        resetKey: const ValueKey('desktop_zoom_reset_chip'),
+        zoomInKey: const ValueKey('desktop_zoom_in_button'),
+        scale: viewportController.scale,
+        canZoomIn: viewportController.canZoomIn,
+        canZoomOut: viewportController.canZoomOut,
+        canReset: viewportController.isZoomed,
+        onZoomIn: viewportController.zoomIn,
+        onZoomOut: viewportController.zoomOut,
+        onReset: viewportController.reset,
+      ),
+    );
+
     return Positioned(
       top: 12,
       left: 12,
       right: 12,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wrapZoomControls = constraints.maxWidth < 600;
+          return Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CircleAvatar(
-                backgroundColor: colors.scrim,
-                child: AccessibleIconButton(
-                  icon: Icon(Icons.arrow_back, color: colors.onScrim),
-                  tooltip: tr('Voltar'),
-                  onPressed: onBack,
-                ),
-              ),
-              ListenableBuilder(
-                listenable: viewportController,
-                builder: (context, _) {
-                  if (!viewportController.isZoomed) {
-                    return const SizedBox.shrink();
-                  }
-                  return LiveScreenZoomResetChip(
-                    key: const ValueKey('desktop_zoom_reset_chip'),
-                    scale: viewportController.scale,
-                    onReset: viewportController.reset,
-                    margin: const EdgeInsets.only(left: 8),
-                  );
-                },
-              ),
-            ],
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              reverse: true,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  ValueListenableBuilder<DesktopStreamControlState>(
-                    valueListenable: controller.controlStateListenable,
-                    builder: (context, state, _) {
-                      if (!state.isPlaying) {
-                        return const SizedBox.shrink();
-                      }
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: colors.scrim,
+                        child: AccessibleIconButton(
+                          icon: Icon(Icons.arrow_back, color: colors.onScrim),
+                          tooltip: tr('Voltar'),
+                          onPressed: onBack,
                         ),
-                        decoration: BoxDecoration(
-                          color: colors.scrim,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: colors.onScrimSuccess),
+                      ),
+                      if (!wrapZoomControls)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: zoomControls,
                         ),
-                        child: ValueListenableBuilder<int>(
-                          valueListenable: controller.fpsListenable,
-                          builder: (context, fps, _) => Text(
-                            '$fps FPS',
-                            style: TextStyle(
-                              color: colors.onScrimSuccess,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                    ],
                   ),
                   const SizedBox(width: 8),
-
-                  // Diagnóstico da transmissão
-                  if (onToggleDiagnosticsHud != null) ...[
-                    CircleAvatar(
-                      backgroundColor: showDiagnosticsHud
-                          ? Color.alphaBlend(
-                              scrimPrimary.withValues(alpha: 0.3),
-                              colors.scrim,
-                            )
-                          : colors.scrim,
-                      child: AccessibleIconButton(
-                        key: const ValueKey('desktop_diagnostics_hud_button'),
-                        toggled: showDiagnosticsHud,
-                        icon: Icon(
-                          Icons.monitor_heart_outlined,
-                          color: showDiagnosticsHud
-                              ? scrimPrimary
-                              : colors.onScrim,
-                          size: 20,
-                        ),
-                        tooltip: tr('Diagnóstico da transmissão'),
-                        onPressed: onToggleDiagnosticsHud,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-
-                  // Alternador do painel de teclado virtual
-                  CircleAvatar(
-                    backgroundColor: showKeyboardPanel
-                        ? Color.alphaBlend(
-                            scrimPrimary.withValues(alpha: 0.3),
-                            colors.scrim,
-                          )
-                        : colors.scrim,
-                    child: AccessibleIconButton(
-                      key: const ValueKey('desktop_keyboard_toggle_button'),
-                      toggled: showKeyboardPanel,
-                      icon: Icon(
-                        Icons.keyboard,
-                        color: showKeyboardPanel
-                            ? scrimPrimary
-                            : colors.onScrimMuted,
-                        size: 20,
-                      ),
-                      tooltip: tr('Alternar Teclado'),
-                      onPressed: onToggleKeyboard,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-
-                  // Alternador de Modo: Toque -> Zoom/Navegação -> Mouse Relativo
-                  CircleAvatar(
-                    backgroundColor: modeActive
-                        ? Color.alphaBlend(
-                            scrimPrimary.withValues(alpha: 0.3),
-                            colors.scrim,
-                          )
-                        : colors.scrim,
-                    child: AccessibleIconButton(
-                      key: const ValueKey('desktop_mode_toggle_button'),
-                      toggled: modeActive,
-                      icon: Icon(
-                        modeIcon,
-                        color: modeActive ? scrimPrimary : colors.onScrimMuted,
-                        size: 20,
-                      ),
-                      tooltip: modeTooltip,
-                      onPressed: onCycleMode,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-
-                  // Trava de arraste (visível apenas no Modo Mouse)
-                  if (interactionMode ==
-                      DesktopFullScreenInteractionMode.mouse) ...[
-                    CircleAvatar(
-                      backgroundColor: isDragLocked
-                          ? Color.alphaBlend(
-                              colors.onScrimWarning.withValues(alpha: 0.3),
-                              colors.scrim,
-                            )
-                          : colors.scrim,
-                      child: AccessibleIconButton(
-                        key: const ValueKey('desktop_drag_lock_toggle_button'),
-                        toggled: isDragLocked,
-                        icon: Icon(
-                          isDragLocked ? Icons.lock : Icons.lock_open_outlined,
-                          color: isDragLocked
-                              ? colors.onScrimWarning
-                              : colors.onScrimMuted,
-                          size: 20,
-                        ),
-                        tooltip: isDragLocked
-                            ? tr('Soltar arraste')
-                            : tr('Travar arraste'),
-                        onPressed: onToggleDragLock,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-
-                  // Alternador de monitor (visível somente com múltiplos monitores)
-                  ValueListenableBuilder<DesktopStreamControlState>(
-                    valueListenable: controller.controlStateListenable,
-                    builder: (context, state, _) {
-                      final availableDisplays = displays ?? state.displays;
-                      if (availableDisplays.length <= 1) {
-                        return const SizedBox.shrink();
-                      }
-                      return Row(
+                  Flexible(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          DisplaySelectorMenu(
-                            key: const Key('fullscreen-display-selector'),
-                            displays: availableDisplays,
-                            selectedDisplayId:
-                                state.displayId ?? selectedDisplayId,
-                            variant: DisplaySelectorVariant.circularFullscreen,
-                            onSelectDisplay: onSelectDisplay,
+                          ValueListenableBuilder<DesktopStreamControlState>(
+                            valueListenable: controller.controlStateListenable,
+                            builder: (context, state, _) {
+                              if (!state.isPlaying) {
+                                return const SizedBox.shrink();
+                              }
+                              final pill = Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: showDiagnosticsHud
+                                      ? Color.alphaBlend(
+                                          colors.onScrimSuccess.withValues(
+                                            alpha: 0.2,
+                                          ),
+                                          colors.scrim,
+                                        )
+                                      : colors.scrim,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: colors.onScrimSuccess,
+                                    width: showDiagnosticsHud ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: controller.fpsListenable,
+                                  builder: (context, fps, _) => Text(
+                                    '$fps FPS',
+                                    style: TextStyle(
+                                      color: colors.onScrimSuccess,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              );
+                              if (onToggleDiagnosticsHud == null) {
+                                return pill;
+                              }
+                              final statsTooltip = showDiagnosticsHud
+                                  ? tr('Ocultar estatísticas do stream')
+                                  : tr('Mostrar estatísticas do stream');
+                              return AccessibleSurface(
+                                key: const ValueKey(
+                                  'desktop_stats_toggle_button',
+                                ),
+                                onTap: onToggleDiagnosticsHud,
+                                toggled: showDiagnosticsHud,
+                                tooltip: statsTooltip,
+                                semanticLabel: statsTooltip,
+                                borderRadius: BorderRadius.circular(16),
+                                focusBackgroundColor: colors.scrim,
+                                child: pill,
+                              );
+                            },
                           ),
                           const SizedBox(width: 8),
-                        ],
-                      );
-                    },
-                  ),
 
-                  // Alternador de áudio do PC (apenas Android / plataformas suportadas)
-                  if (onToggleAudio != null && controller.isAudioSupported)
-                    ValueListenableBuilder<DesktopStreamControlState>(
-                      valueListenable: controller.controlStateListenable,
-                      builder: (context, state, _) {
-                        if (!state.isPlaying) {
-                          return const SizedBox.shrink();
-                        }
-                        final isConnecting =
-                            state.audioState == PcAudioStreamState.connecting;
-                        final enabled =
-                            state.audioEnabled ||
-                            state.audioState == PcAudioStreamState.playing;
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
+                          // Diagnóstico da transmissão
+                          if (onToggleDiagnosticsHud != null) ...[
                             CircleAvatar(
-                              backgroundColor: enabled
+                              backgroundColor: showDiagnosticsHud
                                   ? Color.alphaBlend(
                                       scrimPrimary.withValues(alpha: 0.3),
                                       colors.scrim,
@@ -311,202 +213,392 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                                   : colors.scrim,
                               child: AccessibleIconButton(
                                 key: const ValueKey(
-                                  'desktop_fullscreen_audio_toggle_button',
+                                  'desktop_diagnostics_hud_button',
                                 ),
-                                toggled: enabled,
-                                icon: isConnecting
-                                    ? SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: scrimPrimary,
-                                          semanticsLabel: tr(
-                                            'Conectando ao áudio do PC...',
-                                          ),
-                                        ),
-                                      )
-                                    : Icon(
-                                        enabled
-                                            ? Icons.volume_up
-                                            : Icons.volume_off,
-                                        color: enabled
-                                            ? scrimPrimary
-                                            : colors.onScrimMuted,
-                                        size: 20,
-                                      ),
-                                tooltip: isConnecting
-                                    ? tr('Conectando ao áudio do PC...')
-                                    : enabled
-                                    ? tr('Silenciar áudio do PC')
-                                    : tr('Ouvir áudio do PC'),
-                                onPressed: onToggleAudio,
+                                toggled: showDiagnosticsHud,
+                                icon: Icon(
+                                  Icons.monitor_heart_outlined,
+                                  color: showDiagnosticsHud
+                                      ? scrimPrimary
+                                      : colors.onScrim,
+                                  size: 20,
+                                ),
+                                tooltip: tr('Diagnóstico da transmissão'),
+                                onPressed: onToggleDiagnosticsHud,
                               ),
                             ),
                             const SizedBox(width: 8),
                           ],
-                        );
-                      },
-                    ),
 
-                  // Alternador de janelas abertas
-                  if (onOpenWindowSwitcher != null) ...[
-                    CircleAvatar(
-                      backgroundColor: colors.scrim,
-                      child: AccessibleIconButton(
-                        key: const ValueKey('desktop_window_switcher_button'),
-                        icon: Icon(
-                          Icons.view_carousel_outlined,
-                          color: colors.onScrim,
-                          size: 20,
-                        ),
-                        tooltip: tr('Alternar janelas'),
-                        onPressed: onOpenWindowSwitcher,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-
-                  // Menu de ações do sistema
-                  if (onSelectSystemAction != null) ...[
-                    CircleAvatar(
-                      backgroundColor: colors.scrim,
-                      child: PopupMenuButton<DesktopSystemMenuAction>(
-                        key: const ValueKey('desktop_system_menu_button'),
-                        tooltip: tr('Ações do sistema'),
-                        icon: Icon(
-                          Icons.computer_outlined,
-                          color: colors.onScrim,
-                          size: 20,
-                        ),
-                        onSelected: onSelectSystemAction,
-                        itemBuilder: (context) => [
-                          PopupMenuItem(
-                            key: const ValueKey(
-                              'desktop_system_action_task_manager',
+                          // Alternador do painel de teclado virtual
+                          CircleAvatar(
+                            backgroundColor: showKeyboardPanel
+                                ? Color.alphaBlend(
+                                    scrimPrimary.withValues(alpha: 0.3),
+                                    colors.scrim,
+                                  )
+                                : colors.scrim,
+                            child: AccessibleIconButton(
+                              key: const ValueKey(
+                                'desktop_keyboard_toggle_button',
+                              ),
+                              toggled: showKeyboardPanel,
+                              icon: Icon(
+                                Icons.keyboard,
+                                color: showKeyboardPanel
+                                    ? scrimPrimary
+                                    : colors.onScrimMuted,
+                                size: 20,
+                              ),
+                              tooltip: tr('Alternar Teclado'),
+                              onPressed: onToggleKeyboard,
                             ),
-                            value: DesktopSystemMenuAction.taskManager,
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.monitor_heart_outlined,
-                                  size: 18,
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Alternador de Modo: Toque -> Zoom/Navegação -> Mouse Relativo
+                          CircleAvatar(
+                            backgroundColor: modeActive
+                                ? Color.alphaBlend(
+                                    scrimPrimary.withValues(alpha: 0.3),
+                                    colors.scrim,
+                                  )
+                                : colors.scrim,
+                            child: AccessibleIconButton(
+                              key: const ValueKey('desktop_mode_toggle_button'),
+                              toggled: modeActive,
+                              icon: Icon(
+                                modeIcon,
+                                color: modeActive
+                                    ? scrimPrimary
+                                    : colors.onScrimMuted,
+                                size: 20,
+                              ),
+                              tooltip: modeTooltip,
+                              onPressed: onCycleMode,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Trava de arraste (visível apenas no Modo Mouse)
+                          if (interactionMode ==
+                              DesktopFullScreenInteractionMode.mouse) ...[
+                            CircleAvatar(
+                              backgroundColor: isDragLocked
+                                  ? Color.alphaBlend(
+                                      colors.onScrimWarning.withValues(
+                                        alpha: 0.3,
+                                      ),
+                                      colors.scrim,
+                                    )
+                                  : colors.scrim,
+                              child: AccessibleIconButton(
+                                key: const ValueKey(
+                                  'desktop_drag_lock_toggle_button',
                                 ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    tr(
-                                      'Gerenciador de Tarefas (Ctrl+Shift+Esc)',
+                                toggled: isDragLocked,
+                                icon: Icon(
+                                  isDragLocked
+                                      ? Icons.lock
+                                      : Icons.lock_open_outlined,
+                                  color: isDragLocked
+                                      ? colors.onScrimWarning
+                                      : colors.onScrimMuted,
+                                  size: 20,
+                                ),
+                                tooltip: isDragLocked
+                                    ? tr('Soltar arraste')
+                                    : tr('Travar arraste'),
+                                onPressed: onToggleDragLock,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+
+                          // Alternador de monitor (visível somente com múltiplos monitores)
+                          ValueListenableBuilder<DesktopStreamControlState>(
+                            valueListenable: controller.controlStateListenable,
+                            builder: (context, state, _) {
+                              final availableDisplays =
+                                  displays ?? state.displays;
+                              if (availableDisplays.length <= 1) {
+                                return const SizedBox.shrink();
+                              }
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  DisplaySelectorMenu(
+                                    key: const Key(
+                                      'fullscreen-display-selector',
                                     ),
-                                    overflow: TextOverflow.ellipsis,
+                                    displays: availableDisplays,
+                                    selectedDisplayId:
+                                        state.displayId ?? selectedDisplayId,
+                                    variant: DisplaySelectorVariant
+                                        .circularFullscreen,
+                                    onSelectDisplay: onSelectDisplay,
                                   ),
-                                ),
-                              ],
-                            ),
+                                  const SizedBox(width: 8),
+                                ],
+                              );
+                            },
                           ),
-                          PopupMenuItem(
-                            key: const ValueKey(
-                              'desktop_system_action_show_desktop',
+
+                          // Alternador de áudio do PC (apenas Android / plataformas suportadas)
+                          if (onToggleAudio != null &&
+                              controller.isAudioSupported)
+                            ValueListenableBuilder<DesktopStreamControlState>(
+                              valueListenable:
+                                  controller.controlStateListenable,
+                              builder: (context, state, _) {
+                                if (!state.isPlaying) {
+                                  return const SizedBox.shrink();
+                                }
+                                final isConnecting =
+                                    state.audioState ==
+                                    PcAudioStreamState.connecting;
+                                final enabled =
+                                    state.audioEnabled ||
+                                    state.audioState ==
+                                        PcAudioStreamState.playing;
+                                return Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircleAvatar(
+                                      backgroundColor: enabled
+                                          ? Color.alphaBlend(
+                                              scrimPrimary.withValues(
+                                                alpha: 0.3,
+                                              ),
+                                              colors.scrim,
+                                            )
+                                          : colors.scrim,
+                                      child: AccessibleIconButton(
+                                        key: const ValueKey(
+                                          'desktop_fullscreen_audio_toggle_button',
+                                        ),
+                                        toggled: enabled,
+                                        icon: isConnecting
+                                            ? SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: scrimPrimary,
+                                                  semanticsLabel: tr(
+                                                    'Conectando ao áudio do PC...',
+                                                  ),
+                                                ),
+                                              )
+                                            : Icon(
+                                                enabled
+                                                    ? Icons.volume_up
+                                                    : Icons.volume_off,
+                                                color: enabled
+                                                    ? scrimPrimary
+                                                    : colors.onScrimMuted,
+                                                size: 20,
+                                              ),
+                                        tooltip: isConnecting
+                                            ? tr('Conectando ao áudio do PC...')
+                                            : enabled
+                                            ? tr('Silenciar áudio do PC')
+                                            : tr('Ouvir áudio do PC'),
+                                        onPressed: onToggleAudio,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                );
+                              },
                             ),
-                            value: DesktopSystemMenuAction.showDesktop,
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.desktop_windows_outlined,
-                                  size: 18,
+
+                          // Alternador de janelas abertas
+                          if (onOpenWindowSwitcher != null) ...[
+                            CircleAvatar(
+                              backgroundColor: colors.scrim,
+                              child: AccessibleIconButton(
+                                key: const ValueKey(
+                                  'desktop_window_switcher_button',
                                 ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    tr('Mostrar área de trabalho (Win+D)'),
-                                    overflow: TextOverflow.ellipsis,
+                                icon: Icon(
+                                  Icons.view_carousel_outlined,
+                                  color: colors.onScrim,
+                                  size: 20,
+                                ),
+                                tooltip: tr('Alternar janelas'),
+                                onPressed: onOpenWindowSwitcher,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+
+                          // Menu de ações do sistema
+                          if (onSelectSystemAction != null) ...[
+                            CircleAvatar(
+                              backgroundColor: colors.scrim,
+                              child: PopupMenuButton<DesktopSystemMenuAction>(
+                                key: const ValueKey(
+                                  'desktop_system_menu_button',
+                                ),
+                                tooltip: tr('Ações do sistema'),
+                                icon: Icon(
+                                  Icons.computer_outlined,
+                                  color: colors.onScrim,
+                                  size: 20,
+                                ),
+                                onSelected: onSelectSystemAction,
+                                itemBuilder: (context) => [
+                                  PopupMenuItem(
+                                    key: const ValueKey(
+                                      'desktop_system_action_task_manager',
+                                    ),
+                                    value: DesktopSystemMenuAction.taskManager,
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.monitor_heart_outlined,
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            tr(
+                                              'Gerenciador de Tarefas (Ctrl+Shift+Esc)',
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
+                                  PopupMenuItem(
+                                    key: const ValueKey(
+                                      'desktop_system_action_show_desktop',
+                                    ),
+                                    value: DesktopSystemMenuAction.showDesktop,
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.desktop_windows_outlined,
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            tr(
+                                              'Mostrar área de trabalho (Win+D)',
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const PopupMenuDivider(),
+                                  PopupMenuItem(
+                                    key: const ValueKey(
+                                      'desktop_system_action_lock',
+                                    ),
+                                    value: DesktopSystemMenuAction.lockPc,
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.lock_outline,
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            tr('Bloquear PC'),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  PopupMenuItem(
+                                    key: const ValueKey(
+                                      'desktop_system_action_display_off',
+                                    ),
+                                    value: DesktopSystemMenuAction.displayOff,
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.tv_off_outlined,
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            tr('Desligar tela'),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 8),
+                          ],
+
+                          // Menu de qualidade
+                          ValueListenableBuilder<DesktopStreamControlState>(
+                            valueListenable: controller.controlStateListenable,
+                            builder: (context, state, _) {
+                              return CircleAvatar(
+                                backgroundColor: colors.scrim,
+                                child: StreamQualityPresetMenu(
+                                  selectedPreset: state.preset,
+                                  onSelected: onSelectPreset,
+                                  tooltip: tr('Qualidade'),
+                                  iconColor: colors.onScrim,
+                                ),
+                              );
+                            },
                           ),
-                          const PopupMenuDivider(),
-                          PopupMenuItem(
-                            key: const ValueKey('desktop_system_action_lock'),
-                            value: DesktopSystemMenuAction.lockPc,
-                            child: Row(
-                              children: [
-                                const Icon(Icons.lock_outline, size: 18),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    tr('Bloquear PC'),
-                                    overflow: TextOverflow.ellipsis,
+                          const SizedBox(width: 8),
+
+                          ValueListenableBuilder<DesktopStreamControlState>(
+                            valueListenable: controller.controlStateListenable,
+                            builder: (context, state, _) {
+                              return CircleAvatar(
+                                backgroundColor: colors.scrim,
+                                child: AccessibleIconButton(
+                                  icon: Icon(
+                                    state.isPlaying
+                                        ? Icons.pause
+                                        : Icons.play_arrow,
+                                    color: colors.onScrim,
                                   ),
+                                  tooltip: state.isPlaying
+                                      ? tr('Pausar transmissão')
+                                      : tr('Iniciar transmissão'),
+                                  toggled: state.isPlaying,
+                                  onPressed: onTogglePlayback,
                                 ),
-                              ],
-                            ),
-                          ),
-                          PopupMenuItem(
-                            key: const ValueKey(
-                              'desktop_system_action_display_off',
-                            ),
-                            value: DesktopSystemMenuAction.displayOff,
-                            child: Row(
-                              children: [
-                                const Icon(Icons.tv_off_outlined, size: 18),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    tr('Desligar tela'),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                  ],
-
-                  // Menu de qualidade
-                  ValueListenableBuilder<DesktopStreamControlState>(
-                    valueListenable: controller.controlStateListenable,
-                    builder: (context, state, _) {
-                      return CircleAvatar(
-                        backgroundColor: colors.scrim,
-                        child: StreamQualityPresetMenu(
-                          selectedPreset: state.preset,
-                          onSelected: onSelectPreset,
-                          tooltip: tr('Qualidade'),
-                          iconColor: colors.onScrim,
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(width: 8),
-
-                  ValueListenableBuilder<DesktopStreamControlState>(
-                    valueListenable: controller.controlStateListenable,
-                    builder: (context, state, _) {
-                      return CircleAvatar(
-                        backgroundColor: colors.scrim,
-                        child: AccessibleIconButton(
-                          icon: Icon(
-                            state.isPlaying ? Icons.pause : Icons.play_arrow,
-                            color: colors.onScrim,
-                          ),
-                          tooltip: state.isPlaying
-                              ? tr('Pausar transmissão')
-                              : tr('Iniciar transmissão'),
-                          toggled: state.isPlaying,
-                          onPressed: onTogglePlayback,
-                        ),
-                      );
-                    },
                   ),
                 ],
               ),
-            ),
-          ),
-        ],
+              if (wrapZoomControls)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: zoomControls,
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -649,7 +741,7 @@ class DesktopFullScreenModeHint extends StatelessWidget {
                     child: Text(
                       isMouse
                           ? tr(
-                              'Arraste: Mover cursor | 2 dedos: Rolar/Zoom | Toque: Clique',
+                              'Arraste: Mover cursor | 2 dedos: Rolar | Zoom: Controles ou pinça | Toque: Clique',
                             )
                           : tr('Toque: Clique esquerdo | Toque longo: Direito'),
                       overflow: TextOverflow.ellipsis,
