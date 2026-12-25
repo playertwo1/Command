@@ -703,6 +703,20 @@ class CommandClient {
     String text, {
     bool openUrl = false,
   }) => clipboard.setClipboardText(text, openUrl: openUrl);
+  Future<ClipboardImagePayload?> getClipboardImage() =>
+      clipboard.getClipboardImage();
+  Future<ClipboardImageWriteResult> setClipboardImage(
+    Uint8List bytes, {
+    String mimeType = 'image/png',
+  }) => clipboard.setClipboardImage(bytes, mimeType: mimeType);
+  Future<ClipboardHistorySnapshot> getClipboardHistory() =>
+      clipboard.getClipboardHistory();
+  Future<Uint8List?> getClipboardHistoryImage(String entryId) =>
+      clipboard.getClipboardHistoryImage(entryId);
+  Future<ClipboardHistoryRestoreResult> restoreClipboardHistoryEntry(
+    String entryId,
+  ) => clipboard.restoreClipboardHistoryEntry(entryId);
+  Future<int> clearClipboardHistory() => clipboard.clearClipboardHistory();
 
   // ---- Pairing ----
   Future<PairingSession> createPairingSession() =>

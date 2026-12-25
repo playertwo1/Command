@@ -1,231 +1,579 @@
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/services/clipboard_media_channel.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Folha de histórico volátil (até 20 itens em memória) e sincronização de
-/// imagens PNG da área de transferência do PC.
+/// Displays the modal bottom sheet listing the PC's volatile in-memory
+/// clipboard history (text and image entries, up to 20 items).
+Future<void> showClipboardHistorySheet({
+  required BuildContext context,
+  required CommandClient client,
+  void Function(String message, {bool isSuccess})? onFeedback,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) =>
+        ClipboardHistorySheet(client: client, onFeedback: onFeedback),
+  );
+}
+
 class ClipboardHistorySheet extends StatefulWidget {
-  const ClipboardHistorySheet({super.key, required this.client});
-
   final CommandClient client;
+  final void Function(String message, {bool isSuccess})? onFeedback;
 
-  static Future<void> show(
-    BuildContext context, {
-    required CommandClient client,
-  }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => ClipboardHistorySheet(client: client),
-    );
-  }
+  const ClipboardHistorySheet({
+    super.key,
+    required this.client,
+    this.onFeedback,
+  });
 
   @override
   State<ClipboardHistorySheet> createState() => _ClipboardHistorySheetState();
 }
 
 class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
-  List<ClipboardHistoryEntry> _entries = const [];
-  Uint8List? _previewPng;
+  ClipboardHistorySnapshot? _snapshot;
   bool _loading = true;
-  String? _error;
+  bool _clearing = false;
+  String? _errorMessage;
+  String? _busyEntryId;
+
+  final Map<String, Uint8List> _imageCache = {};
+  final Set<String> _loadingImages = {};
+  final Set<String> _failedImages = {};
 
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_loadHistory());
   }
 
-  Future<void> _load() async {
+  void _emitFeedback(String message, {bool isSuccess = false}) {
+    if (!mounted) return;
+    if (widget.onFeedback != null) {
+      widget.onFeedback!(message, isSuccess: isSuccess);
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isSuccess ? StatusTheme.of(context).success : null,
+      ),
+    );
+  }
+
+  Future<void> _loadHistory() async {
     setState(() {
       _loading = true;
-      _error = null;
+      _errorMessage = null;
     });
+
     try {
-      final items = await widget.client.clipboard.getClipboardHistory();
+      final snapshot = await widget.client.getClipboardHistory();
+      if (!mounted) return;
+      final validIds = snapshot.entries.map((e) => e.id).toSet();
+      _imageCache.removeWhere((id, _) => !validIds.contains(id));
+      _failedImages.removeWhere((id) => !validIds.contains(id));
+      setState(() {
+        _snapshot = snapshot;
+        _loading = false;
+      });
+
+      for (final entry in snapshot.entries) {
+        if (entry.isImage && !_imageCache.containsKey(entry.id)) {
+          unawaited(_fetchThumbnail(entry.id));
+        }
+      }
+    } on ClipboardUnauthorizedException {
       if (!mounted) return;
       setState(() {
-        _entries = items;
         _loading = false;
+        _errorMessage = tr(
+          'Permissão expirada. Confira o pareamento com o PC.',
+        );
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = tr(
+        _loading = false;
+        _errorMessage = tr(
           'Não foi possível carregar o histórico da área de transferência.',
         );
-        _loading = false;
       });
     }
   }
 
-  Future<void> _pullImage() async {
+  Future<Uint8List?> _fetchThumbnail(String entryId) async {
+    if (_imageCache.containsKey(entryId)) {
+      return _imageCache[entryId];
+    }
+    if (_loadingImages.contains(entryId)) return null;
+    _loadingImages.add(entryId);
     try {
-      final png = await widget.client.clipboard.getClipboardImage();
+      final bytes = await widget.client.getClipboardHistoryImage(entryId);
+      if (!mounted) return bytes;
+      setState(() {
+        _loadingImages.remove(entryId);
+        if (bytes != null && bytes.isNotEmpty) {
+          _imageCache[entryId] = bytes;
+          _failedImages.remove(entryId);
+        } else {
+          _failedImages.add(entryId);
+        }
+      });
+      return bytes;
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadingImages.remove(entryId);
+          _failedImages.add(entryId);
+        });
+      }
+      return null;
+    }
+  }
+
+  Future<void> _clearHistory() async {
+    if (_clearing) return;
+    setState(() => _clearing = true);
+    try {
+      await widget.client.clearClipboardHistory();
       if (!mounted) return;
-      setState(() => _previewPng = png);
-      if (png == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Nenhuma imagem disponível no PC.'))),
+      setState(() {
+        _clearing = false;
+        _imageCache.clear();
+        _failedImages.clear();
+        _snapshot = ClipboardHistorySnapshot(
+          entries: const [],
+          maxEntries: _snapshot?.maxEntries ?? 20,
+          totalImageBytes: 0,
+          maxImageBytes: _snapshot?.maxImageBytes ?? (50 * 1024 * 1024),
+        );
+      });
+      _emitFeedback(
+        tr('Histórico da área de transferência limpo.'),
+        isSuccess: true,
+      );
+    } on ClipboardUnauthorizedException {
+      if (!mounted) return;
+      setState(() => _clearing = false);
+      _emitFeedback(tr('Permissão expirada. Confira o pareamento com o PC.'));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _clearing = false);
+      _emitFeedback(
+        tr('Não foi possível limpar o histórico da área de transferência.'),
+      );
+    }
+  }
+
+  Future<void> _copyEntryLocally(ClipboardHistoryEntry entry) async {
+    if (_busyEntryId != null) return;
+    setState(() => _busyEntryId = entry.id);
+    try {
+      if (entry.isImage) {
+        final bytes = _imageCache[entry.id] ?? await _fetchThumbnail(entry.id);
+        if (bytes == null || bytes.isEmpty) {
+          _emitFeedback(tr('Não foi possível baixar a imagem do histórico.'));
+          return;
+        }
+        final ok = await ClipboardMediaChannel.instance.writeClipboardImage(
+          bytes,
+          mimeType: entry.mimeType ?? 'image/png',
+        );
+        if (ok) {
+          _emitFeedback(
+            tr('Imagem copiada para este dispositivo.'),
+            isSuccess: true,
+          );
+        } else {
+          _emitFeedback(
+            tr('Não foi possível copiar a imagem neste dispositivo.'),
+          );
+        }
+      } else {
+        final text = entry.text ?? entry.textPreview ?? '';
+        if (text.isEmpty) {
+          _emitFeedback(tr('Item de histórico sem conteúdo de texto.'));
+          return;
+        }
+        await Clipboard.setData(ClipboardData(text: text));
+        _emitFeedback(
+          tr('Texto copiado para este dispositivo.'),
+          isSuccess: true,
         );
       }
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('Falha ao ler imagem da área de transferência.')),
-        ),
+      _emitFeedback(
+        tr('Não foi possível copiar o item para este dispositivo.'),
       );
+    } finally {
+      if (mounted) setState(() => _busyEntryId = null);
     }
   }
 
-  Future<void> _restore(ClipboardHistoryEntry entry) async {
+  Future<void> _restoreEntryOnPc(ClipboardHistoryEntry entry) async {
+    if (_busyEntryId != null) return;
+    setState(() => _busyEntryId = entry.id);
     try {
-      await widget.client.clipboard.restoreClipboardHistory(entry.id);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('Item restaurado na área de transferência do PC.')),
-        ),
+      await widget.client.restoreClipboardHistoryEntry(entry.id);
+      _emitFeedback(
+        tr('Item restaurado na área de transferência do PC.'),
+        isSuccess: true,
       );
+    } on ClipboardUnauthorizedException {
+      _emitFeedback(tr('Permissão expirada. Confira o pareamento com o PC.'));
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Não foi possível restaurar o item.'))),
+      _emitFeedback(
+        tr('Não foi possível restaurar o item na área de transferência do PC.'),
       );
+    } finally {
+      if (mounted) setState(() => _busyEntryId = null);
     }
   }
 
-  Future<void> _clear() async {
-    try {
-      await widget.client.clipboard.clearClipboardHistory();
-      if (!mounted) return;
-      setState(() {
-        _entries = const [];
-        _previewPng = null;
-      });
-    } catch (_) {}
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KiB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
+  }
+
+  String _formatTimestamp(DateTime? dt) {
+    if (dt == null) return '';
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final ss = local.second.toString().padLeft(2, '0');
+    return '$hh:$mm:$ss';
+  }
+
+  Widget _buildImageThumbnail(
+    ClipboardHistoryEntry entry,
+    ColorScheme scheme,
+    CommandTheme cmd,
+  ) {
+    final cached = _imageCache[entry.id];
+    if (cached != null && cached.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: AccessibleImage.memory(
+          cached,
+          width: 56,
+          height: 56,
+          fit: BoxFit.cover,
+          semanticLabel: tr('Miniatura da imagem copiada'),
+          errorBuilder: (_, _, _) => _buildImagePlaceholder(scheme, cmd),
+        ),
+      );
+    }
+    if (_loadingImages.contains(entry.id)) {
+      return Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: cmd.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: cmd.border),
+        ),
+        alignment: Alignment.center,
+        child: SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            semanticsLabel: tr('Carregando miniatura da imagem'),
+          ),
+        ),
+      );
+    }
+    return _buildImagePlaceholder(scheme, cmd);
+  }
+
+  Widget _buildImagePlaceholder(ColorScheme scheme, CommandTheme cmd) {
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: cmd.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cmd.border),
+      ),
+      alignment: Alignment.center,
+      child: Icon(Icons.image_outlined, color: scheme.primary, size: 24),
+    );
+  }
+
+  Widget _buildEntryCard(
+    ClipboardHistoryEntry entry,
+    ColorScheme scheme,
+    CommandTheme cmd,
+  ) {
+    final isBusy = _busyEntryId == entry.id;
+    final mutedColor = ensureMinContrast(
+      cmd.muted,
+      cmd.elevated,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final subtitleParts = <String>[
+      if (entry.isImage && entry.width != null && entry.height != null)
+        '${entry.width}×${entry.height}',
+      if (entry.isImage && entry.mimeType != null) entry.mimeType!,
+      _formatBytes(entry.byteLength),
+      _formatTimestamp(entry.timestampUtc),
+    ];
+
+    final titleText = entry.isImage
+        ? tr('Imagem na área de transferência')
+        : (entry.textPreview?.trim().isNotEmpty == true
+              ? entry.textPreview!.trim()
+              : (entry.text?.trim() ?? ''));
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AccessibleSurface(
+        key: Key('clipboard-history-entry-${entry.id}'),
+        onTap: isBusy ? null : () => unawaited(_copyEntryLocally(entry)),
+        borderRadius: BorderRadius.circular(12),
+        semanticLabel: tr('Copiar item do histórico para este dispositivo'),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: cmd.elevated,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: cmd.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (entry.isImage)
+                    _buildImageThumbnail(entry, scheme, cmd)
+                  else
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: cmd.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: cmd.border),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.notes_rounded,
+                        color: scheme.primary,
+                        size: 20,
+                      ),
+                    ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          titleText,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitleParts.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: mutedColor, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  OutlinedButton.icon(
+                    key: Key('clipboard-history-copy-${entry.id}'),
+                    onPressed: isBusy
+                        ? null
+                        : () => unawaited(_copyEntryLocally(entry)),
+                    icon: const Icon(Icons.content_copy_rounded, size: 16),
+                    label: Text(
+                      tr('Copiar aqui'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonalIcon(
+                    key: Key('clipboard-history-restore-${entry.id}'),
+                    onPressed: isBusy
+                        ? null
+                        : () => unawaited(_restoreEntryOnPc(entry)),
+                    icon: const Icon(Icons.desktop_windows_outlined, size: 16),
+                    label: Text(
+                      tr('Restaurar no PC'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    final scheme = theme.colorScheme;
+    final cmd = CommandTheme.of(context);
+    final entries = _snapshot?.entries ?? const <ClipboardHistoryEntry>[];
+    final mutedColor = ensureMinContrast(
+      cmd.muted,
+      theme.scaffoldBackgroundColor,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+
+    return Material(
+      key: const Key('clipboard-history-sheet'),
+      color: theme.scaffoldBackgroundColor,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+        ),
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          border: Border.all(
+            color: scheme.primary.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text(
-                    tr('Histórico da área de transferência'),
-                    style: theme.textTheme.titleMedium,
+                AccessibleSectionHeader.sheet(
+                  leading: Icon(
+                    Icons.history_rounded,
+                    color: scheme.primary,
+                    size: 22,
+                  ),
+                  title: tr('Histórico da área de transferência'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AccessibleIconButton(
+                        key: const Key('clipboard-history-refresh-button'),
+                        icon: const Icon(Icons.refresh_rounded, size: 20),
+                        tooltip: tr('Atualizar histórico'),
+                        onPressed: _loading
+                            ? null
+                            : () => unawaited(_loadHistory()),
+                      ),
+                      AccessibleIconButton(
+                        key: const Key('clipboard-history-clear-button'),
+                        icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+                        tooltip: tr('Limpar histórico'),
+                        onPressed: (_loading || _clearing || entries.isEmpty)
+                            ? null
+                            : () => unawaited(_clearHistory()),
+                      ),
+                      AccessibleIconButton(
+                        key: const Key('clipboard-history-close-button'),
+                        icon: const Icon(Icons.close, size: 20),
+                        tooltip: tr('Fechar'),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
                   ),
                 ),
-                AccessibleIconButton(
-                  tooltip: tr('Ler imagem do PC'),
-                  icon: const Icon(Icons.image_outlined),
-                  onPressed: _pullImage,
+                const SizedBox(height: 6),
+                Text(
+                  tr(
+                    'Armazenado apenas em memória no PC (até 20 itens; senhas são ignoradas).',
+                  ),
+                  style: TextStyle(color: mutedColor, fontSize: 12),
                 ),
-                AccessibleIconButton(
-                  tooltip: tr('Limpar histórico'),
-                  icon: const Icon(Icons.delete_sweep_outlined),
-                  onPressed: _entries.isEmpty ? null : _clear,
-                ),
-                AccessibleIconButton(
-                  tooltip: tr('Atualizar'),
-                  icon: const Icon(Icons.refresh),
-                  onPressed: _load,
-                ),
+                const SizedBox(height: 14),
+                if (_loading)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        semanticsLabel: tr(
+                          'Carregando histórico da área de transferência',
+                        ),
+                      ),
+                    ),
+                  )
+                else if (_errorMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => unawaited(_loadHistory()),
+                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          label: Text(
+                            tr('Tentar novamente'),
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (entries.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Text(
+                      tr(
+                        'Nenhum item no histórico recente. Copie texto ou imagem no PC para começar.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: mutedColor, fontSize: 13),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: entries.length,
+                      itemBuilder: (context, index) =>
+                          _buildEntryCard(entries[index], scheme, cmd),
+                    ),
+                  ),
               ],
             ),
-            if (_previewPng != null) ...[
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 160),
-                  child: AccessibleImage.memory(
-                    _previewPng!,
-                    semanticLabel: tr('Imagem da área de transferência do PC'),
-                    fit: BoxFit.contain,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 8),
-            if (_loading)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: CircularProgressIndicator(
-                    semanticsLabel: tr('Carregando…'),
-                  ),
-                ),
-              )
-            else if (_error != null)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              )
-            else if (_entries.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  tr('Nenhum item recente na área de transferência.'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              )
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 340),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: _entries.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final item = _entries[index];
-                    final isImage = item.kind == 'image';
-                    final title = isImage
-                        ? tr('Imagem PNG ({w}x{h})', {
-                            'w': '${item.width ?? 0}',
-                            'h': '${item.height ?? 0}',
-                          })
-                        : (item.previewText?.isNotEmpty == true
-                              ? item.previewText!
-                              : tr('Texto'));
-                    final kb = (item.byteLength / 1024).toStringAsFixed(1);
-                    return ListTile(
-                      dense: true,
-                      leading: Icon(
-                        isImage
-                            ? Icons.image_outlined
-                            : Icons.content_paste_outlined,
-                      ),
-                      title: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text('$kb KB'),
-                      trailing: AccessibleIconButton(
-                        tooltip: tr('Restaurar no PC'),
-                        icon: const Icon(Icons.restore),
-                        onPressed: () => _restore(item),
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );
