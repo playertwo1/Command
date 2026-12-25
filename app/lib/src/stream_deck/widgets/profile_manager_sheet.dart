@@ -132,7 +132,16 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
     int oldIndex,
     int newIndex,
   ) async {
-    if (oldIndex == newIndex) return;
+    if (widget.controller.offline.value || widget.controller.isLoading.value) {
+      return;
+    }
+    if (oldIndex == newIndex ||
+        oldIndex < 0 ||
+        oldIndex >= topLevel.length ||
+        newIndex < 0 ||
+        newIndex >= topLevel.length) {
+      return;
+    }
     final reordered = List<DeckProfile>.from(topLevel);
     final moved = reordered.removeAt(oldIndex);
     reordered.insert(newIndex, moved);
@@ -222,36 +231,46 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                       final profile = topLevel[index];
                       final isSelected = profile.id == current?.id;
                       final canDelete = !offline && topLevel.length > 1;
+                      final canDrag = canReorder && !isLoading;
                       final canMoveUp = canReorder && !isLoading && index > 0;
                       final canMoveDown =
                           canReorder &&
                           !isLoading &&
                           index < topLevel.length - 1;
+                      final dragLabel = tr('Arrastar {name} para reordenar', {
+                        'name': profile.name,
+                      });
                       return ListTile(
                         key: ValueKey('top_${profile.id}'),
                         selected: isSelected,
                         leading: canReorder
                             ? Semantics(
-                                label: tr('Arrastar {name} para reordenar', {
-                                  'name': profile.name,
-                                }),
+                                label: dragLabel,
                                 child: Tooltip(
-                                  message: tr(
-                                    'Arrastar {name} para reordenar',
-                                    {'name': profile.name},
-                                  ),
+                                  message: dragLabel,
                                   child: ReorderableDragStartListener(
                                     index: index,
-                                    enabled: !isLoading,
-                                    child: const Padding(
-                                      padding: EdgeInsets.all(4),
-                                      child: Icon(Icons.drag_handle),
+                                    enabled: canDrag,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(4),
+                                      child: Icon(
+                                        Icons.drag_handle,
+                                        color: canDrag
+                                            ? null
+                                            : scheme.onSurface.withValues(
+                                                alpha: 0.38,
+                                              ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               )
                             : const Icon(Icons.grid_view_outlined),
-                        title: Text(profile.name),
+                        title: Text(
+                          profile.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
