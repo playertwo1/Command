@@ -123,6 +123,10 @@ class DesktopStreamStats {
   String get resolutionLabel =>
       width > 0 && height > 0 ? '${width}x$height' : '—';
 
+  bool get hasResolution => width > 0 && height > 0;
+
+  int get fps => receivedFps;
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -204,7 +208,7 @@ class DesktopStreamController extends ChangeNotifier {
   final List<int> _receivedTimesMs = [];
   final List<int> _renderedTimesMs = [];
   final List<({int timeMs, int bytes})> _receivedByteSamples = [];
-  int _lastFrameTimeMs = 0;
+  int? _lastFrameTimeMs;
   int _lastFrameIntervalMs = 0;
   int _frameWidth = 0;
   int _frameHeight = 0;
@@ -227,8 +231,8 @@ class DesktopStreamController extends ChangeNotifier {
 
   ui.Image? get previewImage => _previewImage;
   int get renderedFps => _renderedFps;
-  bool get hasFrame => _frameNotifier.value.hasFrame;
   DesktopStreamStats get stats => _statsNotifier.value;
+  bool get hasFrame => _frameNotifier.value.hasFrame;
 
   ValueListenable<ui.Image?> get previewImageListenable =>
       _previewImageNotifier;
@@ -288,8 +292,9 @@ class DesktopStreamController extends ChangeNotifier {
 
   int _recordBitrateKbps(int frameBytes) {
     final now = _clock.elapsedMilliseconds;
-    if (_lastFrameTimeMs > 0) {
-      _lastFrameIntervalMs = (now - _lastFrameTimeMs).clamp(0, 60000);
+    final previousFrameTimeMs = _lastFrameTimeMs;
+    if (previousFrameTimeMs != null) {
+      _lastFrameIntervalMs = (now - previousFrameTimeMs).clamp(0, 60000);
     }
     _lastFrameTimeMs = now;
     _receivedByteSamples.add((timeMs: now, bytes: frameBytes));
@@ -780,6 +785,10 @@ class DesktopStreamController extends ChangeNotifier {
     Uint8List? frame,
     ui.Image? previewImage,
     int? fps,
+    int? renderedFps,
+    int? bitrateKbps,
+    int? frameIntervalMs,
+    String? transport,
     String? error,
     double? aspectRatio,
     PcAudioStreamState? audioState,
@@ -790,16 +799,21 @@ class DesktopStreamController extends ChangeNotifier {
       _latestFrame = frame;
       final dims = ScreenCoordinateMapper.extractJpegDimensions(frame);
       if (dims != null && dims.aspectRatio > 0) {
+        _frameWidth = dims.width;
+        _frameHeight = dims.height;
         _aspectRatio = dims.aspectRatio;
       }
     }
     if (previewImage != null) {
       _replacePreview(previewImage);
+      _frameWidth = previewImage.width;
+      _frameHeight = previewImage.height;
       if (aspectRatio == null && previewImage.height > 0) {
         _aspectRatio = previewImage.width / previewImage.height;
       }
     }
     if (fps != null) _fps = fps;
+    if (renderedFps != null) _renderedFps = renderedFps;
     if (error != null) _errorMessage = error;
     if (aspectRatio != null) _aspectRatio = aspectRatio;
     if (audioState != null) {
@@ -814,6 +828,15 @@ class DesktopStreamController extends ChangeNotifier {
       rawBytes: _previewImage == null ? _latestFrame : null,
     );
     _setFps(_fps);
+    _publishStats(
+      width: _frameWidth,
+      height: _frameHeight,
+      bitrateKbps: bitrateKbps,
+      receivedFps: _fps,
+      renderedFps: _renderedFps,
+      frameIntervalMs: frameIntervalMs,
+      transport: transport,
+    );
     notifyListeners();
   }
 
@@ -1188,7 +1211,7 @@ class DesktopStreamController extends ChangeNotifier {
     _renderedFps = 0;
     _frameWidth = 0;
     _frameHeight = 0;
-    _lastFrameTimeMs = 0;
+    _lastFrameTimeMs = null;
     _lastFrameIntervalMs = 0;
     _receivedTimesMs.clear();
     _renderedTimesMs.clear();

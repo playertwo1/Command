@@ -1567,6 +1567,10 @@ const Map<String, String> enScreens = {
   'Enviando': 'Sending',
   'Enviando...': 'Uploading...',
   'Enviando arquivos...': 'Uploading files...',
+  'Enviando {name}': 'Uploading {name}',
+  'Progresso do envio': 'Upload progress',
+  'Progresso do envio de {name}': 'Upload progress for {name}',
+  'Progresso do download de {name}': 'Download progress for {name}',
   'Preparando a retomada…': 'Preparing to resume…',
   'Preparando arquivo (PC legado)…': 'Preparing file (legacy PC)…',
   '{transferred} de {total}': '{transferred} of {total}',
@@ -1574,6 +1578,8 @@ const Map<String, String> enScreens = {
   // Media & PC Audio Stream
   'Silenciar áudio do PC': 'Mute PC audio',
   'Ouvir áudio do PC': 'Listen to PC audio',
+  'Mostrar estatísticas do stream': 'Show stream diagnostics',
+  'Ocultar estatísticas do stream': 'Hide stream diagnostics',
   'Conectando áudio do PC...': 'Connecting PC audio...',
   'Áudio do PC ocupado por outro dispositivo.':
       'PC audio is busy on another device.',

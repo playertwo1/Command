@@ -381,12 +381,13 @@ class AudioPage extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (isUpdating) ...[
-            const SizedBox(
+            SizedBox(
               width: 16,
               height: 16,
               child: CircularProgressIndicator(
-                key: Key('call_audio_banner_loading'),
+                key: const Key('call_audio_banner_loading'),
                 strokeWidth: 2,
+                semanticsLabel: tr('Carregando...'),
               ),
             ),
             const SizedBox(width: 8),
