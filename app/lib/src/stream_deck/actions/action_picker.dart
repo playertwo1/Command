@@ -33,6 +33,7 @@ class ActionPicker extends StatefulWidget {
 
   /// Tipos ocultos do seletor (ex.: `{'multi'}` dentro do editor de passos).
   final Set<String> excludeTypes;
+  final CommandClient? client;
 
   /// Sobrescrita opcional do status da política de scripts no PC (usada em testes).
   final bool? scriptsEnabled;
@@ -52,6 +53,7 @@ class ActionPicker extends StatefulWidget {
     this.activeProfileId,
     this.label,
     this.excludeTypes = const {},
+    this.client,
     this.scriptsEnabled,
   });
 
@@ -114,12 +116,35 @@ class _ActionPickerState extends State<ActionPicker> {
   final _catalog = ActionCatalog.instance;
   late String _type;
   late Map<String, String> _params;
+  bool? _scriptsEnabled;
 
   /// App instalado é privilegiado, mas o celular pareado pode trocá-lo: o PC valida o ID.
   late final bool _locked =
       widget.remote &&
       ActionPicker.isPrivileged(widget.initial) &&
       widget.initial?.type != 'catalog_app';
+
+  CommandClient? _resolveClient() {
+    if (widget.client != null) return widget.client;
+    try {
+      return Injector.get<CommandClient>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _refreshScriptsPolicy() async {
+    final client = _resolveClient();
+    if (client == null) return;
+    try {
+      final policy = await client.getScriptsPolicy();
+      if (mounted) {
+        setState(() => _scriptsEnabled = policy.enabled);
+      }
+    } catch (_) {
+      // Ignora erro de rede ou bridge antiga sem /api/v1/security/scripts.
+    }
+  }
 
   @override
   void initState() {
@@ -129,6 +154,12 @@ class _ActionPickerState extends State<ActionPicker> {
         ? 'none'
         : (a.type == 'launchApp' ? 'launch_app' : a.type);
     _params = Map<String, String>.from(a?.parameters ?? const {});
+    if (_type == 'script' ||
+        _catalog.schemas.value.any((s) => s.type == 'script')) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _refreshScriptsPolicy(),
+      );
+    }
   }
 
   void _emit() {
@@ -173,9 +204,19 @@ class _ActionPickerState extends State<ActionPicker> {
     return Watch((context) {
       _catalog.schemas.value;
       final effectiveScriptsEnabled =
-          widget.scriptsEnabled ?? _catalog.scriptsEnabled.value;
+          widget.scriptsEnabled ??
+          _scriptsEnabled ??
+          _catalog.scriptsEnabled.value;
+      final schema = _catalog.find(_type);
+      final schemaFormHandlesScriptBanner =
+          !_locked &&
+          schema != null &&
+          schema.editor == null &&
+          schema.fields.isNotEmpty;
       final showScriptDisabledBanner =
-          _type.toLowerCase() == 'script' && effectiveScriptsEnabled == false;
+          _type.toLowerCase() == 'script' &&
+          effectiveScriptsEnabled == false &&
+          !schemaFormHandlesScriptBanner;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -186,7 +227,7 @@ class _ActionPickerState extends State<ActionPicker> {
             _scriptDisabledNotice(),
           ],
           const SizedBox(height: 16),
-          _editor(),
+          _editor(scriptsEnabled: effectiveScriptsEnabled),
         ],
       );
     });
@@ -196,13 +237,20 @@ class _ActionPickerState extends State<ActionPicker> {
     BuildContext context, {
     bool? scriptsEnabled,
   }) async {
+    final available = _available;
+    if (widget.scriptsEnabled == null &&
+        available.any((s) => s.type == 'script')) {
+      await _refreshScriptsPolicy();
+      if (!mounted || !context.mounted) return;
+    }
     final picked = await showDialog<String>(
       context: context,
       builder: (_) => ActionTypePickerDialog(
-        schemas: _available,
+        schemas: available,
         currentType: _type,
         title: widget.label ?? tr('Escolher ação'),
-        scriptsEnabled: scriptsEnabled,
+        scriptsEnabled:
+            widget.scriptsEnabled ?? _scriptsEnabled ?? scriptsEnabled,
       ),
     );
     if (!mounted || picked == null) return;
@@ -226,7 +274,11 @@ class _ActionPickerState extends State<ActionPicker> {
       valueLabel = tr('Nenhuma');
       valueChild = Text(valueLabel, overflow: TextOverflow.ellipsis);
     } else if (currentSchema != null) {
-      valueLabel = currentSchema.title;
+      final showScriptDisabled =
+          currentSchema.type == 'script' && scriptsEnabled == false;
+      valueLabel = showScriptDisabled
+          ? '${currentSchema.title} (${tr('Desativado no PC')})'
+          : currentSchema.title;
       valueChild = Row(
         children: [
           Icon(currentSchema.iconData, size: 18),
@@ -234,6 +286,12 @@ class _ActionPickerState extends State<ActionPicker> {
           Expanded(
             child: Text(currentSchema.title, overflow: TextOverflow.ellipsis),
           ),
+          if (showScriptDisabled) ...[
+            const SizedBox(width: 8),
+            const ScriptDisabledBadge(
+              key: Key('action_picker_script_disabled_badge'),
+            ),
+          ],
         ],
       );
     } else {
@@ -267,7 +325,7 @@ class _ActionPickerState extends State<ActionPicker> {
   }
 
   /// Campos do tipo escolhido: tela própria ou formulário gerado pelo schema.
-  Widget _editor() {
+  Widget _editor({bool? scriptsEnabled}) {
     final schema = _catalog.find(_type);
     if (_locked || schema == null) return const SizedBox.shrink();
 
@@ -300,6 +358,13 @@ class _ActionPickerState extends State<ActionPicker> {
       onChanged: _setParams,
       suggestLabel: widget.suggestLabel,
       suggestIcon: widget.suggestIcon,
+      client: widget.client,
+      initialScriptsEnabled: scriptsEnabled,
+      onScriptsPolicyChanged: (enabled) {
+        if (mounted) {
+          setState(() => _scriptsEnabled = enabled);
+        }
+      },
     );
   }
 

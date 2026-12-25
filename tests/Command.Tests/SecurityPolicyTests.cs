@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using Command.Auth;
 using Command.Controllers;
 using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
@@ -186,6 +189,105 @@ namespace Command.Tests
             finally
             {
                 if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void ScriptsPolicy_DefaultsToDisabled_AndPersistsAcrossRestart()
+        {
+            var policyPath = Path.Combine(Path.GetTempPath(), $"command-script-policy-{Guid.NewGuid():N}.json");
+            try
+            {
+                var beforeRestart = new SecurityPolicyService(credentialStore: null, policyFilePath: policyPath);
+                Assert.False(beforeRestart.ScriptsEnabled);
+
+                var observedEvents = new List<bool>();
+                beforeRestart.ScriptsEnabledChanged += enabled => observedEvents.Add(enabled);
+
+                beforeRestart.SetScriptsEnabled(true, "tray");
+                Assert.True(beforeRestart.ScriptsEnabled);
+                Assert.True(File.Exists(policyPath));
+                Assert.Equal(new[] { true }, observedEvents);
+
+                var audit = beforeRestart.GetAuditLog(5);
+                Assert.Contains(audit, a => a.DeviceId == "tray" && a.ActionType == "script_policy" && a.Allowed && a.Reason == "SCRIPTS_ENABLED");
+
+                // Simula reinicialização do CommandPC com nova instância lendo o mesmo arquivo
+                var afterRestart = new SecurityPolicyService(credentialStore: null, policyFilePath: policyPath);
+                Assert.True(afterRestart.ScriptsEnabled);
+
+                // Desativa e valida persistência após novo restart
+                afterRestart.SetScriptsEnabled(false, "tray");
+                Assert.False(afterRestart.ScriptsEnabled);
+
+                var afterSecondRestart = new SecurityPolicyService(credentialStore: null, policyFilePath: policyPath);
+                Assert.False(afterSecondRestart.ScriptsEnabled);
+            }
+            finally
+            {
+                if (File.Exists(policyPath)) File.Delete(policyPath);
+            }
+        }
+
+        [Fact]
+        public void ScriptsPolicy_CorruptJsonFile_FailsClosedToDisabled()
+        {
+            var policyPath = Path.Combine(Path.GetTempPath(), $"command-script-policy-corrupt-{Guid.NewGuid():N}.json");
+            try
+            {
+                File.WriteAllText(policyPath, "{not-valid-json");
+                var service = new SecurityPolicyService(credentialStore: null, policyFilePath: policyPath);
+                Assert.False(service.ScriptsEnabled);
+            }
+            finally
+            {
+                if (File.Exists(policyPath)) File.Delete(policyPath);
+            }
+        }
+
+        [Fact]
+        public void SecurityPolicyController_ScriptsEndpoints_EnforceLoopbackAndSyncPolicy()
+        {
+            var policyPath = Path.Combine(Path.GetTempPath(), $"command-script-ctrl-{Guid.NewGuid():N}.json");
+            try
+            {
+                var service = new SecurityPolicyService(credentialStore: null, policyFilePath: policyPath);
+                var observed = new List<bool>();
+                service.ScriptsEnabledChanged += enabled => observed.Add(enabled);
+
+                var controller = new SecurityPolicyController(service)
+                {
+                    ControllerContext = new ControllerContext
+                    {
+                        HttpContext = new DefaultHttpContext
+                        {
+                            Connection = { RemoteIpAddress = IPAddress.Parse("192.168.1.50") },
+                        },
+                    },
+                };
+
+                // Remote client cannot toggle scripts
+                var remoteResult = Assert.IsType<ObjectResult>(
+                    controller.SetScriptsPolicy(new UpdateScriptsPolicyRequest { Enabled = true }));
+                Assert.Equal(403, remoteResult.StatusCode);
+                Assert.False(service.ScriptsEnabled);
+                Assert.Empty(observed);
+
+                // Loopback client can toggle scripts and notifies listeners (e.g. tray menu)
+                controller.ControllerContext.HttpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+                var localResult = Assert.IsType<OkObjectResult>(
+                    controller.SetScriptsPolicy(new UpdateScriptsPolicyRequest { Enabled = true }));
+                Assert.NotNull(localResult.Value);
+                Assert.True(service.ScriptsEnabled);
+                Assert.Equal(new[] { true }, observed);
+
+                // GET returns current state
+                var getResult = Assert.IsType<OkObjectResult>(controller.GetScriptsPolicy());
+                Assert.NotNull(getResult.Value);
+            }
+            finally
+            {
+                if (File.Exists(policyPath)) File.Delete(policyPath);
             }
         }
     }

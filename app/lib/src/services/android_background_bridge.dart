@@ -91,6 +91,8 @@ class BackgroundActionExecutor {
     String? profileId,
     String? buttonId,
     String? clipboardText,
+    Uint8List? clipboardImageBytes,
+    String? clipboardImageMimeType,
     bool suppressForegroundNotification = false,
   }) async {
     final normalized = action.trim().toLowerCase();
@@ -133,7 +135,12 @@ class BackgroundActionExecutor {
             suppressForegroundNotification: suppressForegroundNotification,
           );
         case 'send_clipboard':
-          return await _executeSendClipboard(pc, clipboardText: clipboardText);
+          return await _executeSendClipboard(
+            pc,
+            clipboardText: clipboardText,
+            clipboardImageBytes: clipboardImageBytes,
+            clipboardImageMimeType: clipboardImageMimeType,
+          );
         default:
           final msg = tr('Ação desconhecida: {action}', {'action': normalized});
           return BackgroundActionResult(ok: false, message: msg);
@@ -154,7 +161,76 @@ class BackgroundActionExecutor {
   Future<BackgroundActionResult> _executeSendClipboard(
     SavedPc pc, {
     String? clipboardText,
+    Uint8List? clipboardImageBytes,
+    String? clipboardImageMimeType,
   }) async {
+    if (clipboardImageBytes != null && clipboardImageBytes.isNotEmpty) {
+      final normalizedMime = normalizeAllowedClipboardImageMimeType(
+        clipboardImageMimeType ?? 'image/png',
+      );
+      if (normalizedMime == null) {
+        return BackgroundActionResult(
+          ok: false,
+          message: tr(
+            'Formato de imagem da área de transferência não suportado.',
+          ),
+          errorCode: 'clipboard_image_unsupported',
+        );
+      }
+      if (clipboardImageBytes.length > kMaxClipboardImageBytes) {
+        return BackgroundActionResult(
+          ok: false,
+          message: tr('A imagem excede o limite de 10 MiB.'),
+          errorCode: 'clipboard_too_large',
+        );
+      }
+
+      final client = _clientFactory(pc);
+      try {
+        await client.setClipboardImage(
+          clipboardImageBytes,
+          mimeType: normalizedMime,
+        );
+        final sizeKb = (clipboardImageBytes.length / 1024).ceil();
+        return BackgroundActionResult(
+          ok: true,
+          message: tr('Imagem enviada para o PC ({size} KiB).', {
+            'size': '$sizeKb',
+          }),
+        );
+      } on ClipboardTooLargeException {
+        return BackgroundActionResult(
+          ok: false,
+          message: tr('A imagem excede o limite de 10 MiB.'),
+          errorCode: 'clipboard_too_large',
+        );
+      } on ClipboardUnsupportedMediaTypeException {
+        return BackgroundActionResult(
+          ok: false,
+          message: tr(
+            'Formato de imagem da área de transferência não suportado.',
+          ),
+          errorCode: 'clipboard_image_unsupported',
+        );
+      } on ClipboardUnauthorizedException {
+        return BackgroundActionResult(
+          ok: false,
+          message: tr('Permissão expirada. Confira o pareamento com o PC.'),
+          errorCode: 'clipboard_unauthorized',
+        );
+      } catch (_) {
+        return BackgroundActionResult(
+          ok: false,
+          message: tr(
+            'Não foi possível enviar a imagem para o PC. Confira a conexão.',
+          ),
+          errorCode: 'clipboard_send_failed',
+        );
+      } finally {
+        client.close();
+      }
+    }
+
     if (clipboardText == null || clipboardText.isEmpty) {
       return BackgroundActionResult(
         ok: false,
@@ -698,6 +774,13 @@ Future<void> commandBackgroundEntryPoint() async {
       final profileId = args['profileId']?.toString();
       final buttonId = args['buttonId']?.toString();
       final clipboardText = args['clipboardText']?.toString();
+      final rawImageBytes = args['clipboardImageBytes'];
+      final clipboardImageBytes = rawImageBytes is Uint8List
+          ? rawImageBytes
+          : (rawImageBytes is List<int>
+                ? Uint8List.fromList(rawImageBytes)
+                : null);
+      final clipboardImageMimeType = args['clipboardImageMimeType']?.toString();
       final suppressForegroundNotification =
           args['suppressForegroundNotification'] == true;
       final result = await executor.execute(
@@ -706,6 +789,8 @@ Future<void> commandBackgroundEntryPoint() async {
         profileId: profileId,
         buttonId: buttonId,
         clipboardText: clipboardText,
+        clipboardImageBytes: clipboardImageBytes,
+        clipboardImageMimeType: clipboardImageMimeType,
         suppressForegroundNotification: suppressForegroundNotification,
       );
       return result.toMap();

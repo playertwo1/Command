@@ -16,5 +16,21 @@ namespace Command.Services
         /// Get mute state for first matching process session, or null if none.
         /// </summary>
         bool? GetMuteStateByProcessName(string processName);
+
+        /// <summary>
+        /// Get volume percentage (0-100) for first matching process session, or null if none.
+        /// </summary>
+        double? GetVolumeByProcessName(string processName);
+
+        /// <summary>
+        /// Set volume percentage (0-100, clamped) on all audio sessions belonging to the process.
+        /// Returns number of sessions affected.
+        /// </summary>
+        int SetVolumeByProcessName(string processName, double volumePercent);
+
+        /// <summary>
+        /// Returns distinct active render audio session process names (without .exe), sorted alphabetically.
+        /// </summary>
+        System.Collections.Generic.IReadOnlyList<string> GetActiveAudioProcessNames();
     }
 }

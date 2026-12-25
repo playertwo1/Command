@@ -195,6 +195,20 @@ const Map<String, String> enDeck = {
   'Saída de um comando (PC)': 'Command output (PC)',
   'Valor de uma URL (PC)': 'Value from a URL (PC)',
   'Controle de volume do PC': 'PC volume control',
+  'Controle deslizante': 'Slider control',
+  'Controle indisponível': 'Control unavailable',
+  'Carregando controle…': 'Loading control…',
+  'Ajusta um controle contínuo no PC ou casa inteligente. Este controle não executa comandos.':
+      'Adjusts a continuous control on the PC or smart home. This control does not run commands.',
+  'Alvo': 'Target',
+  'Selecione um alvo': 'Select a target',
+  'Alvo indisponível': 'Target unavailable',
+  'Item': 'Item',
+  'Selecione um item': 'Select an item',
+  'Item indisponível': 'Item unavailable',
+  'Indisponível': 'Unavailable',
+  'Não foi possível listar os controles deslizantes.':
+      'Could not list slider controls.',
   'Ajusta o volume do dispositivo selecionado no PC atual. Este controle não executa comandos.':
       'Adjusts the selected audio device on the current PC. This control does not run commands.',
   'Selecione um dispositivo de áudio': 'Select an audio device',
@@ -541,6 +555,10 @@ const Map<String, String> enDeck = {
   'Ativado no PC': 'Enabled on PC',
   'A execução de scripts está desativada no PC. Ative "Permitir execução de scripts" no ícone do Command na bandeja do Windows para executar este botão.':
       'Script execution is disabled on the PC. Enable "Allow script execution" in the Command icon on the Windows tray to run this button.',
+  'A execução de scripts está desativada no seu PC. Clique com o botão direito no Command na bandeja do Windows e ative Permitir execução de scripts.':
+      'Script execution is disabled on your PC. Right-click Command in the Windows system tray and turn on Allow script execution.',
+  'Verificar status novamente': 'Recheck status',
+  'Verificando…': 'Checking…',
 
   // Wave 3: Triggers, Unified Sliders, Icon Packs
   'Gatilhos do Deck': 'Deck Triggers',
@@ -570,13 +588,10 @@ const Map<String, String> enDeck = {
   'Nenhum gatilho configurado': 'No triggers configured',
   'Execute botões salvos automaticamente ao iniciar o PC, abrir apps ou em horários agendados.':
       'Automatically run saved buttons on PC startup, app launch, or scheduled times.',
-  'Controle deslizante': 'Slider control',
-  'Controle indisponível': 'Control unavailable',
   'Controla continuamente volume, brilho, mídia, OBS, Discord ou luzes conectadas ao PC.':
       'Continuously controls volume, brightness, media, OBS, Discord, or lights connected to the PC.',
   'Categoria': 'Category',
   'Selecione o alvo do controle': 'Select control target',
-  'Alvo indisponível': 'Target unavailable',
   'Não foi possível listar os alvos disponíveis.':
       'Could not list available targets.',
   'Biblioteca de ícones': 'Icon library',
