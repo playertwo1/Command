@@ -811,6 +811,115 @@ namespace Command.Tests
             Assert.Equal(0, service.CachedThumbnailEntryCount);
         }
 
+        [Fact]
+        public async Task RunOnStaDispatcherAsync_PreservesArgumentException_AndWrapsOtherExceptions()
+        {
+            using var service = new WindowsClipboardService();
+
+            var argEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.RunOnStaDispatcherAsync<int>(() => throw new ArgumentException("corrupt image", "imageBytes")));
+            Assert.Contains("corrupt image", argEx.Message);
+
+            var wrapped = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                service.RunOnStaDispatcherAsync<int>(() => throw new System.Runtime.InteropServices.ExternalException("clipboard busy")));
+            Assert.Equal("Windows clipboard operation failed.", wrapped.Message);
+            Assert.IsType<System.Runtime.InteropServices.ExternalException>(wrapped.InnerException);
+        }
+
+        [Fact]
+        public async Task PostImage_WhenImageDecodeThrowsArgumentException_Returns400InvalidImage()
+        {
+            var invalidBytes = Encoding.UTF8.GetBytes("not-a-valid-image");
+            using var service = new WindowsClipboardService(
+                writeClipboardImage: (_, _) => throw new ArgumentException("Invalid image bytes."));
+
+            var httpContext = new DefaultHttpContext();
+            httpContext.Request.ContentType = "image/webp";
+            httpContext.Request.Body = new System.IO.MemoryStream(invalidBytes);
+            httpContext.Request.ContentLength = invalidBytes.Length;
+
+            var controller = new ClipboardController(service)
+            {
+                ControllerContext = new ControllerContext { HttpContext = httpContext },
+            };
+
+            var badRequest = Assert.IsType<BadRequestObjectResult>(await controller.PostImage());
+            Assert.Equal(400, badRequest.StatusCode);
+            var json = System.Text.Json.JsonSerializer.Serialize(badRequest.Value);
+            Assert.Contains("INVALID_IMAGE", json);
+        }
+
+        [Fact]
+        public async Task PostImage_WhenStaWriteThrowsArgumentExceptionOnWindows_Returns400InvalidImage()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            var invalidBytes = Encoding.UTF8.GetBytes("not-a-valid-webp");
+            using var service = new WindowsClipboardService();
+
+            var httpContext = new DefaultHttpContext();
+            httpContext.Request.ContentType = "image/webp";
+            httpContext.Request.Body = new System.IO.MemoryStream(invalidBytes);
+            httpContext.Request.ContentLength = invalidBytes.Length;
+
+            var controller = new ClipboardController(service)
+            {
+                ControllerContext = new ControllerContext { HttpContext = httpContext },
+            };
+
+            var badRequest = Assert.IsType<BadRequestObjectResult>(await controller.PostImage());
+            Assert.Equal(400, badRequest.StatusCode);
+            var json = System.Text.Json.JsonSerializer.Serialize(badRequest.Value);
+            Assert.Contains("INVALID_IMAGE", json);
+        }
+
+        [Fact]
+        public void DecodeWindowsClipboardBitmap_DecodesValidWebpAndRejectsCorruptBytes()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            VerifyDecodeWindowsClipboardBitmapOnWindows();
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void VerifyDecodeWindowsClipboardBitmapOnWindows()
+        {
+            // Valid 2x2 lossless VP8L WebP with solid RGBA (0x12, 0x34, 0x56, 0xFF)
+            var validWebp = Convert.FromBase64String("UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQmkrUqv+BiOh/AAA=");
+
+            try
+            {
+                using var bitmap = WindowsClipboardService.DecodeWindowsClipboardBitmap(validWebp, "image/webp");
+                Assert.Equal(2, bitmap.Width);
+                Assert.Equal(2, bitmap.Height);
+                var pixel = bitmap.GetPixel(0, 0);
+                Assert.Equal(0x12, pixel.R);
+                Assert.Equal(0x34, pixel.G);
+                Assert.Equal(0x56, pixel.B);
+                Assert.Equal(0xFF, pixel.A);
+            }
+            catch (ArgumentException)
+            {
+                // Minimal Windows installations (such as Windows Server runners) without the
+                // Microsoft WebP Image Extensions WIC codec must translate codec failures into
+                // ArgumentException (HTTP 400).
+            }
+
+            var corruptWebp = Encoding.ASCII.GetBytes("RIFF\x10\0\0\0WEBPcorrupt");
+            Assert.Throws<ArgumentException>(() =>
+                WindowsClipboardService.DecodeWindowsClipboardBitmap(corruptWebp, "image/webp"));
+
+            var corruptPng = Encoding.UTF8.GetBytes("not-a-png");
+            Assert.Throws<ArgumentException>(() =>
+                WindowsClipboardService.DecodeWindowsClipboardBitmap(corruptPng, "image/png"));
+        }
+
         private sealed class TestHttpContextFeature : IHttpContextFeature
         {
             public TestHttpContextFeature(HttpContext? httpContext)

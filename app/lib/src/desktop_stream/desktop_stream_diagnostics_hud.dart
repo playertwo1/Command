@@ -20,64 +20,66 @@ class DesktopStreamDiagnosticsHud extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
-    return ValueListenableBuilder<DesktopStreamStats>(
-      valueListenable: controller.statsListenable,
-      builder: (context, stats, _) {
-        return Semantics(
-          label: tr('Diagnóstico do stream'),
-          child: Container(
-            key: const ValueKey('desktop_stream_diagnostics_hud'),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: colors.scrim,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: colors.onScrimMuted.withValues(alpha: 0.25),
+    return IgnorePointer(
+      child: ValueListenableBuilder<DesktopStreamStats>(
+        valueListenable: controller.statsListenable,
+        builder: (context, stats, _) {
+          return Semantics(
+            label: tr('Diagnóstico do stream'),
+            child: Container(
+              key: const ValueKey('desktop_stream_diagnostics_hud'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: colors.scrim,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: colors.onScrimMuted.withValues(alpha: 0.25),
+                ),
               ),
-            ),
-            child: DefaultTextStyle(
-              style: TextStyle(
-                color: colors.onScrim,
-                fontSize: 12,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.monitor_heart_outlined,
-                        size: 13,
-                        color: colors.success,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${stats.transport} · ${stats.resolutionLabel}',
-                        style: TextStyle(
-                          color: colors.onScrim,
-                          fontWeight: FontWeight.w600,
+              child: DefaultTextStyle(
+                style: TextStyle(
+                  color: colors.onScrim,
+                  fontSize: 12,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.monitor_heart_outlined,
+                          size: 13,
+                          color: colors.onScrimSuccess,
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'FPS: ${stats.receivedFps} rx / ${stats.renderedFps} ren',
-                    style: TextStyle(color: colors.onScrimMuted),
-                  ),
-                  Text(
-                    '${tr('Taxa')}: ${_formatBitrate(stats.bitrateKbps)} · ${stats.frameIntervalMs} ms',
-                    style: TextStyle(color: colors.onScrimMuted),
-                  ),
-                ],
+                        const SizedBox(width: 6),
+                        Text(
+                          '${stats.transport} · ${stats.resolutionLabel}',
+                          style: TextStyle(
+                            color: colors.onScrim,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'FPS: ${stats.receivedFps} rx / ${stats.renderedFps} ren',
+                      style: TextStyle(color: colors.onScrimMuted),
+                    ),
+                    Text(
+                      '${tr('Taxa')}: ${_formatBitrate(stats.bitrateKbps)} · ${stats.frameIntervalMs} ms',
+                      style: TextStyle(color: colors.onScrimMuted),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

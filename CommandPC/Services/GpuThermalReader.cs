@@ -8,7 +8,7 @@ namespace Command.Services
     /// Temperatura da GPU pelo driver já instalado. Não pede elevação.
     /// Se a DLL não existir, a leitura volta null.
     /// </summary>
-    internal static class GpuThermalReader
+    internal static partial class GpuThermalReader
     {
         private static readonly NvidiaThermal Nvidia = new();
         private static readonly AmdThermal Amd = new();
@@ -532,14 +532,14 @@ namespace Command.Services
 #pragma warning restore CA1031
         }
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr LoadLibrary(string fileName);
+        [LibraryImport("kernel32.dll", EntryPoint = "LoadLibraryW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        private static partial IntPtr LoadLibrary(string fileName);
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
-        private static extern IntPtr GetProcAddress(IntPtr module, string name);
+        [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+        private static partial IntPtr GetProcAddress(IntPtr module, string name);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool FreeLibrary(IntPtr module);
+        private static partial bool FreeLibrary(IntPtr module);
     }
 }
