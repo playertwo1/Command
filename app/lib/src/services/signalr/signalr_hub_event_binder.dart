@@ -19,6 +19,7 @@ class SignalRHubEventBinder {
     required Signal<CallAudioPolicyState?> callAudioState,
     Signal<DisplayControlState?>? displayState,
     required Signal<int> deckUpdated,
+    Signal<int>? iconPacksUpdated,
     required Signal<Map<String, bool>> muteStates,
     required Signal<Map<String, dynamic>> discordState,
     required Signal<Map<String, int>> deckLayout,
@@ -43,6 +44,7 @@ class SignalRHubEventBinder {
        _callAudioState = callAudioState,
        _displayState = displayState,
        _deckUpdated = deckUpdated,
+       _iconPacksUpdated = iconPacksUpdated,
        _muteStates = muteStates,
        _discordState = discordState,
        _deckLayout = deckLayout,
@@ -68,6 +70,7 @@ class SignalRHubEventBinder {
   final Signal<CallAudioPolicyState?> _callAudioState;
   final Signal<DisplayControlState?>? _displayState;
   final Signal<int> _deckUpdated;
+  final Signal<int>? _iconPacksUpdated;
   final Signal<Map<String, bool>> _muteStates;
   final Signal<Map<String, dynamic>> _discordState;
   final Signal<Map<String, int>> _deckLayout;
@@ -187,6 +190,15 @@ class SignalRHubEventBinder {
     onEvent('ReceiveDeckUpdate', (arguments) {
       _deckUpdated.value = _deckUpdated.value + 1;
       _logger.info('Deck update recebido');
+    });
+
+    // Pacotes de ícones mudaram no host → recarrega biblioteca nos clientes conectados.
+    onEvent('ReceiveIconPacksUpdate', (arguments) {
+      final sig = _iconPacksUpdated;
+      if (sig != null) {
+        sig.value = sig.value + 1;
+      }
+      _logger.info('Icon packs update recebido');
     });
 
     // Estado de mute de um processo mudou → atualiza para os botões toggle.

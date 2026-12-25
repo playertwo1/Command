@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 
 import '../buttons/colors.dart';
+import 'editor/icon_library_picker.dart';
 import 'editor/info_section.dart';
 import 'editor/look_pickers.dart';
 import 'editor/two_state_section.dart';
@@ -608,16 +609,14 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         ),
         const SizedBox(height: 8),
       ],
-      IconGrid(
-        selected: _icon,
-        onSelect: (name) => setState(() {
+      IconLibraryPicker(
+        selectedBuiltIn: _icon,
+        selectedBase64: _iconBase64,
+        onSelectBuiltIn: (name) => setState(() {
           _icon = name;
           if (name != null) _iconBase64 = null;
         }),
-        onSelectBase64: (b64) => setState(() {
-          _iconBase64 = b64;
-          _icon = null;
-        }),
+        onSelectBase64: _suggestIcon,
       ),
       const SizedBox(height: 24),
       Text(tr('Cor de fundo'), style: bold),

@@ -11,66 +11,99 @@ class IconPacksClient {
   IconPacksClient(this._transport);
 
   Future<List<IconPackSummary>> listPacks() async {
-    final res = await _transport.dio.get('/api/icon-packs');
-    final data = res.data;
-    final raw = data is Map ? data['packs'] : data;
-    if (raw is! List) return const [];
-    return raw
+    final response = await _transport.dio.get('/api/icon-packs');
+    final data = response.data;
+    if (data is! List) return const [];
+    return data
         .whereType<Map>()
         .map((e) => IconPackSummary.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 
-  Future<List<HostIconEntry>> searchIcons({
+  Future<IconPackDetail> getPack(String packId) async {
+    final response = await _transport.dio.get(
+      '/api/icon-packs/${Uri.encodeComponent(packId)}',
+    );
+    return IconPackDetail.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  Future<IconPackSearchResult> searchIcons({
     String? query,
     String? packId,
-    int limit = 200,
   }) async {
-    final res = await _transport.dio.get(
+    final response = await _transport.dio.get(
       '/api/icon-packs/search',
       queryParameters: {
         if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
         if (packId != null && packId.trim().isNotEmpty) 'packId': packId.trim(),
-        'limit': limit,
       },
     );
-    final data = res.data;
-    final raw = data is Map ? data['icons'] : data;
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map>()
-        .map((e) => HostIconEntry.fromJson(Map<String, dynamic>.from(e)))
-        .toList();
-  }
-
-  Future<String?> getIconBase64(String packId, String iconId) async {
-    final res = await _transport.dio.get(
-      '/api/icon-packs/${Uri.encodeComponent(packId)}/icons/${Uri.encodeComponent(iconId)}',
+    return IconPackSearchResult.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
     );
-    final data = res.data;
-    if (data is Map && data['base64'] is String) {
-      return data['base64'] as String;
-    }
-    return null;
   }
 
-  Future<IconPackSummary> importPackBytes(
+  Future<Uint8List> getIconBytes(String packId, String iconId) async {
+    final response = await _transport.dio.get<List<int>>(
+      '/api/icon-packs/${Uri.encodeComponent(packId)}/icons/${Uri.encodeComponent(iconId)}',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(response.data ?? const <int>[]);
+  }
+
+  Future<IconPackDetail> importPack(
     Uint8List bytes, {
     required String fileName,
+    String? name,
   }) async {
     final formData = FormData.fromMap({
       'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
     });
-    final res = await _transport.dio.post(
+    final response = await _transport.dio.post(
       '/api/icon-packs/import',
       data: formData,
+      options: Options(
+        receiveTimeout: const Duration(seconds: 60),
+        sendTimeout: const Duration(seconds: 60),
+      ),
     );
-    return IconPackSummary.fromJson(Map<String, dynamic>.from(res.data as Map));
+    return IconPackDetail.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  Future<IconPackIcon> uploadPersonalIcon(
+    Uint8List bytes, {
+    required String fileName,
+    String? name,
+    List<String>? tags,
+  }) async {
+    final formData = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+      if (tags != null && tags.isNotEmpty) 'tags': tags.join(','),
+    });
+    final response = await _transport.dio.post(
+      '/api/icon-packs/personal/icons',
+      data: formData,
+    );
+    return IconPackIcon.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   Future<void> deletePack(String packId) async {
     await _transport.dio.delete(
       '/api/icon-packs/${Uri.encodeComponent(packId)}',
+    );
+  }
+
+  Future<void> deleteIcon(String packId, String iconId) async {
+    await _transport.dio.delete(
+      '/api/icon-packs/${Uri.encodeComponent(packId)}/icons/${Uri.encodeComponent(iconId)}',
     );
   }
 }

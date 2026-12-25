@@ -24,6 +24,7 @@ class CommandClient {
   late final MediaClient media = MediaClient(transport);
   late final IntegrationsClient integrations = IntegrationsClient(transport);
   late final StreamDeckClient streamDeck = StreamDeckClient(transport);
+  late final IconPacksClient iconPacks = IconPacksClient(transport);
   late final SoundboardClient soundboard = SoundboardClient(transport);
   late final AppsJobsClient appsJobs = AppsJobsClient(transport);
   late final ScreenshotsClient screenshots = ScreenshotsClient(transport);
@@ -41,7 +42,6 @@ class CommandClient {
   late final CallAudioClient callAudio = CallAudioClient(transport);
   late final VariablesClient variables = VariablesClient(transport);
   late final TriggersClient triggers = TriggersClient(transport);
-  late final IconPacksClient iconPacks = IconPacksClient(transport);
   late final WindowsClient windows = WindowsClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})

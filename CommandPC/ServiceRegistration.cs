@@ -23,6 +23,7 @@ namespace Command
             services.AddSingleton<IWindowManagementService, WindowManagementService>();
             services.AddSingleton<MediaControlService>();
             services.AddSingleton<StreamDeckConfigService>();
+            services.AddSingleton<IconPackService>();
             services.AddSingleton<ProfileShareService>();
             services.AddHostedSingleton<HeldKeyTracker>();
             services.AddSingleton<StepConditionEvaluator>();
@@ -34,7 +35,6 @@ namespace Command
             services.AddSingleton<StarterTemplateService>();
             services.AddSingleton<ButtonToggleService>();
             services.AddSingleton<VariableService>();
-            services.AddSingleton<IconPackService>();
             services.AddSingleton<Lib.Input.MacroRecorder>();
             services.AddSingleton<IJobHistoryService, JobHistoryService>();
             services.AddSingleton<IAppCatalogService, AppCatalogService>();
