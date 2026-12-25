@@ -161,5 +161,56 @@ void main() {
         expect(controller.scale, closeTo(1.0, 1e-6));
       },
     );
+
+    test(
+      'zoomIn and zoomOut step around viewport center and expose boundary flags',
+      () {
+        final controller = LiveScreenViewportController();
+        addTearDown(controller.dispose);
+
+        controller.syncLayout(
+          viewportSize: const Size(400, 200),
+          aspectRatio: 2.0,
+        );
+
+        expect(controller.canZoomIn, isTrue);
+        expect(controller.canZoomOut, isFalse);
+
+        // Zoom out at minScale is a no-op.
+        controller.zoomOut();
+        expect(controller.scale, closeTo(1.0, 1e-6));
+        expect(controller.translation, Offset.zero);
+
+        // Step zoom in around viewport center (200, 100).
+        controller.zoomIn();
+        expect(
+          controller.scale,
+          closeTo(1.0 + LiveScreenViewportController.defaultZoomStep, 1e-6),
+        );
+        expect(controller.canZoomOut, isTrue);
+        expect(controller.canZoomIn, isTrue);
+        final mappedCenter = MatrixUtils.transformPoint(
+          controller.transform,
+          const Offset(200, 100),
+        );
+        expect(mappedCenter.dx, closeTo(200.0, 1e-3));
+        expect(mappedCenter.dy, closeTo(100.0, 1e-3));
+
+        // Zoom out returns cleanly to 1.0 identity.
+        controller.zoomOut();
+        expect(controller.scale, closeTo(1.0, 1e-6));
+        expect(controller.translation, Offset.zero);
+        expect(controller.canZoomOut, isFalse);
+
+        // Zoom to maxScale disables canZoomIn.
+        controller.zoomIn(step: 10.0);
+        expect(
+          controller.scale,
+          closeTo(LiveScreenViewportController.maxScale, 1e-6),
+        );
+        expect(controller.canZoomIn, isFalse);
+        expect(controller.canZoomOut, isTrue);
+      },
+    );
   });
 }

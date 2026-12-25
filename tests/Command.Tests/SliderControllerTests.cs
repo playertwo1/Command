@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -51,11 +53,16 @@ namespace Command.Tests
             public TimeSpan MinWriteInterval { get; init; } = TimeSpan.Zero;
             public bool IsAvailable { get; set; } = true;
             public bool ThrowUnavailable { get; set; }
+            public Func<CancellationToken, Task<IReadOnlyList<SliderTargetItemDto>>>? ListItemsOverride { get; init; }
             public Dictionary<string, double> Values { get; } = new(StringComparer.OrdinalIgnoreCase) { ["item-1"] = 42.0 };
             public int WriteCount { get; private set; }
+            public int ListCallCount => Volatile.Read(ref _listCallCount);
+            private int _listCallCount;
 
             public Task<IReadOnlyList<SliderTargetItemDto>> ListItemsAsync(CancellationToken ct = default)
             {
+                Interlocked.Increment(ref _listCallCount);
+                if (ListItemsOverride != null) return ListItemsOverride(ct);
                 if (ThrowUnavailable) throw new InvalidOperationException("Adapter failed");
                 IReadOnlyList<SliderTargetItemDto> items = new[]
                 {
@@ -353,6 +360,250 @@ namespace Command.Tests
             Assert.Equal(0.0, TuyaCommandCoordinator.RawToPercent(fn, 10));
             Assert.Equal(100.0, TuyaCommandCoordinator.RawToPercent(fn, 1000));
             Assert.Equal(50.0, TuyaCommandCoordinator.RawToPercent(fn, 505));
+        }
+
+        private static SliderService CreateSliderService(params ISliderTargetAdapter[] adapters)
+        {
+            var allClients = new Mock<IClientProxy>();
+            var hubClients = new Mock<IHubClients>();
+            hubClients.SetupGet(c => c.All).Returns(allClients.Object);
+            var hubContext = new Mock<IHubContext<DeckHub>>();
+            hubContext.SetupGet(h => h.Clients).Returns(hubClients.Object);
+
+            return new SliderService(
+                adapters,
+                new SliderWriteThrottler(),
+                hubContext.Object,
+                NullLogger<SliderService>.Instance);
+        }
+
+        [Fact]
+        public async Task GetTargetsAsync_RunsAdaptersConcurrently_VerifiedBySharedBarrier()
+        {
+            const int adapterCount = 3;
+            int entered = 0;
+            var allEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            ISliderTargetAdapter CreateBarrierAdapter(string id) => new FakeAdapter
+            {
+                TargetId = id,
+                ListItemsOverride = async ct =>
+                {
+                    if (Interlocked.Increment(ref entered) == adapterCount)
+                    {
+                        allEntered.TrySetResult();
+                    }
+
+                    await allEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                    return new[] { new SliderTargetItemDto { Id = $"{id}-item", Label = id, Available = true } };
+                },
+            };
+
+            var service = CreateSliderService(
+                CreateBarrierAdapter("a"),
+                CreateBarrierAdapter("b"),
+                CreateBarrierAdapter("c"));
+
+            var categories = await service.GetTargetsAsync();
+
+            Assert.True(allEntered.Task.IsCompletedSuccessfully);
+            Assert.Equal(adapterCount, entered);
+            Assert.Equal(adapterCount, categories.Count);
+            Assert.All(categories, c =>
+            {
+                Assert.True(c.Available);
+                Assert.Single(c.Items);
+            });
+        }
+
+        [Fact]
+        public async Task GetTargetsAsync_PreservesRegistrationOrder_WhenAdaptersFinishOutOfOrder()
+        {
+            var gateFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var gateSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var gateThird = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            ISliderTargetAdapter CreateGatedAdapter(string id, TaskCompletionSource gate) => new FakeAdapter
+            {
+                TargetId = id,
+                ListItemsOverride = async ct =>
+                {
+                    await gate.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                    return new[] { new SliderTargetItemDto { Id = $"{id}-1", Label = id, Available = true } };
+                },
+            };
+
+            var service = CreateSliderService(
+                CreateGatedAdapter("first", gateFirst),
+                CreateGatedAdapter("second", gateSecond),
+                CreateGatedAdapter("third", gateThird));
+
+            var targetsTask = service.GetTargetsAsync();
+
+            gateThird.SetResult();
+            gateSecond.SetResult();
+            gateFirst.SetResult();
+
+            var categories = await targetsTask;
+
+            Assert.Equal(new[] { "first", "second", "third" }, categories.Select(c => c.Target).ToArray());
+            Assert.All(categories, c => Assert.True(c.Available));
+        }
+
+        [Fact]
+        public async Task GetTargetsAsync_IsolatesAdapterFaultsAndInternalTimeouts()
+        {
+            var healthy1 = new FakeAdapter { TargetId = "healthy_1" };
+            var failing = new FakeAdapter { TargetId = "failing", ThrowUnavailable = true };
+            var timedOut = new FakeAdapter
+            {
+                TargetId = "timed_out",
+                ListItemsOverride = _ => Task.FromException<IReadOnlyList<SliderTargetItemDto>>(
+                    new OperationCanceledException("Internal adapter timeout")),
+            };
+            var healthy2 = new FakeAdapter { TargetId = "healthy_2" };
+
+            var service = CreateSliderService(healthy1, failing, timedOut, healthy2);
+
+            var categories = await service.GetTargetsAsync();
+
+            Assert.Equal(new[] { "healthy_1", "failing", "timed_out", "healthy_2" }, categories.Select(c => c.Target).ToArray());
+            Assert.True(categories[0].Available);
+            Assert.Single(categories[0].Items);
+            Assert.False(categories[1].Available);
+            Assert.Empty(categories[1].Items);
+            Assert.False(categories[2].Available);
+            Assert.Empty(categories[2].Items);
+            Assert.True(categories[3].Available);
+            Assert.Single(categories[3].Items);
+        }
+
+        [Fact]
+        public async Task GetTargetsAsync_SkipsUnavailableAdapters()
+        {
+            var unavailable = new FakeAdapter { TargetId = "offline_adapter", IsAvailable = false };
+            var available = new FakeAdapter { TargetId = "online_adapter", IsAvailable = true };
+
+            var service = CreateSliderService(unavailable, available);
+
+            var categories = await service.GetTargetsAsync();
+
+            Assert.Equal(0, unavailable.ListCallCount);
+            Assert.Equal(1, available.ListCallCount);
+            Assert.False(categories[0].Available);
+            Assert.Empty(categories[0].Items);
+            Assert.True(categories[1].Available);
+            Assert.Single(categories[1].Items);
+        }
+
+        [Fact]
+        public async Task GetTargetsAsync_PropagatesCallerCancellation()
+        {
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var slowAdapter = new FakeAdapter
+            {
+                TargetId = "slow",
+                ListItemsOverride = async ct =>
+                {
+                    started.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    return Array.Empty<SliderTargetItemDto>();
+                },
+            };
+
+            var service = CreateSliderService(slowAdapter);
+
+            using var cts = new CancellationTokenSource();
+            var targetsTask = service.GetTargetsAsync(cts.Token);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => targetsTask);
+
+            using var preCanceled = new CancellationTokenSource();
+            preCanceled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetTargetsAsync(preCanceled.Token));
+        }
+
+        [Fact]
+        public async Task MonitorBrightnessSliderAdapter_OffloadsSynchronousProbeWithoutBlockingFanOut()
+        {
+            using var probeStarted = new ManualResetEventSlim(false);
+            using var allowProbeToFinish = new ManualResetEventSlim(false);
+
+            var monitorMock = new Mock<IMonitorBrightnessService>();
+            monitorMock.Setup(m => m.ListMonitors()).Returns(() =>
+            {
+                probeStarted.Set();
+                Assert.True(allowProbeToFinish.Wait(TimeSpan.FromSeconds(5)), "Monitor probe timed out waiting for sibling adapter.");
+                return new[]
+                {
+                    new MonitorBrightnessInfo("ddc:0", "Primary Monitor (DDC/CI)", "ddc", 75, true),
+                };
+            });
+
+            var monitorAdapter = new MonitorBrightnessSliderAdapter(monitorMock.Object);
+            var siblingAdapter = new FakeAdapter
+            {
+                TargetId = "sibling_after_monitor",
+                ListItemsOverride = _ =>
+                {
+                    allowProbeToFinish.Set();
+                    IReadOnlyList<SliderTargetItemDto> items = new[]
+                    {
+                        new SliderTargetItemDto { Id = "sib-1", Label = "Sibling", Available = true },
+                    };
+                    return Task.FromResult(items);
+                },
+            };
+
+            var service = CreateSliderService(monitorAdapter, siblingAdapter);
+            var categories = await service.GetTargetsAsync();
+
+            Assert.True(probeStarted.IsSet);
+            Assert.Equal(new[] { "monitor_brightness", "sibling_after_monitor" }, categories.Select(c => c.Target).ToArray());
+            Assert.True(categories[0].Available);
+            Assert.Single(categories[0].Items);
+            Assert.Equal("ddc:0", categories[0].Items[0].Id);
+            Assert.True(categories[1].Available);
+        }
+
+        [Fact]
+        public async Task GetTargetsAsync_ThreeAdaptersWith100msDelay_CompletesNearSingleAdapterLatency()
+        {
+            var delay = TimeSpan.FromMilliseconds(100);
+            var adapters = Enumerable.Range(1, 3)
+                .Select(i => (ISliderTargetAdapter)new FakeAdapter
+                {
+                    TargetId = $"delayed_{i}",
+                    ListItemsOverride = async ct =>
+                    {
+                        await Task.Delay(delay, ct);
+                        return new[] { new SliderTargetItemDto { Id = $"item-{i}", Label = $"Item {i}", Available = true } };
+                    },
+                })
+                .ToArray();
+
+            var sequentialSw = Stopwatch.StartNew();
+            foreach (var adapter in adapters)
+            {
+                await adapter.ListItemsAsync();
+            }
+            sequentialSw.Stop();
+
+            var service = CreateSliderService(adapters);
+            var concurrentSw = Stopwatch.StartNew();
+            var categories = await service.GetTargetsAsync();
+            concurrentSw.Stop();
+
+            Assert.Equal(3, categories.Count);
+            Assert.All(categories, c => Assert.True(c.Available));
+            Assert.True(
+                sequentialSw.Elapsed >= TimeSpan.FromMilliseconds(250),
+                $"Expected sequential baseline >= 250ms, got {sequentialSw.Elapsed.TotalMilliseconds:F1}ms.");
+            Assert.True(
+                concurrentSw.Elapsed < sequentialSw.Elapsed && concurrentSw.Elapsed < TimeSpan.FromMilliseconds(250),
+                $"Expected concurrent latency ({concurrentSw.Elapsed.TotalMilliseconds:F1}ms) to be well below sequential ({sequentialSw.Elapsed.TotalMilliseconds:F1}ms).");
         }
     }
 }

@@ -10,7 +10,9 @@ import 'package:flutter/widgets.dart';
 class LiveScreenViewportController extends ChangeNotifier {
   static const double minScale = 1.0;
   static const double maxScale = 6.0;
+  static const double defaultZoomStep = 0.25;
   static const double zoomedThreshold = 1.01;
+  static const double _scaleEpsilon = 1e-3;
   static const double _sizeEpsilon = 0.5;
   static const double _aspectRatioEpsilon = 0.001;
 
@@ -37,6 +39,16 @@ class LiveScreenViewportController extends ChangeNotifier {
 
   /// Whether the viewport is zoomed beyond [zoomedThreshold].
   bool get isZoomed => scale > zoomedThreshold;
+
+  /// Whether programmatic zoom-in can increase scale further.
+  bool get canZoomIn => scale < maxScale - _scaleEpsilon;
+
+  /// Whether programmatic zoom-out can decrease scale further.
+  bool get canZoomOut => scale > minScale + _scaleEpsilon;
+
+  Offset get _viewportCenter => _viewportSize.isEmpty
+      ? Offset.zero
+      : Offset(_viewportSize.width / 2.0, _viewportSize.height / 2.0);
 
   Size get viewportSize => _viewportSize;
   double get aspectRatio => _aspectRatio;
@@ -195,6 +207,29 @@ class LiveScreenViewportController extends ChangeNotifier {
     final currentTx = _transform.storage[12];
     final currentTy = _transform.storage[13];
     _applyTransform(scale, Offset(currentTx + delta.dx, currentTy + delta.dy));
+  }
+
+  /// Zooms in by [step] centered on the current viewport bounds.
+  void zoomIn({double step = defaultZoomStep}) {
+    if (!step.isFinite || step <= 0 || !canZoomIn) return;
+    setScaleAt(
+      scale: (scale + step).clamp(minScale, maxScale),
+      focalPoint: _viewportCenter,
+    );
+  }
+
+  /// Zooms out by [step] centered on the current viewport bounds.
+  void zoomOut({double step = defaultZoomStep}) {
+    if (!step.isFinite || step <= 0 || !canZoomOut) return;
+    final nextScale = scale - step;
+    if (nextScale <= minScale + _scaleEpsilon) {
+      reset();
+      return;
+    }
+    setScaleAt(
+      scale: nextScale.clamp(minScale, maxScale),
+      focalPoint: _viewportCenter,
+    );
   }
 
   /// Restores the viewport to 1.0x fit-to-screen.

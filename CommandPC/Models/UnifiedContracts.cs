@@ -158,18 +158,4 @@ namespace Command.Models
             Steps.Count > 0 &&
             nowUtc < ExpiresAtUtc;
     }
-
-    /// <summary>
-    /// Estado saneado de execução de uma tarefa (sem conteúdo privado em logs).
-    /// </summary>
-    public sealed record TaskExecutionSnapshot(
-        string TaskId,
-        string PcId,
-        AssistantInputMode Mode,
-        OperationOutcomeState State,
-        int CompletedSteps,
-        int TotalSteps,
-        string? ActiveStepId,
-        string? ErrorCode,
-        DateTimeOffset UpdatedAtUtc);
 }
