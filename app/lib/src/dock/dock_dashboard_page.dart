@@ -1108,6 +1108,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(3),
                 semanticsLabel: label,
+                semanticsValue: '${(ratio * 100).round()}%',
               ),
             ],
           ),

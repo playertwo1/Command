@@ -17,7 +17,7 @@ void main() {
 
   /// Extracts every constructor invocation of [widgetName] (optionally with a
   /// named constructor) from [source], skipping static helpers like `styleFrom`.
-  Iterable<({int line, String snippet})> findWidgetCalls(
+  Iterable<({int line, int start, int end, String snippet})> findWidgetCalls(
     String source,
     String widgetName, {
     Set<String> ignoredConstructors = const {},
@@ -54,7 +54,12 @@ void main() {
 
       final line = '\n'.allMatches(source.substring(0, start)).length + 1;
       final end = (i + 1).clamp(start, source.length);
-      yield (line: line, snippet: source.substring(start, end));
+      yield (
+        line: line,
+        start: start,
+        end: end,
+        snippet: source.substring(start, end),
+      );
     }
   }
 
@@ -79,10 +84,68 @@ void main() {
   final hasNonEmptySemanticsLabel = RegExp(
     r'\bsemanticsLabel\s*:\s*(?!null\b|""|\x27\x27)',
   );
+  final hasExcludingFalse = RegExp(r'\bexcluding\s*:\s*false\b');
   final bareFullBodyLoaderPattern = RegExp(
     r'\bbody\s*:\s*[^,;]*?\bCenter\s*\(\s*child\s*:\s*(?:const\s+)?CircularProgressIndicator\s*\(\s*\)\s*\)',
     dotAll: true,
   );
+
+  /// Returns only the characters at parenthesis depth 1 of a constructor
+  /// invocation snippet (e.g. `Semantics(...)`), excluding nested call
+  /// arguments so inner `InkWell(onTap: ...)` does not match an outer
+  /// `Semantics` check.
+  String topLevelArgs(String snippet) {
+    final openParen = snippet.indexOf('(');
+    if (openParen == -1) return '';
+    final buffer = StringBuffer();
+    var depth = 0;
+    String? inString;
+    var i = openParen;
+    while (i < snippet.length) {
+      final ch = snippet[i];
+      if (inString != null) {
+        if (ch == r'\') {
+          i += 2;
+          continue;
+        }
+        if (ch == inString) inString = null;
+      } else {
+        if (ch == "'" || ch == '"') {
+          inString = ch;
+        } else if (ch == '(') {
+          depth++;
+          if (depth == 2) buffer.write('(');
+        } else if (ch == ')') {
+          if (depth == 2) buffer.write(')');
+          depth--;
+          if (depth == 0) break;
+        } else if (depth == 1) {
+          buffer.write(ch);
+        }
+      }
+      i++;
+    }
+    return buffer.toString();
+  }
+
+  List<({int start, int end})> findActiveExcludeSemanticsRanges(String source) {
+    return [
+      for (final call in findWidgetCalls(source, 'ExcludeSemantics'))
+        if (!hasExcludingFalse.hasMatch(topLevelArgs(call.snippet)))
+          (start: call.start, end: call.end),
+    ];
+  }
+
+  bool isWithinAnyRange(
+    int start,
+    int end,
+    List<({int start, int end})> ranges,
+  ) {
+    for (final range in ranges) {
+      if (range.start < start && end <= range.end) return true;
+    }
+    return false;
+  }
 
   List<String> findUnlabeledRawDropdownFormFields(
     String source,
@@ -148,6 +211,24 @@ void main() {
           '$filePath:${call.line} AccessibleProgressIndicator missing non-empty semanticsLabel',
         );
       }
+    }
+    return violations;
+  }
+
+  /// Flags [LinearProgressIndicator] calls that omit [semanticsLabel] and are
+  /// not explicitly wrapped in [ExcludeSemantics].
+  List<String> findUnlabeledLinearProgressIndicators(
+    String source,
+    String filePath,
+  ) {
+    final excludedRanges = findActiveExcludeSemanticsRanges(source);
+    final violations = <String>[];
+    for (final call in findWidgetCalls(source, 'LinearProgressIndicator')) {
+      if (hasNonEmptySemanticsLabel.hasMatch(call.snippet)) continue;
+      if (isWithinAnyRange(call.start, call.end, excludedRanges)) continue;
+      violations.add(
+        '$filePath:${call.line} LinearProgressIndicator missing semanticsLabel',
+      );
     }
     return violations;
   }
@@ -338,46 +419,7 @@ void main() {
     );
   });
 
-  /// Returns only the characters at parenthesis depth 1 of a constructor
-  /// invocation snippet (e.g. `Semantics(...)`), excluding nested call
-  /// arguments so inner `InkWell(onTap: ...)` does not match an outer
-  /// `Semantics` check.
-  String topLevelArgs(String snippet) {
-    final openParen = snippet.indexOf('(');
-    if (openParen == -1) return '';
-    final buffer = StringBuffer();
-    var depth = 0;
-    String? inString;
-    var i = openParen;
-    while (i < snippet.length) {
-      final ch = snippet[i];
-      if (inString != null) {
-        if (ch == r'\') {
-          i += 2;
-          continue;
-        }
-        if (ch == inString) inString = null;
-      } else {
-        if (ch == "'" || ch == '"') {
-          inString = ch;
-        } else if (ch == '(') {
-          depth++;
-          if (depth == 2) buffer.write('(');
-        } else if (ch == ')') {
-          if (depth == 2) buffer.write(')');
-          depth--;
-          if (depth == 0) break;
-        } else if (depth == 1) {
-          buffer.write(ch);
-        }
-      }
-      i++;
-    }
-    return buffer.toString();
-  }
-
   final hasExcludeSemanticsTrue = RegExp(r'\bexcludeSemantics\s*:\s*true\b');
-  final hasExcludingFalse = RegExp(r'\bexcluding\s*:\s*false\b');
   final hasNonNullOnTap = RegExp(r'\bonTap\s*:\s*(?!null\b)');
   final hasButtonTrue = RegExp(r'\bbutton\s*:\s*true\b');
 
@@ -700,12 +742,14 @@ Widget build() {
   );
 
   test(
-    'no file in lib/ outside shared UI primitives uses a bare LinearProgressIndicator without semanticsLabel',
+    'every LinearProgressIndicator in lib/ specifies a non-empty semanticsLabel or is wrapped in ExcludeSemantics',
     () {
       final violations = <String>[];
       for (final file in libDartFiles()) {
         final source = file.readAsStringSync();
-        violations.addAll(findBareLinearProgressIndicators(source, file.path));
+        violations.addAll(
+          findUnlabeledLinearProgressIndicators(source, file.path),
+        );
       }
       expect(violations, isEmpty, reason: violations.join('\n'));
     },
@@ -1018,6 +1062,26 @@ Widget build(BuildContext context) {
   return const AccessibleProgressIndicator(strokeWidth: 2);
 }
 ''';
+      const syntheticUnlabeledLinearProgress = '''
+Widget build(BuildContext context) {
+  return const LinearProgressIndicator(value: 0.5);
+}
+''';
+      const syntheticLabeledLinearProgress = '''
+Widget build(BuildContext context) {
+  return const LinearProgressIndicator(
+    value: 0.5,
+    semanticsLabel: 'Upload progress',
+  );
+}
+''';
+      const syntheticExcludedLinearProgress = '''
+Widget build(BuildContext context) {
+  return const ExcludeSemantics(
+    child: LinearProgressIndicator(value: 0.5),
+  );
+}
+''';
       expect(
         findBareCircularProgressIndicators(
           syntheticNestedBareLoader,
@@ -1063,6 +1127,27 @@ Widget build(BuildContext context) {
       expect(
         findBareCircularProgressIndicators(
           syntheticAccessibleLabeledLoader,
+          'lib/src/sample.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        findUnlabeledLinearProgressIndicators(
+          syntheticUnlabeledLinearProgress,
+          'lib/src/sample.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findUnlabeledLinearProgressIndicators(
+          syntheticLabeledLinearProgress,
+          'lib/src/sample.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        findUnlabeledLinearProgressIndicators(
+          syntheticExcludedLinearProgress,
           'lib/src/sample.dart',
         ),
         isEmpty,

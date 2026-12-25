@@ -361,7 +361,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
             child: Text(tr('Trocar aplicativo')),
           ),
         if (loading)
-          LinearProgressIndicator(semanticsLabel: tr('Carregando...')),
+          LinearProgressIndicator(
+            semanticsLabel: tr('Carregando aplicativos...'),
+          ),
         if (_errors[url] != null)
           Text(
             _errors[url]!,

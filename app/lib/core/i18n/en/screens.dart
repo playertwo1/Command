@@ -1,5 +1,15 @@
 /// Telas sem tradução até 2026-12-12: rotinas, energia, transferências, status, trackpad e Deck.
 const Map<String, String> enScreens = {
+  'Buscar arquivos': 'Search files',
+  'Filtrar por nome...': 'Filter by name...',
+  'Limpar filtro': 'Clear filter',
+  'Ordenar arquivos': 'Sort files',
+  'Modificado': 'Modified',
+  'Data de modificação': 'Modified date',
+  'Tamanho': 'Size',
+  'Crescente': 'Ascending',
+  'Decrescente': 'Descending',
+  'Nenhum arquivo encontrado': 'No matching files',
   'Não foi possível carregar os celulares pareados.':
       'Could not load paired phones.',
   'Escolher pasta compartilhada': 'Choose shared folder',
@@ -1557,6 +1567,10 @@ const Map<String, String> enScreens = {
   'Enviando': 'Sending',
   'Enviando...': 'Uploading...',
   'Enviando arquivos...': 'Uploading files...',
+  'Enviando {name}': 'Uploading {name}',
+  'Progresso do envio': 'Upload progress',
+  'Progresso do envio de {name}': 'Upload progress for {name}',
+  'Progresso do download de {name}': 'Download progress for {name}',
   'Preparando a retomada…': 'Preparing to resume…',
   'Preparando arquivo (PC legado)…': 'Preparing file (legacy PC)…',
   '{transferred} de {total}': '{transferred} of {total}',

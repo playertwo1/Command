@@ -24,7 +24,7 @@ namespace Command.Actions.Providers
     /// O estado (dispositivos padrao atuais) acompanha trocas feitas fora do deck: o
     /// Windows avisa pelo IMMNotificationClient.
     /// </summary>
-    public sealed class WindowsProvider : IStatefulActionProvider, IMMNotificationClient, IDisposable
+    public sealed partial class WindowsProvider : IStatefulActionProvider, IMMNotificationClient, IDisposable
     {
         public const string None = "none";
 
@@ -347,14 +347,19 @@ namespace Command.Actions.Providers
         private const uint WmSysCommand = 0x0112;
         private static readonly IntPtr ScMonitorPower = new(0xF170);
 
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool LockWorkStation();
+        [LibraryImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool LockWorkStation();
 
-        [DllImport("powrprof.dll", SetLastError = true)]
-        private static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
+        [LibraryImport("powrprof.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetSuspendState(
+            [MarshalAs(UnmanagedType.Bool)] bool hibernate,
+            [MarshalAs(UnmanagedType.Bool)] bool forceCritical,
+            [MarshalAs(UnmanagedType.Bool)] bool disableWakeEvent);
 
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam,
+        [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+        private static partial IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam,
             uint flags, uint timeout, out IntPtr result);
 
         // ExitWindowsEx precisa do privilegio de desligar. Nao usa shutdown.exe.
@@ -388,27 +393,37 @@ namespace Command.Actions.Providers
             public LuidAndAttributes Privileges;
         }
 
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool ExitWindowsEx(uint flags, uint reason);
+        [LibraryImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool ExitWindowsEx(uint flags, uint reason);
 
-        [DllImport("kernel32.dll")]
-        private static extern IntPtr GetCurrentProcess();
+        [LibraryImport("kernel32.dll")]
+        private static partial IntPtr GetCurrentProcess();
 
-        [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [LibraryImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 
-        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool LookupPrivilegeValue(string? system, string name, out Luid luid);
+        [LibraryImport("advapi32.dll", EntryPoint = "LookupPrivilegeValueW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool LookupPrivilegeValue(string? system, string name, out Luid luid);
 
-        [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokenPrivileges state,
-            uint length, IntPtr previous, IntPtr returnLength);
+        [LibraryImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool AdjustTokenPrivileges(
+            IntPtr token,
+            [MarshalAs(UnmanagedType.Bool)] bool disableAll,
+            ref TokenPrivileges state,
+            uint length,
+            IntPtr previous,
+            IntPtr returnLength);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool CloseHandle(IntPtr handle);
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool CloseHandle(IntPtr handle);
 
-        [DllImport("powrprof.dll", SetLastError = true)]
-        private static extern uint PowerSetActiveOverlayScheme(ref Guid overlay);
+        [LibraryImport("powrprof.dll", SetLastError = true)]
+        private static partial uint PowerSetActiveOverlayScheme(ref Guid overlay);
 
         /// <summary>
         /// Desliga ou reinicia pela API nativa. O chamador precisa ter confirmado a ação.
