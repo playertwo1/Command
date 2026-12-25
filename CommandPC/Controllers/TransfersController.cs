@@ -119,7 +119,7 @@ namespace Command.Controllers
         [HttpPost("push/batch")]
         public async Task<IActionResult> CreateSharePushBatch([FromBody] SharePushBatchRequest? request)
         {
-            if (!IsLoopbackCaller())
+            if (!IsLoopbackCaller() || ActionPolicy.IsUsbBridgeRequest(HttpContext))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new
                 {

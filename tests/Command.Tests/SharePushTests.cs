@@ -520,6 +520,15 @@ namespace Command.Tests
                 new SharePushBatchRequest(FilePaths: new[] { Path.Combine(_filesDir, "a.txt") }));
             var forbidden = Assert.IsType<ObjectResult>(result);
             Assert.Equal(StatusCodes.Status403Forbidden, forbidden.StatusCode);
+
+            // Requests arriving via ADB reverse on dedicated USB port 4789 must also be rejected even on loopback.
+            var usbController = CreateController(sharePush, IPAddress.Loopback);
+            usbController.HttpContext.Connection.LocalPort = PairingInfo.UsbControlPort;
+            usbController.HttpContext.Request.Host = new HostString("127.0.0.1", PairingInfo.UsbControlPort);
+            var usbResult = await usbController.CreateSharePushBatch(
+                new SharePushBatchRequest(FilePaths: new[] { Path.Combine(_filesDir, "a.txt") }));
+            var usbForbidden = Assert.IsType<ObjectResult>(usbResult);
+            Assert.Equal(StatusCodes.Status403Forbidden, usbForbidden.StatusCode);
         }
 
         [Fact]
