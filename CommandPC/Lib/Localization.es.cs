@@ -203,6 +203,23 @@ namespace Command.Lib
             ["Selecionar executável do ADB (adb.exe)"] = "Seleccionar ejecutable de ADB (adb.exe)",
             ["Serviço USB ainda está inicializando. Tente novamente em instantes."] = "El servicio USB aún se está iniciando. Inténtalo de nuevo en un momento.",
 
+            // ---- Enviar a (SendTo) y envío por lotes ----
+            ["Adicionar ao menu \"Enviar para\" do Windows"] = "Agregar al menú \"Enviar a\" de Windows",
+            ["Não foi possível atualizar o atalho no menu \"Enviar para\"."] = "No se pudo actualizar el acceso directo en el menú \"Enviar a\".",
+            ["Enviar arquivos para o celular…"] = "Enviar archivos al teléfono…",
+            ["Arquivo \"{file}\" enviado para o celular ({failed} ignorado(s))."] = "Archivo \"{file}\" enviado al teléfono ({failed} omitido(s)).",
+            ["{sent} arquivos enviados para o celular ({failed} ignorado(s))."] = "{sent} archivos enviados al teléfono ({failed} omitido(s)).",
+            ["Enviar arquivos para o celular via Command"] = "Enviar archivos al teléfono mediante Command",
+            ["Nenhum arquivo foi informado para envio ao celular."] = "No se especificó ningún archivo para enviar al teléfono.",
+            ["Não foi possível ler a chave local do Command. Abra o Command e tente novamente."] = "No se pudo leer la clave local de Command. Abre Command e inténtalo de nuevo.",
+            ["O Command não está em execução neste PC. Inicie o Command primeiro e tente enviar novamente."] = "Command no se está ejecutando en este PC. Inicia Command primero e intenta enviar de nuevo.",
+            ["Não foi possível enviar os arquivos (HTTP {status})."] = "No se pudieron enviar los archivos (HTTP {status}).",
+            ["Não foi possível enviar os arquivos para o celular (HTTP {status})."] = "No se pudieron enviar los archivos al teléfono (HTTP {status}).",
+            ["1 arquivo enviado para o celular."] = "1 archivo enviado al teléfono.",
+            ["1 arquivo enviado para o celular, mas {failed} item(ns) não pôde(puderam) ser enviado(s):"] = "1 archivo enviado al teléfono, pero no se pudo enviar {failed} elemento(s):",
+            ["{sent} arquivos enviados para o celular, mas {failed} item(ns) não pôde(puderam) ser enviado(s):"] = "{sent} archivos enviados al teléfono, pero no se pudo enviar {failed} elemento(s):",
+            ["… e mais {more} item(ns)."] = "… y {more} elemento(s) más.",
+
             // ---- Variáveis do deck ----
             ["Limite máximo de {max} variáveis atingido."] = "Se alcanzó el límite máximo de {max} variables.",
             ["Operação de variável desconhecida: {operation}."] = "Operación de variable desconocida: {operation}.",

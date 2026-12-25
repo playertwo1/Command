@@ -92,17 +92,6 @@ class CommandHttpTransport {
     return value.isEmpty ? null : value;
   }
 
-  /// Define (ou limpa) o pin SHA-256 do certificado TLS esperado para o [currentBaseUrl].
-  void setCertificatePin(String? pin, {String? baseUrl}) {
-    if (baseUrl != null) {
-      dio.options.baseUrl = baseUrl;
-    }
-    _certificatePin = (pin == null || pin.trim().isEmpty)
-        ? null
-        : pin.trim().toLowerCase();
-    _applyPinnedAdapter();
-  }
-
   /// Retorna o pin SHA-256 configurado, se houver.
   String? get certificatePin => _certificatePin;
 
