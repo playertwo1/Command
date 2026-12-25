@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Command.Interop;
 
 namespace Command.Services
 {
@@ -72,7 +73,7 @@ namespace Command.Services
                     return false;
                 }
 
-                return WTSGetActiveConsoleSessionId() != InvalidSessionId;
+                return Kernel32NativeMethods.WTSGetActiveConsoleSessionId() != InvalidSessionId;
             }
 #pragma warning disable CA1031 // Best-effort powercfg process probe
             catch (Exception ex)
@@ -112,9 +113,6 @@ namespace Command.Services
 
             return true;
         }
-
-        [LibraryImport("kernel32.dll", SetLastError = false)]
-        private static partial uint WTSGetActiveConsoleSessionId();
 
         [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
         private static partial IntPtr SendMessageTimeoutNative(

@@ -19,6 +19,8 @@ jobs:
   version:
     name: Próxima versão
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 10
     outputs:
       version: ${{ steps.next.outputs.version }}

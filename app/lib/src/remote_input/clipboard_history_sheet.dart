@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/clipboard_media_channel.dart';
@@ -74,6 +75,9 @@ class ClipboardHistorySheet extends StatefulWidget {
 }
 
 class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
+  static const double _thumbnailLogicalSize = 56;
+  static const int _maxConcurrentThumbnailLoads = 3;
+
   ClipboardHistorySnapshot? _snapshot;
   bool _loading = true;
   bool _clearing = false;
@@ -83,9 +87,14 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
   EffectCleanup? _imageUpdateCleanup;
   String? _seenImageHash;
 
-  final Map<String, Uint8List> _imageCache = {};
-  final Set<String> _loadingImages = {};
-  final Set<String> _failedImages = {};
+  final Map<String, Uint8List> _thumbnailCache = {};
+  final Set<String> _inFlightThumbnails = {};
+  final ListQueue<_ThumbnailLoadRequest> _pendingThumbnailQueue =
+      ListQueue<_ThumbnailLoadRequest>();
+  final Set<String> _pendingThumbnailIds = {};
+  final Set<String> _failedThumbnails = {};
+  int _thumbnailRequestGeneration = 0;
+  bool _drainScheduled = false;
 
   Signal<ClipboardImageUpdatePayload?>? _resolveImageSignal() {
     if (widget.imageUpdateSignal != null) return widget.imageUpdateSignal;
@@ -118,6 +127,10 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
   @override
   void dispose() {
     _imageUpdateCleanup?.call();
+    _thumbnailRequestGeneration++;
+    _pendingThumbnailQueue.clear();
+    _pendingThumbnailIds.clear();
+    _inFlightThumbnails.clear();
     super.dispose();
   }
 
@@ -145,18 +158,16 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
       final snapshot = await widget.client.getClipboardHistory();
       if (!mounted) return;
       final validIds = snapshot.entries.map((e) => e.id).toSet();
-      _imageCache.removeWhere((id, _) => !validIds.contains(id));
-      _failedImages.removeWhere((id) => !validIds.contains(id));
+      _thumbnailRequestGeneration++;
+      _pendingThumbnailQueue.clear();
+      _pendingThumbnailIds.clear();
+      _inFlightThumbnails.clear();
+      _thumbnailCache.removeWhere((id, _) => !validIds.contains(id));
+      _failedThumbnails.clear();
       setState(() {
         _snapshot = snapshot;
         _loading = false;
       });
-
-      for (final entry in snapshot.entries) {
-        if (entry.isImage && !_imageCache.containsKey(entry.id)) {
-          unawaited(_fetchThumbnail(entry.id));
-        }
-      }
     } on ClipboardUnauthorizedException {
       if (!mounted) return;
       setState(() {
@@ -224,33 +235,82 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
     }
   }
 
-  Future<Uint8List?> _fetchThumbnail(String entryId) async {
-    if (_imageCache.containsKey(entryId)) {
-      return _imageCache[entryId];
+  int _computeThumbnailDimension(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return (_thumbnailLogicalSize * dpr).round().clamp(
+      kMinClipboardThumbnailDimension,
+      kMaxClipboardThumbnailDimension,
+    );
+  }
+
+  void _enqueueThumbnailLoad(String entryId, int maxDimension) {
+    if (_thumbnailCache.containsKey(entryId) ||
+        _inFlightThumbnails.contains(entryId) ||
+        _pendingThumbnailIds.contains(entryId) ||
+        _failedThumbnails.contains(entryId)) {
+      return;
     }
-    if (_loadingImages.contains(entryId)) return null;
-    _loadingImages.add(entryId);
+    _pendingThumbnailIds.add(entryId);
+    _pendingThumbnailQueue.addLast(
+      _ThumbnailLoadRequest(entryId: entryId, maxDimension: maxDimension),
+    );
+    if (!_drainScheduled) {
+      _drainScheduled = true;
+      scheduleMicrotask(_drainThumbnailQueue);
+    }
+  }
+
+  void _drainThumbnailQueue() {
+    _drainScheduled = false;
+    if (!mounted) return;
+    while (_inFlightThumbnails.length < _maxConcurrentThumbnailLoads &&
+        _pendingThumbnailQueue.isNotEmpty) {
+      final request = _pendingThumbnailQueue.removeFirst();
+      _pendingThumbnailIds.remove(request.entryId);
+      if (_thumbnailCache.containsKey(request.entryId) ||
+          _inFlightThumbnails.contains(request.entryId) ||
+          _failedThumbnails.contains(request.entryId)) {
+        continue;
+      }
+      unawaited(
+        _fetchThumbnail(request.entryId, maxDimension: request.maxDimension),
+      );
+    }
+  }
+
+  Future<void> _fetchThumbnail(
+    String entryId, {
+    required int maxDimension,
+  }) async {
+    final generation = _thumbnailRequestGeneration;
+    _inFlightThumbnails.add(entryId);
     try {
-      final bytes = await widget.client.getClipboardHistoryImage(entryId);
-      if (!mounted) return bytes;
+      final bytes = await widget.client.getClipboardHistoryImage(
+        entryId,
+        maxDimension: maxDimension,
+      );
+      if (!mounted || generation != _thumbnailRequestGeneration) return;
       setState(() {
-        _loadingImages.remove(entryId);
+        _inFlightThumbnails.remove(entryId);
         if (bytes != null && bytes.isNotEmpty) {
-          _imageCache[entryId] = bytes;
-          _failedImages.remove(entryId);
+          _thumbnailCache[entryId] = bytes;
+          _failedThumbnails.remove(entryId);
         } else {
-          _failedImages.add(entryId);
+          _failedThumbnails.add(entryId);
         }
       });
-      return bytes;
     } catch (_) {
-      if (mounted) {
+      if (mounted && generation == _thumbnailRequestGeneration) {
         setState(() {
-          _loadingImages.remove(entryId);
-          _failedImages.add(entryId);
+          _inFlightThumbnails.remove(entryId);
+          _failedThumbnails.add(entryId);
         });
       }
-      return null;
+    } finally {
+      if (mounted && generation == _thumbnailRequestGeneration) {
+        _inFlightThumbnails.remove(entryId);
+        _drainThumbnailQueue();
+      }
     }
   }
 
@@ -260,10 +320,14 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
     try {
       await widget.client.clearClipboardHistory();
       if (!mounted) return;
+      _thumbnailRequestGeneration++;
+      _pendingThumbnailQueue.clear();
+      _pendingThumbnailIds.clear();
+      _inFlightThumbnails.clear();
       setState(() {
         _clearing = false;
-        _imageCache.clear();
-        _failedImages.clear();
+        _thumbnailCache.clear();
+        _failedThumbnails.clear();
         _snapshot = ClipboardHistorySnapshot(
           entries: const [],
           maxEntries: _snapshot?.maxEntries ?? 20,
@@ -293,7 +357,7 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
     setState(() => _busyEntryId = entry.id);
     try {
       if (entry.isImage) {
-        final bytes = _imageCache[entry.id] ?? await _fetchThumbnail(entry.id);
+        final bytes = await widget.client.getClipboardHistoryImage(entry.id);
         if (bytes == null || bytes.isEmpty) {
           _emitFeedback(tr('Não foi possível baixar a imagem do histórico.'));
           return;
@@ -375,24 +439,31 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
     ColorScheme scheme,
     CommandTheme cmd,
   ) {
-    final cached = _imageCache[entry.id];
+    final thumbnailDim = _computeThumbnailDimension(context);
+    final cached = _thumbnailCache[entry.id];
     if (cached != null && cached.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: AccessibleImage.memory(
           cached,
-          width: 56,
-          height: 56,
+          width: _thumbnailLogicalSize,
+          height: _thumbnailLogicalSize,
+          cacheWidth: thumbnailDim,
+          cacheHeight: thumbnailDim,
           fit: BoxFit.cover,
           semanticLabel: tr('Miniatura da imagem copiada'),
           errorBuilder: (_, _, _) => _buildImagePlaceholder(scheme, cmd),
         ),
       );
     }
-    if (_loadingImages.contains(entry.id)) {
+    if (!_failedThumbnails.contains(entry.id)) {
+      _enqueueThumbnailLoad(entry.id, thumbnailDim);
+    }
+    if (_inFlightThumbnails.contains(entry.id) ||
+        _pendingThumbnailIds.contains(entry.id)) {
       return Container(
-        width: 56,
-        height: 56,
+        width: _thumbnailLogicalSize,
+        height: _thumbnailLogicalSize,
         decoration: BoxDecoration(
           color: cmd.surface,
           borderRadius: BorderRadius.circular(8),
@@ -706,4 +777,14 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
       ),
     );
   }
+}
+
+class _ThumbnailLoadRequest {
+  final String entryId;
+  final int maxDimension;
+
+  const _ThumbnailLoadRequest({
+    required this.entryId,
+    required this.maxDimension,
+  });
 }

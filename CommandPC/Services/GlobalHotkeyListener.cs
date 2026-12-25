@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
+using Command.Interop;
 using Command.Lib.Input;
 using Microsoft.Extensions.Logging;
 
@@ -296,7 +297,7 @@ namespace Command.Services
                 UnregisterAll();
                 if (OperatingSystem.IsWindows() && _loopThreadId != 0)
                 {
-                    PostThreadMessage(_loopThreadId, WmQuit, UIntPtr.Zero, IntPtr.Zero);
+                    User32NativeMethods.PostThreadMessage(_loopThreadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
                 }
             }
             _loopThread?.Join(TimeSpan.FromSeconds(2));
@@ -334,14 +335,14 @@ namespace Command.Services
             _queue.Enqueue(action);
             if (_loopThreadId != 0)
             {
-                _ = PostThreadMessage(_loopThreadId, WmProcessQueue, UIntPtr.Zero, IntPtr.Zero);
+                _ = User32NativeMethods.PostThreadMessage(_loopThreadId, WmProcessQueue, IntPtr.Zero, IntPtr.Zero);
             }
         }
 
         [SupportedOSPlatform("windows")]
         private void RunMessageLoop()
         {
-            _loopThreadId = GetCurrentThreadId();
+            _loopThreadId = Kernel32NativeMethods.GetCurrentThreadId();
             // Force message queue creation before signaling readiness.
             _ = PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
             _loopReady.Set();
@@ -405,12 +406,5 @@ namespace Command.Services
         [LibraryImport("user32.dll", EntryPoint = "PeekMessageW")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool PeekMessage(out WinMsg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
-
-        [LibraryImport("user32.dll", EntryPoint = "PostThreadMessageW", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool PostThreadMessage(uint threadId, uint msg, UIntPtr wParam, IntPtr lParam);
-
-        [LibraryImport("kernel32.dll")]
-        private static partial uint GetCurrentThreadId();
     }
 }
