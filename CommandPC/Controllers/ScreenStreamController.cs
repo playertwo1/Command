@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Command.Models;
 using Command.Services;
+using Command.Services.Video;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -43,15 +44,20 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Negocia perfis adaptativos MJPEG e estado do transporte (U4).
-        /// WebRTC permanece em fallback seguro para MJPEG até homologação física.
+        /// Negocia perfis adaptativos (H.264 sobre WebSocket com fallback MJPEG) e estado do transporte.
+        /// WebRTC permanece em fallback seguro até homologação física.
         /// </summary>
         [HttpGet("profiles")]
         public ActionResult<TransportNegotiationResult> GetProfiles(
             [FromQuery] StreamQualityProfile profile = StreamQualityProfile.Balanced,
-            [FromQuery] bool preferWebRtc = false)
+            [FromQuery] bool preferWebRtc = false,
+            [FromQuery] bool preferH264 = true)
         {
-            return Ok(StreamProfileCatalog.Negotiate(profile, clientRequestsWebRtc: preferWebRtc));
+            return Ok(StreamProfileCatalog.Negotiate(
+                profile,
+                clientRequestsWebRtc: preferWebRtc,
+                clientSupportsH264: preferH264,
+                hostH264Available: _screenStreamService.IsH264Available));
         }
 
         /// <summary>
@@ -128,6 +134,49 @@ namespace Command.Controllers
         }
 
         /// <summary>
+        /// Transmissão em tempo real da tela do PC em H.264 Annex-B (frames length-prefixed)
+        /// via WebSocket autenticado, compartilhando o bloqueio de cliente único com MJPEG.
+        /// </summary>
+        [HttpGet("h264")]
+        public async Task<IActionResult> StreamH264(
+            [FromQuery] int fps = 30,
+            [FromQuery] int bitrateKbps = 4500,
+            [FromQuery] int maxShortSide = 720,
+            [FromQuery] string? displayId = null)
+        {
+            if (!_screenStreamService.IsH264Available)
+            {
+                return StatusCode(503, new { code = "H264_ENCODER_UNAVAILABLE", message = "Codificador H.264 indisponível neste host." });
+            }
+
+            if (_screenStreamService.IsStreamingActive)
+            {
+                return Conflict(new { code = "STREAM_BUSY", message = "STREAM_BUSY: Outro cliente já está conectado ao streaming de tela." });
+            }
+
+            if (!HttpContext.WebSockets.IsWebSocketRequest)
+            {
+                return BadRequest(new { code = "WEBSOCKET_REQUIRED", message = "Conexão WebSocket obrigatória para streaming H.264." });
+            }
+
+            using var webSocket = await HttpContext.WebSockets.AcceptWebSocketAsync();
+            try
+            {
+                var options = new H264StreamOptions(fps, bitrateKbps, maxShortSide, displayId);
+                await _screenStreamService.StreamH264ToWebSocketAsync(webSocket, options, HttpContext.RequestAborted);
+                return new EmptyResult();
+            }
+            catch (ScreenStreamBusyException)
+            {
+                return new EmptyResult();
+            }
+            catch (OperationCanceledException)
+            {
+                return new EmptyResult();
+            }
+        }
+
+        /// <summary>
         /// Transmissão em tempo real do áudio do PC (WASAPI Loopback, 48 kHz 16-bit PCM estéreo,
         /// chunks de 20 ms) via WebSocket autenticado, com limite de 1 cliente ativo por vez.
         /// </summary>
@@ -171,65 +220,14 @@ namespace Command.Controllers
         [HttpGet("h264/capabilities")]
         public ActionResult<H264Capabilities> GetH264Capabilities()
         {
+            if (_screenStreamService.IsH264Available)
+            {
+                return Ok(new H264Capabilities(true, "mf-h264", 60, 500, 25000));
+            }
+
             var caps = _h264StreamService?.GetCapabilities()
                 ?? new H264Capabilities(false, "none", 0, 1000, 12000);
             return Ok(caps);
-        }
-
-        /// <summary>
-        /// Transmissão em tempo real da tela do PC em H.264 sobre WebSocket autenticado
-        /// (até 60 FPS com encoder por hardware). Retorna 503 H264_UNAVAILABLE quando
-        /// o host não dispõe de encoder para permitir fallback automático para MJPEG.
-        /// </summary>
-        [HttpGet("h264")]
-        public async Task<IActionResult> StreamH264(
-            [FromQuery] int fps = 30,
-            [FromQuery] int bitrateKbps = 4000,
-            [FromQuery] int maxShortSide = 720,
-            [FromQuery] string? displayId = null)
-        {
-            if (_h264StreamService == null || !_h264StreamService.GetCapabilities().Supported)
-            {
-                return StatusCode(503, new
-                {
-                    code = "H264_UNAVAILABLE",
-                    message = "Encoder H.264 indisponível neste PC; utilize MJPEG."
-                });
-            }
-
-            if (_h264StreamService.IsBusy)
-            {
-                return Conflict(new
-                {
-                    code = "STREAM_BUSY",
-                    message = "Já existe um cliente conectado ao streaming H.264."
-                });
-            }
-
-            if (!HttpContext.WebSockets.IsWebSocketRequest)
-            {
-                return BadRequest(new
-                {
-                    code = "WEBSOCKET_REQUIRED",
-                    message = "Conexão WebSocket obrigatória para streaming H.264."
-                });
-            }
-
-            using var webSocket = await HttpContext.WebSockets.AcceptWebSocketAsync();
-            try
-            {
-                await _h264StreamService.StreamToWebSocketAsync(
-                    webSocket, fps, bitrateKbps, maxShortSide, displayId, HttpContext.RequestAborted);
-                return new EmptyResult();
-            }
-            catch (ScreenStreamBusyException)
-            {
-                return new EmptyResult();
-            }
-            catch (OperationCanceledException)
-            {
-                return new EmptyResult();
-            }
         }
     }
 }

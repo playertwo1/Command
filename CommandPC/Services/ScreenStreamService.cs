@@ -4,9 +4,11 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Command.Services.Video;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Services
@@ -20,17 +22,59 @@ namespace Command.Services
     {
         private readonly IDesktopCaptureProvider _captureProvider;
         private readonly ILogger<ScreenStreamService> _logger;
+        private readonly IH264VideoStreamPipeline? _h264Pipeline;
         private readonly SemaphoreSlim _streamLock = new(1, 1);
         private static readonly byte[] BoundaryBytes = Encoding.ASCII.GetBytes("\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ");
         private static readonly byte[] HeaderEndBytes = Encoding.ASCII.GetBytes("\r\n\r\n");
 
-        public ScreenStreamService(IDesktopCaptureProvider captureProvider, ILogger<ScreenStreamService> logger)
+        public ScreenStreamService(
+            IDesktopCaptureProvider captureProvider,
+            ILogger<ScreenStreamService> logger,
+            IH264VideoStreamPipeline? h264Pipeline = null)
         {
             _captureProvider = captureProvider;
             _logger = logger;
+            _h264Pipeline = h264Pipeline;
         }
 
         public bool IsStreamingActive => _streamLock.CurrentCount == 0;
+        public bool IsH264Available => _h264Pipeline?.IsEncoderAvailable == true;
+
+        public async Task StreamH264ToWebSocketAsync(WebSocket webSocket, H264StreamOptions options, CancellationToken cancellationToken)
+        {
+            if (webSocket == null) throw new ArgumentNullException(nameof(webSocket));
+            if (_h264Pipeline == null || !_h264Pipeline.IsEncoderAvailable)
+            {
+                throw new InvalidOperationException("H264_ENCODER_UNAVAILABLE: Codificador H.264 indisponível neste host.");
+            }
+
+            if (!_streamLock.Wait(0))
+            {
+                throw new ScreenStreamBusyException("STREAM_BUSY: Outro cliente já está conectado ao streaming de tela.");
+            }
+
+            var clamped = options.Clamp();
+            _logger.LogInformation(
+                "Iniciando stream de desktop H.264 via WebSocket: {Fps} FPS, {Bitrate} kbps, maxShortSide={MaxShortSide}, display={DisplayId}",
+                clamped.Fps,
+                clamped.BitrateKbps,
+                clamped.MaxShortSide,
+                string.IsNullOrWhiteSpace(clamped.DisplayId) ? "primary" : clamped.DisplayId);
+
+            try
+            {
+                await _h264Pipeline.StreamAsync(webSocket, clamped, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Desconexão esperada do cliente.
+            }
+            finally
+            {
+                _streamLock.Release();
+                _logger.LogInformation("Streaming de desktop H.264 encerrado.");
+            }
+        }
 
         public Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide = 0)
             => WriteStreamAsync(outputStream, fps, quality, scale, cancellationToken, maxShortSide, null);
