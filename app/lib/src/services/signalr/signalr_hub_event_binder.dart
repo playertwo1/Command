@@ -14,6 +14,7 @@ class SignalRHubEventBinder {
     required void Function(List<Object?>? arguments)
     onReceiveSystemStatsHistory,
     required Signal<Map<String, dynamic>> volumeUpdates,
+    Signal<Map<String, SliderValue>>? sliderValues,
     required Signal<Map<String, dynamic>?> mediaStateUpdates,
     required Signal<CallAudioPolicyState?> callAudioState,
     Signal<DisplayControlState?>? displayState,
@@ -37,6 +38,7 @@ class SignalRHubEventBinder {
   }) : _onReceiveSystemStats = onReceiveSystemStats,
        _onReceiveSystemStatsHistory = onReceiveSystemStatsHistory,
        _volumeUpdates = volumeUpdates,
+       _sliderValues = sliderValues,
        _mediaStateUpdates = mediaStateUpdates,
        _callAudioState = callAudioState,
        _displayState = displayState,
@@ -61,6 +63,7 @@ class SignalRHubEventBinder {
   final void Function(List<Object?>? arguments) _onReceiveSystemStats;
   final void Function(List<Object?>? arguments) _onReceiveSystemStatsHistory;
   final Signal<Map<String, dynamic>> _volumeUpdates;
+  final Signal<Map<String, SliderValue>>? _sliderValues;
   final Signal<Map<String, dynamic>?> _mediaStateUpdates;
   final Signal<CallAudioPolicyState?> _callAudioState;
   final Signal<DisplayControlState?>? _displayState;
@@ -118,6 +121,24 @@ class SignalRHubEventBinder {
         } catch (e) {
           _logger.warning('Error parsing ReceiveVolumeChange: $e');
         }
+      }
+    });
+
+    // NEW: Listen for unified Slider value updates
+    onEvent('ReceiveSliderValue', (arguments) {
+      if (_sliderValues == null || arguments == null || arguments.isEmpty) {
+        return;
+      }
+      try {
+        final raw = arguments[0];
+        if (raw is! Map) return;
+        final value = SliderValue.fromJson(Map<String, dynamic>.from(raw));
+        if (value.target.isEmpty || value.entityId.isEmpty) return;
+        final next = Map<String, SliderValue>.from(_sliderValues.value);
+        next[value.key] = value;
+        _sliderValues.value = next;
+      } catch (e) {
+        _logger.warning('Error parsing ReceiveSliderValue: $e');
       }
     });
 

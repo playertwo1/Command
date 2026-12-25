@@ -74,9 +74,10 @@ class MobileDeckGrid extends StatelessWidget {
     final hasLongPress = existing.longPressAction != null;
     final hasDoubleTap = existing.doubleTapAction != null;
     final isVolumeSlider =
+        existing.dynamicType == 'slider' ||
         existing.dynamicType == 'mixer_slider' ||
-        existing.dynamicType == 'display_brightness_slider' ||
-        existing.dynamicType == 'slider';
+        existing.dynamicType == 'display_brightness' ||
+        existing.dynamicType == 'display_brightness_slider';
     final isHoldToPress =
         !editMode && existing.holdToPress && existing.action?.type == 'hotkey';
     final failed = failedButtonId == existing.id;

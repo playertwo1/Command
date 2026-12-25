@@ -20,6 +20,7 @@ class CommandClient {
   final String baseUrl;
 
   late final MixerClient mixer = MixerClient(transport);
+  late final SliderClient slider = SliderClient(transport);
   late final MediaClient media = MediaClient(transport);
   late final IntegrationsClient integrations = IntegrationsClient(transport);
   late final StreamDeckClient streamDeck = StreamDeckClient(transport);
@@ -42,7 +43,6 @@ class CommandClient {
   late final TriggersClient triggers = TriggersClient(transport);
   late final IconPacksClient iconPacks = IconPacksClient(transport);
   late final WindowsClient windows = WindowsClient(transport);
-  late final SliderClient sliders = SliderClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
     : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -86,6 +86,16 @@ class CommandClient {
   Future<Map<String, dynamic>> toggleMute(AudioTarget target) async =>
       (await mixer.toggleMute(target)).toJson();
   Future<bool?> getMuteState(String process) => mixer.getMuteState(process);
+
+  // ---- Sliders ----
+  Future<List<SliderTargetCategory>> getSliderTargets() => slider.getTargets();
+  Future<SliderValue> getSliderValue(String target, String entityId) =>
+      slider.getValue(target, entityId);
+  Future<SliderValue> setSliderValue(
+    String target,
+    String entityId,
+    double value,
+  ) => slider.setValue(target, entityId, value);
 
   // ---- Integrations (Discord, OBS, Tuya) ----
   Future<Map<String, dynamic>?> getDiscordState({

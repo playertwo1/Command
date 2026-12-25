@@ -195,6 +195,20 @@ const Map<String, String> enDeck = {
   'Saída de um comando (PC)': 'Command output (PC)',
   'Valor de uma URL (PC)': 'Value from a URL (PC)',
   'Controle de volume do PC': 'PC volume control',
+  'Controle deslizante': 'Slider control',
+  'Controle indisponível': 'Control unavailable',
+  'Carregando controle…': 'Loading control…',
+  'Ajusta um controle contínuo no PC ou casa inteligente. Este controle não executa comandos.':
+      'Adjusts a continuous control on the PC or smart home. This control does not run commands.',
+  'Alvo': 'Target',
+  'Selecione um alvo': 'Select a target',
+  'Alvo indisponível': 'Target unavailable',
+  'Item': 'Item',
+  'Selecione um item': 'Select an item',
+  'Item indisponível': 'Item unavailable',
+  'Indisponível': 'Unavailable',
+  'Não foi possível listar os controles deslizantes.':
+      'Could not list slider controls.',
   'Ajusta o volume do dispositivo selecionado no PC atual. Este controle não executa comandos.':
       'Adjusts the selected audio device on the current PC. This control does not run commands.',
   'Selecione um dispositivo de áudio': 'Select an audio device',
@@ -540,13 +554,10 @@ const Map<String, String> enDeck = {
   'Nenhum gatilho configurado': 'No triggers configured',
   'Execute botões salvos automaticamente ao iniciar o PC, abrir apps ou em horários agendados.':
       'Automatically run saved buttons on PC startup, app launch, or scheduled times.',
-  'Controle deslizante': 'Slider control',
-  'Controle indisponível': 'Control unavailable',
   'Controla continuamente volume, brilho, mídia, OBS, Discord ou luzes conectadas ao PC.':
       'Continuously controls volume, brightness, media, OBS, Discord, or lights connected to the PC.',
   'Categoria': 'Category',
   'Selecione o alvo do controle': 'Select control target',
-  'Alvo indisponível': 'Target unavailable',
   'Não foi possível listar os alvos disponíveis.':
       'Could not list available targets.',
   'Biblioteca de ícones': 'Icon library',
