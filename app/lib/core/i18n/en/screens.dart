@@ -60,7 +60,14 @@ const Map<String, String> enScreens = {
       'Tap: Left click | Long press: Right click',
   'Arraste: Mover cursor | 2 dedos: Rolar/Zoom | Toque: Clique':
       'Drag: Move cursor | 2 fingers: Scroll/Zoom | Tap: Click',
+  'Arraste: Mover cursor | 2 dedos: Rolar | Zoom: Controles ou pinça | Toque: Clique':
+      'Drag: Move cursor | 2 fingers: Scroll | Zoom: Controls or pinch | Tap: Click',
   'Redefinir zoom para 100%': 'Reset zoom to 100%',
+  'Aumentar zoom': 'Zoom in',
+  'Diminuir zoom': 'Zoom out',
+  'Zoom {percent}%': 'Zoom {percent}%',
+  'Zoom {percent}%. Redefinir para 100%': 'Zoom {percent}%. Reset to 100%',
+  'Zoom em 100%': 'Zoom at 100%',
   'Alternar janelas': 'Switch windows',
   'Ações do sistema': 'System actions',
   'Gerenciador de Tarefas (Ctrl+Shift+Esc)': 'Task Manager (Ctrl+Shift+Esc)',
@@ -1380,6 +1387,8 @@ const Map<String, String> enScreens = {
 
   // Share Push (PC -> Celular)
   'Arquivo recebido de {host}': 'File received from {host}',
+  '{count} arquivos recebidos de {host}': '{count} files received from {host}',
+  'Baixar todos': 'Download all',
   'Link recebido de {host}': 'Link received from {host}',
   'Abrir': 'Open',
   'Copiar': 'Copy',
@@ -1395,13 +1404,24 @@ const Map<String, String> enScreens = {
   'Link aberto no navegador.': 'Link opened in browser.',
   'Dados do arquivo recebido estão incompletos.':
       'Received file payload is incomplete.',
+  'Dados do lote de arquivos recebidos estão incompletos.':
+      'Received file batch payload is incomplete.',
+  'Dados de um arquivo do lote estão incompletos.':
+      'A file entry in the batch payload is incomplete.',
   'Falha na verificação SHA-256 do arquivo baixado.':
       'SHA-256 verification failed for the downloaded file.',
+  'Falha na verificação SHA-256 de {name}.':
+      'SHA-256 verification failed for {name}.',
   'Arquivo recebido do PC: {name}': 'File received from PC: {name}',
+  '{count} arquivos recebidos do PC': '{count} files received from PC',
   '{name} baixado e verificado com sucesso.':
       '{name} downloaded and verified successfully.',
+  '{count} arquivos baixados e verificados com sucesso.':
+      '{count} files downloaded and verified successfully.',
   'Não foi possível baixar o arquivo do PC. O link pode ter expirado.':
       'Could not download the file from the PC. The link may have expired.',
+  'Não foi possível baixar todos os arquivos do PC. Um dos links pode ter expirado.':
+      'Could not download all files from the PC. One of the links may have expired.',
   'Enviar para o celular': 'Send to phone',
   'Link': 'Link',
   'Link (URL)': 'Link (URL)',

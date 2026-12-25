@@ -101,14 +101,15 @@ namespace Command.Tests
         // ============================================================
 
         [Fact]
-        public void PcmAudioConverter_ConvertsFloat32StereoAndMonoTo48kStereoInt16()
+        public void PcmStreamConverter_ConvertsFloat32StereoAndMonoTo48kStereoInt16()
         {
             var floatStereo = new float[] { 0.5f, -0.5f, 1.0f, -1.0f };
             var bytesIn = new byte[floatStereo.Length * 4];
             Buffer.BlockCopy(floatStereo, 0, bytesIn, 0, bytesIn.Length);
 
             var stereoFormat = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
-            var pcm = PcmAudioConverter.ConvertToTargetPcm16(bytesIn, bytesIn.Length, stereoFormat);
+            var stereoConverter = new PcmStreamConverter(stereoFormat);
+            var pcm = stereoConverter.Convert(bytesIn, bytesIn.Length).ToArray();
 
             Assert.Equal(8, pcm.Length); // 2 frames * 2 channels * 2 bytes
             var left0 = BitConverter.ToInt16(pcm, 0);
@@ -126,7 +127,8 @@ namespace Command.Tests
             var monoBytes = new byte[mono.Length * 4];
             Buffer.BlockCopy(mono, 0, monoBytes, 0, monoBytes.Length);
             var monoFormat = WaveFormat.CreateIeeeFloatWaveFormat(24000, 1);
-            var resampled = PcmAudioConverter.ConvertToTargetPcm16(monoBytes, monoBytes.Length, monoFormat);
+            var monoConverter = new PcmStreamConverter(monoFormat);
+            var resampled = monoConverter.Convert(monoBytes, monoBytes.Length).ToArray();
             Assert.True(resampled.Length > 0);
             Assert.Equal(0, resampled.Length % 4);
         }
@@ -535,25 +537,33 @@ namespace Command.Tests
         // ============================================================
 
         [Fact]
-        public void PcmStreamConverter_Float32Stereo48k_MatchesLegacyConversionAndClamps()
+        public void PcmStreamConverter_Float32Stereo48k_ConvertsAndClampsSamples()
         {
             var format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
             float[] samples = { 0f, 0.5f, -0.5f, 1.0f, -1.0f, 1.5f, -1.5f, 0.25f };
+            short[] expected =
+            {
+                0,
+                (short)Math.Round(0.5f * short.MaxValue),
+                (short)Math.Round(-0.5f * short.MaxValue),
+                short.MaxValue,
+                (short)-short.MaxValue,
+                short.MaxValue,
+                (short)-short.MaxValue,
+                (short)Math.Round(0.25f * short.MaxValue),
+            };
             byte[] input = new byte[samples.Length * sizeof(float)];
             Buffer.BlockCopy(samples, 0, input, 0, input.Length);
 
             var converter = new PcmStreamConverter(format);
             byte[] converted = converter.Convert(input, input.Length).ToArray();
-            byte[] legacy = PcmAudioConverter.ConvertToTargetPcm16(input, input.Length, format);
 
             Assert.Equal(samples.Length * sizeof(short), converted.Length);
-            Assert.Equal(legacy.Length, converted.Length);
 
             for (int i = 0; i < samples.Length; i++)
             {
                 short actual = BitConverter.ToInt16(converted, i * 2);
-                short expected = BitConverter.ToInt16(legacy, i * 2);
-                Assert.InRange(Math.Abs(actual - expected), 0, 1);
+                Assert.Equal(expected[i], actual);
             }
         }
 

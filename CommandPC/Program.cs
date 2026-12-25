@@ -32,7 +32,11 @@ namespace Command
             // copia instalada (zip, dotnet run) nao faz nada.
             Velopack.VelopackApp.Build()
                 .OnFirstRun(_ => FirstRunAfterInstall = true)
-                .OnBeforeUninstallFastCallback(_ => frmPrincipal.RemoveAutoStartIfOurs())
+                .OnBeforeUninstallFastCallback(_ =>
+                {
+                    frmPrincipal.RemoveAutoStartIfOurs();
+                    Lib.SendToShortcutManager.RemoveIfOurs();
+                })
                 .Run();
 
             frmPrincipal.MigrateAutoStartToCommandExe();
@@ -50,6 +54,12 @@ namespace Command
             // Útil para autostart silencioso, execução sem desktop ou depuração.
             // Ctrl+C encerra graciosamente via ConsoleLifetime do host.
             // Diagnóstico/headless de pareamento: imprime a URI e salva o QR em PNG, depois sai.
+            if (Lib.SendFilesCliHandler.IsSendFilesInvocation(args))
+            {
+                Environment.ExitCode = Lib.SendFilesCliHandler.RunAsync(args).GetAwaiter().GetResult();
+                return;
+            }
+
             if (args.Contains("--print-pairing"))
             {
                 var uri = Lib.PairingInfo.BuildUri();
@@ -57,12 +67,6 @@ namespace Command
                 var pngPath = Path.Combine(Path.GetTempPath(), "command-pair.png");
                 File.WriteAllBytes(pngPath, Lib.PairingInfo.BuildQrPng(uri));
                 Console.WriteLine("QR_PNG=" + pngPath);
-                return;
-            }
-
-            if (args.Contains("--send-files"))
-            {
-                RunSendFilesCli(args);
                 return;
             }
 
@@ -96,6 +100,7 @@ namespace Command
             Application.SetCompatibleTextRenderingDefault(false);
 
             FrmPrincipal = new frmPrincipal();
+            Controllers.TransfersController.BatchPushNotifier = FrmPrincipal.NotifyExternalSharePushBatch;
 
             Application.Run(FrmPrincipal);
 
@@ -493,43 +498,6 @@ namespace Command
             {
                 HostServices = null;
             }
-        }
-
-        private static void RunSendFilesCli(string[] args)
-        {
-            var files = args
-                .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal))
-                .Select(a => a.Trim())
-                .Where(File.Exists)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(32)
-                .ToList();
-
-            if (files.Count == 0)
-            {
-                Environment.ExitCode = 0;
-                return;
-            }
-
-            try
-            {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-                using var req = new System.Net.Http.HttpRequestMessage(
-                    System.Net.Http.HttpMethod.Post,
-                    $"http://127.0.0.1:{Lib.PairingInfo.Port}/api/v1/transfers/push/batch");
-                req.Headers.Add("X-API-KEY", Auth.ApiKeyProvider.GetKey());
-                var json = System.Text.Json.JsonSerializer.Serialize(new { filePaths = files });
-                req.Content = new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json");
-                using var resp = http.SendAsync(req).GetAwaiter().GetResult();
-                Environment.ExitCode = resp.IsSuccessStatusCode ? 0 : 1;
-            }
-#pragma warning disable CA1031 // CLI forwarder exits cleanly with non-zero code if host is not running.
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"[SendTo] Falha ao encaminhar arquivos para o Command em execução: {ex.Message}");
-                Environment.ExitCode = 1;
-            }
-#pragma warning restore CA1031
         }
 
         private static void RunCheckMigration()

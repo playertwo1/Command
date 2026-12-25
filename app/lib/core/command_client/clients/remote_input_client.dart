@@ -77,23 +77,6 @@ class RemoteInputClient {
     }
   }
 
-  /// Obtém o estado atual da sessão de controle remoto (Fase R1).
-  Future<RemoteControlSessionInfo> getRemoteInputSession({
-    String? deviceId,
-  }) async {
-    try {
-      final response = await _transport.dio.get(
-        '/api/v1/input/session',
-        options: _transport.deviceOptions(deviceId),
-      );
-      return RemoteControlSessionInfo.fromJson(
-        Map<String, dynamic>.from(response.data as Map),
-      );
-    } on DioException catch (e) {
-      _handleRemoteInputDioException(e);
-    }
-  }
-
   /// Envia deslocamento relativo do cursor do mouse (dx, dy) (Fase R1).
   Future<void> sendMouseMove(double dx, double dy, {String? deviceId}) async {
     try {

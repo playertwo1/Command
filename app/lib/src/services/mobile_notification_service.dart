@@ -492,6 +492,31 @@ class MobileNotificationService {
           showsUserInterface: true,
         ),
       ];
+    } else if (push.isFileBatch) {
+      if (push.files.isEmpty ||
+          push.files.any(
+            (f) => f.fileName.trim().isEmpty || f.token.trim().isEmpty,
+          )) {
+        return false;
+      }
+      final count = push.files.length;
+      final previewNames = push.files
+          .map((f) => f.fileName.trim())
+          .take(2)
+          .join(', ');
+      final extra = count > 2 ? ' +${count - 2}' : '';
+      rawTitle = tr('{count} arquivos recebidos de {host}', {
+        'count': '$count',
+        'host': host,
+      });
+      rawBody = '$previewNames$extra (${push.formattedSize})';
+      actions = [
+        NotificationActionItem(
+          id: sharePushActionDownload,
+          title: tr('Baixar todos'),
+          showsUserInterface: true,
+        ),
+      ];
     } else if (push.isUrl) {
       if (!push.hasValidHttpUrl) return false;
       rawTitle = tr('Link recebido de {host}', {'host': host});

@@ -120,7 +120,7 @@ class CommandControlsProviderService : ControlsProviderService() {
                 consumer.accept(ControlAction.RESPONSE_OK)
             } else {
                 val statusText = if (result.requiresForeground) {
-                    DeckWidgetProvider.postForegroundHandoffNotification(
+                    WidgetForegroundHandoff.postDeckNotification(
                         applicationContext,
                         result,
                         profile.id,

@@ -635,6 +635,23 @@ namespace Command.Lib
             ["Ponte USB desativada e encaminhamento ADB removido."] = "USB bridge disabled and ADB forwarding removed.",
             ["Selecionar executável do ADB (adb.exe)"] = "Select ADB executable (adb.exe)",
             ["Serviço USB ainda está inicializando. Tente novamente em instantes."] = "USB service is still starting. Please try again in a moment.",
+
+            // ---- Enviar para (SendTo) e envio em lote ----
+            ["Adicionar ao menu \"Enviar para\" do Windows"] = "Add to Windows \"Send to\" menu",
+            ["Não foi possível atualizar o atalho no menu \"Enviar para\"."] = "Could not update the \"Send to\" menu shortcut.",
+            ["Enviar arquivos para o celular…"] = "Send files to phone…",
+            ["Arquivo \"{file}\" enviado para o celular ({failed} ignorado(s))."] = "File \"{file}\" sent to phone ({failed} skipped).",
+            ["{sent} arquivos enviados para o celular ({failed} ignorado(s))."] = "{sent} files sent to phone ({failed} skipped).",
+            ["Enviar arquivos para o celular via Command"] = "Send files to phone via Command",
+            ["Nenhum arquivo foi informado para envio ao celular."] = "No files were specified to send to phone.",
+            ["Não foi possível ler a chave local do Command. Abra o Command e tente novamente."] = "Could not read Command's local key. Open Command and try again.",
+            ["O Command não está em execução neste PC. Inicie o Command primeiro e tente enviar novamente."] = "Command is not running on this PC. Start Command first and try sending again.",
+            ["Não foi possível enviar os arquivos (HTTP {status})."] = "Could not send files (HTTP {status}).",
+            ["Não foi possível enviar os arquivos para o celular (HTTP {status})."] = "Could not send files to phone (HTTP {status}).",
+            ["1 arquivo enviado para o celular."] = "1 file sent to phone.",
+            ["1 arquivo enviado para o celular, mas {failed} item(ns) não pôde(puderam) ser enviado(s):"] = "1 file sent to phone, but {failed} item(s) could not be sent:",
+            ["{sent} arquivos enviados para o celular, mas {failed} item(ns) não pôde(puderam) ser enviado(s):"] = "{sent} files sent to phone, but {failed} item(s) could not be sent:",
+            ["… e mais {more} item(ns)."] = "… and {more} more item(s).",
         };
     }
 }
