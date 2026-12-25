@@ -18,12 +18,18 @@ namespace Command.Lib
     /// </summary>
     public static partial class L
     {
-        private static readonly AsyncLocal<bool> _english = new();
+        private static readonly AsyncLocal<string?> _language = new();
 
         public static bool English
         {
-            get => _english.Value;
-            set => _english.Value = value;
+            get => string.Equals(_language.Value, "en", StringComparison.OrdinalIgnoreCase);
+            set => _language.Value = value ? "en" : null;
+        }
+
+        public static bool Spanish
+        {
+            get => string.Equals(_language.Value, "es", StringComparison.OrdinalIgnoreCase);
+            set => _language.Value = value ? "es" : null;
         }
 
         /// <summary>Textos da bandeja e das janelas locais seguem o idioma do Windows.</summary>
@@ -46,8 +52,12 @@ namespace Command.Lib
             return text;
         }
 
-        public static string T(string pt) =>
-            English && En.TryGetValue(pt, out var en) ? en : pt;
+        public static string T(string pt)
+        {
+            if (English) return En.TryGetValue(pt, out var en) ? en : pt;
+            if (Spanish) return EsUi.TryGetValue(pt, out var es) ? es : pt;
+            return pt;
+        }
 
         /// <summary>Traduz e depois troca os {chave} pelos valores.</summary>
         public static string T(string pt, params (string key, object? value)[] args)
@@ -69,11 +79,31 @@ namespace Command.Lib
             return first.StartsWith("en", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>Primeira preferencia do Accept-Language comeca com "es"?</summary>
+        public static bool IsSpanish(string? acceptLanguage)
+        {
+            if (string.IsNullOrWhiteSpace(acceptLanguage)) return false;
+            var first = acceptLanguage.Split(',')[0].Split(';')[0].Trim();
+            return first.StartsWith("es", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>Marca o idioma da requisicao para L.T.</summary>
         public static IApplicationBuilder UseLanguage(this IApplicationBuilder app) =>
             app.Use(async (HttpContext ctx, Func<Task> next) =>
             {
-                English = IsEnglish(ctx.Request.Headers.AcceptLanguage.ToString());
+                var acceptLanguage = ctx.Request.Headers.AcceptLanguage.ToString();
+                if (IsEnglish(acceptLanguage))
+                {
+                    _language.Value = "en";
+                }
+                else if (IsSpanish(acceptLanguage))
+                {
+                    _language.Value = "es";
+                }
+                else
+                {
+                    _language.Value = null;
+                }
                 await next();
             });
     }

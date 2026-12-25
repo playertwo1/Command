@@ -39,6 +39,7 @@ class CommandClient {
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
   late final CallAudioClient callAudio = CallAudioClient(transport);
+  late final VariablesClient variables = VariablesClient(transport);
   late final TriggersClient triggers = TriggersClient(transport);
   late final WindowsClient windows = WindowsClient(transport);
   late final SliderClient sliders = SliderClient(transport);
@@ -724,6 +725,21 @@ class CommandClient {
   Future<CallStateEventResult> resumeCallAudio() => callAudio.resumeCallAudio();
   Future<CallStateEventResult> dismissCallAudio() =>
       callAudio.dismissCallAudio();
+
+  // ---- Variables ----
+  Future<List<UserVariableModel>> getVariables() => variables.getVariables();
+  Future<UserVariableModel> upsertVariable({
+    required String name,
+    required String type,
+    required String value,
+    String? initialValue,
+  }) => variables.upsertVariable(
+    name: name,
+    type: type,
+    value: value,
+    initialValue: initialValue,
+  );
+  Future<void> deleteVariable(String name) => variables.deleteVariable(name);
 
   // ---- Windows ----
   Future<List<DesktopWindow>> getWindows() => windows.getWindows();

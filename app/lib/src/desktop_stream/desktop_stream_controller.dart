@@ -443,6 +443,7 @@ class DesktopStreamController extends ChangeNotifier {
   String? _displayId;
   List<DisplayInfo> _displays = const [];
 
+  bool get supportsPcAudio => isAudioSupported;
   bool get isPlaying => _isPlaying;
   bool get audioEnabled => _audioEnabled;
   PcAudioStreamState get audioState => _audioState;
@@ -457,6 +458,18 @@ class DesktopStreamController extends ChangeNotifier {
   double get aspectRatio => _aspectRatio;
   String? get displayId => _displayId;
   List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
+
+  void clearAudioError() {
+    if (_isDisposed) return;
+    if (_audioErrorMessage == null && _audioState != PcAudioStreamState.error) {
+      return;
+    }
+    _audioErrorMessage = null;
+    if (_audioState == PcAudioStreamState.error) {
+      _audioState = PcAudioStreamState.idle;
+    }
+    notifyListeners();
+  }
 
   DisplayInfo? get activeDisplay =>
       DisplayInfo.resolveActive(_displays, _displayId);
@@ -492,12 +505,30 @@ class DesktopStreamController extends ChangeNotifier {
     return '$wsBase/api/stream/audio';
   }
 
+  static String _localizedAudioErrorForCode(
+    String? code, {
+    Object? statusCode,
+  }) {
+    if (code == 'STREAM_BUSY') {
+      return tr('O áudio do PC já está em uso por outro dispositivo.');
+    }
+    if (code == 'AUDIO_UNAVAILABLE' ||
+        code == 'AUDIO_STREAM_UNAVAILABLE' ||
+        statusCode == 503) {
+      return tr(
+        'Captura de áudio indisponível no PC no momento. Verifique o dispositivo de saída.',
+      );
+    }
+    return tr('Falha ao conectar ao áudio do PC.');
+  }
+
   @visibleForTesting
   Future<void> handleAudioMethodCall(MethodCall call) async {
     if (_isDisposed) return;
     switch (call.method) {
       case 'onAudioConnected':
-        if (_audioState == PcAudioStreamState.connecting) {
+        if (_audioState == PcAudioStreamState.connecting ||
+            _audioState == PcAudioStreamState.playing) {
           _audioState = PcAudioStreamState.playing;
           _audioEnabled = true;
           _audioErrorMessage = null;
@@ -507,22 +538,21 @@ class DesktopStreamController extends ChangeNotifier {
         final args = call.arguments is Map ? call.arguments as Map : const {};
         final code = args['code']?.toString();
         final statusCode = args['statusCode'];
-        final String message;
-        if (code == 'STREAM_BUSY') {
-          message = tr('O áudio do PC já está em uso por outro dispositivo.');
-        } else if (code == 'AUDIO_UNAVAILABLE' || statusCode == 503) {
-          message = tr(
-            'Captura de áudio indisponível no PC no momento. Verifique o dispositivo de saída.',
-          );
-        } else {
-          message = tr('Falha ao conectar ao áudio do PC.');
-        }
         _audioEnabled = false;
         _audioState = PcAudioStreamState.error;
-        _audioErrorMessage = message;
+        _audioErrorMessage = _localizedAudioErrorForCode(
+          code,
+          statusCode: statusCode,
+        );
         notifyListeners();
       case 'onAudioClosed':
-        if (_audioState != PcAudioStreamState.error) {
+        if (_audioState == PcAudioStreamState.connecting ||
+            _audioState == PcAudioStreamState.playing) {
+          _audioEnabled = false;
+          _audioState = PcAudioStreamState.idle;
+          _audioErrorMessage = tr('A conexão de áudio do PC foi encerrada.');
+          notifyListeners();
+        } else if (_audioState != PcAudioStreamState.error) {
           _audioEnabled = false;
           _audioState = PcAudioStreamState.idle;
           notifyListeners();
@@ -540,11 +570,21 @@ class DesktopStreamController extends ChangeNotifier {
     if (_isDisposed) return;
     final effectiveBaseUrl = baseUrl ?? _lastBaseUrl;
     if (!enabled) {
+      final wasActive =
+          _audioEnabled ||
+          _audioState == PcAudioStreamState.connecting ||
+          _audioState == PcAudioStreamState.playing;
+      final hadError =
+          _audioErrorMessage != null || _audioState == PcAudioStreamState.error;
       _audioEnabled = false;
       _audioState = PcAudioStreamState.idle;
       _audioErrorMessage = null;
-      notifyListeners();
-      await _stopAudioNative();
+      if (wasActive || hadError) {
+        notifyListeners();
+      }
+      if (wasActive) {
+        await _stopAudioNative();
+      }
       return;
     }
     if (!isAudioSupported) {
@@ -566,11 +606,19 @@ class DesktopStreamController extends ChangeNotifier {
         'certificatePin': certificatePin ?? _lastCertificatePin,
       });
     } on MissingPluginException {
+      if (_isDisposed) return;
       _audioEnabled = false;
       _audioState = PcAudioStreamState.error;
       _audioErrorMessage = tr('Áudio do PC não suportado neste dispositivo.');
       notifyListeners();
+    } on PlatformException catch (e) {
+      if (_isDisposed) return;
+      _audioEnabled = false;
+      _audioState = PcAudioStreamState.error;
+      _audioErrorMessage = _localizedAudioErrorForCode(e.code);
+      notifyListeners();
     } catch (e) {
+      if (_isDisposed) return;
       _audioEnabled = false;
       _audioState = PcAudioStreamState.error;
       _audioErrorMessage = friendlyPcError(e);
@@ -595,6 +643,8 @@ class DesktopStreamController extends ChangeNotifier {
     int? fps,
     String? error,
     double? aspectRatio,
+    PcAudioStreamState? audioState,
+    String? audioErrorMessage,
   }) {
     if (isPlaying != null) _isPlaying = isPlaying;
     if (frame != null) {
@@ -613,6 +663,13 @@ class DesktopStreamController extends ChangeNotifier {
     if (fps != null) _fps = fps;
     if (error != null) _errorMessage = error;
     if (aspectRatio != null) _aspectRatio = aspectRatio;
+    if (audioState != null) {
+      _audioState = audioState;
+      _audioEnabled =
+          audioState == PcAudioStreamState.connecting ||
+          audioState == PcAudioStreamState.playing;
+    }
+    if (audioErrorMessage != null) _audioErrorMessage = audioErrorMessage;
     _publishFrame(
       previewImage: _previewImage,
       rawBytes: _previewImage == null ? _latestFrame : null,
@@ -1026,6 +1083,10 @@ class DesktopStreamController extends ChangeNotifier {
     _isDisposed = true;
     if (identical(_activeAudioController, this)) {
       _activeAudioController = null;
+      _audioChannelHandlerRegistered = false;
+      try {
+        _audioChannel.setMethodCallHandler(null);
+      } catch (_) {}
     }
     if (identical(_activeH264Controller, this)) {
       _activeH264Controller = null;
