@@ -1150,7 +1150,7 @@ class _DesktopFullScreenViewerPageState
                           ),
                           if (_showDiagnosticsHud)
                             Positioned(
-                              top: 64,
+                              top: _statusBannerMessage != null ? 124 : 68,
                               left: 12,
                               child: DesktopStreamDiagnosticsHud(
                                 controller: widget.controller,

@@ -1578,6 +1578,8 @@ const Map<String, String> enScreens = {
   // Media & PC Audio Stream
   'Silenciar áudio do PC': 'Mute PC audio',
   'Ouvir áudio do PC': 'Listen to PC audio',
+  'Mostrar estatísticas do stream': 'Show stream diagnostics',
+  'Ocultar estatísticas do stream': 'Hide stream diagnostics',
   'Conectando áudio do PC...': 'Connecting PC audio...',
   'Áudio do PC ocupado por outro dispositivo.':
       'PC audio is busy on another device.',
