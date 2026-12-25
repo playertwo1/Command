@@ -416,145 +416,153 @@ class _TrackpadPageState extends State<TrackpadPage>
         final directTouchMode = _gestureController.directTouchMode;
         final showKeyboardPanel = _keyboardController.showPanel;
 
-        return Shortcuts(
-          shortcuts: _pageShortcuts,
-          child: Actions(
-            actions: <Type, Action<Intent>>{
-              _ToggleDragLockIntent: CallbackAction<_ToggleDragLockIntent>(
-                onInvoke: (_) {
-                  unawaited(_gestureController.toggleDragLock());
-                  return null;
-                },
-              ),
-            },
-            child: Focus(
-              autofocus: true,
-              skipTraversal: true,
-              child: Scaffold(
-                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                appBar: TrackpadAppBar(
-                  streamEnabled: streamEnabled,
-                  directTouchMode: directTouchMode,
-                  streamPreset: _streamController.preset,
-                  activePc: _sessionCoordinator.activePc,
-                  availablePcs: _sessionCoordinator.availablePcs,
-                  displays: _sessionCoordinator.displays,
-                  selectedDisplayId: _sessionCoordinator.selectedDisplayId,
-                  status: _sessionCoordinator.status,
-                  announceStatus: !_sessionCoordinator.shouldShowStatusBanner,
-                  onSelectPreset: _sessionCoordinator.setStreamPreset,
-                  onToggleStream: _sessionCoordinator.toggleStream,
-                  onToggleInputMode: _gestureController.toggleDirectTouchMode,
-                  onOpenPresenter: () => unawaited(_openPresenter()),
-                  onOpenTrackpadSettings: () =>
-                      unawaited(_openTrackpadSettings()),
-                  onSelectPc: (pc) {
-                    _viewportController.reset();
-                    unawaited(_sessionCoordinator.switchPc(pc));
-                  },
-                  onSelectDisplay: (display) {
-                    _viewportController.reset();
-                    _sessionCoordinator.selectDisplay(display.id);
+        return ViewportZoomShortcuts(
+          enabled: streamEnabled || _viewportController.isZoomed,
+          wrapWithFocus: false,
+          onZoomIn: _viewportController.zoomIn,
+          onZoomOut: _viewportController.zoomOut,
+          onZoomReset: _viewportController.reset,
+          child: Shortcuts(
+            shortcuts: _pageShortcuts,
+            child: Actions(
+              actions: <Type, Action<Intent>>{
+                _ToggleDragLockIntent: CallbackAction<_ToggleDragLockIntent>(
+                  onInvoke: (_) {
+                    unawaited(_gestureController.toggleDragLock());
+                    return null;
                   },
                 ),
-                body: SafeArea(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final sideKeyboard =
-                          showKeyboardPanel &&
-                          (constraints.maxWidth >= 600 ||
-                              constraints.maxHeight < 300);
-                      final trackpad = Column(
-                        children: [
-                          if (_sessionCoordinator.shouldShowStatusBanner)
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: constraints.maxHeight * 0.32,
-                              ),
-                              child: SingleChildScrollView(
-                                child: TrackpadErrorBanner(
-                                  status: _sessionCoordinator.status,
-                                  statusMessage:
-                                      _sessionCoordinator.statusMessage,
-                                  visible: _sessionCoordinator
-                                      .shouldShowStatusBanner,
-                                  onReconnect: () => unawaited(
-                                    _sessionCoordinator.startSession(),
+              },
+              child: Focus(
+                autofocus: true,
+                skipTraversal: true,
+                child: Scaffold(
+                  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                  appBar: TrackpadAppBar(
+                    streamEnabled: streamEnabled,
+                    directTouchMode: directTouchMode,
+                    streamPreset: _streamController.preset,
+                    activePc: _sessionCoordinator.activePc,
+                    availablePcs: _sessionCoordinator.availablePcs,
+                    displays: _sessionCoordinator.displays,
+                    selectedDisplayId: _sessionCoordinator.selectedDisplayId,
+                    status: _sessionCoordinator.status,
+                    announceStatus: !_sessionCoordinator.shouldShowStatusBanner,
+                    onSelectPreset: _sessionCoordinator.setStreamPreset,
+                    onToggleStream: _sessionCoordinator.toggleStream,
+                    onToggleInputMode: _gestureController.toggleDirectTouchMode,
+                    onOpenPresenter: () => unawaited(_openPresenter()),
+                    onOpenTrackpadSettings: () =>
+                        unawaited(_openTrackpadSettings()),
+                    onSelectPc: (pc) {
+                      _viewportController.reset();
+                      unawaited(_sessionCoordinator.switchPc(pc));
+                    },
+                    onSelectDisplay: (display) {
+                      _viewportController.reset();
+                      _sessionCoordinator.selectDisplay(display.id);
+                    },
+                  ),
+                  body: SafeArea(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final sideKeyboard =
+                            showKeyboardPanel &&
+                            (constraints.maxWidth >= 600 ||
+                                constraints.maxHeight < 300);
+                        final trackpad = Column(
+                          children: [
+                            if (_sessionCoordinator.shouldShowStatusBanner)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: constraints.maxHeight * 0.32,
+                                ),
+                                child: SingleChildScrollView(
+                                  child: TrackpadErrorBanner(
+                                    status: _sessionCoordinator.status,
+                                    statusMessage:
+                                        _sessionCoordinator.statusMessage,
+                                    visible: _sessionCoordinator
+                                        .shouldShowStatusBanner,
+                                    onReconnect: () => unawaited(
+                                      _sessionCoordinator.startSession(),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          Expanded(
-                            child: TrackpadSurface(
-                              streamController: _streamController,
-                              gestureController: _gestureController,
-                              viewportController: _viewportController,
-                              streamEnabled: streamEnabled,
-                              targetId: _sessionCoordinator.activePc?.id,
-                              canMarkRendered: () =>
-                                  mounted &&
-                                  _sessionCoordinator.streamEnabled &&
-                                  (_route?.isCurrent ?? true),
-                              onPointerScroll:
-                                  _sessionCoordinator.sendMouseScroll,
-                              onMouseClick: (button, {action = 'click'}) =>
-                                  unawaited(
-                                    _sessionCoordinator.sendMouseClick(
-                                      button,
-                                      action: action,
+                            Expanded(
+                              child: TrackpadSurface(
+                                streamController: _streamController,
+                                gestureController: _gestureController,
+                                viewportController: _viewportController,
+                                streamEnabled: streamEnabled,
+                                targetId: _sessionCoordinator.activePc?.id,
+                                canMarkRendered: () =>
+                                    mounted &&
+                                    _sessionCoordinator.streamEnabled &&
+                                    (_route?.isCurrent ?? true),
+                                onPointerScroll:
+                                    _sessionCoordinator.sendMouseScroll,
+                                onMouseClick: (button, {action = 'click'}) =>
+                                    unawaited(
+                                      _sessionCoordinator.sendMouseClick(
+                                        button,
+                                        action: action,
+                                      ),
                                     ),
-                                  ),
+                              ),
                             ),
-                          ),
-                          if (!sideKeyboard && showKeyboardPanel)
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: constraints.maxHeight * 0.45,
+                            if (!sideKeyboard && showKeyboardPanel)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: constraints.maxHeight * 0.45,
+                                ),
+                                child: SingleChildScrollView(
+                                  child: _buildKeyboardPanel(),
+                                ),
+                              ),
+                            if (constraints.maxHeight >= 100)
+                              TrackpadBottomActions(
+                                showKeyboardPanel: showKeyboardPanel,
+                                isDragLocked: _gestureController.isDragLocked,
+                                directTouchMode: directTouchMode,
+                                onLeftClick:
+                                    _gestureController.handleLeftButtonTap,
+                                onToggleDragLock: () => unawaited(
+                                  _gestureController.toggleDragLock(),
+                                ),
+                                onMiddleClick: () => unawaited(
+                                  _sessionCoordinator.sendMouseClick('middle'),
+                                ),
+                                onRightClick: () => unawaited(
+                                  _sessionCoordinator.sendMouseClick('right'),
+                                ),
+                                onToggleKeyboard:
+                                    _keyboardController.togglePanel,
+                                onScroll: _sessionCoordinator.sendMouseScroll,
+                              ),
+                          ],
+                        );
+                        if (!sideKeyboard) return trackpad;
+
+                        return Row(
+                          children: [
+                            Expanded(child: trackpad),
+                            SizedBox(
+                              width: (constraints.maxWidth * 0.42).clamp(
+                                0.0,
+                                360.0,
                               ),
                               child: SingleChildScrollView(
-                                child: _buildKeyboardPanel(),
+                                child: _buildKeyboardPanel(
+                                  wrapShortcuts: constraints.maxHeight >= 360,
+                                ),
                               ),
                             ),
-                          if (constraints.maxHeight >= 100)
-                            TrackpadBottomActions(
-                              showKeyboardPanel: showKeyboardPanel,
-                              isDragLocked: _gestureController.isDragLocked,
-                              directTouchMode: directTouchMode,
-                              onLeftClick:
-                                  _gestureController.handleLeftButtonTap,
-                              onToggleDragLock: () => unawaited(
-                                _gestureController.toggleDragLock(),
-                              ),
-                              onMiddleClick: () => unawaited(
-                                _sessionCoordinator.sendMouseClick('middle'),
-                              ),
-                              onRightClick: () => unawaited(
-                                _sessionCoordinator.sendMouseClick('right'),
-                              ),
-                              onToggleKeyboard: _keyboardController.togglePanel,
-                              onScroll: _sessionCoordinator.sendMouseScroll,
-                            ),
-                        ],
-                      );
-                      if (!sideKeyboard) return trackpad;
-
-                      return Row(
-                        children: [
-                          Expanded(child: trackpad),
-                          SizedBox(
-                            width: (constraints.maxWidth * 0.42).clamp(
-                              0.0,
-                              360.0,
-                            ),
-                            child: SingleChildScrollView(
-                              child: _buildKeyboardPanel(
-                                wrapShortcuts: constraints.maxHeight >= 360,
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),

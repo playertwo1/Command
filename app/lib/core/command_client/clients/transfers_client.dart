@@ -303,50 +303,6 @@ class TransfersClient {
     cancelToken: cancelToken,
   );
 
-  Future<ResumableUploadStatus> getResumableUploadStatus({
-    required String uploadId,
-    required String fileName,
-    String? rootId,
-    String? deviceId,
-    String? subPath,
-  }) => uploads.getResumableUploadStatus(
-    uploadId: uploadId,
-    fileName: fileName,
-    rootId: rootId,
-    deviceId: deviceId,
-    subPath: subPath,
-  );
-
-  Future<ChunkUploadResponse> uploadChunk({
-    required String uploadId,
-    required String fileName,
-    required int offset,
-    required int totalSize,
-    required bool isLastChunk,
-    required Uint8List chunkBytes,
-    String? expectedSha256,
-    String? rootId,
-    String? requestId,
-    String? deviceId,
-    String? subPath,
-    void Function(int sentBytes, int totalBytes)? onSendProgress,
-    CancelToken? cancelToken,
-  }) => uploads.uploadChunk(
-    uploadId: uploadId,
-    fileName: fileName,
-    offset: offset,
-    totalSize: totalSize,
-    isLastChunk: isLastChunk,
-    chunkBytes: chunkBytes,
-    expectedSha256: expectedSha256,
-    rootId: rootId,
-    requestId: requestId,
-    deviceId: deviceId,
-    subPath: subPath,
-    onSendProgress: onSendProgress,
-    cancelToken: cancelToken,
-  );
-
   Future<ChunkUploadResponse> uploadStream({
     required String sessionId,
     required String deviceId,

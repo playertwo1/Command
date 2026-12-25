@@ -32,41 +32,52 @@ namespace Command.Services.Sliders
 
         public async Task<IReadOnlyList<SliderTargetCategoryDto>> GetTargetsAsync(CancellationToken ct = default)
         {
-            var categories = new List<SliderTargetCategoryDto>(_orderedAdapters.Count);
-            foreach (var adapter in _orderedAdapters)
-            {
-                IReadOnlyList<SliderTargetItemDto> items = Array.Empty<SliderTargetItemDto>();
-                bool available = adapter.IsAvailable;
-                if (available)
-                {
-                    try
-                    {
-                        items = await adapter.ListItemsAsync(ct).ConfigureAwait(false);
-                    }
-#pragma warning disable CA1031 // Isolate individual adapter enumeration errors so other slider targets remain listed
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Slider: falha ao listar itens do alvo {Target}", adapter.TargetId);
-                        available = false;
-                        items = Array.Empty<SliderTargetItemDto>();
-                    }
-#pragma warning restore CA1031
-                }
+            ct.ThrowIfCancellationRequested();
 
-                categories.Add(new SliderTargetCategoryDto
-                {
-                    Target = adapter.TargetId,
-                    Label = adapter.Label,
-                    Min = adapter.Min,
-                    Max = adapter.Max,
-                    Step = adapter.Step,
-                    Unit = adapter.Unit,
-                    Available = available,
-                    Items = items,
-                });
+            var tasks = new Task<SliderTargetCategoryDto>[_orderedAdapters.Count];
+            for (int i = 0; i < _orderedAdapters.Count; i++)
+            {
+                tasks[i] = LoadCategoryAsync(_orderedAdapters[i], ct);
             }
 
-            return categories;
+            return await Task.WhenAll(tasks).ConfigureAwait(false);
+        }
+
+        private async Task<SliderTargetCategoryDto> LoadCategoryAsync(ISliderTargetAdapter adapter, CancellationToken ct)
+        {
+            IReadOnlyList<SliderTargetItemDto> items = Array.Empty<SliderTargetItemDto>();
+            bool available = adapter.IsAvailable;
+            if (available)
+            {
+                try
+                {
+                    items = await adapter.ListItemsAsync(ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+#pragma warning disable CA1031 // Isolate individual adapter enumeration errors so other slider targets remain listed
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Slider: falha ao listar itens do alvo {Target}", adapter.TargetId);
+                    available = false;
+                    items = Array.Empty<SliderTargetItemDto>();
+                }
+#pragma warning restore CA1031
+            }
+
+            return new SliderTargetCategoryDto
+            {
+                Target = adapter.TargetId,
+                Label = adapter.Label,
+                Min = adapter.Min,
+                Max = adapter.Max,
+                Step = adapter.Step,
+                Unit = adapter.Unit,
+                Available = available,
+                Items = items,
+            };
         }
 
         public async Task<SliderValueDto> GetValueAsync(string target, string entityId, CancellationToken ct = default)

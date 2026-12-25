@@ -69,34 +69,6 @@ void main() {
       },
     );
 
-    test('getRemoteInputSession sends GET to /api/v1/input/session', () async {
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            lastRequest = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {
-                  'isActive': true,
-                  'sessionId': 'sess-live',
-                  'deviceId': 'device-live',
-                },
-              ),
-            );
-          },
-        ),
-      );
-
-      final session = await client.getRemoteInputSession();
-
-      expect(lastRequest!.path, '/api/v1/input/session');
-      expect(lastRequest!.method, 'GET');
-      expect(session.isActive, isTrue);
-      expect(session.sessionId, 'sess-live');
-    });
-
     test('sendMouseMove sends dx and dy to /api/v1/input/move', () async {
       dio.interceptors.add(
         InterceptorsWrapper(

@@ -19,6 +19,11 @@ namespace Command.Services
             string? rootId = null,
             string? relativePath = null);
 
+        Task<SharePushBatchResult> PushFilesAsync(
+            IReadOnlyList<string> localFilePaths,
+            string? targetDeviceId = null,
+            CancellationToken cancellationToken = default);
+
         Task<SharePushCreateResult> PushUrlAsync(
             string url,
             string? targetDeviceId = null,
@@ -34,6 +39,7 @@ namespace Command.Services
     public sealed class SharePushService : ISharePushService
     {
         public const string EventName = "ReceiveSharePush";
+        public const int MaxBatchFiles = 25;
         public static readonly TimeSpan PushLifetime = TransferService.PushTokenLifetime;
 
         private readonly ITransferService _transferService;
@@ -49,6 +55,7 @@ namespace Command.Services
             public required SharePushPayloadDto Payload { get; init; }
             public string? TargetDeviceId { get; init; }
             public HashSet<string> AcknowledgedBy { get; } = new(StringComparer.OrdinalIgnoreCase);
+            public HashSet<string> ConsumedTokens { get; } = new(StringComparer.Ordinal);
             public bool Consumed { get; set; }
         }
 
@@ -114,6 +121,129 @@ namespace Command.Services
             {
                 Success = true,
                 Payload = payload
+            };
+        }
+
+        public async Task<SharePushBatchResult> PushFilesAsync(
+            IReadOnlyList<string> localFilePaths,
+            string? targetDeviceId = null,
+            CancellationToken cancellationToken = default)
+        {
+            var sanitizedPaths = localFilePaths?
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(p => p.Trim())
+                .ToList() ?? new List<string>();
+
+            if (sanitizedPaths.Count == 0)
+            {
+                return new SharePushBatchResult
+                {
+                    Success = false,
+                    ErrorCode = "EMPTY_BATCH",
+                    ErrorMessage = "Nenhum arquivo selecionado para envio."
+                };
+            }
+
+            if (sanitizedPaths.Count > MaxBatchFiles)
+            {
+                return new SharePushBatchResult
+                {
+                    Success = false,
+                    ErrorCode = "BATCH_LIMIT_EXCEEDED",
+                    ErrorMessage = $"É possível enviar no máximo {MaxBatchFiles} arquivos por lote."
+                };
+            }
+
+            var registered = new List<PushTokenRegistrationResult>(sanitizedPaths.Count);
+            var errors = new List<SharePushBatchItemError>();
+
+            foreach (var filePath in sanitizedPaths)
+            {
+                var tokenResult = await _transferService
+                    .RegisterPushedFileAsync(filePath, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (tokenResult.Success)
+                {
+                    registered.Add(tokenResult);
+                }
+                else
+                {
+                    errors.Add(new SharePushBatchItemError
+                    {
+                        FilePath = filePath,
+                        ErrorCode = tokenResult.ErrorCode,
+                        ErrorMessage = tokenResult.ErrorMessage
+                    });
+                }
+            }
+
+            if (registered.Count == 0)
+            {
+                return new SharePushBatchResult
+                {
+                    Success = false,
+                    ErrorCode = errors.Count == 1 ? errors[0].ErrorCode : "ALL_FILES_FAILED",
+                    ErrorMessage = errors.Count == 1
+                        ? errors[0].ErrorMessage
+                        : "Nenhum dos arquivos selecionados pôde ser enviado.",
+                    Errors = errors
+                };
+            }
+
+            string? normalizedDeviceId = NormalizeDeviceId(targetDeviceId);
+            SharePushPayloadDto payload;
+
+            if (registered.Count == 1)
+            {
+                var single = registered[0];
+                payload = new SharePushPayloadDto
+                {
+                    PushId = Guid.NewGuid().ToString("N"),
+                    Kind = "file",
+                    FileName = single.FileName,
+                    SizeBytes = single.SizeBytes,
+                    Sha256 = single.Sha256,
+                    Token = single.Token,
+                    Url = null,
+                    Files = null,
+                    SenderHost = Environment.MachineName,
+                    ExpiresAtUtc = single.ExpiresAtUtc,
+                };
+            }
+            else
+            {
+                var items = registered.Select(r => new SharePushFileItemDto
+                {
+                    FileName = r.FileName,
+                    SizeBytes = r.SizeBytes,
+                    Sha256 = r.Sha256,
+                    Token = r.Token,
+                }).ToList();
+
+                payload = new SharePushPayloadDto
+                {
+                    PushId = Guid.NewGuid().ToString("N"),
+                    Kind = "file_batch",
+                    FileName = null,
+                    SizeBytes = items.Sum(i => i.SizeBytes),
+                    Sha256 = null,
+                    Token = null,
+                    Url = null,
+                    Files = items,
+                    SenderHost = Environment.MachineName,
+                    ExpiresAtUtc = registered.Min(r => r.ExpiresAtUtc),
+                };
+            }
+
+            EnqueuePending(payload, normalizedDeviceId);
+            await BroadcastAsync(payload, normalizedDeviceId, cancellationToken).ConfigureAwait(false);
+
+            return new SharePushBatchResult
+            {
+                Success = true,
+                Payload = payload,
+                Errors = errors
             };
         }
 
@@ -235,10 +365,23 @@ namespace Command.Services
             {
                 for (int i = _pending.Count - 1; i >= 0; i--)
                 {
-                    if (string.Equals(_pending[i].Payload.Token, token, StringComparison.Ordinal))
+                    var entry = _pending[i];
+                    if (string.Equals(entry.Payload.Token, token, StringComparison.Ordinal))
                     {
-                        _pending[i].Consumed = true;
+                        entry.Consumed = true;
                         _pending.RemoveAt(i);
+                        continue;
+                    }
+
+                    if (entry.Payload.Files is { Count: > 0 } files &&
+                        files.Any(f => string.Equals(f.Token, token, StringComparison.Ordinal)))
+                    {
+                        entry.ConsumedTokens.Add(token);
+                        if (files.All(f => entry.ConsumedTokens.Contains(f.Token)))
+                        {
+                            entry.Consumed = true;
+                            _pending.RemoveAt(i);
+                        }
                     }
                 }
             }

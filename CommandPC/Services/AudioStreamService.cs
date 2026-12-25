@@ -402,25 +402,6 @@ namespace Command.Services
     }
 
     /// <summary>
-    /// Converte buffers de captura WASAPI (tipicamente IEEE float 32-bit, qualquer taxa/canais)
-    /// em PCM 16-bit estéreo 48 kHz para transmissão ao cliente Android.
-    /// </summary>
-    public static class PcmAudioConverter
-    {
-        public static byte[] ConvertToTargetPcm16(byte[] buffer, int bytesRecorded, WaveFormat sourceFormat)
-        {
-            if (buffer == null || bytesRecorded <= 0 || sourceFormat == null)
-            {
-                return Array.Empty<byte>();
-            }
-
-            var converter = new PcmStreamConverter(sourceFormat);
-            var span = converter.Convert(buffer, bytesRecorded);
-            return span.IsEmpty ? Array.Empty<byte>() : span.ToArray();
-        }
-    }
-
-    /// <summary>
     /// Agrupa bytes PCM em pacotes fixos (ex.: 3840 bytes = 20 ms a 48 kHz estéreo 16-bit).
     /// </summary>
     public sealed class PcmFrameChunker
