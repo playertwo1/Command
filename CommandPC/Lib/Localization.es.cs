@@ -202,6 +202,12 @@ namespace Command.Lib
             ["Ponte USB desativada e encaminhamento ADB removido."] = "Puente USB desactivado y reenvío ADB eliminado.",
             ["Selecionar executável do ADB (adb.exe)"] = "Seleccionar ejecutable de ADB (adb.exe)",
             ["Serviço USB ainda está inicializando. Tente novamente em instantes."] = "El servicio USB aún se está iniciando. Inténtalo de nuevo en un momento.",
+
+            // ---- Variáveis do deck ----
+            ["Limite máximo de {max} variáveis atingido."] = "Se alcanzó el límite máximo de {max} variables.",
+            ["Operação de variável desconhecida: {operation}."] = "Operación de variable desconocida: {operation}.",
+            ["Valor da variável excede o limite de {max} caracteres."] = "El valor de la variable excede el límite de {max} caracteres.",
+            ["Variável \"{name}\" não encontrada."] = "Variable \"{name}\" no encontrada.",
         };
     }
 }
