@@ -285,10 +285,12 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
             ],
             IconButton(
               icon: _isExporting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const ExcludeSemantics(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     )
                   : const Icon(Icons.share_outlined),
               tooltip: hasAnnotations

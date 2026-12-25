@@ -232,10 +232,12 @@ class IntegrationActionRow extends StatelessWidget {
           child: ElevatedButton.icon(
             onPressed: busy ? null : onPrimaryPressed,
             icon: busy
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                ? const ExcludeSemantics(
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   )
                 : Icon(primaryIcon),
             label: Text(primaryLabel),

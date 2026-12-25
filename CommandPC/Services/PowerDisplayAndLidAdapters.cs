@@ -43,7 +43,7 @@ namespace Command.Services
             out string? errorMessage);
     }
 
-    public sealed class WindowsDisplayPowerAdapter : IDisplayPowerAdapter
+    public sealed partial class WindowsDisplayPowerAdapter : IDisplayPowerAdapter
     {
         private static readonly IntPtr HwndBroadcast = new(0xffff);
         private const uint WmSysCommand = 0x0112;
@@ -113,11 +113,11 @@ namespace Command.Services
             return true;
         }
 
-        [DllImport("kernel32.dll", SetLastError = false)]
-        private static extern uint WTSGetActiveConsoleSessionId();
+        [LibraryImport("kernel32.dll", SetLastError = false)]
+        private static partial uint WTSGetActiveConsoleSessionId();
 
-        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern IntPtr SendMessageTimeoutNative(
+        [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+        private static partial IntPtr SendMessageTimeoutNative(
             IntPtr hWnd,
             uint msg,
             UIntPtr wParam,
@@ -127,7 +127,7 @@ namespace Command.Services
             out UIntPtr lpdwResult);
     }
 
-    public sealed class WindowsLidPowerAdapter : ILidPowerAdapter
+    public sealed partial class WindowsLidPowerAdapter : ILidPowerAdapter
     {
         // GUID_SYSTEM_BUTTON_SUBGROUP = 4f971e89-eebd-4455-a8de-9e59040e7347
         private static Guid SubgroupSystemButtons = new("4f971e89-eebd-4455-a8de-9e59040e7347");
@@ -337,7 +337,7 @@ namespace Command.Services
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct SystemPowerCapabilities
+        private unsafe struct SystemPowerCapabilities
         {
             public byte PowerButtonPresent;
             public byte SleepButtonPresent;
@@ -360,17 +360,14 @@ namespace Command.Services
             public byte Hiberboot;
             public byte WakeOnAc;
             public byte WakeOnDc;
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 3)]
-            public byte[] Spare2;
+            public fixed byte Spare2[3];
             public byte DiskSpinDown;
             public byte HiberFileType;
             public byte AoAc;
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 6)]
-            public byte[] Spare3;
+            public fixed byte Spare3[6];
             public byte SystemBatteriesPresent;
             public byte BatteriesAreShortTerm;
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 3 * 12)]
-            public byte[] BatteryScale;
+            public fixed byte BatteryScale[3 * 12];
             public uint AcOnLineWake;
             public uint SoftLidWake;
             public uint RtcWake;
@@ -378,41 +375,42 @@ namespace Command.Services
             public uint DefaultLowLatencyWake;
         }
 
-        [DllImport("PowrProf.dll", EntryPoint = "GetPwrCapabilities", SetLastError = true)]
-        private static extern bool GetPwrCapabilitiesNative(out SystemPowerCapabilities lpSystemPowerCapabilities);
+        [LibraryImport("PowrProf.dll", EntryPoint = "GetPwrCapabilities", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetPwrCapabilitiesNative(out SystemPowerCapabilities lpSystemPowerCapabilities);
 
-        [DllImport("PowrProf.dll", EntryPoint = "PowerGetActiveScheme", SetLastError = false)]
-        private static extern uint PowerGetActiveSchemeNative(IntPtr userRootPowerKey, out IntPtr activePolicyGuid);
+        [LibraryImport("PowrProf.dll", EntryPoint = "PowerGetActiveScheme", SetLastError = false)]
+        private static partial uint PowerGetActiveSchemeNative(IntPtr userRootPowerKey, out IntPtr activePolicyGuid);
 
-        [DllImport("PowrProf.dll", EntryPoint = "PowerSetActiveScheme", SetLastError = false)]
-        private static extern uint PowerSetActiveSchemeNative(IntPtr userRootPowerKey, ref Guid schemeGuid);
+        [LibraryImport("PowrProf.dll", EntryPoint = "PowerSetActiveScheme", SetLastError = false)]
+        private static partial uint PowerSetActiveSchemeNative(IntPtr userRootPowerKey, ref Guid schemeGuid);
 
-        [DllImport("PowrProf.dll", EntryPoint = "PowerReadACValueIndex", SetLastError = false)]
-        private static extern uint PowerReadACValueIndexNative(
+        [LibraryImport("PowrProf.dll", EntryPoint = "PowerReadACValueIndex", SetLastError = false)]
+        private static partial uint PowerReadACValueIndexNative(
             IntPtr rootPowerKey,
             ref Guid schemeGuid,
             ref Guid subGroupOfPowerSettingsGuid,
             ref Guid powerSettingGuid,
             out uint acValueIndex);
 
-        [DllImport("PowrProf.dll", EntryPoint = "PowerReadDCValueIndex", SetLastError = false)]
-        private static extern uint PowerReadDCValueIndexNative(
+        [LibraryImport("PowrProf.dll", EntryPoint = "PowerReadDCValueIndex", SetLastError = false)]
+        private static partial uint PowerReadDCValueIndexNative(
             IntPtr rootPowerKey,
             ref Guid schemeGuid,
             ref Guid subGroupOfPowerSettingsGuid,
             ref Guid powerSettingGuid,
             out uint dcValueIndex);
 
-        [DllImport("PowrProf.dll", EntryPoint = "PowerWriteACValueIndex", SetLastError = false)]
-        private static extern uint PowerWriteACValueIndexNative(
+        [LibraryImport("PowrProf.dll", EntryPoint = "PowerWriteACValueIndex", SetLastError = false)]
+        private static partial uint PowerWriteACValueIndexNative(
             IntPtr rootPowerKey,
             ref Guid schemeGuid,
             ref Guid subGroupOfPowerSettingsGuid,
             ref Guid powerSettingGuid,
             uint acValueIndex);
 
-        [DllImport("PowrProf.dll", EntryPoint = "PowerReadFriendlyName", SetLastError = false, CharSet = CharSet.Unicode)]
-        private static extern uint PowerReadFriendlyNameNative(
+        [LibraryImport("PowrProf.dll", EntryPoint = "PowerReadFriendlyName", SetLastError = false)]
+        private static partial uint PowerReadFriendlyNameNative(
             IntPtr rootPowerKey,
             ref Guid schemeGuid,
             IntPtr subGroupOfPowerSettingsGuid,
@@ -420,7 +418,7 @@ namespace Command.Services
             IntPtr buffer,
             ref uint bufferSize);
 
-        [DllImport("kernel32.dll", EntryPoint = "LocalFree", SetLastError = true)]
-        private static extern IntPtr LocalFreeNative(IntPtr hMem);
+        [LibraryImport("kernel32.dll", EntryPoint = "LocalFree", SetLastError = true)]
+        private static partial IntPtr LocalFreeNative(IntPtr hMem);
     }
 }

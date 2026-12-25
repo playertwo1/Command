@@ -353,10 +353,13 @@ class _DisplayBrightnessSliderDeckButtonState
             ),
             Expanded(
               child: _loading
-                  ? const Center(
+                  ? Center(
                       child: SizedBox.square(
                         dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          semanticsLabel: tr('Carregando...'),
+                        ),
                       ),
                     )
                   : LabeledSlider(
