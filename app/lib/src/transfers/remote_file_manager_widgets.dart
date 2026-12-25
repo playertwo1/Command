@@ -149,9 +149,26 @@ class RemoteFileUploadBanner extends StatelessWidget {
       UploadPhase.sending || null => progress?.fraction,
     };
     final bannerTitle = uploadingFileName ?? tr('Enviando arquivos...');
+    final milestoneAnnouncement = switch (phase) {
+      UploadPhase.connecting => '$bannerTitle — ${tr('Conectando ao PC…')}',
+      UploadPhase.resuming => '$bannerTitle — ${tr('Preparando retomada…')}',
+      UploadPhase.legacyPreparing =>
+        '$bannerTitle — ${tr('Preparando arquivo para envio…')}',
+      UploadPhase.validating =>
+        '$bannerTitle — ${tr('Validando integridade no PC…')}',
+      UploadPhase.done => '$bannerTitle — ${tr('Concluído')}',
+      UploadPhase.sending || null =>
+        uploadingFileName != null
+            ? tr('Enviando {name}', {'name': uploadingFileName!})
+            : tr('Enviando arquivos...'),
+    };
+    final uploadLabel = uploadingFileName != null
+        ? tr('Progresso do envio de {name}', {'name': uploadingFileName!})
+        : tr('Progresso do envio');
 
     return AccessibleStatusRegion(
-      announcement: '$bannerTitle — $statusText',
+      announcement: milestoneAnnouncement,
+      assertiveness: Assertiveness.polite,
       child: Container(
         key: const ValueKey('active_upload_banner'),
         width: double.infinity,
@@ -216,7 +233,8 @@ class RemoteFileUploadBanner extends StatelessWidget {
               value: progressValue,
               minHeight: 4,
               borderRadius: BorderRadius.circular(4),
-              semanticsLabel: tr('Progresso do envio'),
+              semanticsLabel: uploadLabel,
+              semanticsValue: pct != null ? '$pct%' : statusText,
             ),
           ],
         ),
@@ -717,7 +735,10 @@ class RemoteFileRowTile extends StatelessWidget {
                   value: downloadProgress?.fraction,
                   minHeight: 4,
                   borderRadius: BorderRadius.circular(4),
-                  semanticsLabel: tr('Progresso do download'),
+                  semanticsLabel: tr('Progresso do download de {name}', {
+                    'name': item.name,
+                  }),
+                  semanticsValue: dlPct != null ? '$dlPct%' : tr('Baixando...'),
                 ),
                 const SizedBox(height: 4),
                 Text(

@@ -106,13 +106,14 @@ class StatusTransferCard extends StatelessWidget {
 
         if (loading && outboundFiles.isEmpty)
           AccessibleStatusRegion(
-            announcement: tr('Carregando...'),
+            announcement: tr('Carregando arquivos...'),
+            assertiveness: Assertiveness.polite,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Center(
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  semanticsLabel: tr('Carregando...'),
+                  semanticsLabel: tr('Carregando arquivos...'),
                 ),
               ),
             ),
@@ -164,12 +165,13 @@ class StatusTransferCard extends StatelessWidget {
                           ),
                         ),
                         icon: isDownloading
-                            ? SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  semanticsLabel: tr('Baixando...'),
+                            ? const ExcludeSemantics(
+                                child: SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 ),
                               )
                             : const Icon(Icons.download, size: 16),
@@ -214,7 +216,13 @@ class StatusTransferCard extends StatelessWidget {
                             value: progress?.fraction,
                             minHeight: 4,
                             borderRadius: BorderRadius.circular(4),
-                            semanticsLabel: tr('Progresso do download'),
+                            semanticsLabel: tr(
+                              'Progresso do download de {name}',
+                              {'name': file.fileName},
+                            ),
+                            semanticsValue: pct != null
+                                ? '$pct%'
+                                : tr('Baixando...'),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -282,13 +290,14 @@ class StatusTransferCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: uploadingInbound
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: tintedPrimaryFg,
-                          semanticsLabel: tr('Enviando para o PC...'),
+                    ? ExcludeSemantics(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: tintedPrimaryFg,
+                          ),
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),

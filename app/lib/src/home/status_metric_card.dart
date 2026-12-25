@@ -204,6 +204,7 @@ class StatusMetricCard extends StatelessWidget {
                     value: progress,
                     minHeight: 5,
                     semanticsLabel: title,
+                    semanticsValue: '${(progress * 100).round()}%',
                     backgroundColor: cmd.elevated,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       _progressColor(progress, status),
