@@ -50,7 +50,14 @@ const Map<String, String> enScreens = {
       'Tap: Left click | Long press: Right click',
   'Arraste: Mover cursor | 2 dedos: Rolar/Zoom | Toque: Clique':
       'Drag: Move cursor | 2 fingers: Scroll/Zoom | Tap: Click',
+  'Arraste: Mover cursor | 2 dedos: Rolar | Zoom: Controles ou pinça | Toque: Clique':
+      'Drag: Move cursor | 2 fingers: Scroll | Zoom: Controls or pinch | Tap: Click',
   'Redefinir zoom para 100%': 'Reset zoom to 100%',
+  'Aumentar zoom': 'Zoom in',
+  'Diminuir zoom': 'Zoom out',
+  'Zoom {percent}%': 'Zoom {percent}%',
+  'Zoom {percent}%. Redefinir para 100%': 'Zoom {percent}%. Reset to 100%',
+  'Zoom em 100%': 'Zoom at 100%',
   'Alternar janelas': 'Switch windows',
   'Ações do sistema': 'System actions',
   'Gerenciador de Tarefas (Ctrl+Shift+Esc)': 'Task Manager (Ctrl+Shift+Esc)',

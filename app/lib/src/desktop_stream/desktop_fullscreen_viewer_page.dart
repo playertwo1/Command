@@ -842,133 +842,140 @@ class _DesktopFullScreenViewerPageState
           unawaited(_gestureController.releaseDragLockIfActive());
         }
       },
-      child: Scaffold(
-        backgroundColor: colors.mediaCanvas,
-        body: SafeArea(
-          child: ListenableBuilder(
-            listenable: _keyboardController,
-            builder: (context, _) {
-              final showKeyboardPanel = _keyboardController.showPanel;
-              return LayoutBuilder(
-                builder: (context, outerConstraints) {
-                  final videoArea = LayoutBuilder(
-                    builder: (context, constraints) {
-                      final containerSize = Size(
-                        constraints.maxWidth,
-                        constraints.maxHeight,
-                      );
-                      _lastContainerSize = containerSize;
-                      _lastOrientation = orientation;
-                      _viewportController.syncLayout(
-                        viewportSize: containerSize,
-                        aspectRatio: widget.controller.aspectRatio,
-                        orientation: orientation,
-                        targetId: widget.baseUrl,
-                        notify: false,
-                      );
+      child: ViewportZoomShortcuts(
+        autofocus: true,
+        onZoomIn: _viewportController.zoomIn,
+        onZoomOut: _viewportController.zoomOut,
+        onZoomReset: _viewportController.reset,
+        child: Scaffold(
+          backgroundColor: colors.mediaCanvas,
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: _keyboardController,
+              builder: (context, _) {
+                final showKeyboardPanel = _keyboardController.showPanel;
+                return LayoutBuilder(
+                  builder: (context, outerConstraints) {
+                    final videoArea = LayoutBuilder(
+                      builder: (context, constraints) {
+                        final containerSize = Size(
+                          constraints.maxWidth,
+                          constraints.maxHeight,
+                        );
+                        _lastContainerSize = containerSize;
+                        _lastOrientation = orientation;
+                        _viewportController.syncLayout(
+                          viewportSize: containerSize,
+                          aspectRatio: widget.controller.aspectRatio,
+                          orientation: orientation,
+                          targetId: widget.baseUrl,
+                          notify: false,
+                        );
 
-                      return Stack(
-                        children: [
-                          Center(
-                            child:
-                                ValueListenableBuilder<
-                                  DesktopStreamControlState
-                                >(
-                                  valueListenable:
-                                      widget.controller.controlStateListenable,
-                                  builder: (context, state, _) =>
-                                      _buildInteractiveVideo(
-                                        context,
-                                        containerSize,
-                                        state,
-                                      ),
-                                ),
-                          ),
-                          ListenableBuilder(
-                            listenable: _gestureController,
-                            builder: (context, _) => DesktopFullScreenTopBar(
-                              controller: widget.controller,
-                              viewportController: _viewportController,
-                              showKeyboardPanel: showKeyboardPanel,
-                              interactionMode: _interactionMode,
-                              isDragLocked: _gestureController.isDragLocked,
-                              displays: widget.displays,
-                              selectedDisplayId: widget.selectedDisplayId,
-                              onBack: _handleBackPressed,
-                              onToggleKeyboard: _toggleKeyboardPanel,
-                              onCycleMode: _cycleInteractionMode,
-                              onToggleDragLock: _toggleDragLock,
-                              onSelectDisplay: _handleSelectDisplay,
-                              onSelectPreset: _handleSelectPreset,
-                              onTogglePlayback: _handleTogglePlayback,
-                              onToggleAudio: () => _handleToggleAudio(
-                                !widget.controller.audioEnabled,
-                              ),
-                              onOpenWindowSwitcher: _openWindowSwitcher,
-                              onSelectSystemAction: _handleSystemAction,
-                              showDiagnosticsHud: _showDiagnosticsHud,
-                              onToggleDiagnosticsHud: () => setState(
-                                () =>
-                                    _showDiagnosticsHud = !_showDiagnosticsHud,
-                              ),
-                            ),
-                          ),
-                          if (_showDiagnosticsHud)
-                            Positioned(
-                              top: 64,
-                              left: 12,
-                              child: DesktopStreamDiagnosticsHud(
-                                controller: widget.controller,
-                              ),
-                            ),
-                          ValueListenableBuilder<DesktopStreamControlState>(
-                            valueListenable:
-                                widget.controller.controlStateListenable,
-                            builder: (context, state, _) {
-                              if (_statusBannerMessage != null) {
-                                return DesktopFullScreenStatusBanner(
-                                  message: _statusBannerMessage!,
-                                  isError: _statusBannerIsError,
-                                );
-                              }
-                              final audioError = state.audioErrorMessage;
-                              if (audioError != null) {
-                                return DesktopFullScreenStatusBanner(
-                                  key: const ValueKey(
-                                    'desktop_fullscreen_audio_error_banner',
+                        return Stack(
+                          children: [
+                            Center(
+                              child:
+                                  ValueListenableBuilder<
+                                    DesktopStreamControlState
+                                  >(
+                                    valueListenable: widget
+                                        .controller
+                                        .controlStateListenable,
+                                    builder: (context, state, _) =>
+                                        _buildInteractiveVideo(
+                                          context,
+                                          containerSize,
+                                          state,
+                                        ),
                                   ),
-                                  message: audioError,
-                                  isError: true,
-                                  icon: Icons.volume_off,
-                                  actionLabel: tr('Tentar novamente'),
-                                  onAction: () => _handleToggleAudio(true),
-                                );
-                              }
-                              return const SizedBox.shrink();
-                            },
-                          ),
-                          if (!showKeyboardPanel)
-                            DesktopFullScreenModeHint(
-                              controller: widget.controller,
-                              interactionMode: _interactionMode,
                             ),
-                        ],
-                      );
-                    },
-                  );
+                            ListenableBuilder(
+                              listenable: _gestureController,
+                              builder: (context, _) => DesktopFullScreenTopBar(
+                                controller: widget.controller,
+                                viewportController: _viewportController,
+                                showKeyboardPanel: showKeyboardPanel,
+                                interactionMode: _interactionMode,
+                                isDragLocked: _gestureController.isDragLocked,
+                                displays: widget.displays,
+                                selectedDisplayId: widget.selectedDisplayId,
+                                onBack: _handleBackPressed,
+                                onToggleKeyboard: _toggleKeyboardPanel,
+                                onCycleMode: _cycleInteractionMode,
+                                onToggleDragLock: _toggleDragLock,
+                                onSelectDisplay: _handleSelectDisplay,
+                                onSelectPreset: _handleSelectPreset,
+                                onTogglePlayback: _handleTogglePlayback,
+                                onToggleAudio: () => _handleToggleAudio(
+                                  !widget.controller.audioEnabled,
+                                ),
+                                onOpenWindowSwitcher: _openWindowSwitcher,
+                                onSelectSystemAction: _handleSystemAction,
+                                showDiagnosticsHud: _showDiagnosticsHud,
+                                onToggleDiagnosticsHud: () => setState(
+                                  () => _showDiagnosticsHud =
+                                      !_showDiagnosticsHud,
+                                ),
+                              ),
+                            ),
+                            if (_showDiagnosticsHud)
+                              Positioned(
+                                top: 64,
+                                left: 12,
+                                child: DesktopStreamDiagnosticsHud(
+                                  controller: widget.controller,
+                                ),
+                              ),
+                            ValueListenableBuilder<DesktopStreamControlState>(
+                              valueListenable:
+                                  widget.controller.controlStateListenable,
+                              builder: (context, state, _) {
+                                if (_statusBannerMessage != null) {
+                                  return DesktopFullScreenStatusBanner(
+                                    message: _statusBannerMessage!,
+                                    isError: _statusBannerIsError,
+                                  );
+                                }
+                                final audioError = state.audioErrorMessage;
+                                if (audioError != null) {
+                                  return DesktopFullScreenStatusBanner(
+                                    key: const ValueKey(
+                                      'desktop_fullscreen_audio_error_banner',
+                                    ),
+                                    message: audioError,
+                                    isError: true,
+                                    icon: Icons.volume_off,
+                                    actionLabel: tr('Tentar novamente'),
+                                    onAction: () => _handleToggleAudio(true),
+                                  );
+                                }
+                                return const SizedBox.shrink();
+                              },
+                            ),
+                            if (!showKeyboardPanel)
+                              DesktopFullScreenModeHint(
+                                controller: widget.controller,
+                                interactionMode: _interactionMode,
+                              ),
+                          ],
+                        );
+                      },
+                    );
 
-                  if (!showKeyboardPanel) {
-                    return videoArea;
-                  }
+                    if (!showKeyboardPanel) {
+                      return videoArea;
+                    }
 
-                  return DesktopFullScreenKeyboardDock(
-                    keyboardController: _keyboardController,
-                    outerConstraints: outerConstraints,
-                    videoArea: videoArea,
-                  );
-                },
-              );
-            },
+                    return DesktopFullScreenKeyboardDock(
+                      keyboardController: _keyboardController,
+                      outerConstraints: outerConstraints,
+                      videoArea: videoArea,
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ),
       ),
