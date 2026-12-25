@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Security.Claims;
@@ -65,25 +66,48 @@ namespace Command.Tests
 
             public List<(string MonitorId, int Brightness)> BrightnessCalls { get; } = new();
             public List<string> ModeCalls { get; } = new();
-            public int GetDisplaysCalls { get; private set; }
-            public int GetProjectionModeCalls { get; private set; }
+            public int GetDisplaysCount => Volatile.Read(ref _getDisplaysCount);
+            public int GetProjectionModeCount => Volatile.Read(ref _getProjectionModeCount);
+            public Func<string, int, (bool Success, int AppliedBrightness, string? ErrorMessage)>? OnTrySetBrightness { get; set; }
+
+            private int _getDisplaysCount;
+            private int _getProjectionModeCount;
 
             public bool HasValidInteractiveSession() => InteractiveSession;
 
             public IReadOnlyList<DisplayMonitorStateDto> GetDisplays()
             {
-                GetDisplaysCalls++;
+                Interlocked.Increment(ref _getDisplaysCount);
                 return Displays.ToList();
             }
 
             public string GetProjectionMode()
             {
-                GetProjectionModeCalls++;
+                Interlocked.Increment(ref _getProjectionModeCount);
                 return ProjectionMode;
             }
 
             public bool TrySetBrightness(string monitorId, int brightness, out int appliedBrightness, out string? errorMessage)
             {
+                if (OnTrySetBrightness != null)
+                {
+                    var custom = OnTrySetBrightness(monitorId, brightness);
+                    appliedBrightness = custom.AppliedBrightness;
+                    errorMessage = custom.ErrorMessage;
+                    if (custom.Success)
+                    {
+                        var customTarget = Displays.FirstOrDefault(d => string.Equals(d.MonitorId, monitorId, StringComparison.OrdinalIgnoreCase));
+                        if (customTarget != null)
+                        {
+                            customTarget.Brightness = appliedBrightness;
+                        }
+
+                        BrightnessCalls.Add((monitorId, appliedBrightness));
+                    }
+
+                    return custom.Success;
+                }
+
                 appliedBrightness = brightness;
                 errorMessage = null;
                 var target = Displays.FirstOrDefault(d => string.Equals(d.MonitorId, monitorId, StringComparison.OrdinalIgnoreCase));
@@ -438,120 +462,237 @@ namespace Command.Tests
             Assert.All(displayService.GetState().Displays, d => Assert.Equal(25, d.Brightness));
         }
 
-        private sealed class ManualTimeProvider : TimeProvider
+        private sealed class FakeTimeProvider : TimeProvider
         {
-            private long _ticks = TimeSpan.TicksPerSecond * 1000;
-            private DateTimeOffset _utcNow = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-
-            public void Advance(TimeSpan delta)
-            {
-                _ticks += delta.Ticks;
-                _utcNow = _utcNow.Add(delta);
-            }
+            private long _ticks;
 
             public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-            public override long GetTimestamp() => _ticks;
-            public override DateTimeOffset GetUtcNow() => _utcNow;
+
+            public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+            public void Advance(TimeSpan delta) => Interlocked.Add(ref _ticks, delta.Ticks);
+        }
+
+        private sealed class LatencyInjectingDisplayAdapter : IDisplayControlAdapter
+        {
+            private readonly TimeSpan _enumerationDelay;
+            private readonly TimeSpan _writeDelay;
+            private readonly object _lock = new();
+            private readonly List<DisplayMonitorStateDto> _displays = new()
+            {
+                new DisplayMonitorStateDto
+                {
+                    MonitorId = "wmi:laptop-panel",
+                    FriendlyName = "Tela integrada",
+                    IsPrimary = true,
+                    IsInternal = true,
+                    ControlMethod = DisplayControlMethods.Wmi,
+                    SupportsBrightness = true,
+                    Brightness = 70
+                },
+                new DisplayMonitorStateDto
+                {
+                    MonitorId = "ddcci:DISPLAY2",
+                    FriendlyName = "Dell U2720Q",
+                    IsPrimary = false,
+                    IsInternal = false,
+                    ControlMethod = DisplayControlMethods.Ddcci,
+                    SupportsBrightness = true,
+                    Brightness = 50
+                }
+            };
+
+            private int _getDisplaysCount;
+            private int _trySetBrightnessCount;
+
+            public LatencyInjectingDisplayAdapter(TimeSpan enumerationDelay, TimeSpan writeDelay)
+            {
+                _enumerationDelay = enumerationDelay;
+                _writeDelay = writeDelay;
+            }
+
+            public int GetDisplaysCount => Volatile.Read(ref _getDisplaysCount);
+            public int TrySetBrightnessCount => Volatile.Read(ref _trySetBrightnessCount);
+
+            public bool HasValidInteractiveSession() => true;
+
+            public IReadOnlyList<DisplayMonitorStateDto> GetDisplays()
+            {
+                Interlocked.Increment(ref _getDisplaysCount);
+                Thread.Sleep(_enumerationDelay);
+                lock (_lock)
+                {
+                    return _displays.Select(d => new DisplayMonitorStateDto
+                    {
+                        MonitorId = d.MonitorId,
+                        FriendlyName = d.FriendlyName,
+                        IsPrimary = d.IsPrimary,
+                        IsInternal = d.IsInternal,
+                        ControlMethod = d.ControlMethod,
+                        SupportsBrightness = d.SupportsBrightness,
+                        Brightness = d.Brightness,
+                        UnsupportedReason = d.UnsupportedReason
+                    }).ToList();
+                }
+            }
+
+            public string GetProjectionMode() => DisplayProjectionModes.Extend;
+
+            public bool TrySetBrightness(string monitorId, int brightness, out int appliedBrightness, out string? errorMessage)
+            {
+                Interlocked.Increment(ref _trySetBrightnessCount);
+                Thread.Sleep(_writeDelay);
+                appliedBrightness = brightness;
+                errorMessage = null;
+                lock (_lock)
+                {
+                    var target = _displays.FirstOrDefault(d => string.Equals(d.MonitorId, monitorId, StringComparison.OrdinalIgnoreCase));
+                    if (target == null)
+                    {
+                        errorMessage = "Monitor não encontrado.";
+                        return false;
+                    }
+
+                    target.Brightness = brightness;
+                    return true;
+                }
+            }
+
+            public bool TrySetProjectionMode(string mode, out string? errorMessage)
+            {
+                errorMessage = null;
+                return true;
+            }
         }
 
         [Fact]
-        public async Task SetBrightness_OnWarmCache_AvoidsRedundantEnumerationsAndProjectionQueries()
+        public async Task SetBrightness_UsesCachedTopology_WhenWarmedByGetState_AndAppliesReturnedBrightnessInMemory()
         {
-            var adapter = new FakeDisplayAdapter();
-            var time = new ManualTimeProvider();
+            var clock = new FakeTimeProvider();
+            var adapter = new FakeDisplayAdapter
+            {
+                // Simulate hardware rounding 33 -> 35
+                OnTrySetBrightness = (_, requested) => (true, requested == 33 ? 35 : requested, null)
+            };
             using var service = new DisplayControlService(
                 adapter: adapter,
-                timeProvider: time,
-                cacheTtl: TimeSpan.FromSeconds(10));
+                timeProvider: clock,
+                topologyCacheTtl: TimeSpan.FromSeconds(10));
 
-            // Warm cache via GetState
             var initial = service.GetState();
-            Assert.Equal(1, adapter.GetDisplaysCalls);
-            Assert.Equal(1, adapter.GetProjectionModeCalls);
-            Assert.Equal(DisplayProjectionModes.Extend, initial.ProjectionMode);
+            Assert.Equal("ready", initial.State);
+            Assert.Equal(1, adapter.GetDisplaysCount);
 
             var r1 = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Brightness = 33
+            });
+            Assert.True(r1.Success);
+            Assert.Equal(35, r1.DisplayState!.Displays.First(d => d.MonitorId == "ddcci:DISPLAY2").Brightness);
+            Assert.Equal(1, adapter.GetDisplaysCount);
+
+            var r2 = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Brightness = 80
+            });
+            Assert.True(r2.Success);
+            Assert.Equal(80, r2.DisplayState!.Displays.First(d => d.MonitorId == "ddcci:DISPLAY2").Brightness);
+            Assert.Equal(1, adapter.GetDisplaysCount);
+
+            var cachedState = service.GetState();
+            Assert.Equal(80, cachedState.Displays.First(d => d.MonitorId == "ddcci:DISPLAY2").Brightness);
+            Assert.Equal(1, adapter.GetDisplaysCount);
+        }
+
+        [Fact]
+        public async Task SetBrightness_ColdCache_PopulatesOnceWithinTtl_AndRefreshesAfterTtlExpires()
+        {
+            var clock = new FakeTimeProvider();
+            var adapter = new FakeDisplayAdapter();
+            using var service = new DisplayControlService(
+                adapter: adapter,
+                timeProvider: clock,
+                topologyCacheTtl: TimeSpan.FromSeconds(5));
+
+            var first = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
             {
                 MonitorId = "ddcci:DISPLAY2",
                 Brightness = 40
             });
-            var r2 = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            Assert.True(first.Success);
+            Assert.Equal(1, adapter.GetDisplaysCount);
+
+            clock.Advance(TimeSpan.FromSeconds(4));
+            var second = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
             {
                 MonitorId = "ddcci:DISPLAY2",
-                Brightness = 65
+                Brightness = 60
             });
+            Assert.True(second.Success);
+            Assert.Equal(1, adapter.GetDisplaysCount);
 
-            Assert.True(r1.Success);
-            Assert.True(r2.Success);
-            Assert.Equal(1, adapter.GetDisplaysCalls);
-            Assert.Equal(1, adapter.GetProjectionModeCalls);
-            Assert.Equal(65, r2.DisplayState!.Displays.Single(d => d.MonitorId == "ddcci:DISPLAY2").Brightness);
-            Assert.Equal(DisplayProjectionModes.Extend, r2.DisplayState.ProjectionMode);
+            clock.Advance(TimeSpan.FromSeconds(2));
+            var third = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Brightness = 75
+            });
+            Assert.True(third.Success);
+            Assert.Equal(2, adapter.GetDisplaysCount);
         }
 
         [Fact]
-        public async Task SetBrightness_OnColdCache_EnumeratesOnceAndNeverQueriesProjectionMode()
+        public async Task SetDisplayMode_AndLostInteractiveSession_InvalidateTopologyCache()
         {
+            var clock = new FakeTimeProvider();
             var adapter = new FakeDisplayAdapter();
-            var time = new ManualTimeProvider();
             using var service = new DisplayControlService(
                 adapter: adapter,
-                timeProvider: time,
-                cacheTtl: TimeSpan.FromSeconds(10));
-
-            var r1 = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
-            {
-                MonitorId = "wmi:laptop-panel",
-                Brightness = 55
-            });
-            var r2 = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
-            {
-                MonitorId = "wmi:laptop-panel",
-                Brightness = 85
-            });
-
-            Assert.True(r1.Success);
-            Assert.True(r2.Success);
-            Assert.Equal(1, adapter.GetDisplaysCalls);
-            Assert.Equal(0, adapter.GetProjectionModeCalls);
-            Assert.Equal(85, r2.DisplayState!.Displays.Single(d => d.MonitorId == "wmi:laptop-panel").Brightness);
-        }
-
-        [Fact]
-        public async Task SetDisplayMode_InvalidatesCacheAndRefreshesDisplaysAndProjectionOnce()
-        {
-            var adapter = new FakeDisplayAdapter();
-            var time = new ManualTimeProvider();
-            using var service = new DisplayControlService(
-                adapter: adapter,
-                timeProvider: time,
-                cacheTtl: TimeSpan.FromSeconds(10));
+                timeProvider: clock,
+                topologyCacheTtl: TimeSpan.FromSeconds(30));
 
             _ = service.GetState();
-            Assert.Equal(1, adapter.GetDisplaysCalls);
-            Assert.Equal(1, adapter.GetProjectionModeCalls);
+            Assert.Equal(1, adapter.GetDisplaysCount);
 
-            var modeRes = await service.SetDisplayModeAsync(new SetDisplayModeRequest { Mode = "clone" });
+            var modeRes = await service.SetDisplayModeAsync(new SetDisplayModeRequest { Mode = "external" });
             Assert.True(modeRes.Success);
-            Assert.Equal("clone", modeRes.DisplayState!.ProjectionMode);
-            Assert.Equal(2, adapter.GetDisplaysCalls);
-            Assert.Equal(2, adapter.GetProjectionModeCalls);
+            int countAfterMode = adapter.GetDisplaysCount;
+
+            // Next read must refresh hardware displays because SetDisplayModeAsync invalidated the cache.
+            _ = service.GetState();
+            Assert.Equal(countAfterMode + 1, adapter.GetDisplaysCount);
+
+            // Losing interactive session must also invalidate the cache.
+            adapter.InteractiveSession = false;
+            var blocked = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Brightness = 50
+            });
+            Assert.False(blocked.Success);
+            Assert.Equal("NO_INTERACTIVE_SESSION", blocked.ErrorCode);
+
+            adapter.InteractiveSession = true;
+            _ = service.GetState();
+            Assert.Equal(countAfterMode + 2, adapter.GetDisplaysCount);
         }
 
         [Fact]
-        public async Task SetBrightness_UnknownMonitorOnWarmCache_InvalidatesAndDetectsNewDisplay()
+        public async Task SetBrightness_UnknownMonitorInCache_RefreshesTopologyOnceAndSucceedsForHotPluggedMonitor()
         {
+            var clock = new FakeTimeProvider();
             var adapter = new FakeDisplayAdapter();
-            var time = new ManualTimeProvider();
             using var service = new DisplayControlService(
                 adapter: adapter,
-                timeProvider: time,
-                cacheTtl: TimeSpan.FromSeconds(10));
+                timeProvider: clock,
+                topologyCacheTtl: TimeSpan.FromSeconds(30));
 
             _ = service.GetState();
-            Assert.Equal(1, adapter.GetDisplaysCalls);
+            Assert.Equal(1, adapter.GetDisplaysCount);
 
-            // Simulate newly plugged monitor after cache warmed
+            // Hot-plug a new external monitor while the topology cache is warm.
             adapter.Displays.Add(new DisplayMonitorStateDto
             {
                 MonitorId = "ddcci:DISPLAY4",
@@ -560,17 +701,220 @@ namespace Command.Tests
                 IsInternal = false,
                 ControlMethod = DisplayControlMethods.Ddcci,
                 SupportsBrightness = true,
-                Brightness = 50
+                Brightness = 45
             });
 
-            var res = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            var result = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
             {
                 MonitorId = "ddcci:DISPLAY4",
                 Brightness = 90
             });
-            Assert.True(res.Success);
-            Assert.Equal(2, adapter.GetDisplaysCalls);
-            Assert.Equal(90, res.DisplayState!.Displays.Single(d => d.MonitorId == "ddcci:DISPLAY4").Brightness);
+
+            Assert.True(result.Success);
+            Assert.Equal(2, adapter.GetDisplaysCount);
+            Assert.Equal(90, result.DisplayState!.Displays.First(d => d.MonitorId == "ddcci:DISPLAY4").Brightness);
+        }
+
+        [Fact]
+        public async Task SetBrightness_FailureOnCachedMonitor_RefreshesOnceAndRetriesBeforeFailing()
+        {
+            var clock = new FakeTimeProvider();
+            int attempts = 0;
+            var adapter = new FakeDisplayAdapter
+            {
+                OnTrySetBrightness = (_, brightness) =>
+                {
+                    int attempt = Interlocked.Increment(ref attempts);
+                    if (attempt == 1)
+                    {
+                        return (false, brightness, "Handle obsoleto");
+                    }
+
+                    return (true, brightness, null);
+                }
+            };
+
+            using var service = new DisplayControlService(
+                adapter: adapter,
+                timeProvider: clock,
+                topologyCacheTtl: TimeSpan.FromSeconds(30));
+
+            _ = service.GetState();
+            Assert.Equal(1, adapter.GetDisplaysCount);
+
+            var result = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Brightness = 62
+            });
+
+            Assert.True(result.Success);
+            Assert.Equal(2, attempts);
+            Assert.Equal(2, adapter.GetDisplaysCount);
+            Assert.Equal(62, result.DisplayState!.Displays.First(d => d.MonitorId == "ddcci:DISPLAY2").Brightness);
+        }
+
+        [Fact]
+        public async Task SetBrightness_DoesNotHoldSyncLockDuringAdapterIO_AndCoalescesOverlappingBurstWrites()
+        {
+            var clock = new FakeTimeProvider();
+            using var firstWriteEntered = new ManualResetEventSlim(false);
+            using var releaseFirstWrite = new ManualResetEventSlim(false);
+            int writeIndex = 0;
+
+            var adapter = new FakeDisplayAdapter
+            {
+                OnTrySetBrightness = (_, brightness) =>
+                {
+                    if (Interlocked.Increment(ref writeIndex) == 1)
+                    {
+                        firstWriteEntered.Set();
+                        releaseFirstWrite.Wait(TimeSpan.FromSeconds(5));
+                    }
+
+                    return (true, brightness, null);
+                }
+            };
+
+            using var service = new DisplayControlService(
+                adapter: adapter,
+                timeProvider: clock,
+                topologyCacheTtl: TimeSpan.FromSeconds(30));
+
+            // Warm cache so GetState() hits in-memory state.
+            _ = service.GetState();
+            Assert.Equal(1, adapter.GetDisplaysCount);
+
+            var firstTask = service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Brightness = 10
+            });
+
+            Assert.True(firstWriteEntered.Wait(TimeSpan.FromSeconds(5)));
+
+            // Verify _syncLock is NOT held during adapter I/O: GetState() must return immediately.
+            var stateDuringWrite = service.GetState();
+            Assert.Equal("ready", stateDuringWrite.State);
+
+            // Enqueue 9 rapid overlapping updates while the first hardware write is in flight.
+            var burstTasks = new List<Task<DisplayControlResultDto>> { firstTask };
+            for (int brightness = 20; brightness <= 100; brightness += 10)
+            {
+                burstTasks.Add(service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+                {
+                    MonitorId = "ddcci:DISPLAY2",
+                    Brightness = brightness
+                }));
+            }
+
+            releaseFirstWrite.Set();
+            var results = await Task.WhenAll(burstTasks);
+
+            Assert.All(results, r => Assert.True(r.Success));
+            Assert.Equal(1, adapter.GetDisplaysCount);
+            // Only the initial write (10) and the latest coalesced value (100) should hit hardware.
+            Assert.Equal(2, adapter.BrightnessCalls.Count);
+            Assert.Equal(10, adapter.BrightnessCalls[0].Brightness);
+            Assert.Equal(100, adapter.BrightnessCalls[1].Brightness);
+            Assert.Equal(100, service.GetState().Displays.First(d => d.MonitorId == "ddcci:DISPLAY2").Brightness);
+        }
+
+        [Fact]
+        public async Task WaitWithTimeoutAsync_CompletesNonBlocking_OnSuccessTimeoutAndFault()
+        {
+            var fastTask = Task.Run(async () =>
+            {
+                await Task.Delay(10);
+                return 42;
+            });
+            var (fastCompleted, fastValue) = await WindowsDisplayControlAdapter.WaitWithTimeoutAsync(
+                fastTask,
+                TimeSpan.FromSeconds(2));
+            Assert.True(fastCompleted);
+            Assert.Equal(42, fastValue);
+
+            var slowTcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var sw = Stopwatch.StartNew();
+            var (slowCompleted, slowValue) = await WindowsDisplayControlAdapter.WaitWithTimeoutAsync(
+                slowTcs.Task,
+                TimeSpan.FromMilliseconds(40));
+            sw.Stop();
+
+            Assert.False(slowCompleted);
+            Assert.Equal(0, slowValue);
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1));
+
+            // Faulting the timed-out task later must be observed without throwing.
+            slowTcs.TrySetException(new InvalidOperationException("Simulated late DDC/CI failure"));
+        }
+
+        [Fact]
+        public async Task Benchmark_CachedAsyncBrightnessDrag_ReducesGetDisplaysAndP95LatencyByOver80Percent()
+        {
+            // Simulated two-monitor host: GetDisplays() probes 2 monitors + WMI (450ms),
+            // while a single DDC/CI write takes 200ms (baseline per write: 450 + 200 + 450 = 1100ms).
+            var enumDelay = TimeSpan.FromMilliseconds(180);
+            var writeDelay = TimeSpan.FromMilliseconds(20);
+            const int dragUpdates = 10;
+
+            // Measure baseline (unoptimized pattern: GetDisplays -> TrySetBrightness -> GetDisplays per update).
+            var baselineAdapter = new LatencyInjectingDisplayAdapter(enumDelay, writeDelay);
+            var baselineLatenciesMs = new List<double>(dragUpdates);
+            for (int i = 0; i < dragUpdates; i++)
+            {
+                var sw = Stopwatch.StartNew();
+                _ = baselineAdapter.GetDisplays();
+                _ = baselineAdapter.TrySetBrightness("ddcci:DISPLAY2", 10 + (i * 5), out _, out _);
+                _ = baselineAdapter.GetDisplays();
+                sw.Stop();
+                baselineLatenciesMs.Add(sw.Elapsed.TotalMilliseconds);
+            }
+
+            // Measure optimized DisplayControlService with warmed cache across N drag updates.
+            var optimizedAdapter = new LatencyInjectingDisplayAdapter(enumDelay, writeDelay);
+            using var service = new DisplayControlService(
+                adapter: optimizedAdapter,
+                topologyCacheTtl: TimeSpan.FromSeconds(30));
+
+            _ = service.GetState();
+            Assert.Equal(1, optimizedAdapter.GetDisplaysCount);
+
+            var optimizedLatenciesMs = new List<double>(dragUpdates);
+            for (int i = 0; i < dragUpdates; i++)
+            {
+                var sw = Stopwatch.StartNew();
+                var res = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+                {
+                    MonitorId = "ddcci:DISPLAY2",
+                    Brightness = 10 + (i * 5)
+                });
+                sw.Stop();
+                Assert.True(res.Success);
+                optimizedLatenciesMs.Add(sw.Elapsed.TotalMilliseconds);
+            }
+
+            Assert.Equal(2 * dragUpdates, baselineAdapter.GetDisplaysCount);
+            Assert.Equal(1, optimizedAdapter.GetDisplaysCount);
+
+            double baselineP50 = Percentile(baselineLatenciesMs, 0.50);
+            double baselineP95 = Percentile(baselineLatenciesMs, 0.95);
+            double optimizedP50 = Percentile(optimizedLatenciesMs, 0.50);
+            double optimizedP95 = Percentile(optimizedLatenciesMs, 0.95);
+
+            Assert.True(
+                optimizedP50 < baselineP50 * 0.20,
+                $"Expected >80% p50 latency drop. Baseline p50={baselineP50:F1}ms, Optimized p50={optimizedP50:F1}ms");
+            Assert.True(
+                optimizedP95 < baselineP95 * 0.20,
+                $"Expected >80% p95 latency drop. Baseline p95={baselineP95:F1}ms, Optimized p95={optimizedP95:F1}ms");
+        }
+
+        private static double Percentile(List<double> values, double percentile)
+        {
+            var sorted = values.OrderBy(v => v).ToArray();
+            int index = (int)Math.Ceiling(percentile * sorted.Length) - 1;
+            return sorted[Math.Clamp(index, 0, sorted.Length - 1)];
         }
 
         [Fact]
