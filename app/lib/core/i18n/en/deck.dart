@@ -507,6 +507,10 @@ const Map<String, String> enDeck = {
   'Ativado no PC': 'Enabled on PC',
   'A execução de scripts está desativada no PC. Ative "Permitir execução de scripts" no ícone do Command na bandeja do Windows para executar este botão.':
       'Script execution is disabled on the PC. Enable "Allow script execution" in the Command icon on the Windows tray to run this button.',
+  'A execução de scripts está desativada no seu PC. Clique com o botão direito no Command na bandeja do Windows e ative Permitir execução de scripts.':
+      'Script execution is disabled on your PC. Right-click Command in the Windows system tray and turn on Allow script execution.',
+  'Verificar status novamente': 'Recheck status',
+  'Verificando…': 'Checking…',
 
   // Wave 3: Triggers, Unified Sliders, Icon Packs
   'Gatilhos do Deck': 'Deck Triggers',
