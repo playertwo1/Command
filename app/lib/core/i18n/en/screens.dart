@@ -1561,6 +1561,14 @@ const Map<String, String> enScreens = {
   'Ouvir áudio do PC': 'Listen to PC audio',
   'Mostrar estatísticas do stream': 'Show stream diagnostics',
   'Ocultar estatísticas do stream': 'Hide stream diagnostics',
+  'Conectando áudio do PC...': 'Connecting PC audio...',
+  'Áudio do PC ocupado por outro dispositivo.':
+      'PC audio is busy on another device.',
+  'Serviço de áudio do PC indisponível no momento.':
+      'PC audio service is currently unavailable.',
+  'Não foi possível reproduzir o áudio do PC.': 'Could not play PC audio.',
+  'A conexão de áudio do PC foi encerrada.': 'PC audio connection was closed.',
+  'Dispensar aviso de áudio': 'Dismiss audio notice',
   'Desativar aleatório': 'Disable shuffle',
   'Ativar aleatório': 'Enable shuffle',
   'Retroceder 10 segundos': 'Rewind 10 seconds',
