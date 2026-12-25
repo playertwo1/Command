@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
+import 'package:share_plus/share_plus.dart';
 import 'desktop_fullscreen_overlays.dart';
 import 'desktop_stream_controller.dart';
+import 'pc_mic_uplink_bridge.dart';
 import 'desktop_stream_diagnostics_hud.dart';
 import 'desktop_stream_video_surface.dart';
 import 'desktop_window_switcher_sheet.dart';
@@ -26,6 +30,7 @@ class DesktopFullScreenViewerPage extends StatefulWidget {
   final String? selectedDisplayId;
   final ValueChanged<DisplayInfo>? onSelectDisplay;
   final TrackpadSettingsStore? settingsStore;
+  final Future<void> Function(XFile file, String text)? onShareFile;
 
   const DesktopFullScreenViewerPage({
     super.key,
@@ -37,6 +42,7 @@ class DesktopFullScreenViewerPage extends StatefulWidget {
     this.selectedDisplayId,
     this.onSelectDisplay,
     this.settingsStore,
+    this.onShareFile,
   });
 
   @override
@@ -60,6 +66,11 @@ class _DesktopFullScreenViewerPageState
   String? _statusBannerMessage;
   bool _statusBannerIsError = true;
   bool _showDiagnosticsHud = false;
+  bool _isPrivacyModeEnabled = false;
+  bool _isTogglingPrivacyMode = false;
+  final PcMicUplinkBridge _micUplinkBridge = PcMicUplinkBridge();
+  bool _isMicUplinkActive = false;
+  bool _isTogglingMicUplink = false;
   bool _sessionStarted = false;
   Future<void>? _sessionStartFuture;
 
@@ -573,6 +584,10 @@ class _DesktopFullScreenViewerPageState
         _sendKeyboardKey('Ctrl+Shift+Esc');
       case DesktopSystemMenuAction.showDesktop:
         _sendKeyboardKey('Win+D');
+      case DesktopSystemMenuAction.privacyMode:
+        unawaited(_togglePrivacyMode());
+      case DesktopSystemMenuAction.pcMicUplink:
+        unawaited(_handleToggleMicUplink());
       case DesktopSystemMenuAction.lockPc:
         unawaited(
           _confirmAndExecutePowerAction(
@@ -659,6 +674,215 @@ class _DesktopFullScreenViewerPageState
     }
   }
 
+  Future<void> _togglePrivacyMode() async {
+    final client = widget.client;
+    if (client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    if (_isTogglingPrivacyMode) return;
+    _isTogglingPrivacyMode = true;
+    try {
+      final target = !_isPrivacyModeEnabled;
+      if (target && !_sessionStarted) {
+        await _initSessionIfNeeded();
+      }
+      final enabled = await client.setPrivacyMode(target);
+      if (!mounted) return;
+      setState(() {
+        _isPrivacyModeEnabled = enabled;
+      });
+      _setStatusMessage(
+        enabled
+            ? tr('Modo privacidade ativado: tela e entrada local bloqueadas.')
+            : tr('Modo privacidade desativado.'),
+        isError: false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _setStatusMessage(
+        '${tr("Falha ao alternar modo privacidade")}: ${friendlyPcError(e)}',
+        isError: true,
+      );
+    } finally {
+      _isTogglingPrivacyMode = false;
+    }
+  }
+
+  Future<void> _handleToggleMicUplink() async {
+    final client = widget.client;
+    if (client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    if (_isTogglingMicUplink) return;
+    _isTogglingMicUplink = true;
+    try {
+      if (_isMicUplinkActive) {
+        await _micUplinkBridge.stop();
+        if (!mounted) return;
+        setState(() => _isMicUplinkActive = false);
+        _setStatusMessage(tr('Microfone remoto encerrado.'), isError: false);
+        return;
+      }
+
+      if (!_micUplinkBridge.isSupportedPlatform) {
+        _setStatusMessage(
+          tr('Microfone remoto disponível apenas no app Android.'),
+          isError: true,
+        );
+        return;
+      }
+
+      final status = await client.getMicUplinkStatus();
+      if (!mounted) return;
+      if (status['ready'] != true) {
+        final msg = (status['missingDriverMessage'] as String?)?.trim();
+        _setStatusMessage(
+          (msg != null && msg.isNotEmpty)
+              ? msg
+              : tr(
+                  'Instale um cabo virtual de áudio (ex.: VB-Cable) no PC para usar o celular como microfone.',
+                ),
+          isError: true,
+        );
+        return;
+      }
+
+      var hasPerm = await _micUplinkBridge.hasPermission();
+      if (!hasPerm) {
+        hasPerm = await _micUplinkBridge.requestPermission();
+      }
+      if (!mounted) return;
+      if (!hasPerm) {
+        _setStatusMessage(
+          tr('Permissão de microfone necessária para transmitir ao PC.'),
+          isError: true,
+        );
+        return;
+      }
+
+      final wsUrl = client.buildMicUplinkWebSocketUrl();
+      await _micUplinkBridge.start(
+        url: wsUrl,
+        apiKey: client.apiKey,
+        bearerToken: client.bearerToken,
+        certificatePin: client.certificatePin,
+      );
+      if (!mounted) return;
+      setState(() => _isMicUplinkActive = true);
+      _setStatusMessage(
+        tr('Microfone do celular ativo no PC.'),
+        isError: false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _setStatusMessage(
+        '${tr("Falha no microfone remoto")}: ${friendlyPcError(e)}',
+        isError: true,
+      );
+    } finally {
+      _isTogglingMicUplink = false;
+    }
+  }
+
+  Future<void> _handleCaptureSnapshot() async {
+    try {
+      final bytes = await widget.controller.captureSnapshot(
+        client: widget.client,
+        displayId: widget.controller.displayId ?? widget.selectedDisplayId,
+      );
+      if (!mounted) return;
+      if (bytes == null || bytes.isEmpty) {
+        _setStatusMessage(
+          tr('Nenhum frame disponível para captura.'),
+          isError: true,
+        );
+        return;
+      }
+      final isPng =
+          bytes.length >= 4 &&
+          bytes[0] == 0x89 &&
+          bytes[1] == 0x50 &&
+          bytes[2] == 0x4E &&
+          bytes[3] == 0x47;
+      final ext = isPng ? 'png' : 'jpg';
+      final mime = isPng ? 'image/png' : 'image/jpeg';
+      final fileName =
+          'command_snapshot_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final file = XFile.fromData(bytes, mimeType: mime, name: fileName);
+      final shareText = tr('Captura de tela do PC');
+      if (widget.onShareFile != null) {
+        await widget.onShareFile!(file, shareText);
+      } else {
+        await SharePlus.instance.share(
+          ShareParams(files: [file], text: shareText),
+        );
+      }
+      if (!mounted) return;
+      _setStatusMessage(tr('Snapshot capturado com sucesso.'), isError: false);
+    } catch (e) {
+      if (!mounted) return;
+      _setStatusMessage(
+        '${tr("Falha ao capturar snapshot")}: ${friendlyPcError(e)}',
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _handleToggleRecording() async {
+    if (widget.controller.isRecording) {
+      final savedPath = await widget.controller.stopRecording();
+      if (!mounted) return;
+      if (savedPath != null && savedPath.isNotEmpty) {
+        final file = XFile(savedPath, mimeType: 'video/mp4');
+        final shareText = tr('Gravação da tela do PC');
+        if (widget.onShareFile != null) {
+          await widget.onShareFile!(file, shareText);
+        } else {
+          await SharePlus.instance.share(
+            ShareParams(files: [file], text: shareText),
+          );
+        }
+        if (!mounted) return;
+        _setStatusMessage(tr('Gravação salva com sucesso.'), isError: false);
+      } else {
+        _setStatusMessage(tr('Gravação encerrada.'), isError: false);
+      }
+      return;
+    }
+
+    if (kIsWeb) {
+      _setStatusMessage(
+        tr('Gravação não suportada neste dispositivo.'),
+        isError: true,
+      );
+      return;
+    }
+
+    final fileName =
+        'command_recording_${DateTime.now().millisecondsSinceEpoch}.mp4';
+    final outputPath = '${Directory.systemTemp.path}/$fileName';
+    final startedPath = await widget.controller.startRecording(
+      outputPath: outputPath,
+    );
+    if (!mounted) return;
+    if (startedPath != null) {
+      _setStatusMessage(tr('Gravação iniciada.'), isError: false);
+    } else if (widget.controller.recordingErrorMessage != null) {
+      _setStatusMessage(
+        widget.controller.recordingErrorMessage!,
+        isError: true,
+      );
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -671,7 +895,16 @@ class _DesktopFullScreenViewerPageState
     _gestureController.dispose();
     _keyboardController.dispose();
     _viewportController.dispose();
-    // R2.1: Encerrar stream ao sair da tela
+    // R2.1: Encerrar gravação, privacidade e stream ao sair da tela
+    if (widget.controller.isRecording) {
+      unawaited(widget.controller.stopRecording());
+    }
+    if (_isMicUplinkActive) {
+      unawaited(_micUplinkBridge.stop().catchError((_) {}));
+    }
+    if (_isPrivacyModeEnabled && widget.client != null) {
+      unawaited(widget.client!.setPrivacyMode(false).catchError((_) => false));
+    }
     widget.controller.stop();
     if (_sessionStarted && widget.client != null) {
       final client = widget.client!;
@@ -903,6 +1136,10 @@ class _DesktopFullScreenViewerPageState
                                 () =>
                                     _showDiagnosticsHud = !_showDiagnosticsHud,
                               ),
+                              onCaptureSnapshot: _handleCaptureSnapshot,
+                              onToggleRecording: _handleToggleRecording,
+                              isPrivacyModeEnabled: _isPrivacyModeEnabled,
+                              isMicUplinkActive: _isMicUplinkActive,
                             ),
                           ),
                           if (_showDiagnosticsHud)

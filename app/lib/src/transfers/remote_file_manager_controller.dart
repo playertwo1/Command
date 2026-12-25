@@ -153,6 +153,8 @@ class RemoteFileManagerController extends ChangeNotifier {
   String? _errorMessage;
   final Set<String> _downloadingPaths = {};
   final Set<String> _busyItemKeys = {};
+  final Set<String> _selectedPaths = {};
+  bool _isBatchBusy = false;
   final Map<String, TransferProgressState> _downloadProgress = {};
   final Map<String, CancelToken> _downloadCancelTokens = {};
   final Map<String, String> _savedFilePaths = {};
@@ -181,10 +183,38 @@ class RemoteFileManagerController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   Set<String> get downloadingPaths => _downloadingPaths;
   Set<String> get busyItemKeys => Set.unmodifiable(_busyItemKeys);
+  Set<String> get selectedPaths => Set.unmodifiable(_selectedPaths);
+  int get selectionCount => _selectedPaths.length;
+  bool get isSelectionMode => _selectedPaths.isNotEmpty;
+  bool get isBatchBusy => _isBatchBusy;
   Map<String, TransferProgressState> get downloadProgress => _downloadProgress;
   Map<String, String> get savedFilePaths => _savedFilePaths;
 
   bool isItemBusy(String key) => _busyItemKeys.contains(key);
+  bool isSelected(DirectoryBrowseItem item) =>
+      _selectedPaths.contains(item.relativePath);
+
+  void toggleSelection(DirectoryBrowseItem item) {
+    if (_selectedPaths.contains(item.relativePath)) {
+      _selectedPaths.remove(item.relativePath);
+    } else {
+      _selectedPaths.add(item.relativePath);
+    }
+    _notify();
+  }
+
+  void selectAll() {
+    for (final item in _items) {
+      _selectedPaths.add(item.relativePath);
+    }
+    _notify();
+  }
+
+  void clearSelection() {
+    if (_selectedPaths.isEmpty) return;
+    _selectedPaths.clear();
+    _notify();
+  }
 
   Future<String> _resolveTransferDeviceId() async {
     final explicit = deviceId?.trim();
@@ -286,12 +316,14 @@ class RemoteFileManagerController extends ChangeNotifier {
     if (_rootId == newRoot) return;
     _rootId = newRoot;
     _currentPath = '';
+    _selectedPaths.clear();
     _notify();
     await fetchDirectory();
   }
 
   Future<void> navigateToSubfolder(String relativePath) async {
     _currentPath = relativePath;
+    _selectedPaths.clear();
     _notify();
     await fetchDirectory();
   }
@@ -305,6 +337,7 @@ class RemoteFileManagerController extends ChangeNotifier {
       parts.removeLast();
       _currentPath = parts.join('/');
     }
+    _selectedPaths.clear();
     _notify();
     await fetchDirectory();
   }
@@ -316,6 +349,7 @@ class RemoteFileManagerController extends ChangeNotifier {
       final parts = _currentPath.split('/');
       _currentPath = parts.take(index + 1).join('/');
     }
+    _selectedPaths.clear();
     _notify();
     await fetchDirectory();
   }
@@ -779,6 +813,105 @@ class RemoteFileManagerController extends ChangeNotifier {
       );
     } finally {
       _busyItemKeys.remove(key);
+      _notify();
+    }
+  }
+
+  Future<DownloadOutcome> downloadArchive(
+    List<String> relativePaths, {
+    String? suggestedFileName,
+  }) async {
+    final normalized = relativePaths
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (normalized.isEmpty || _isBatchBusy) {
+      return const DownloadOutcome(fileName: 'archive.zip');
+    }
+
+    final fileName =
+        suggestedFileName ??
+        (normalized.length == 1
+            ? '${normalized.first.split('/').last.split('\\').last}.zip'
+            : 'arquivos_${normalized.length}.zip');
+
+    _isBatchBusy = true;
+    _notify();
+    try {
+      final result = await client.downloadArchive(
+        _rootId,
+        paths: normalized,
+        deviceId: deviceId,
+      );
+      final saveFn = saveFile ?? _defaultSaveFile;
+      final savedPath = await saveFn(fileName, result.bytes);
+      if (savedPath == null) {
+        return DownloadOutcome(fileName: fileName, cancelled: true);
+      }
+      if (!_disposed) {
+        _selectedPaths.clear();
+      }
+      return DownloadOutcome(fileName: fileName, savedPath: savedPath);
+    } catch (e) {
+      return DownloadOutcome(
+        fileName: fileName,
+        errorMessage: tr('Erro ao baixar ZIP: {error}', {
+          'error': friendlyPcError(e),
+        }),
+      );
+    } finally {
+      _isBatchBusy = false;
+      _notify();
+    }
+  }
+
+  Future<CrudOutcome> deleteSelected() async {
+    if (!canUpload || _selectedPaths.isEmpty || _isBatchBusy) {
+      return const CrudOutcome();
+    }
+    final paths = _selectedPaths.toList();
+    _isBatchBusy = true;
+    _notify();
+    try {
+      final result = await client.deleteBatch(
+        _rootId,
+        paths: paths,
+        deviceId: deviceId,
+      );
+      final deleted = (result['deleted'] as List?) ?? const [];
+      final failed = (result['failed'] as List?) ?? const [];
+      _selectedPaths.clear();
+      if (!_disposed) {
+        await fetchDirectory();
+      }
+      if (failed.isEmpty) {
+        return CrudOutcome(
+          success: true,
+          message: tr('{count} item(ns) movido(s) para a Lixeira.', {
+            'count': '${deleted.length}',
+          }),
+        );
+      }
+      return CrudOutcome(
+        success: deleted.isNotEmpty,
+        message: deleted.isNotEmpty
+            ? tr('{deleted} movido(s), {failed} falha(s).', {
+                'deleted': '${deleted.length}',
+                'failed': '${failed.length}',
+              })
+            : null,
+        errorMessage: deleted.isEmpty
+            ? tr('Erro ao excluir itens selecionados.')
+            : null,
+      );
+    } catch (e) {
+      return CrudOutcome(
+        errorMessage: tr('Erro ao excluir: {error}', {
+          'error': friendlyPcError(e),
+        }),
+      );
+    } finally {
+      _isBatchBusy = false;
       _notify();
     }
   }

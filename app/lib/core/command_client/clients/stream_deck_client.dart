@@ -308,8 +308,17 @@ class StreamDeckClient {
         : null;
   }
 
-  Future<void> executeAction(DeckAction action) async {
-    await _transport.dio.post('/api/StreamDeck/execute', data: action.toJson());
+  Future<void> executeAction(
+    DeckAction action, {
+    bool confirmed = false,
+  }) async {
+    await _transport.dio.post(
+      '/api/StreamDeck/execute',
+      data: action.toJson(),
+      options: confirmed
+          ? Options(headers: const {'X-Confirmed': 'true'})
+          : null,
+    );
   }
 
   /// Grade física do deck persistida no PC ({rows, columns}).

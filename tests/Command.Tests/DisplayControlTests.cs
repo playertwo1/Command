@@ -746,7 +746,7 @@ namespace Command.Tests
                     new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, Array.Empty<IActionProvider>()),
                     new StepConditionEvaluator(),
                     new ProtectedScheduleService(),
-                    NullLogger<TriggerService>.Instance,
+                    logger: NullLogger<TriggerService>.Instance,
                     storagePath: System.IO.Path.Combine(tempDir, "triggers.json"));
 
                 Assert.Throws<ArgumentException>(() => triggerService.Upsert(new DeckTrigger(

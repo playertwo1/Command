@@ -291,6 +291,7 @@ const Map<String, String> enCore = {
   'Informe o nome do processo.': 'Enter the process name.',
   'Selecionar horário': 'Select time',
   'Informe um horário válido (HH:mm).': 'Enter a valid time (HH:mm).',
+  'Informe um atalho global.': 'Enter a global hotkey.',
   'Dias da semana (opcional)': 'Days of week (optional)',
   // Editor mobile do Deck e ícones
   'Recortar': 'Cut',

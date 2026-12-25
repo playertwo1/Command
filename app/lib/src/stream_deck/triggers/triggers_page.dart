@@ -86,6 +86,7 @@ class _TriggersPageState extends State<TriggersPage> {
     'app_start' => tr('Ao abrir aplicativo'),
     'app_exit' => tr('Ao fechar aplicativo'),
     'schedule' => tr('Horário agendado'),
+    'hotkey' => tr('Atalho global do teclado'),
     _ => eventType,
   };
 
@@ -303,6 +304,7 @@ class _TriggersPageState extends State<TriggersPage> {
                     t.targetApp!,
                   if (t.scheduleTime != null && t.scheduleTime!.isNotEmpty)
                     t.scheduleTime!,
+                  if (t.hotkey != null && t.hotkey!.isNotEmpty) t.hotkey!,
                   _buttonLabel(t.buttonId),
                 ];
                 return Card(
@@ -420,6 +422,7 @@ class _TriggerEditorSheetState extends State<TriggerEditorSheet> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _appCtrl;
   late final TextEditingController _timeCtrl;
+  late final TextEditingController _hotkeyCtrl;
   late String _eventType;
   late String _buttonId;
   late bool _enabled;
@@ -435,6 +438,9 @@ class _TriggerEditorSheetState extends State<TriggerEditorSheet> {
     _nameCtrl = TextEditingController(text: existing?.name ?? '');
     _appCtrl = TextEditingController(text: existing?.targetApp ?? '');
     _timeCtrl = TextEditingController(text: existing?.scheduleTime ?? '09:00');
+    _hotkeyCtrl = TextEditingController(
+      text: existing?.hotkey ?? 'Ctrl+Alt+F8',
+    );
     _eventType = existing?.eventType ?? 'startup';
     final existingButtonId = existing?.buttonId;
     _buttonId =
@@ -494,6 +500,7 @@ class _TriggerEditorSheetState extends State<TriggerEditorSheet> {
     _nameCtrl.dispose();
     _appCtrl.dispose();
     _timeCtrl.dispose();
+    _hotkeyCtrl.dispose();
     super.dispose();
   }
 
@@ -562,6 +569,7 @@ class _TriggerEditorSheetState extends State<TriggerEditorSheet> {
       weekdays: _eventType == 'schedule' && orderedWeekdays.isNotEmpty
           ? orderedWeekdays
           : null,
+      hotkey: _eventType == 'hotkey' ? _hotkeyCtrl.text.trim() : null,
     );
 
     setState(() {
@@ -693,6 +701,14 @@ class _TriggerEditorSheetState extends State<TriggerEditorSheet> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        DropdownMenuItem(
+                          value: 'hotkey',
+                          child: Text(
+                            tr('Atalho global do teclado'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                       onChanged: _saving
                           ? null
@@ -799,6 +815,26 @@ class _TriggerEditorSheetState extends State<TriggerEditorSheet> {
                                     },
                             ),
                         ],
+                      ),
+                    ],
+                    if (_eventType == 'hotkey') ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: const ValueKey('trigger_hotkey_field'),
+                        controller: _hotkeyCtrl,
+                        decoration: InputDecoration(
+                          labelText: tr('Atalho (ex.: Ctrl+Alt+F8)'),
+                          helperText: tr(
+                            'Use modificador (Ctrl, Alt, Shift, Win) ou F1-F12',
+                          ),
+                          border: const OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return tr('Informe um atalho global.');
+                          }
+                          return null;
+                        },
                       ),
                     ],
                     const SizedBox(height: 8),

@@ -177,5 +177,29 @@ namespace Command.Controllers
 
             return Ok(state);
         }
+
+        [HttpPut("app/{pid}/output")]
+        public async Task<IActionResult> SetAppOutputDevice(uint pid, [FromBody] SetAppOutputRequest? body)
+        {
+            var deviceId = string.IsNullOrWhiteSpace(body?.DeviceId) ? null : body!.DeviceId!.Trim();
+            _logger.LogDebug("SetAppOutputDevice called for PID {Pid} -> {DeviceId}", pid, deviceId ?? "<default>");
+
+            var result = _mixerService.SetAppOutputDevice(pid, deviceId);
+            if (!result.Success)
+            {
+                if (result.ErrorCode == "DEVICE_NOT_FOUND")
+                    return NotFound(new { error = result.ErrorMessage, code = result.ErrorCode });
+                return BadRequest(new { error = result.ErrorMessage, code = result.ErrorCode });
+            }
+
+            var payload = new { pid, deviceId };
+            await _hubContext.Clients.All.SendAsync("ReceiveAppAudioRouteChanged", payload);
+            return Ok(payload);
+        }
+    }
+
+    public sealed class SetAppOutputRequest
+    {
+        public string? DeviceId { get; set; }
     }
 }

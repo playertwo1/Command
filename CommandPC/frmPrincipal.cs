@@ -362,6 +362,9 @@ namespace Command
             var openItem = new ToolStripMenuItem(L.Ui("Abrir no navegador"));
             openItem.Click += (_, _) => OpenWebUi();
 
+            var messagesItem = new ToolStripMenuItem(L.Ui("Mensagens (SMS)"));
+            messagesItem.Click += (_, _) => OpenUrl(WebUrl + "#/messages");
+
             var pairItem = new ToolStripMenuItem(L.Ui("Parear dispositivo (QR)…"));
             pairItem.Click += (_, _) => ShowPairingDialog();
 
@@ -508,6 +511,7 @@ namespace Command
             exitItem.Click += (_, _) => Application.Exit();
 
             menu.Items.Add(openItem);
+            menu.Items.Add(messagesItem);
             menu.Items.Add(pairItem);
             menu.Items.Add(pairedDevicesItem);
             menu.Items.Add(_phoneBatteryItem);

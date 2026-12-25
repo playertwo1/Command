@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../buttons/button_icons.dart';
+
+typedef IconPackFilePicker =
+    Future<({String fileName, Uint8List bytes})?> Function();
 
 /// Selection returned by [UnifiedIconPickerDialog].
 /// Either [iconName] (built-in) or [iconBase64] (from host icon pack) is set,
@@ -21,25 +26,31 @@ class IconPickerSelection {
 /// host icon packs. Host pack selections populate `DeckButton.iconBase64` so
 /// offline caches and `.command` backups remain fully compatible.
 class UnifiedIconPickerDialog extends StatefulWidget {
+  static const int maxPackBytes = 32 * 1024 * 1024;
+
   final String? selectedIconName;
   final CommandClient? client;
+  final IconPackFilePicker? pickPackFile;
 
   const UnifiedIconPickerDialog({
     super.key,
     this.selectedIconName,
     this.client,
+    this.pickPackFile,
   });
 
   static Future<IconPickerSelection?> show(
     BuildContext context, {
     String? selectedIconName,
     CommandClient? client,
+    IconPackFilePicker? pickPackFile,
   }) {
     return showDialog<IconPickerSelection>(
       context: context,
       builder: (_) => UnifiedIconPickerDialog(
         selectedIconName: selectedIconName,
         client: client,
+        pickPackFile: pickPackFile,
       ),
     );
   }
@@ -56,10 +67,14 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
   Timer? _searchDebounce;
   int _searchRequestId = 0;
 
+  List<IconPackSummary> _packs = const [];
   List<HostIconEntry> _hostIcons = const [];
   bool _loadingHost = false;
   String? _hostLoadError;
+  bool _importingPack = false;
+  String? _deletingPackId;
   bool _fetchingBase64 = false;
+  String? _packError;
   String? _selectionError;
   HostIconEntry? _failedEntry;
   String _query = '';
@@ -76,7 +91,7 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
   @override
   void initState() {
     super.initState();
-    _loadHostIcons();
+    _loadHostData();
   }
 
   @override
@@ -93,6 +108,45 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
       if (!mounted) return;
       unawaited(_loadHostIcons(value));
     });
+  }
+
+  Future<void> _loadHostData([String? query]) async {
+    final client = _tryClient();
+    if (client == null) return;
+    final requestId = ++_searchRequestId;
+    setState(() {
+      _loadingHost = true;
+      _hostLoadError = null;
+    });
+
+    List<IconPackSummary> packs = _packs;
+    try {
+      packs = await client.iconPacks.listPacks();
+    } catch (_) {
+      packs = const [];
+    }
+
+    try {
+      final normalized = (query ?? _query).trim();
+      final icons = await client.iconPacks.searchIcons(
+        query: normalized.isEmpty ? null : normalized,
+      );
+      if (!mounted || requestId != _searchRequestId) return;
+      setState(() {
+        _packs = packs;
+        _hostIcons = icons;
+        _loadingHost = false;
+        _hostLoadError = null;
+      });
+    } catch (error) {
+      if (!mounted || requestId != _searchRequestId) return;
+      setState(() {
+        _packs = packs;
+        _hostIcons = const [];
+        _loadingHost = false;
+        _hostLoadError = friendlyPcError(error);
+      });
+    }
   }
 
   Future<void> _loadHostIcons([String? query]) async {
@@ -120,6 +174,99 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
         _hostIcons = const [];
         _loadingHost = false;
         _hostLoadError = friendlyPcError(error);
+      });
+    }
+  }
+
+  Future<({String fileName, Uint8List bytes})?> _defaultPickPackFile() async {
+    const group = XTypeGroup(
+      label: 'Pacote de ícones',
+      extensions: ['zip', 'streamDeckIconPack'],
+    );
+    final file = await openFile(acceptedTypeGroups: [group]);
+    if (file == null) return null;
+    final bytes = await file.readAsBytes();
+    return (fileName: file.name, bytes: bytes);
+  }
+
+  Future<void> _importPack() async {
+    final client = _tryClient();
+    if (client == null || _importingPack || _deletingPackId != null) return;
+
+    setState(() => _packError = null);
+    final picked = await (widget.pickPackFile ?? _defaultPickPackFile)();
+    if (picked == null || !mounted) return;
+
+    if (picked.bytes.isEmpty) {
+      setState(() => _packError = tr('O arquivo de pacote está vazio.'));
+      return;
+    }
+    if (picked.bytes.length > UnifiedIconPickerDialog.maxPackBytes) {
+      setState(() => _packError = tr('Pacote excede o limite de 32 MB.'));
+      return;
+    }
+
+    setState(() => _importingPack = true);
+    try {
+      await client.iconPacks.importPackBytes(
+        picked.bytes,
+        fileName: picked.fileName,
+      );
+      if (!mounted) return;
+      setState(() => _importingPack = false);
+      await _loadHostData(_query);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _importingPack = false;
+        _packError = tr('Falha ao importar pacote: {error}', {
+          'error': friendlyPcError(e),
+        });
+      });
+    }
+  }
+
+  Future<void> _deletePack(IconPackSummary pack) async {
+    final client = _tryClient();
+    if (client == null || _importingPack || _deletingPackId != null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Remover pacote de ícones')),
+        content: Text(
+          tr('Remover o pacote "{name}" do PC?', {'name': pack.name}),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr('Remover')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _packError = null;
+      _deletingPackId = pack.id;
+    });
+    try {
+      await client.iconPacks.deletePack(pack.id);
+      if (!mounted) return;
+      setState(() => _deletingPackId = null);
+      await _loadHostData(_query);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _deletingPackId = null;
+        _packError = tr('Falha ao remover pacote: {error}', {
+          'error': friendlyPcError(e),
+        });
       });
     }
   }
@@ -160,7 +307,7 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
   }
 
   List<String> _filteredBuiltInIcons() {
-    final all = iconCategories.values.expand((e) => e).toList();
+    final all = buttonIcons.keys.toList();
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return all;
     return all.where((name) {
@@ -181,6 +328,8 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
     final maxWidth = math.min(560.0, math.max(240.0, media.size.width - 32.0));
     final maxHeight = math.min(620.0, availableHeight);
     final builtIn = _filteredBuiltInIcons();
+    final hasClient = _tryClient() != null;
+    final busyPackOp = _importingPack || _deletingPackId != null;
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -217,12 +366,14 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
                 onChanged: _onSearchChanged,
               ),
               const SizedBox(height: 10),
-              if (_fetchingBase64)
+              if (_fetchingBase64 || _importingPack)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: LinearProgressIndicator(
                     minHeight: 2,
-                    semanticsLabel: tr('Carregando ícone...'),
+                    semanticsLabel: _importingPack
+                        ? tr('Importando pacote de ícones...')
+                        : tr('Carregando ícone...'),
                   ),
                 ),
               if (_selectionError != null)
@@ -336,11 +487,62 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    AccessibleSectionHeader(
-                      title: tr('Pacotes do PC ({count})', {
-                        'count': '${_hostIcons.length}',
-                      }),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AccessibleSectionHeader(
+                            title: tr('Pacotes do PC ({count})', {
+                              'count': '${_hostIcons.length}',
+                            }),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: hasClient && !busyPackOp
+                              ? _importPack
+                              : null,
+                          icon: const Icon(Icons.upload_file, size: 18),
+                          label: Text(tr('Importar pacote')),
+                        ),
+                      ],
                     ),
+                    if (_packError != null) ...[
+                      const SizedBox(height: 8),
+                      StatusBanner(
+                        tone: StatusBannerTone.error,
+                        icon: Icons.error_outline,
+                        liveRegion: true,
+                        announcement: _packError!,
+                        child: Text(_packError!),
+                      ),
+                    ],
+                    if (_packs.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final pack in _packs)
+                            Chip(
+                              avatar: const Icon(
+                                Icons.folder_zip_outlined,
+                                size: 16,
+                              ),
+                              label: Text('${pack.name} (${pack.iconCount})'),
+                              deleteIcon: const Icon(
+                                Icons.delete_outline,
+                                size: 18,
+                              ),
+                              deleteButtonTooltipMessage: tr(
+                                'Remover pacote {name}',
+                                {'name': pack.name},
+                              ),
+                              onDeleted: hasClient && !busyPackOp
+                                  ? () => _deletePack(pack)
+                                  : null,
+                            ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     if (_loadingHost)
                       LinearProgressIndicator(

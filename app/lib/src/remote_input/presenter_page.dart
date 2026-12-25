@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/desktop_stream/desktop_stream_video_surface.dart';
 import 'package:command/src/remote_input/presenter_controls_widgets.dart';
 import 'package:command/src/remote_input/presenter_gyro_controller.dart';
 import 'package:command/src/remote_input/presenter_options_sheet.dart';
@@ -34,6 +35,7 @@ abstract final class PresenterKeys {
 class PresenterPage extends StatefulWidget {
   static const String motionPointerPrefKey = 'presenter.motionPointerEnabled';
   static const String volumeKeysPrefKey = 'presenter.volumeKeysNavigateSlides';
+  static const String slidePreviewPrefKey = 'presenter.slidePreviewEnabled';
   static const double pointerNudgeStep = 36.0;
 
   final CommandClient? client;
@@ -81,6 +83,7 @@ class _PresenterPageState extends State<PresenterPage>
   bool _platformActive = false;
   bool _motionPointerEnabled = true;
   bool _volumeKeysNavigateSlides = true;
+  bool _slidePreviewEnabled = true;
   bool _nudgePadExpanded = false;
 
   @override
@@ -92,8 +95,8 @@ class _PresenterPageState extends State<PresenterPage>
       _streamController = widget.streamController!;
     } else {
       _streamController = DesktopStreamController(
-        initialPreset: StreamQualityPreset.fluid,
-        decodePreview: false,
+        initialPreset: StreamQualityPreset.low,
+        decodePreview: true,
       );
       _ownsStreamController = true;
     }
@@ -104,7 +107,7 @@ class _PresenterPageState extends State<PresenterPage>
       availablePcs: widget.availablePcs,
       clientForPc: widget.clientForPc,
       streamController: _streamController,
-      initialStreamEnabled: false,
+      initialStreamEnabled: _slidePreviewEnabled,
       onFeedback: _handleFeedback,
       onInputBlocked: () => _gyroController.stopPointing(),
     );
@@ -152,17 +155,26 @@ class _PresenterPageState extends State<PresenterPage>
           prefs.getBool(PresenterPage.motionPointerPrefKey) ?? true;
       final volumeKeysEnabled =
           prefs.getBool(PresenterPage.volumeKeysPrefKey) ?? true;
+      final slidePreviewEnabled =
+          prefs.getBool(PresenterPage.slidePreviewPrefKey) ?? true;
       final changed =
           _motionPointerEnabled != motionEnabled ||
-          _volumeKeysNavigateSlides != volumeKeysEnabled;
+          _volumeKeysNavigateSlides != volumeKeysEnabled ||
+          _slidePreviewEnabled != slidePreviewEnabled;
       _gyroController.setMotionEnabled(motionEnabled);
       if (_volumeKeysNavigateSlides != volumeKeysEnabled && _platformActive) {
         unawaited(_platformControls.setVolumeKeyIntercept(volumeKeysEnabled));
+      }
+      if (_slidePreviewEnabled != slidePreviewEnabled) {
+        if (_sessionCoordinator.streamEnabled != slidePreviewEnabled) {
+          _sessionCoordinator.toggleStream();
+        }
       }
       if (changed) {
         setState(() {
           _motionPointerEnabled = motionEnabled;
           _volumeKeysNavigateSlides = volumeKeysEnabled;
+          _slidePreviewEnabled = slidePreviewEnabled;
         });
       }
     } catch (_) {
@@ -199,6 +211,21 @@ class _PresenterPageState extends State<PresenterPage>
       unawaited(_platformControls.setVolumeKeyIntercept(enabled));
     }
     unawaited(_persistBoolPreference(PresenterPage.volumeKeysPrefKey, enabled));
+  }
+
+  void _setSlidePreviewEnabled(bool enabled) {
+    if (_slidePreviewEnabled == enabled) return;
+    setState(() {
+      _slidePreviewEnabled = enabled;
+    });
+    if (_sessionCoordinator.streamEnabled != enabled) {
+      _sessionCoordinator.toggleStream();
+    } else if (!enabled) {
+      _streamController.stop();
+    }
+    unawaited(
+      _persistBoolPreference(PresenterPage.slidePreviewPrefKey, enabled),
+    );
   }
 
   @override
@@ -252,10 +279,15 @@ class _PresenterPageState extends State<PresenterPage>
     unawaited(
       _platformControls.setVolumeKeyIntercept(_volumeKeysNavigateSlides),
     );
+    if (_slidePreviewEnabled &&
+        _sessionCoordinator.status == RemoteInputStatus.connected) {
+      _sessionCoordinator.startStream();
+    }
   }
 
   void _deactivatePlatformControls() {
     _gyroController.stopPointing();
+    _streamController.stop();
     if (!_platformActive) return;
     _platformActive = false;
     unawaited(_platformControls.setVolumeKeyIntercept(false));
@@ -300,8 +332,10 @@ class _PresenterPageState extends State<PresenterPage>
       isAndroid: isAndroid,
       motionPointerEnabled: _motionPointerEnabled,
       volumeKeysNavigateSlides: _volumeKeysNavigateSlides,
+      slidePreviewEnabled: _slidePreviewEnabled,
       onMotionPointerChanged: _setMotionPointerEnabled,
       onVolumeKeysChanged: _setVolumeKeysNavigateSlides,
+      onSlidePreviewChanged: _setSlidePreviewEnabled,
     );
   }
 
@@ -426,6 +460,182 @@ class _PresenterPageState extends State<PresenterPage>
     );
   }
 
+  Widget _buildSlidePreviewCard({
+    required CommandColors colors,
+    required Color accent,
+    required bool compact,
+  }) {
+    final displays = _sessionCoordinator.displays;
+    final selectedDisplayId = _sessionCoordinator.selectedDisplayId;
+    final selectedDisplay = displays.where((d) => d.id == selectedDisplayId);
+    final displayLabel = selectedDisplay.isNotEmpty
+        ? selectedDisplay.first.name
+        : (displays.isNotEmpty ? displays.first.name : tr('Monitor'));
+
+    return Container(
+      key: const Key('presenter-slide-preview-card'),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                Icon(Icons.slideshow_rounded, size: 16, color: accent),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    tr('Prévia ao vivo do slide'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.foreground,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (displays.length > 1)
+                  PopupMenuButton<String>(
+                    key: const Key('presenter-slide-preview-display-selector'),
+                    tooltip: tr('Selecionar monitor da prévia'),
+                    onSelected: (displayId) =>
+                        _sessionCoordinator.selectDisplay(displayId),
+                    itemBuilder: (_) => [
+                      for (final display in displays)
+                        PopupMenuItem<String>(
+                          value: display.id,
+                          child: Text(display.name),
+                        ),
+                    ],
+                    child: Chip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: Icon(
+                        Icons.desktop_windows_outlined,
+                        size: 14,
+                        color: accent,
+                      ),
+                      label: Text(
+                        displayLabel,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: compact ? 150 : 190),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Container(
+                color: colors.shell,
+                child: ValueListenableBuilder<DesktopStreamControlState>(
+                  valueListenable: _streamController.controlStateListenable,
+                  builder: (context, controlState, _) {
+                    final error = controlState.errorMessage;
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        DesktopStreamVideoSurface(
+                          controller: _streamController,
+                          expand: true,
+                        ),
+                        if (error != null && error.isNotEmpty)
+                          Container(
+                            color: colors.shell.withValues(alpha: 0.88),
+                            padding: const EdgeInsets.all(12),
+                            child: Center(
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.warning_amber_rounded,
+                                      color: colors.warning,
+                                      size: 24,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      error,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: colors.foreground,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    OutlinedButton.icon(
+                                      key: const Key(
+                                        'presenter-slide-preview-retry',
+                                      ),
+                                      onPressed: () =>
+                                          _sessionCoordinator.startStream(),
+                                      icon: const Icon(Icons.refresh, size: 16),
+                                      label: Text(tr('Tentar novamente')),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                        else if (!controlState.hasFrame)
+                          Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (controlState.isPlaying)
+                                  SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      semanticsLabel: tr(
+                                        'Conectando à prévia do slide...',
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Icon(
+                                    Icons.slideshow_outlined,
+                                    size: 24,
+                                    color: colors.muted,
+                                  ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  controlState.isPlaying
+                                      ? tr('Conectando à prévia do slide...')
+                                      : tr('Aguardando prévia do slide...'),
+                                  style: TextStyle(
+                                    color: colors.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> _buildTopChrome({
     required CommandColors colors,
     required Color accent,
@@ -441,6 +651,14 @@ class _PresenterPageState extends State<PresenterPage>
           onReconnect: () => unawaited(_sessionCoordinator.startSession()),
         ),
         const SizedBox(height: 8),
+      ],
+      if (_slidePreviewEnabled) ...[
+        _buildSlidePreviewCard(
+          colors: colors,
+          accent: accent,
+          compact: wideActionRow,
+        ),
+        const SizedBox(height: 12),
       ],
       PresenterTimerBar(controller: _timerController, accent: accent),
       const SizedBox(height: 12),

@@ -40,12 +40,14 @@ Color fileColorFor(String ext, CommandColors colors, ColorScheme scheme) =>
 class RemoteFileItemActionsMenu extends StatelessWidget {
   const RemoteFileItemActionsMenu({
     super.key,
+    this.onDownloadZip,
     this.onShare,
     this.onRename,
     this.onDelete,
     this.enabled = true,
   });
 
+  final VoidCallback? onDownloadZip;
   final VoidCallback? onShare;
   final VoidCallback? onRename;
   final VoidCallback? onDelete;
@@ -59,7 +61,9 @@ class RemoteFileItemActionsMenu extends StatelessWidget {
       tooltip: tr('Mais ações'),
       icon: const Icon(Icons.more_vert, size: 20),
       onSelected: (action) {
-        if (action == 'share') {
+        if (action == 'download_zip') {
+          onDownloadZip?.call();
+        } else if (action == 'share') {
           onShare?.call();
         } else if (action == 'rename') {
           onRename?.call();
@@ -68,6 +72,17 @@ class RemoteFileItemActionsMenu extends StatelessWidget {
         }
       },
       itemBuilder: (_) => [
+        if (onDownloadZip != null)
+          PopupMenuItem<String>(
+            value: 'download_zip',
+            child: Row(
+              children: [
+                const Icon(Icons.folder_zip_outlined, size: 18),
+                const SizedBox(width: 8),
+                Text(tr('Baixar pasta como ZIP')),
+              ],
+            ),
+          ),
         if (onShare != null)
           PopupMenuItem<String>(
             value: 'share',
@@ -345,6 +360,10 @@ class RemoteFileRowTile extends StatelessWidget {
     required this.isDownloaded,
     required this.isDownloading,
     this.isBusy = false,
+    this.isSelectionMode = false,
+    this.isSelected = false,
+    this.onToggleSelect,
+    this.onDownloadZip,
     required this.downloadProgress,
     required this.onOpenFolder,
     required this.onDownload,
@@ -359,6 +378,10 @@ class RemoteFileRowTile extends StatelessWidget {
   final bool isDownloaded;
   final bool isDownloading;
   final bool isBusy;
+  final bool isSelectionMode;
+  final bool isSelected;
+  final VoidCallback? onToggleSelect;
+  final VoidCallback? onDownloadZip;
   final TransferProgressState? downloadProgress;
   final VoidCallback onOpenFolder;
   final VoidCallback onDownload;
@@ -375,10 +398,16 @@ class RemoteFileRowTile extends StatelessWidget {
 
     if (item.isDirectory) {
       return ListTile(
-        leading: CircleAvatar(
-          backgroundColor: scheme.primary.withValues(alpha: 0.14),
-          child: Icon(Icons.folder, color: scheme.primary),
-        ),
+        selected: isSelected,
+        leading: isSelectionMode
+            ? Checkbox(
+                value: isSelected,
+                onChanged: (_) => onToggleSelect?.call(),
+              )
+            : CircleAvatar(
+                backgroundColor: scheme.primary.withValues(alpha: 0.14),
+                child: Icon(Icons.folder, color: scheme.primary),
+              ),
         title: Text(
           item.name,
           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -387,28 +416,34 @@ class RemoteFileRowTile extends StatelessWidget {
           tr('Pasta de arquivos'),
           style: TextStyle(fontSize: 12, color: colors.muted),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isBusy)
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  semanticsLabel: tr('Processando...'),
-                ),
-              )
-            else if (canUpload)
-              RemoteFileItemActionsMenu(
-                onRename: onRename,
-                onDelete: onDelete,
-                enabled: !isBusy,
+        trailing: isSelectionMode
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isBusy)
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: tr('Processando...'),
+                      ),
+                    )
+                  else
+                    RemoteFileItemActionsMenu(
+                      onDownloadZip: onDownloadZip,
+                      onRename: canUpload ? onRename : null,
+                      onDelete: canUpload ? onDelete : null,
+                      enabled: !isBusy,
+                    ),
+                  Icon(Icons.chevron_right, color: colors.muted),
+                ],
               ),
-            Icon(Icons.chevron_right, color: colors.muted),
-          ],
-        ),
-        onTap: isBusy ? null : onOpenFolder,
+        onTap: isBusy
+            ? null
+            : (isSelectionMode ? onToggleSelect : onOpenFolder),
+        onLongPress: isBusy ? null : onToggleSelect,
       );
     }
 
@@ -473,10 +508,16 @@ class RemoteFileRowTile extends StatelessWidget {
     }
 
     return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: iconColor.withValues(alpha: 0.15),
-        child: Icon(iconData, color: iconColor),
-      ),
+      selected: isSelected,
+      leading: isSelectionMode
+          ? Checkbox(
+              value: isSelected,
+              onChanged: (_) => onToggleSelect?.call(),
+            )
+          : CircleAvatar(
+              backgroundColor: iconColor.withValues(alpha: 0.15),
+              child: Icon(iconData, color: iconColor),
+            ),
       title: Text(
         item.name,
         maxLines: 1,
@@ -521,7 +562,9 @@ class RemoteFileRowTile extends StatelessWidget {
                 ),
               ],
             ),
-      trailing: trailing,
+      trailing: isSelectionMode ? null : trailing,
+      onTap: isSelectionMode ? onToggleSelect : null,
+      onLongPress: isBusy ? null : onToggleSelect,
     );
   }
 }

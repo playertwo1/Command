@@ -19,7 +19,14 @@ enum DesktopFullScreenInteractionMode {
 }
 
 /// Host system actions exposed in the fullscreen remote session top bar.
-enum DesktopSystemMenuAction { taskManager, showDesktop, lockPc, displayOff }
+enum DesktopSystemMenuAction {
+  taskManager,
+  showDesktop,
+  privacyMode,
+  pcMicUplink,
+  lockPc,
+  displayOff,
+}
 
 class DesktopFullScreenTopBar extends StatelessWidget {
   const DesktopFullScreenTopBar({
@@ -43,6 +50,10 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     this.onSelectSystemAction,
     this.showDiagnosticsHud = false,
     this.onToggleDiagnosticsHud,
+    this.onCaptureSnapshot,
+    this.onToggleRecording,
+    this.isPrivacyModeEnabled = false,
+    this.isMicUplinkActive = false,
   });
 
   final DesktopStreamController controller;
@@ -64,6 +75,16 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final ValueChanged<DesktopSystemMenuAction>? onSelectSystemAction;
   final bool showDiagnosticsHud;
   final VoidCallback? onToggleDiagnosticsHud;
+  final VoidCallback? onCaptureSnapshot;
+  final VoidCallback? onToggleRecording;
+  final bool isPrivacyModeEnabled;
+  final bool isMicUplinkActive;
+
+  String _formatRecordingDuration(Duration d) {
+    final minutes = d.inMinutes.toString().padLeft(2, '0');
+    final seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +180,217 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                     },
                   ),
                   const SizedBox(width: 8),
+
+                  // Indicador persistente de Microfone Remoto ativo
+                  if (isMicUplinkActive) ...[
+                    Container(
+                      key: const ValueKey('desktop_mic_uplink_badge'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.scrim,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: colors.onScrimSuccess),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.mic_rounded,
+                            size: 14,
+                            color: colors.onScrimSuccess,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            tr('Mic PC'),
+                            style: TextStyle(
+                              color: colors.onScrimSuccess,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+
+                  // Indicador persistente de Modo Privacidade ativo
+                  if (isPrivacyModeEnabled) ...[
+                    Container(
+                      key: const ValueKey('desktop_privacy_mode_badge'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.scrim,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: colors.onScrimWarning),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.visibility_off_outlined,
+                            size: 14,
+                            color: colors.onScrimWarning,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            tr('Privacidade'),
+                            style: TextStyle(
+                              color: colors.onScrimWarning,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+
+                  // Indicador de tempo de gravação H.264
+                  ValueListenableBuilder<DesktopStreamControlState>(
+                    valueListenable: controller.controlStateListenable,
+                    builder: (context, state, _) {
+                      if (!state.isRecording) {
+                        return const SizedBox.shrink();
+                      }
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            key: const ValueKey('desktop_recording_badge'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.scrim,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: colors.onScrimDanger),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.fiber_manual_record,
+                                  size: 12,
+                                  color: colors.onScrimDanger,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _formatRecordingDuration(
+                                    state.recordingDuration,
+                                  ),
+                                  style: TextStyle(
+                                    color: colors.onScrimDanger,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      );
+                    },
+                  ),
+
+                  // Captura de snapshot da tela
+                  if (onCaptureSnapshot != null)
+                    ValueListenableBuilder<DesktopStreamControlState>(
+                      valueListenable: controller.controlStateListenable,
+                      builder: (context, state, _) {
+                        if (!state.hasFrame && !state.isPlaying) {
+                          return const SizedBox.shrink();
+                        }
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: colors.scrim,
+                              child: AccessibleIconButton(
+                                key: const ValueKey('desktop_snapshot_button'),
+                                icon: state.isCapturingSnapshot
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: scrimPrimary,
+                                          semanticsLabel: tr(
+                                            'Capturando tela...',
+                                          ),
+                                        ),
+                                      )
+                                    : Icon(
+                                        Icons.photo_camera_outlined,
+                                        color: colors.onScrim,
+                                        size: 20,
+                                      ),
+                                tooltip: tr('Capturar snapshot'),
+                                onPressed: state.isCapturingSnapshot
+                                    ? null
+                                    : onCaptureSnapshot,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        );
+                      },
+                    ),
+
+                  // Gravação MP4 da transmissão H.264
+                  if (onToggleRecording != null)
+                    ValueListenableBuilder<DesktopStreamControlState>(
+                      valueListenable: controller.controlStateListenable,
+                      builder: (context, state, _) {
+                        if (!controller.canRecord && !state.isRecording) {
+                          return const SizedBox.shrink();
+                        }
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: state.isRecording
+                                  ? Color.alphaBlend(
+                                      colors.onScrimDanger.withValues(
+                                        alpha: 0.3,
+                                      ),
+                                      colors.scrim,
+                                    )
+                                  : colors.scrim,
+                              child: AccessibleIconButton(
+                                key: const ValueKey(
+                                  'desktop_record_toggle_button',
+                                ),
+                                toggled: state.isRecording,
+                                icon: Icon(
+                                  state.isRecording
+                                      ? Icons.stop_circle_outlined
+                                      : Icons.fiber_manual_record_outlined,
+                                  color: state.isRecording
+                                      ? colors.onScrimDanger
+                                      : colors.onScrim,
+                                  size: 20,
+                                ),
+                                tooltip: state.isRecording
+                                    ? tr('Parar gravação')
+                                    : tr('Gravar transmissão'),
+                                onPressed: onToggleRecording,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        );
+                      },
+                    ),
 
                   // Diagnóstico da transmissão
                   if (onToggleDiagnosticsHud != null) ...[
@@ -419,6 +651,57 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                                 Flexible(
                                   child: Text(
                                     tr('Mostrar área de trabalho (Win+D)'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_privacy_mode',
+                            ),
+                            value: DesktopSystemMenuAction.privacyMode,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  isPrivacyModeEnabled
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    isPrivacyModeEnabled
+                                        ? tr('Desativar modo privacidade')
+                                        : tr('Ativar modo privacidade'),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey(
+                              'desktop_system_action_pc_mic_uplink',
+                            ),
+                            value: DesktopSystemMenuAction.pcMicUplink,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  isMicUplinkActive
+                                      ? Icons.mic_off_rounded
+                                      : Icons.mic_rounded,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    isMicUplinkActive
+                                        ? tr('Parar microfone no PC')
+                                        : tr('Usar celular como microfone'),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),

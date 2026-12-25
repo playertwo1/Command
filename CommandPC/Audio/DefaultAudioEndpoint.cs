@@ -61,6 +61,52 @@ namespace Command.Audio
             return result;
         }
 
+        private static readonly string[] VirtualCablePatterns =
+        {
+            "cable input",
+            "vb-audio virtual cable",
+            "voicemeeter input",
+            "voicemeeter aux input",
+            "virtual audio cable",
+            "vb-cable",
+        };
+
+        /// <summary>
+        /// Localiza o primeiro endpoint de saída (render) correspondente a um cabo virtual de áudio
+        /// (ex.: VB-Cable Input, VoiceMeeter Input) para encaminhar o microfone do celular ao PC.
+        /// </summary>
+        public static (string Id, string Name)? FindVirtualCableRenderEndpoint()
+        {
+            if (!OperatingSystem.IsWindows())
+                return null;
+            try
+            {
+                var outputs = List(input: false);
+                return MatchVirtualCableEndpoint(outputs);
+            }
+#pragma warning disable CA1031 // Best-effort virtual cable enumeration
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "DefaultAudioEndpoint: falha ao enumerar cabos virtuais de audio");
+                return null;
+            }
+#pragma warning restore CA1031
+        }
+
+        internal static (string Id, string Name)? MatchVirtualCableEndpoint(IEnumerable<(string Id, string Name)> renderDevices)
+        {
+            foreach (var dev in renderDevices)
+            {
+                var name = dev.Name ?? string.Empty;
+                foreach (var pattern in VirtualCablePatterns)
+                {
+                    if (name.Contains(pattern, StringComparison.OrdinalIgnoreCase))
+                        return dev;
+                }
+            }
+            return null;
+        }
+
         private enum ERole
         {
             Console = 0,

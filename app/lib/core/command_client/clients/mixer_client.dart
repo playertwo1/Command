@@ -68,6 +68,13 @@ class MixerClient {
     };
   }
 
+  Future<void> setAppOutputDevice(int pid, String? deviceId) async {
+    await _transport.dio.put(
+      '/api/v1/Mixer/app/$pid/output',
+      data: {'deviceId': deviceId},
+    );
+  }
+
   Future<MuteResult> mute(AudioTarget target) async {
     final response = await _transport.dio.post(
       '/api/Software/mute',

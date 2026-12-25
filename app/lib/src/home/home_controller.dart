@@ -118,6 +118,9 @@ class HomeController {
 
   Future<void> setDefaultDevice(String id) => _mixer.setDefaultDevice(id);
 
+  Future<bool> setAppOutputDevice(int pid, String? deviceId) =>
+      _mixer.setAppOutputDevice(pid, deviceId);
+
   Future<void> fetchOutputs() => _mixer.fetchOutputs();
 
   Future<void> fetchInputs() => _mixer.fetchInputs();
