@@ -551,16 +551,6 @@ namespace Command.Lib
             ["Execução de scripts ativada neste PC."] = "Script execution enabled on this PC.",
             ["Execução de scripts desativada neste PC."] = "Script execution disabled on this PC.",
 
-            // ---- Compartilhamento de perfis ----
-            ["Perfil inválido."] = "Invalid profile.",
-            ["Perfil não encontrado."] = "Profile not found.",
-            ["Código de compartilhamento inválido."] = "Invalid share code.",
-            ["Informe um código de perfil compartilhado."] = "Enter a shared profile code.",
-            ["O código do perfil é grande demais para importar."] = "The profile code is too large to import.",
-            ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Invalid format. The profile code must start with CMD1:.",
-            ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "The profile code is incomplete or corrupted. Copy or scan it again.",
-            ["O perfil compartilhado excede o limite máximo suportado."] = "The shared profile exceeds the maximum supported size.",
-
             // ---- Ponte USB e Enviar para ----
             ["Atalho \"Enviar para\" do Windows"] = "Windows \"Send to\" shortcut",
             ["Não foi possível atualizar o atalho Enviar para."] = "Could not update the Send to shortcut.",
@@ -598,6 +588,18 @@ namespace Command.Lib
             ["Valor"] = "Value",
             ["ex.: 1, true ou Ao vivo"] = "e.g. 1, true or Live",
             ["Incremento"] = "Increment",
+
+            // ---- Compartilhamento de perfis ----
+            ["Perfil inválido."] = "Invalid profile.",
+            ["Perfil não encontrado."] = "Profile not found.",
+            ["Código de compartilhamento inválido."] = "Invalid share code.",
+            ["Dispositivos de visualização não podem editar o Deck."] = "View-only devices cannot edit the Deck.",
+            ["Cole ou escaneie um código de compartilhamento para continuar."] = "Paste or scan a share code to continue.",
+            ["Este código de compartilhamento é grande demais para ser importado."] = "This share code is too large to import.",
+            ["Este código de compartilhamento não é válido. Peça a quem enviou para copiá-lo novamente."] = "This share code is not valid. Ask the sender to copy it again.",
+            ["Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."] = "This share code is incomplete or invalid. Ask the sender to copy it again.",
+            ["Este perfil compartilhado é grande demais para ser importado."] = "This shared profile is too large to import.",
+            ["Este código de compartilhamento não contém um perfil válido."] = "This share code does not contain a valid profile.",
 
             // ---- Ponte USB (ADB) ----
             ["Modo USB (ADB)"] = "USB Mode (ADB)",
