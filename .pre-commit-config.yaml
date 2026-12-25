@@ -1,0 +1,51 @@
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        files: ^scripts/
+      - id: ruff-format
+        args: [--check]
+        files: ^scripts/
+
+  - repo: local
+    hooks:
+      - id: check-governance
+        name: Ideias Standard governance (check.py --strict)
+        entry: python scripts/check.py . --strict
+        language: python
+        pass_filenames: false
+        files: ^(README\.md|AGENTS\.md|PROJECT\.md|PRODUCT\.md|ROADMAP\.md|STATE\.md|DESIGN\.md|CLAUDE\.md|\.gitignore|scripts/check\.py)$
+
+      - id: dotnet-format
+        name: C# format verification (dotnet format)
+        entry: python scripts/pre_commit_hooks.py dotnet-format
+        language: python
+        pass_filenames: false
+        files: (\.cs$|\.editorconfig$)
+
+      - id: dart-format
+        name: Dart format verification (dart format)
+        entry: python scripts/pre_commit_hooks.py dart-format
+        language: python
+        pass_filenames: true
+        files: ^app/(lib|test)/.*\.dart$
+
+      - id: flutter-analyze
+        name: Flutter static analysis (flutter analyze)
+        entry: python scripts/pre_commit_hooks.py flutter-analyze
+        language: python
+        pass_filenames: false
+        files: ^app/
+        stages: [pre-push]
+
+      - id: test-android-version-code
+        name: Android versionCode tests
+        entry: python scripts/test_android_version_code.py -v
+        language: python
+        pass_filenames: false
+        files: ^scripts/
+        stages: [pre-push]
