@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using Command.Interop;
 
 namespace Command.Services
 {
@@ -89,12 +90,12 @@ namespace Command.Services
             {
                 if (info.hbmMask != IntPtr.Zero)
                 {
-                    DesktopCaptureNativeMethods.DeleteObject(info.hbmMask);
+                    Gdi32NativeMethods.DeleteObject(info.hbmMask);
                 }
 
                 if (info.hbmColor != IntPtr.Zero)
                 {
-                    DesktopCaptureNativeMethods.DeleteObject(info.hbmColor);
+                    Gdi32NativeMethods.DeleteObject(info.hbmColor);
                 }
             }
         }

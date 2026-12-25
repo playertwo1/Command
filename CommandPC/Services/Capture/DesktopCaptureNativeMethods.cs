@@ -22,35 +22,6 @@ namespace Command.Services
         internal const uint DI_NORMAL = 0x0003;
 
         [StructLayout(LayoutKind.Sequential)]
-        internal struct RECT
-        {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct MONITORINFOEX
-        {
-            public int cbSize;
-            public RECT rcMonitor;
-            public RECT rcWork;
-            public uint dwFlags;
-            public fixed char szDevice[32];
-
-            public string GetDeviceName()
-            {
-                fixed (char* ptr = szDevice)
-                {
-                    var span = new ReadOnlySpan<char>(ptr, 32);
-                    int nullIdx = span.IndexOf('\0');
-                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
-                }
-            }
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
         internal unsafe struct DEVMODE
         {
             public fixed char dmDeviceName[32];
@@ -84,10 +55,6 @@ namespace Command.Services
             public int dmPanningWidth;
             public int dmPanningHeight;
         }
-
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct BITMAPINFOHEADER
@@ -138,9 +105,6 @@ namespace Command.Services
             public IntPtr hbmColor;
         }
 
-        [LibraryImport("kernel32.dll")]
-        internal static partial uint GetCurrentThreadId();
-
         [LibraryImport("user32.dll", SetLastError = true)]
         internal static partial IntPtr GetThreadDesktop(uint dwThreadId);
 
@@ -164,14 +128,6 @@ namespace Command.Services
         [LibraryImport("gdi32.dll", SetLastError = true)]
         internal static partial int GetDeviceCaps(IntPtr hdc, int nIndex);
 
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, IntPtr lpfnEnum, IntPtr dwData);
-
-        [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX lpmi);
-
         [LibraryImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool EnumDisplaySettings(string lpszDeviceName, int iModeNum, ref DEVMODE lpDevMode);
@@ -194,10 +150,6 @@ namespace Command.Services
         [LibraryImport("gdi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool DeleteDC(IntPtr hdc);
-
-        [LibraryImport("gdi32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool DeleteObject(IntPtr hObject);
 
         [LibraryImport("gdi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

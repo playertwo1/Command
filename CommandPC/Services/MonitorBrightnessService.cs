@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Management;
 using System.Runtime.InteropServices;
+using Command.Interop;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Services
@@ -353,19 +354,17 @@ namespace Command.Services
         private static List<IntPtr> EnumerateDisplayMonitors()
         {
             var handles = new List<IntPtr>();
-            MonitorEnumProc callback = (hMonitor, _, _, _) =>
-            {
-                handles.Add(hMonitor);
-                return true;
-            };
-            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, Marshal.GetFunctionPointerForDelegate(callback), IntPtr.Zero);
-            GC.KeepAlive(callback);
+            User32NativeMethods.EnumDisplayMonitors(
+                IntPtr.Zero,
+                IntPtr.Zero,
+                (IntPtr hMonitor, IntPtr _, ref User32NativeMethods.RECT _, IntPtr _) =>
+                {
+                    handles.Add(hMonitor);
+                    return true;
+                },
+                IntPtr.Zero);
             return handles;
         }
-
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, IntPtr lprcMonitor, IntPtr dwData);
 
         [StructLayout(LayoutKind.Sequential)]
         private unsafe struct PHYSICAL_MONITOR
@@ -384,10 +383,6 @@ namespace Command.Services
                 }
             }
         }
-
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, IntPtr lpfnEnum, IntPtr dwData);
 
         [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

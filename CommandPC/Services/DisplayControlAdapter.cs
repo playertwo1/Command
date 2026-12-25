@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
+using Command.Interop;
 using Command.Models;
 
 namespace Command.Services
@@ -74,7 +75,7 @@ namespace Command.Services
                     return false;
                 }
 
-                return WTSGetActiveConsoleSessionId() != InvalidSessionId;
+                return Kernel32NativeMethods.WTSGetActiveConsoleSessionId() != InvalidSessionId;
             }
 #pragma warning disable CA1031 // Interactive session probe is best-effort
             catch (Exception ex)
@@ -715,21 +716,22 @@ namespace Command.Services
         private static List<(IntPtr Handle, string DeviceName, bool IsPrimary)> EnumerateHMonitorsWindows()
         {
             var monitors = new List<(IntPtr Handle, string DeviceName, bool IsPrimary)>();
-            MonitorEnumProc callback = (IntPtr hMonitor, IntPtr _, ref Rect _, IntPtr _) =>
-            {
-                var info = new MonitorInfoEx { CbSize = (uint)Marshal.SizeOf<MonitorInfoEx>() };
-                if (GetMonitorInfo(hMonitor, ref info))
+            User32NativeMethods.EnumDisplayMonitors(
+                IntPtr.Zero,
+                IntPtr.Zero,
+                (IntPtr hMonitor, IntPtr _, ref User32NativeMethods.RECT _, IntPtr _) =>
                 {
-                    monitors.Add((hMonitor, info.GetDeviceName(), (info.DwFlags & MonitorInfoPrimaryFlag) != 0));
-                }
-                return true;
-            };
-            EnumDisplayMonitors(
-                IntPtr.Zero,
-                IntPtr.Zero,
-                Marshal.GetFunctionPointerForDelegate(callback),
+                    var info = new User32NativeMethods.MONITORINFOEX
+                    {
+                        cbSize = (uint)Marshal.SizeOf<User32NativeMethods.MONITORINFOEX>()
+                    };
+                    if (User32NativeMethods.GetMonitorInfo(hMonitor, ref info))
+                    {
+                        monitors.Add((hMonitor, info.GetDeviceName(), (info.dwFlags & MonitorInfoPrimaryFlag) != 0));
+                    }
+                    return true;
+                },
                 IntPtr.Zero);
-            GC.KeepAlive(callback);
             return monitors;
         }
 
@@ -755,39 +757,6 @@ namespace Command.Services
         }
 
         // ---- Win32 P/Invoke ----
-
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref Rect lprcMonitor, IntPtr dwData);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Rect
-        {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private unsafe struct MonitorInfoEx
-        {
-            public uint CbSize;
-            public Rect RcMonitor;
-            public Rect RcWork;
-            public uint DwFlags;
-            public fixed char SzDevice[32];
-
-            public string GetDeviceName()
-            {
-                fixed (char* ptr = SzDevice)
-                {
-                    var span = new ReadOnlySpan<char>(ptr, 32);
-                    int nullIdx = span.IndexOf('\0');
-                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
-                }
-            }
-        }
 
         [StructLayout(LayoutKind.Sequential)]
         private unsafe struct PhysicalMonitor
@@ -860,21 +829,6 @@ namespace Command.Services
             public Luid AdapterId;
             public fixed byte ModeData[48];
         }
-
-        [LibraryImport("kernel32.dll", SetLastError = false)]
-        private static partial uint WTSGetActiveConsoleSessionId();
-
-        [LibraryImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EnumDisplayMonitors(
-            IntPtr hdc,
-            IntPtr lprcClip,
-            IntPtr lpfnEnum,
-            IntPtr dwData);
-
-        [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfoEx lpmi);
 
         [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

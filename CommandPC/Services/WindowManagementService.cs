@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using Command.Interop;
 using Command.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -32,13 +33,11 @@ namespace Command.Services
         public IReadOnlyList<IntPtr> EnumerateTopLevelWindows()
         {
             var handles = new List<IntPtr>();
-            EnumWindowsProc callback = (hWnd, _) =>
+            User32NativeMethods.EnumWindows((hWnd, _) =>
             {
                 handles.Add(hWnd);
                 return true;
-            };
-            EnumWindows(Marshal.GetFunctionPointerForDelegate(callback), IntPtr.Zero);
-            GC.KeepAlive(callback);
+            }, IntPtr.Zero);
             return handles;
         }
 
@@ -48,7 +47,7 @@ namespace Command.Services
 
         public bool IsIconic(IntPtr hWnd) => NativeIsIconic(hWnd);
 
-        public IntPtr GetForegroundWindow() => NativeGetForegroundWindow();
+        public IntPtr GetForegroundWindow() => User32NativeMethods.GetForegroundWindow();
 
         public string GetWindowText(IntPtr hWnd)
         {
@@ -65,7 +64,7 @@ namespace Command.Services
 
         public uint GetWindowProcessId(IntPtr hWnd)
         {
-            NativeGetWindowThreadProcessId(hWnd, out var pid);
+            User32NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
             return pid;
         }
 
@@ -98,14 +97,6 @@ namespace Command.Services
 
         public uint GetCurrentProcessId() => (uint)Environment.ProcessId;
 
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EnumWindows(IntPtr callback, IntPtr lParam);
-
         [LibraryImport("user32.dll", EntryPoint = "IsWindow")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool NativeIsWindow(IntPtr hWnd);
@@ -117,12 +108,6 @@ namespace Command.Services
         [LibraryImport("user32.dll", EntryPoint = "IsIconic")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool NativeIsIconic(IntPtr hWnd);
-
-        [LibraryImport("user32.dll", EntryPoint = "GetForegroundWindow")]
-        private static partial IntPtr NativeGetForegroundWindow();
-
-        [LibraryImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")]
-        private static partial uint NativeGetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
         [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
         private static partial int NativeGetWindowText(IntPtr hWnd, Span<char> text, int count);

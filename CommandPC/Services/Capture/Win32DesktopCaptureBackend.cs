@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Command.Interop;
 using Command.Models;
 
 namespace Command.Services
@@ -83,14 +84,16 @@ namespace Command.Services
 
             var raw = new List<(string DeviceName, bool IsPrimary, Rectangle LogicalBounds, Rectangle PhysicalBounds)>();
 
-            DesktopCaptureNativeMethods.MonitorEnumProc callback =
-                (IntPtr hMonitor, IntPtr _, ref DesktopCaptureNativeMethods.RECT _, IntPtr _) =>
+            User32NativeMethods.EnumDisplayMonitors(
+                IntPtr.Zero,
+                IntPtr.Zero,
+                (IntPtr hMonitor, IntPtr _, ref User32NativeMethods.RECT _, IntPtr _) =>
                 {
-                    var mi = new DesktopCaptureNativeMethods.MONITORINFOEX
+                    var mi = new User32NativeMethods.MONITORINFOEX
                     {
-                        cbSize = Marshal.SizeOf<DesktopCaptureNativeMethods.MONITORINFOEX>()
+                        cbSize = (uint)Marshal.SizeOf<User32NativeMethods.MONITORINFOEX>()
                     };
-                    if (!DesktopCaptureNativeMethods.GetMonitorInfo(hMonitor, ref mi))
+                    if (!User32NativeMethods.GetMonitorInfo(hMonitor, ref mi))
                     {
                         return true;
                     }
@@ -125,14 +128,8 @@ namespace Command.Services
                     bool isPrimary = (mi.dwFlags & DesktopCaptureNativeMethods.MONITORINFOF_PRIMARY) != 0;
                     raw.Add((deviceName, isPrimary, logical, physical));
                     return true;
-                };
-
-            DesktopCaptureNativeMethods.EnumDisplayMonitors(
-                IntPtr.Zero,
-                IntPtr.Zero,
-                Marshal.GetFunctionPointerForDelegate(callback),
+                },
                 IntPtr.Zero);
-            GC.KeepAlive(callback);
 
             if (raw.Count == 0)
             {
@@ -182,7 +179,7 @@ namespace Command.Services
                 return IntPtr.Zero;
             }
 
-            return DesktopCaptureNativeMethods.GetThreadDesktop(DesktopCaptureNativeMethods.GetCurrentThreadId());
+            return DesktopCaptureNativeMethods.GetThreadDesktop(Kernel32NativeMethods.GetCurrentThreadId());
         }
 
         public IntPtr OpenInputDesktop(uint desiredAccess, out int win32Error)
@@ -394,7 +391,7 @@ namespace Command.Services
                 int err = Marshal.GetLastWin32Error();
                 if (hDib != IntPtr.Zero)
                 {
-                    DesktopCaptureNativeMethods.DeleteObject(hDib);
+                    Gdi32NativeMethods.DeleteObject(hDib);
                 }
                 DesktopCaptureNativeMethods.DeleteDC(memDc);
                 throw new Win32Exception(err, "Falha ao alocar DIB section GDI.");
@@ -404,7 +401,7 @@ namespace Command.Services
             if (oldBitmap == IntPtr.Zero)
             {
                 int err = Marshal.GetLastWin32Error();
-                DesktopCaptureNativeMethods.DeleteObject(hDib);
+                Gdi32NativeMethods.DeleteObject(hDib);
                 DesktopCaptureNativeMethods.DeleteDC(memDc);
                 throw new Win32Exception(err, "Falha ao selecionar DIB section no DC em memória.");
             }
@@ -417,7 +414,7 @@ namespace Command.Services
             catch
             {
                 DesktopCaptureNativeMethods.SelectObject(memDc, oldBitmap);
-                DesktopCaptureNativeMethods.DeleteObject(hDib);
+                Gdi32NativeMethods.DeleteObject(hDib);
                 DesktopCaptureNativeMethods.DeleteDC(memDc);
                 throw;
             }
@@ -443,7 +440,7 @@ namespace Command.Services
 
             if (_hDib != IntPtr.Zero)
             {
-                DesktopCaptureNativeMethods.DeleteObject(_hDib);
+                Gdi32NativeMethods.DeleteObject(_hDib);
                 _hDib = IntPtr.Zero;
             }
 
