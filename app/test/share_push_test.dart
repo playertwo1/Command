@@ -61,6 +61,7 @@ class _RecordingNotificationAdapter implements NotificationPlatformAdapter {
 class _FakeShareCommandClient extends CommandClient {
   _FakeShareCommandClient({
     this.downloadResult,
+    this.downloadResultsByToken,
     this.pairedDevices = const [],
     this.destinations = const [],
     this.browseResponses = const {},
@@ -68,11 +69,13 @@ class _FakeShareCommandClient extends CommandClient {
   }) : super(baseUrl: 'http://127.0.0.1:4787');
 
   FileDownloadData? downloadResult;
+  Map<String, FileDownloadData>? downloadResultsByToken;
   List<PairedDeviceModel> pairedDevices;
   List<DestinationFolder> destinations;
   Map<String, List<DirectoryBrowseItem>> browseResponses;
   bool failGetPairedDevices;
   String? lastDownloadedToken;
+  final List<String> downloadedTokens = [];
   Map<String, dynamic>? lastPushRequest;
   final List<Map<String, dynamic>> pushRequests = [];
 
@@ -110,6 +113,11 @@ class _FakeShareCommandClient extends CommandClient {
     String? deviceId,
   }) async {
     lastDownloadedToken = token;
+    downloadedTokens.add(token);
+    if (downloadResultsByToken != null &&
+        downloadResultsByToken!.containsKey(token)) {
+      return downloadResultsByToken![token]!;
+    }
     return downloadResult!;
   }
 
@@ -736,4 +744,212 @@ void main() {
       );
     },
   );
+
+  group('file_batch grouped notification and multi-file SharePushHandler', () {
+    test(
+      'dispatches one grouped notification for file_batch and rejects incomplete batches',
+      () async {
+        final adapter = _RecordingNotificationAdapter();
+        final notifications = MobileNotificationService(adapter: adapter);
+        final signalR = SignalRService()
+          ..sharePushNotificationService = notifications;
+
+        // Incomplete batch (empty files) must be rejected
+        signalR.handleReceiveSharePush([
+          {
+            'pushId': 'batch-empty',
+            'kind': 'file_batch',
+            'files': <Map<String, dynamic>>[],
+            'senderHost': 'WORK-PC',
+          },
+        ]);
+        expect(notifications.dispatchedNotifications, isEmpty);
+
+        // Valid 3-file batch
+        final batchPayload = {
+          'pushId': 'batch-1',
+          'kind': 'file_batch',
+          'sizeBytes': 3072,
+          'senderHost': 'WORK-PC',
+          'files': [
+            {
+              'fileName': 'photo1.jpg',
+              'sizeBytes': 1024,
+              'sha256': 'aaa',
+              'token': 'tok-1',
+            },
+            {
+              'fileName': 'photo2.jpg',
+              'sizeBytes': 1024,
+              'sha256': 'bbb',
+              'token': 'tok-2',
+            },
+            {
+              'fileName': 'photo3.jpg',
+              'sizeBytes': 1024,
+              'sha256': 'ccc',
+              'token': 'tok-3',
+            },
+          ],
+        };
+
+        signalR.handleReceiveSharePush([batchPayload]);
+        // Duplicate pushId must be deduplicated
+        signalR.handleReceiveSharePush([batchPayload]);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(notifications.dispatchedNotifications.length, 1);
+        final notif = notifications.dispatchedNotifications.first;
+        expect(notif['kind'], 'file_batch');
+        expect(notif['payload'], 'command://share-push/file_batch/batch-1');
+        expect(notif['title'], contains('3'));
+        expect(notif['message'], contains('3.0 KB'));
+        expect(adapter.shown.length, 1);
+        expect(adapter.shown.first['actions'], [
+          MobileNotificationService.sharePushActionDownload,
+        ]);
+      },
+    );
+
+    test(
+      'downloads every token in file_batch, verifies all SHA-256 digests, and shares once',
+      () async {
+        final bytes1 = Uint8List.fromList(utf8.encode('first-photo-bytes'));
+        final bytes2 = Uint8List.fromList(utf8.encode('second-photo-bytes'));
+        final bytes3 = Uint8List.fromList(utf8.encode('third-photo-bytes'));
+        final sha1 = sha256.convert(bytes1).toString();
+        final sha2 = sha256.convert(bytes2).toString();
+        final sha3 = sha256.convert(bytes3).toString();
+
+        final client = _FakeShareCommandClient(
+          downloadResultsByToken: {
+            'tok-1': FileDownloadData(
+              bytes: bytes1,
+              fileName: 'p1.jpg',
+              checksumSha256: sha1,
+            ),
+            'tok-2': FileDownloadData(
+              bytes: bytes2,
+              fileName: 'p2.jpg',
+              checksumSha256: sha2,
+            ),
+            'tok-3': FileDownloadData(
+              bytes: bytes3,
+              fileName: 'p3.jpg',
+              checksumSha256: sha3,
+            ),
+          },
+        );
+
+        final notifications = MobileNotificationService(
+          adapter: _RecordingNotificationAdapter(),
+        );
+        final sharedBatches = <List<String>>[];
+
+        final handler = SharePushHandler(
+          clientProvider: () => client,
+          notificationService: notifications,
+          shareFilesFn: (files, subject) async {
+            sharedBatches.add(files.map((f) => f.fileName).toList());
+          },
+        );
+
+        final batchPush = SharePushPayload(
+          pushId: 'batch-ok',
+          kind: 'file_batch',
+          sizeBytes: bytes1.length + bytes2.length + bytes3.length,
+          senderHost: 'WORK-PC',
+          files: [
+            SharePushFileItem(
+              fileName: 'p1.jpg',
+              sizeBytes: bytes1.length,
+              sha256: sha1,
+              token: 'tok-1',
+            ),
+            SharePushFileItem(
+              fileName: 'p2.jpg',
+              sizeBytes: bytes2.length,
+              sha256: sha2,
+              token: 'tok-2',
+            ),
+            SharePushFileItem(
+              fileName: 'p3.jpg',
+              sizeBytes: bytes3.length,
+              sha256: sha3,
+              token: 'tok-3',
+            ),
+          ],
+        );
+        notifications.registerSharePush(batchPush);
+
+        final res = await handler.handlePayloadUri(
+          payloadUri: MobileNotificationService.sharePushPayloadUri(batchPush),
+          actionId: MobileNotificationService.sharePushActionDownload,
+        );
+
+        expect(res.success, isTrue);
+        expect(client.downloadedTokens, ['tok-1', 'tok-2', 'tok-3']);
+        expect(sharedBatches.length, 1);
+        expect(sharedBatches.first, ['p1.jpg', 'p2.jpg', 'p3.jpg']);
+      },
+    );
+
+    test(
+      'aborts file_batch and never opens share sheet if any file fails SHA-256 verification',
+      () async {
+        final bytes1 = Uint8List.fromList(utf8.encode('good-file'));
+        final bytes2 = Uint8List.fromList(utf8.encode('corrupted-file'));
+        final sha1 = sha256.convert(bytes1).toString();
+
+        final client = _FakeShareCommandClient(
+          downloadResultsByToken: {
+            'tok-1': FileDownloadData(
+              bytes: bytes1,
+              fileName: 'ok.txt',
+              checksumSha256: sha1,
+            ),
+            'tok-2': FileDownloadData(
+              bytes: bytes2,
+              fileName: 'bad.txt',
+              checksumSha256: 'deadbeef',
+            ),
+          },
+        );
+
+        var shareCalled = false;
+        final handler = SharePushHandler(
+          clientProvider: () => client,
+          notificationService: MobileNotificationService(
+            adapter: _RecordingNotificationAdapter(),
+          ),
+          shareFilesFn: (files, subject) async {
+            shareCalled = true;
+          },
+        );
+
+        final batchPush = SharePushPayload(
+          pushId: 'batch-bad-sha',
+          kind: 'file_batch',
+          files: [
+            SharePushFileItem(
+              fileName: 'ok.txt',
+              sizeBytes: bytes1.length,
+              sha256: sha1,
+              token: 'tok-1',
+            ),
+            SharePushFileItem(
+              fileName: 'bad.txt',
+              sizeBytes: bytes2.length,
+              sha256: 'deadbeef',
+              token: 'tok-2',
+            ),
+          ],
+        );
+
+        final res = await handler.handleSharePush(batchPush);
+        expect(res.success, isFalse);
+        expect(shareCalled, isFalse);
+      },
+    );
+  });
 }
