@@ -104,7 +104,7 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Center(
-                    child: CircularProgressIndicator(
+                    child: AccessibleProgressIndicator(
                       semanticsLabel: tr('Carregando...'),
                     ),
                   ),
@@ -420,12 +420,11 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
                       key: const ValueKey('import_busy_indicator'),
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        SizedBox(
+                        const SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
+                          child: AccessibleProgressIndicator.decorative(
                             strokeWidth: 2.2,
-                            semanticsLabel: tr('Carregando...'),
                           ),
                         ),
                         const SizedBox(width: 10),

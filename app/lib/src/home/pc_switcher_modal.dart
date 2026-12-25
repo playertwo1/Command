@@ -167,13 +167,11 @@ class _PcSwitcherModalState extends State<PcSwitcherModal> {
                       key: ValueKey('pc-switcher-waking-${pc.id}'),
                       width: 24,
                       height: 24,
-                      child: ExcludeSemantics(
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: primary,
-                          ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: AccessibleProgressIndicator.decorative(
+                          strokeWidth: 2,
+                          color: primary,
                         ),
                       ),
                     ),

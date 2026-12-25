@@ -623,7 +623,7 @@ class RemoteFileRowTile extends StatelessWidget {
                   child: SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(
+                    child: AccessibleProgressIndicator(
                       strokeWidth: 2,
                       semanticsLabel: tr('Processando...'),
                     ),
@@ -661,7 +661,7 @@ class RemoteFileRowTile extends StatelessWidget {
           child: SizedBox(
             width: 20,
             height: 20,
-            child: CircularProgressIndicator(
+            child: AccessibleProgressIndicator(
               strokeWidth: 2,
               semanticsLabel: tr('Processando...'),
             ),

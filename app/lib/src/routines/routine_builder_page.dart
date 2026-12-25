@@ -412,18 +412,16 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           actions: [
             AccessibleIconButton(
               icon: _isSaving
-                  ? ExcludeSemantics(
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: accent,
-                        ),
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
+                        color: accent,
                       ),
                     )
                   : Icon(Icons.check, color: accent),
-              tooltip: tr('Salvar rotina'),
+              tooltip: _isSaving ? tr('Salvando…') : tr('Salvar rotina'),
               onPressed: _isSaving ? null : _handleSave,
             ),
           ],
@@ -597,15 +595,24 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                   ),
                 ),
                 child: _isSaving
-                    ? ExcludeSemantics(
-                        child: SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AccessibleProgressIndicator.decorative(
+                            size: 18,
                             strokeWidth: 2,
                             color: onAccent,
                           ),
-                        ),
+                          const SizedBox(width: 10),
+                          Text(
+                            tr('Salvando…'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
                       )
                     : Text(
                         tr('Salvar Rotina'),
@@ -1101,12 +1108,10 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const ExcludeSemantics(
-                child: SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: AccessibleProgressIndicator.decorative(strokeWidth: 2),
               ),
               const SizedBox(width: 8),
               Expanded(

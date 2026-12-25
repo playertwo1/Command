@@ -159,7 +159,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           SizedBox(
             width: 18,
             height: 18,
-            child: CircularProgressIndicator(
+            child: AccessibleProgressIndicator(
               strokeWidth: 2,
               semanticsLabel: tr('Carregando...'),
             ),

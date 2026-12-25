@@ -34,6 +34,7 @@ final Map<String, String> enStrings = {
   'Recarregar perfis': 'Reload profiles',
   'Remover ação': 'Remove action',
   'Buscar sons': 'Search sounds',
+  'Buscando sons': 'Searching sounds',
   'Código de recuperação': 'Recovery code',
   'Carregando espelhamento de notificações…': 'Loading notification mirroring…',
   'Carregando configurações do Soundboard…': 'Loading Soundboard settings…',

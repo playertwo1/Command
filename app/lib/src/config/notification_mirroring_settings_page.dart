@@ -577,11 +577,11 @@ class _NotificationMirroringSettingsPageState
               ),
               onPressed: canSendTest ? _sendTestNotification : null,
               icon: _sendingTest
-                  ? const ExcludeSemantics(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
                       ),
                     )
                   : const Icon(Icons.send_rounded, size: 18),
@@ -619,11 +619,11 @@ class _NotificationMirroringSettingsPageState
           IconButton(
             key: const Key('btn_refresh_notification_permission'),
             icon: _refreshing
-                ? const ExcludeSemantics(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: AccessibleProgressIndicator.decorative(
+                      strokeWidth: 2,
                     ),
                   )
                 : const Icon(Icons.refresh),

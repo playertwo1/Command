@@ -381,7 +381,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
                   ? Center(
                       child: SizedBox.square(
                         dimension: 18,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator(
                           strokeWidth: 2,
                           semanticsLabel: tr('Carregando controle…'),
                         ),

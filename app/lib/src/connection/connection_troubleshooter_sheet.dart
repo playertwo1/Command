@@ -160,11 +160,12 @@ class _ConnectionTroubleshooterSheetState
       case TroubleshootStatus.fail:
         return Icon(Icons.error_outline, color: color, size: 22);
       case TroubleshootStatus.running:
-        return ExcludeSemantics(
-          child: SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2.2, color: color),
+        return SizedBox(
+          width: 20,
+          height: 20,
+          child: AccessibleProgressIndicator.decorative(
+            strokeWidth: 2.2,
+            color: color,
           ),
         );
       case TroubleshootStatus.pending:

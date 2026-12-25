@@ -223,9 +223,9 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                   child: SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(
+                    child: AccessibleProgressIndicator(
                       strokeWidth: 2,
-                      semanticsLabel: tr('Carregando...'),
+                      semanticsLabel: tr('Buscando sons'),
                     ),
                   ),
                 )
@@ -306,7 +306,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
               ? SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(
+                  child: AccessibleProgressIndicator(
                     strokeWidth: 2,
                     semanticsLabel: tr('Carregando...'),
                   ),

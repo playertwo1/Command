@@ -604,11 +604,11 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             ),
             onPressed: _isProcessing ? null : _handleExport,
             icon: _isProcessing
-                ? const ExcludeSemantics(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: AccessibleProgressIndicator.decorative(
+                      strokeWidth: 2,
                     ),
                   )
                 : const Icon(Icons.verified_user_outlined),
@@ -716,11 +716,11 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                     ),
                     onPressed: _isSharingFile ? null : _handleShareFile,
                     icon: _isSharingFile
-                        ? const ExcludeSemantics(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: AccessibleProgressIndicator.decorative(
+                              strokeWidth: 2,
                             ),
                           )
                         : Icon(Icons.ios_share, color: scheme.primary),
@@ -890,11 +890,11 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             ),
             onPressed: _isProcessing ? null : _handleRestore,
             icon: _isProcessing
-                ? const ExcludeSemantics(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: AccessibleProgressIndicator.decorative(
+                      strokeWidth: 2,
                     ),
                   )
                 : const Icon(Icons.verified_user_outlined),
@@ -1077,11 +1077,11 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                       ? null
                       : () => _handleRollback(result.safetySnapshotId!),
                   icon: _isRollingBack
-                      ? const ExcludeSemantics(
-                          child: SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: AccessibleProgressIndicator.decorative(
+                            strokeWidth: 2,
                           ),
                         )
                       : const Icon(Icons.undo_rounded, size: 18),

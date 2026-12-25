@@ -290,12 +290,11 @@ class _LiveStreamCardHeader extends StatelessWidget {
                   key: const Key('live-stream-audio-toggle'),
                   toggled: enabled,
                   icon: isConnecting
-                      ? SizedBox(
+                      ? const SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
+                          child: AccessibleProgressIndicator.decorative(
                             strokeWidth: 2,
-                            semanticsLabel: tr('Conectando ao áudio do PC...'),
                           ),
                         )
                       : Icon(
@@ -561,9 +560,8 @@ class _LiveStreamCardPreview extends StatelessWidget {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          CircularProgressIndicator(
+                          AccessibleProgressIndicator.decorative(
                             color: primary,
-                            semanticsLabel: tr('Conectando ao stream do PC...'),
                           ),
                           const SizedBox(height: 12),
                           Text(

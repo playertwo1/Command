@@ -350,14 +350,11 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                             minHeight: 32,
                           ),
                           icon: _discovering
-                              ? SizedBox(
+                              ? const SizedBox(
                                   width: 14,
                                   height: 14,
-                                  child: CircularProgressIndicator(
+                                  child: AccessibleProgressIndicator.decorative(
                                     strokeWidth: 2,
-                                    semanticsLabel: tr(
-                                      'Buscando PCs na rede...',
-                                    ),
                                   ),
                                 )
                               : const Icon(Icons.refresh),
@@ -375,12 +372,11 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                     child: Row(
                       key: const ValueKey('pin_sheet_scanning_indicator'),
                       children: [
-                        SizedBox(
+                        const SizedBox(
                           width: 14,
                           height: 14,
-                          child: CircularProgressIndicator(
+                          child: AccessibleProgressIndicator.decorative(
                             strokeWidth: 2,
-                            semanticsLabel: tr('Buscando PCs na rede...'),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -473,11 +469,11 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                 key: const ValueKey('pin_sheet_submit_button'),
                 onPressed: _submitting ? null : _submitPin,
                 icon: _submitting
-                    ? const ExcludeSemantics(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: AccessibleProgressIndicator.decorative(
+                          strokeWidth: 2,
                         ),
                       )
                     : const Icon(Icons.lock_open),
@@ -512,11 +508,11 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                 key: const ValueKey('pin_sheet_submit_uri_button'),
                 onPressed: _submitting ? null : _submitPastedUri,
                 icon: _submitting
-                    ? const ExcludeSemantics(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: AccessibleProgressIndicator.decorative(
+                          strokeWidth: 2,
                         ),
                       )
                     : const Icon(Icons.link),
