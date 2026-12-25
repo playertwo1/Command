@@ -7,6 +7,33 @@ import 'package:command/src/services/notification_mirroring_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Active transport used to reach a paired Command PC.
+enum ConnectionTransport { lan, tailscale, usb }
+
+/// Resolves the active [ConnectionTransport] from [targetIp], [pc], or [baseUrl].
+ConnectionTransport resolveConnectionTransport({
+  SavedPc? pc,
+  String? targetIp,
+  String? baseUrl,
+}) {
+  var host = targetIp?.trim();
+  if (host == null || host.isEmpty) {
+    host = pc?.ip.trim();
+  }
+  if ((host == null || host.isEmpty) && baseUrl != null && baseUrl.isNotEmpty) {
+    host = Uri.tryParse(baseUrl)?.host.trim();
+  }
+  if (host != null && host.isNotEmpty) {
+    if (ReconnectionFallbackService.isLoopbackIp(host)) {
+      return ConnectionTransport.usb;
+    }
+    if (ReconnectionFallbackService.isTailscaleIp(host)) {
+      return ConnectionTransport.tailscale;
+    }
+  }
+  return ConnectionTransport.lan;
+}
+
 /// Um PC pareado com este celular (Perfil de PC - Command v0.2 Fase S7).
 class SavedPc {
   final String id;
@@ -44,6 +71,7 @@ class SavedPc {
       (controlCertificatePin?.isNotEmpty ?? false) &&
       (controlCredential?.isNotEmpty ?? false);
   bool get isUsbLoopback => ReconnectionFallbackService.isLoopbackIp(ip);
+  ConnectionTransport get transport => resolveConnectionTransport(pc: this);
   String get effectiveControlPort =>
       isUsbLoopback ? Constants.defaultUsbControlPort : controlPort;
   String get controlBaseUrl => 'https://$ip:$effectiveControlPort';

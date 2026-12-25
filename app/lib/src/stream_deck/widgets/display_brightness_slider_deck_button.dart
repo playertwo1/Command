@@ -358,7 +358,7 @@ class _DisplayBrightnessSliderDeckButtonState
                         dimension: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          semanticsLabel: tr('Carregando...'),
+                          semanticsLabel: tr('Carregando brilho do monitor…'),
                         ),
                       ),
                     )

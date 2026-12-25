@@ -524,7 +524,6 @@ class _LiveStreamCardPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = CommandColors.of(context);
-    final primary = theme.colorScheme.primary;
 
     return ValueListenableBuilder<DesktopStreamControlState>(
       valueListenable: controller.controlStateListenable,
@@ -562,7 +561,7 @@ class _LiveStreamCardPreview extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           CircularProgressIndicator(
-                            color: primary,
+                            color: colors.onScrimPrimary,
                             semanticsLabel: tr('Conectando ao stream do PC...'),
                           ),
                           const SizedBox(height: 12),

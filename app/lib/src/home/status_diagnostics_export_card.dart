@@ -34,7 +34,11 @@ class StatusDiagnosticsExportCard extends StatelessWidget {
                   ),
                   child: Icon(
                     Icons.health_and_safety_outlined,
-                    color: theme.colorScheme.primary,
+                    color: CommandColors.onTintedPrimary(
+                      theme.colorScheme,
+                      surfaceColor: theme.colorScheme.surfaceContainerHighest,
+                      tintAlpha: 0.15,
+                    ),
                     size: 20,
                   ),
                 ),
@@ -73,7 +77,11 @@ class StatusDiagnosticsExportCard extends StatelessWidget {
                       backgroundColor: theme.colorScheme.primary.withValues(
                         alpha: 0.15,
                       ),
-                      foregroundColor: theme.colorScheme.primary,
+                      foregroundColor: CommandColors.onTintedPrimary(
+                        theme.colorScheme,
+                        surfaceColor: theme.colorScheme.surfaceContainerHighest,
+                        tintAlpha: 0.15,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),

@@ -243,7 +243,134 @@ const Map<String, String> enEditors = {
   'Ação do passo': 'Step action',
   'Continuar em caso de erro': 'Continue on error',
   'Testar': 'Test',
+  'Testando ação...': 'Testing action...',
+  'Ação executada com sucesso.': 'Action executed successfully.',
+  'Confirmar teste da ação': 'Confirm action test',
+  'Esta ação requer confirmação antes de ser executada no PC. Deseja continuar?':
+      'This action requires confirmation before running on the PC. Do you want to continue?',
+  'Falha ao testar ação: {error}': 'Failed to test action: {error}',
   'Adicione ao menos um passo para testar.': 'Add at least one step to test.',
   'Multi-ação executada com sucesso.': 'Multi-action executed successfully.',
   'Falha ao testar multi-ação: {error}': 'Failed to test multi-action: {error}',
+  'Importar pacote': 'Import pack',
+  'Importando pacote de ícones...': 'Importing icon pack...',
+  'O arquivo de pacote está vazio.': 'The pack file is empty.',
+  'Pacote excede o limite de 32 MB.': 'Pack exceeds the 32 MB limit.',
+  'Falha ao importar pacote: {error}': 'Failed to import pack: {error}',
+  'Remover': 'Remove',
+  'Remover pacote de ícones': 'Remove icon pack',
+  'Remover o pacote "{name}" do PC?': 'Remove pack "{name}" from the PC?',
+  'Remover pacote {name}': 'Remove pack {name}',
+  'Falha ao remover pacote: {error}': 'Failed to remove pack: {error}',
+  'Enviar imagem PNG para o PC': 'Send PNG image to PC',
+  'Selecione um arquivo de imagem PNG válido.':
+      'Select a valid PNG image file.',
+  'A imagem PNG excede o limite de 8 MiB.':
+      'PNG image exceeds the 8 MiB limit.',
+  'Imagem enviada para a área de transferência do PC.':
+      'Image sent to PC clipboard.',
+  'Falha ao enviar imagem para a área de transferência do PC.':
+      'Failed to send image to PC clipboard.',
+  'Prévia ao vivo do slide': 'Live slide preview',
+  'Mostra uma prévia de baixo consumo da tela do PC acima dos controles.':
+      'Shows a low-bandwidth live preview of the PC screen above controls.',
+  'Selecionar monitor da prévia': 'Select preview monitor',
+  'Conectando à prévia do slide...': 'Connecting to slide preview...',
+  'Aguardando prévia do slide...': 'Waiting for slide preview...',
+  'Privacidade': 'Privacy',
+  'Capturando tela...': 'Capturing screen...',
+  'Capturar snapshot': 'Capture snapshot',
+  'Parar gravação': 'Stop recording',
+  'Gravar transmissão': 'Record stream',
+  'Desativar modo privacidade': 'Disable privacy mode',
+  'Ativar modo privacidade': 'Enable privacy mode',
+  'Modo privacidade ativado: tela e entrada local bloqueadas.':
+      'Privacy mode enabled: local display and input locked.',
+  'Modo privacidade desativado.': 'Privacy mode disabled.',
+  'Falha ao alternar modo privacidade': 'Failed to toggle privacy mode',
+  'Nenhum frame disponível para captura.': 'No frame available to capture.',
+  'Captura de tela do PC': 'PC screen capture',
+  'Snapshot capturado com sucesso.': 'Snapshot captured successfully.',
+  'Falha ao capturar snapshot': 'Failed to capture snapshot',
+  'Gravação da tela do PC': 'PC screen recording',
+  'Gravação salva com sucesso.': 'Recording saved successfully.',
+  'Gravação encerrada.': 'Recording stopped.',
+  'Gravação não suportada neste dispositivo.':
+      'Recording is not supported on this device.',
+  'Gravação iniciada.': 'Recording started.',
+  'Gravação disponível apenas durante transmissão H.264.':
+      'Recording is only available during H.264 streaming.',
+  'Falha ao gravar transmissão.': 'Failed to record stream.',
+  'Baixar pasta como ZIP': 'Download folder as ZIP',
+  'Excluir itens selecionados': 'Delete selected items',
+  'Mover {count} item(ns) selecionado(s) para a Lixeira do PC?':
+      'Move {count} selected item(s) to the PC Recycle Bin?',
+  'Limpar seleção': 'Clear selection',
+  '{count} selecionado(s)': '{count} selected',
+  'Selecionar tudo': 'Select all',
+  'Baixar ZIP': 'Download ZIP',
+  'Excluir selecionados': 'Delete selected',
+  '{deleted} item(ns) excluído(s), {failed} falha(s).':
+      '{deleted} item(s) deleted, {failed} failed.',
+  '{count} item(ns) movido(s) para a Lixeira.':
+      '{count} item(s) moved to Recycle Bin.',
+  '{deleted} movido(s), {failed} falha(s).':
+      '{deleted} moved, {failed} failed.',
+  'Erro ao baixar ZIP: {error}': 'Failed to download ZIP: {error}',
+  'Erro ao excluir itens selecionados.': 'Failed to delete selected items.',
+  'ZIP salvo: {name}': 'ZIP saved: {name}',
+  '{count} item(ns) selecionado(s)': '{count} selected item(s)',
+  'Atalho global do teclado': 'Global keyboard shortcut',
+  'Atalho (ex.: Ctrl+Alt+F8)': 'Shortcut (e.g., Ctrl+Alt+F8)',
+  'Use modificador (Ctrl, Alt, Shift, Win) ou F1-F12':
+      'Use a modifier (Ctrl, Alt, Shift, Win) or F1-F12',
+  'Aceita backups do Command (.command), DroidDeck (.droiddeck), perfis Elgato (.streamDeckProfile) e Macro Deck (.zip). Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.':
+      'Accepts Command (.command), DroidDeck (.droiddeck), Elgato (.streamDeckProfile), and Macro Deck (.zip) profiles. An existing profile with the same ID will be replaced by the file version.',
+  'Alterar saída de áudio de {name}': 'Change audio output for {name}',
+  'Saída de áudio para {name}': 'Audio output for {name}',
+  'Padrão do sistema': 'System default',
+  'Saída de áudio atualizada para {name}.': 'Audio output updated for {name}.',
+  'Não foi possível alterar a saída de áudio do aplicativo.':
+      'Could not change the app audio output.',
+  'Mic PC': 'PC Mic',
+  'Parar microfone no PC': 'Stop PC microphone',
+  'Usar celular como microfone': 'Use phone as PC microphone',
+  'Microfone remoto encerrado.': 'Remote microphone stopped.',
+  'Microfone remoto disponível apenas no app Android.':
+      'Remote microphone is only available on the Android app.',
+  'Instale um cabo virtual de áudio (ex.: VB-Cable) no PC para usar o celular como microfone.':
+      'Install a virtual audio cable (e.g., VB-Cable) on the PC to use your phone as a microphone.',
+  'Permissão de microfone necessária para transmitir ao PC.':
+      'Microphone permission is required to stream to the PC.',
+  'Microfone do celular ativo no PC.': 'Phone microphone active on PC.',
+  'Falha no microfone remoto': 'Remote microphone failed',
+  'Conecte-se ao PC para acessar as mensagens SMS.':
+      'Connect to the PC to access SMS messages.',
+  'Não foi possível carregar as mensagens SMS.': 'Could not load SMS messages.',
+  'Permissões de SMS são necessárias para ativar a ponte no Android.':
+      'SMS permissions are required to enable the bridge on Android.',
+  'Falha ao atualizar a configuração da ponte SMS.':
+      'Failed to update SMS bridge setting.',
+  'Não foi possível carregar as mensagens desta conversa.':
+      'Could not load messages for this conversation.',
+  'SMS enviado com sucesso.': 'SMS sent successfully.',
+  'Não foi possível enviar o SMS.': 'Could not send SMS.',
+  'Mensagens (SMS)': 'Messages (SMS)',
+  'Atualizar conversas': 'Refresh conversations',
+  'Ponte SMS sob demanda': 'On-demand SMS bridge',
+  'Permite ler e responder SMS pelo Command no PC sem salvar mensagens em disco.':
+      'Allows reading and replying to SMS from Command on PC without saving messages to disk.',
+  'Carregando mensagens SMS': 'Loading SMS messages',
+  'Ponte SMS offline': 'SMS bridge offline',
+  'Ative a ponte SMS no app Android pareado para visualizar e responder mensagens aqui.':
+      'Enable the SMS bridge on your paired Android app to view and reply to messages here.',
+  'Voltar para conversas': 'Back to conversations',
+  'Nenhuma conversa SMS encontrada.': 'No SMS conversations found.',
+  'Carregando conversa': 'Loading conversation',
+  'Selecione uma conversa ou digite um número abaixo.':
+      'Select a conversation or enter a phone number below.',
+  'Número de destino': 'Recipient number',
+  'Mensagem SMS': 'SMS message',
+  'Enviar SMS': 'Send SMS',
+  'Enviando SMS': 'Sending SMS',
 };

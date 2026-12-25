@@ -363,6 +363,32 @@ namespace Command.Hubs
             return Task.FromResult(tracker.Release(owner, $"{profileId}:{buttonId}"));
         }
 
+        public Task RegisterSmsBridge(bool enabled)
+        {
+            if (_services.GetService(typeof(Services.ISmsBridgeService)) is Services.ISmsBridgeService sms &&
+                !string.IsNullOrWhiteSpace(Context?.ConnectionId))
+            {
+                if (enabled)
+                {
+                    sms.RegisterPhoneBridge(Context.ConnectionId, ResolveDeviceId());
+                }
+                else
+                {
+                    sms.UnregisterPhoneBridge(Context.ConnectionId);
+                }
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task SubmitSmsBridgeResponse(string requestId, string payloadJson, string? error = null)
+        {
+            if (_services.GetService(typeof(Services.ISmsBridgeService)) is Services.ISmsBridgeService sms)
+            {
+                sms.CompletePendingRequest(requestId, payloadJson, error);
+            }
+            return Task.CompletedTask;
+        }
+
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
             Interlocked.Decrement(ref _connectedCount);
@@ -372,6 +398,10 @@ namespace Command.Hubs
                 var registry = GetDeviceRegistry();
                 _clipboardAutoSyncConnections.TryRemove(Context.ConnectionId, out _);
                 registry.UnregisterConnection(Context.ConnectionId);
+                if (_services.GetService(typeof(Services.ISmsBridgeService)) is Services.ISmsBridgeService sms)
+                {
+                    sms.UnregisterPhoneBridge(Context.ConnectionId);
+                }
                 if (_services.GetService(typeof(Services.HeldKeyTracker)) is Services.HeldKeyTracker tracker)
                 {
                     tracker.ReleaseOwner(Context.ConnectionId);

@@ -21,6 +21,7 @@ namespace Command.Lib
             ["Command (sem instalador)"] = "Command (sin instalador)",
             ["Command v{version}"] = "Command v{version}",
             ["Abrir no navegador"] = "Abrir en el navegador",
+            ["Mensagens (SMS)"] = "Mensajes (SMS)",
             ["Parear dispositivo (QR)…"] = "Vincular dispositivo (QR)…",
             ["Dispositivos pareados…"] = "Dispositivos vinculados…",
             ["Command — Dispositivos pareados"] = "Command — Dispositivos vinculados",

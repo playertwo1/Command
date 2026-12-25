@@ -16,13 +16,18 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 /// Resolves the effective LAN IP address for a [SavedPc], falling back to
-/// [SavedPc.ip] when it is not a Tailscale address.
+/// [SavedPc.ip] when it is neither a Tailscale nor a loopback address.
 String? effectiveLanIpForPc(SavedPc pc) {
   final explicit = pc.lanIp?.trim();
-  if (explicit != null && explicit.isNotEmpty) return explicit;
+  if (explicit != null &&
+      explicit.isNotEmpty &&
+      !ReconnectionFallbackService.isLoopbackIp(explicit)) {
+    return explicit;
+  }
   final fallback = pc.ip.trim();
   if (fallback.isNotEmpty &&
-      !ReconnectionFallbackService.isTailscaleIp(fallback)) {
+      !ReconnectionFallbackService.isTailscaleIp(fallback) &&
+      !ReconnectionFallbackService.isLoopbackIp(fallback)) {
     return fallback;
   }
   return null;
@@ -520,7 +525,10 @@ class SavedPcsSection extends StatelessWidget {
                     label: tr('LAN'),
                     address: lanAddress,
                     port: displayPort,
-                    isActive: lanAddress != null && lanAddress == activeIp,
+                    isActive:
+                        !pc.isUsbLoopback &&
+                        lanAddress != null &&
+                        lanAddress == activeIp,
                   ),
                   _buildPcAddressRow(
                     context,
@@ -530,9 +538,20 @@ class SavedPcsSection extends StatelessWidget {
                     address: tailscaleAddress,
                     port: displayPort,
                     isActive:
+                        !pc.isUsbLoopback &&
                         tailscaleAddress != null &&
                         tailscaleAddress == activeIp,
                   ),
+                  if (pc.isUsbLoopback)
+                    _buildPcAddressRow(
+                      context,
+                      rowKey: Key('pc_usb_row_${pc.id}'),
+                      icon: Icons.usb,
+                      label: tr('USB'),
+                      address: activeIp,
+                      port: pc.effectiveControlPort,
+                      isActive: true,
+                    ),
                 ],
               ),
               onTap: isCurrent ? null : () => switchToPc(context, pc),

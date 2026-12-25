@@ -5,7 +5,7 @@ import 'package:command/core/core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../connection/pc_store.dart';
 import '../services/mobile_notification_service.dart';
-import 'transfer_device_id.dart';
+import 'transfer_device_identity.dart';
 
 class ShareReceiverSheet extends StatefulWidget {
   final String fileName;
@@ -167,7 +167,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
     });
 
     try {
-      final device = await getOrCreateTransferDeviceId();
+      final device = await getOrCreateTransferDeviceId(
+        inMemoryFallback: _deviceId,
+      );
       if (token.isCancelled || !mounted) return;
       _deviceId = device;
       await widget.client.uploadStream(

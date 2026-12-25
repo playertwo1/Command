@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -13,6 +14,7 @@ import '../buttons/colors.dart';
 import 'editor/info_section.dart';
 import 'editor/look_pickers.dart';
 import 'editor/two_state_section.dart';
+import 'slider_types.dart';
 
 /// Editor de um botão: rótulo, ações (toque, toque longo, toque duplo), dois estados,
 /// informação no botão, ícone e cores. A escolha de cada ação fica no [ActionPicker];
@@ -26,6 +28,8 @@ class ButtonPropertyPanel extends StatefulWidget {
   final int? gridRows;
   final int? gridColumns;
   final Future<void> Function(int row, int column)? onMove;
+  final Future<void> Function(DeckAction action, {bool confirmed})?
+  onTestAction;
 
   const ButtonPropertyPanel({
     super.key,
@@ -37,6 +41,7 @@ class ButtonPropertyPanel extends StatefulWidget {
     this.gridRows,
     this.gridColumns,
     this.onMove,
+    this.onTestAction,
   });
 
   static Key stateKeyFor(DeckButton button) =>
@@ -86,6 +91,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   final _rowFieldKey = GlobalKey<FormFieldState<int>>();
   final _colFieldKey = GlobalKey<FormFieldState<int>>();
   bool _moving = false;
+  bool _testing = false;
   late int? _fontSize = widget.button.labelFontSize;
   late String _align = widget.button.labelAlign ?? 'center';
   late String _valign = widget.button.labelVAlign ?? 'center';
@@ -101,10 +107,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   /// Ações que refletem um estado ligado/desligado (e portanto têm "cor de ativo").
   bool get _isStatefulAction => _catalog.find(_tap?.type)?.stateful ?? false;
 
-  bool get _isMixerSlider =>
-      _infoType == 'slider' ||
-      _infoType == 'mixer_slider' ||
-      _infoType == 'display_brightness_slider';
+  bool get _isMixerSlider => isSliderDynamicType(_infoType);
 
   bool get _showsActive =>
       !_isMixerSlider && (_isStatefulAction || _twoState.toggle);
@@ -389,9 +392,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                       onChanged: (type, params) => setState(() {
                         _infoType = type;
                         _infoParams = params;
-                        if ((type == 'slider' ||
-                                type == 'mixer_slider' ||
-                                type == 'display_brightness_slider') &&
+                        if (isSliderDynamicType(type) &&
                             _columnSpan == 1 &&
                             _rowSpan == 1) {
                           _columnSpan = 2;
@@ -768,11 +769,109 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
     ];
   }
 
+  bool get _canTestAction =>
+      !_isMixerSlider &&
+      _tap != null &&
+      !_testing &&
+      !(_remote && ActionPicker.isPrivileged(_tap!));
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  bool _isConfirmationRequiredError(Object error) {
+    if (error is! DioException) return false;
+    if (error.response?.statusCode != 409) return false;
+    final data = error.response?.data;
+    if (data is Map) {
+      final code = data['code']?.toString() ?? data['error']?.toString() ?? '';
+      return code.isEmpty || code.toUpperCase().contains('CONFIRM');
+    }
+    return true;
+  }
+
+  Future<void> _testAction() async {
+    if (!_canTestAction) return;
+    if (!(_formKey.currentState?.validate() ?? true)) return;
+    final action = _tap;
+    if (action == null) return;
+
+    final executor =
+        widget.onTestAction ??
+        (DeckAction a, {bool confirmed = false}) =>
+            Injector.get<CommandClient>().executeAction(
+              a,
+              confirmed: confirmed,
+            );
+
+    setState(() => _testing = true);
+    try {
+      await executor(action, confirmed: false);
+      if (!mounted) return;
+      _showSnack(tr('Ação executada com sucesso.'));
+    } catch (e) {
+      if (!mounted) return;
+      if (_isConfirmationRequiredError(e)) {
+        setState(() => _testing = false);
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(tr('Confirmar teste da ação')),
+            content: Text(
+              tr(
+                'Esta ação requer confirmação antes de ser executada no PC. Deseja continuar?',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(tr('Cancelar')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(tr('Executar')),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true && mounted) {
+          setState(() => _testing = true);
+          try {
+            await executor(action, confirmed: true);
+            if (!mounted) return;
+            _showSnack(tr('Ação executada com sucesso.'));
+          } catch (retryError) {
+            if (!mounted) return;
+            _showSnack(
+              tr('Falha ao testar ação: {error}', {
+                'error': friendlyPcError(retryError),
+              }),
+            );
+          }
+        }
+      } else {
+        _showSnack(
+          tr('Falha ao testar ação: {error}', {'error': friendlyPcError(e)}),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
   Widget _buildActionBar() {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       color: Theme.of(context).cardColor,
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
         children: [
           if (widget.button.id.isNotEmpty)
             TextButton(
@@ -782,10 +881,22 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
               ),
               child: Text(tr('Limpar botão')),
             ),
-          const Spacer(),
+          OutlinedButton.icon(
+            onPressed: _canTestAction ? _testAction : null,
+            icon: _testing
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: tr('Testando ação...'),
+                    ),
+                  )
+                : const Icon(Icons.play_arrow, size: 18),
+            label: Text(tr('Testar')),
+          ),
           if (widget.onCancel != null)
             TextButton(onPressed: widget.onCancel, child: Text(tr('Cancelar'))),
-          const SizedBox(width: 8),
           ElevatedButton(onPressed: _save, child: Text(tr('Salvar'))),
         ],
       ),

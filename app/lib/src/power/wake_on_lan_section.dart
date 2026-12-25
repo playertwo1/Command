@@ -90,7 +90,11 @@ class WakeConfigSummaryCard extends StatelessWidget {
               key: const ValueKey('wol-configure-cta'),
               style: FilledButton.styleFrom(
                 backgroundColor: accent.withValues(alpha: 0.18),
-                foregroundColor: accent,
+                foregroundColor: CommandColors.onTintedPrimary(
+                  scheme,
+                  surfaceColor: cmd.elevated,
+                  tintAlpha: 0.18,
+                ),
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,

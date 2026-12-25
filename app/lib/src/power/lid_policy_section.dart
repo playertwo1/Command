@@ -209,20 +209,11 @@ class LidPolicySection extends StatelessWidget {
               fontWeight: FontWeight.w600,
               fontSize: 13,
             ),
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                tr('Somente na tomada'),
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+            trailing: AccessibleBadge(
+              label: tr('Somente na tomada'),
+              tintColor: accent,
+              usePrimaryToken: true,
+              surfaceColor: cmd.elevated,
             ),
           ),
           const SizedBox(height: 8),

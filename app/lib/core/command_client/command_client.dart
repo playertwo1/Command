@@ -43,6 +43,7 @@ class CommandClient {
   late final TriggersClient triggers = TriggersClient(transport);
   late final IconPacksClient iconPacks = IconPacksClient(transport);
   late final WindowsClient windows = WindowsClient(transport);
+  late final SmsClient sms = SmsClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
     : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -78,6 +79,8 @@ class CommandClient {
   Future<Map<String, String?>> getDefaultDevices() => mixer.getDefaultDevices();
   Future<Map<String, String?>> setDefaultDevice(String id) =>
       mixer.setDefaultDevice(id);
+  Future<void> setAppOutputDevice(int pid, String? deviceId) =>
+      mixer.setAppOutputDevice(pid, deviceId);
   Future<Map<String, dynamic>> mute(AudioTarget target) async =>
       (await mixer.mute(target)).toJson();
   Future<Map<String, dynamic>> toggleMute(AudioTarget target) async =>
@@ -233,8 +236,8 @@ class CommandClient {
       appsJobs.refreshInstalledApps();
   Future<Map<String, dynamic>?> getActionState(String type) async =>
       (await streamDeck.getActionState(type))?.toJson();
-  Future<void> executeAction(DeckAction action) =>
-      streamDeck.executeAction(action);
+  Future<void> executeAction(DeckAction action, {bool confirmed = false}) =>
+      streamDeck.executeAction(action, confirmed: confirmed);
   Future<Map<String, int>> getLayout() => streamDeck.getLayout();
   Future<void> saveLayout(int rows, int columns) =>
       streamDeck.saveLayout(rows, columns);
@@ -299,6 +302,14 @@ class CommandClient {
   // ---- Screenshots & Displays ----
   Future<List<DisplayInfo>> getDisplays({String? deviceId}) =>
       stream.getDisplays(deviceId: deviceId);
+  Future<bool> getPrivacyMode({String? deviceId}) =>
+      stream.getPrivacyMode(deviceId: deviceId);
+  Future<bool> setPrivacyMode(bool enabled, {String? deviceId}) =>
+      stream.setPrivacyMode(enabled, deviceId: deviceId);
+  Future<Map<String, dynamic>> getMicUplinkStatus({String? deviceId}) =>
+      stream.getMicUplinkStatus(deviceId: deviceId);
+  String buildMicUplinkWebSocketUrl({String? deviceId}) =>
+      stream.buildMicUplinkWebSocketUrl(deviceId: deviceId);
   Future<ScreenshotInfo> captureScreenshot({
     required String requestId,
     String? deviceId,
@@ -384,6 +395,26 @@ class CommandClient {
     relativePath: relativePath,
     deviceId: deviceId,
   );
+  Future<FileDownloadData> downloadArchive(
+    String rootId, {
+    required List<String> paths,
+    String? fallbackFileName,
+    String? deviceId,
+    void Function(int receivedBytes, int totalBytes)? onReceiveProgress,
+    CancelToken? cancelToken,
+  }) => transfers.downloadArchive(
+    rootId,
+    paths: paths,
+    fallbackFileName: fallbackFileName,
+    deviceId: deviceId,
+    onReceiveProgress: onReceiveProgress,
+    cancelToken: cancelToken,
+  );
+  Future<Map<String, dynamic>> deleteBatch(
+    String rootId, {
+    required List<String> paths,
+    String? deviceId,
+  }) => transfers.deleteBatch(rootId, paths: paths, deviceId: deviceId);
   Future<SharePushPayload> pushShareToPhone({
     required String kind,
     String? filePath,

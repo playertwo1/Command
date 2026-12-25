@@ -412,4 +412,179 @@ void main() {
       expect(tile.active, isTrue);
     },
   );
+
+  testWidgets(
+    'PowerControlCard syncs live SignalR displayState and omits WMI/DDC-CI badges',
+    (tester) async {
+      final signalR = SignalRService();
+      getIt.registerSingleton<SignalRService>(signalR);
+
+      final client = _FakeDisplayCommandClient(
+        displayState: const DisplayControlState(
+          projectionMode: 'extend',
+          displays: [
+            DisplayMonitorState(
+              monitorId: 'wmi:laptop',
+              friendlyName: 'Tela integrada',
+              isInternal: true,
+              controlMethod: 'wmi',
+              supportsBrightness: true,
+              brightness: 40,
+            ),
+            DisplayMonitorState(
+              monitorId: 'ddcci:ext',
+              friendlyName: 'Monitor Externo',
+              controlMethod: 'ddcci',
+              supportsBrightness: false,
+            ),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(_wrap(PowerControlCard(client: client)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('WMI'), findsNothing);
+      expect(find.text('DDC/CI'), findsNothing);
+      expect(find.textContaining('DDC/CI'), findsNothing);
+
+      // Broadcast live update from SignalR
+      signalR.displayState.value = const DisplayControlState(
+        projectionMode: 'clone',
+        displays: [
+          DisplayMonitorState(
+            monitorId: 'wmi:laptop',
+            friendlyName: 'Tela integrada',
+            isInternal: true,
+            controlMethod: 'wmi',
+            supportsBrightness: true,
+            brightness: 85,
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      final slider = tester.widget<Slider>(
+        find.byKey(const ValueKey('display-slider-wmi:laptop')),
+      );
+      expect(slider.value, 85);
+      expect(find.text('Duplicar'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'PowerControlCard reverts slider on failure/throw and keeps controls on refresh error',
+    (tester) async {
+      var failRefresh = false;
+      var throwOnBrightness = false;
+      var failResultOnBrightness = true;
+
+      final client = _FailingDisplayCommandClient(
+        displayState: const DisplayControlState(
+          projectionMode: 'extend',
+          displays: [
+            DisplayMonitorState(
+              monitorId: 'wmi:laptop',
+              friendlyName: 'Tela integrada',
+              controlMethod: 'wmi',
+              supportsBrightness: true,
+              brightness: 50,
+            ),
+          ],
+        ),
+        shouldFailRefresh: () => failRefresh,
+        shouldThrowOnBrightness: () => throwOnBrightness,
+        shouldFailBrightnessResult: () => failResultOnBrightness,
+      );
+
+      await tester.pumpWidget(_wrap(PowerControlCard(client: client)));
+      await tester.pumpAndSettle();
+
+      // 1) Drag slider when server returns success: false -> reverts to 50
+      final sliderFinder = find.byKey(
+        const ValueKey('display-slider-wmi:laptop'),
+      );
+      await tester.ensureVisible(sliderFinder);
+      await tester.pumpAndSettle();
+      await tester.drag(sliderFinder, const Offset(200, 0));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(sliderFinder).value, 50);
+
+      // 2) Drag slider when client throws -> reverts to 50
+      failResultOnBrightness = false;
+      throwOnBrightness = true;
+      await tester.ensureVisible(sliderFinder);
+      await tester.pumpAndSettle();
+      await tester.drag(sliderFinder, const Offset(200, 0));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(sliderFinder).value, 50);
+
+      // 3) Manual refresh failure keeps existing slider visible + shows inline retry
+      failRefresh = true;
+      await tester.tap(find.byKey(const ValueKey('display-refresh-button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('display-inline-error')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('display-slider-wmi:laptop')),
+        findsOneWidget,
+      );
+
+      // 4) Retry succeeds and clears inline error
+      failRefresh = false;
+      await tester.tap(
+        find.byKey(const ValueKey('display-inline-retry-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('display-inline-error')), findsNothing);
+    },
+  );
+}
+
+class _FailingDisplayCommandClient extends _FakeDisplayCommandClient {
+  _FailingDisplayCommandClient({
+    required super.displayState,
+    required this.shouldFailRefresh,
+    required this.shouldThrowOnBrightness,
+    required this.shouldFailBrightnessResult,
+  });
+
+  final bool Function() shouldFailRefresh;
+  final bool Function() shouldThrowOnBrightness;
+  final bool Function() shouldFailBrightnessResult;
+
+  @override
+  Future<DisplayControlState> getDisplayState() async {
+    if (shouldFailRefresh()) {
+      throw Exception('timeout');
+    }
+    return super.getDisplayState();
+  }
+
+  @override
+  Future<DisplayControlResult> setDisplayBrightness({
+    required String monitorId,
+    required int brightness,
+    String? requestId,
+  }) async {
+    if (shouldThrowOnBrightness()) {
+      throw Exception('network error');
+    }
+    if (shouldFailBrightnessResult()) {
+      return const DisplayControlResult(
+        success: false,
+        status: 'error',
+        errorMessage: 'Falha simulada',
+      );
+    }
+    return super.setDisplayBrightness(
+      monitorId: monitorId,
+      brightness: brightness,
+      requestId: requestId,
+    );
+  }
 }

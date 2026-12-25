@@ -81,6 +81,7 @@ class SignalRService {
   final latestSharePush = signal<SharePushPayload?>(null);
   final autoClipboardSyncEnabled = signal<bool>(false);
   final lastClipboardUpdate = signal<ClipboardUpdatePayload?>(null);
+  final lastClipboardImageUpdate = signal<ClipboardImageUpdatePayload?>(null);
   final actionStates = signal<Map<String, Map<String, dynamic>>>({});
 
   // Connection & reconnect state
@@ -123,6 +124,7 @@ class SignalRService {
   late final _clipboardSyncBridge = SignalRClipboardSyncBridge(
     autoClipboardSyncEnabled: autoClipboardSyncEnabled,
     lastClipboardUpdate: lastClipboardUpdate,
+    lastClipboardImageUpdate: lastClipboardImageUpdate,
     isHubConnected: () => _isHubConnected,
     invokeHub: _invokeHub,
     logger: _logger,
@@ -156,6 +158,7 @@ class SignalRService {
     onRingDevice: handleRingDevice,
     onReceiveSharePush: handleReceiveSharePush,
     onReceiveClipboardUpdate: handleReceiveClipboardUpdate,
+    onReceiveClipboardImageUpdate: handleReceiveClipboardImageUpdate,
     onReceiveNotificationAction: handleReceiveNotificationAction,
     logger: _logger,
   );
@@ -164,6 +167,10 @@ class SignalRService {
   static IRetryPolicy createRetryPolicy() => _InfiniteRetryPolicy();
   @visibleForTesting
   bool get hasPendingRetry => _retryTimer?.isActive ?? false;
+  String? get activeBaseUrl =>
+      _lastBaseUrl ??
+      (currentUrl.value.startsWith('http') ? currentUrl.value : null);
+
   @visibleForTesting
   String? get lastBaseUrl => _lastBaseUrl;
   @visibleForTesting
@@ -262,6 +269,9 @@ class SignalRService {
   @visibleForTesting
   Future<bool> handleReceiveClipboardUpdate(List<Object?>? arguments) =>
       _clipboardSyncBridge.handleReceiveClipboardUpdate(arguments);
+  @visibleForTesting
+  Future<bool> handleReceiveClipboardImageUpdate(List<Object?>? arguments) =>
+      _clipboardSyncBridge.handleReceiveClipboardImageUpdate(arguments);
 
   static const MethodChannel _notificationMirrorChannel = MethodChannel(
     'command/notification_mirror',

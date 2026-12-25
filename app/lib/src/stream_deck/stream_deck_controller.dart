@@ -55,6 +55,10 @@ class StreamDeckController {
     clipboardButton.value = _cloneButton(button);
   }
 
+  void clearClipboard() {
+    clipboardButton.value = null;
+  }
+
   Future<String?> pasteButtonAt(int row, int column) async {
     final source = clipboardButton.value;
     if (source == null) return null;
@@ -599,6 +603,8 @@ class StreamDeckController {
     required int row,
     required int column,
   }) async {
+    final beforeSource = _cloneProfile(source);
+    var succeeded = false;
     try {
       await _client.transferDeckButton(
         duplicate: duplicate,
@@ -608,8 +614,21 @@ class StreamDeckController {
         row: row,
         column: column,
       );
+      succeeded = true;
     } finally {
       await loadProfiles();
+    }
+    if (succeeded && source.id == target.id) {
+      final afterSource = profiles.value
+          .where((p) => p.id == source.id)
+          .firstOrNull;
+      if (afterSource != null) {
+        _recordHistory(
+          profileId: source.id,
+          before: beforeSource,
+          after: afterSource,
+        );
+      }
     }
   }
 

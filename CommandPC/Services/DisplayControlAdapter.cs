@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -46,7 +48,32 @@ namespace Command.Services
         private const uint SdcAllowChanges = 0x00000400;
         private const int ErrorSuccess = 0;
 
+        // DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY internal panel values
+        private const uint OutputTechLvds = 6u;
+        private const uint OutputTechDisplayPortEmbedded = 11u;
+        private const uint OutputTechUdiEmbedded = 13u;
+        private const uint OutputTechInternal = 0x80000000u;
+
+        // DISPLAYCONFIG_DEVICE_INFO_TYPE
+        private const uint DisplayConfigDeviceInfoGetSourceName = 1u;
+
+        internal sealed record EnumeratedMonitorInfo(
+            string DeviceId,
+            string? FriendlyName,
+            bool IsPrimary,
+            bool DdcciProbed,
+            bool DdcciSupported,
+            int DdcciBrightness);
+
+        internal sealed record ActiveDisplayPathSummary(
+            uint AdapterLowPart,
+            int AdapterHighPart,
+            uint SourceId,
+            uint TargetId,
+            uint OutputTechnology);
+
         private readonly SemaphoreSlim _hardwareLock = new(1, 1);
+        private readonly ConcurrentDictionary<IntPtr, Task> _inFlightDdcciByHandle = new();
         private readonly TimeSpan _ddcciTimeout;
 
         public WindowsDisplayControlAdapter(TimeSpan? ddcciTimeout = null)
@@ -348,96 +375,140 @@ namespace Command.Services
         [SupportedOSPlatform("windows")]
         private async Task<IReadOnlyList<DisplayMonitorStateDto>> EnumerateDisplaysWindowsAsync(CancellationToken cancellationToken)
         {
-            var displays = new List<DisplayMonitorStateDto>();
             var wmiDisplays = await Task.Run(ReadWmiDisplaysWindows, cancellationToken).ConfigureAwait(false);
-            displays.AddRange(wmiDisplays);
-
             var monitors = await Task.Run(EnumerateHMonitorsWindows, cancellationToken).ConfigureAwait(false);
-            bool hasWmiInternal = wmiDisplays.Count > 0;
+            var deviceInternalMap = await Task.Run(QueryDeviceInternalFlagsWindows, cancellationToken).ConfigureAwait(false);
+            var enumerated = new List<EnumeratedMonitorInfo>(monitors.Count);
             int externalIndex = 0;
 
             foreach (var mon in monitors)
             {
                 string deviceId = NormalizeDeviceName(mon.DeviceName, ++externalIndex);
                 var probe = await TryReadDdcciMonitorWithTimeoutAsync(mon.Handle, cancellationToken).ConfigureAwait(false);
-
-                if (probe.Probed && probe.Supported)
-                {
-                    displays.Add(new DisplayMonitorStateDto
-                    {
-                        MonitorId = $"ddcci:{deviceId}",
-                        FriendlyName = string.IsNullOrWhiteSpace(probe.FriendlyName) ? $"Monitor {deviceId}" : probe.FriendlyName,
-                        IsPrimary = mon.IsPrimary,
-                        IsInternal = false,
-                        ControlMethod = DisplayControlMethods.Ddcci,
-                        SupportsBrightness = true,
-                        Brightness = probe.Brightness
-                    });
-                }
-                else if (mon.IsPrimary && hasWmiInternal)
-                {
-                    // Painel interno já representado via WMI.
-                    continue;
-                }
-                else
-                {
-                    displays.Add(new DisplayMonitorStateDto
-                    {
-                        MonitorId = $"display:{deviceId}",
-                        FriendlyName = string.IsNullOrWhiteSpace(probe.FriendlyName) ? $"Monitor {deviceId}" : probe.FriendlyName,
-                        IsPrimary = mon.IsPrimary,
-                        IsInternal = false,
-                        ControlMethod = DisplayControlMethods.Unsupported,
-                        SupportsBrightness = false,
-                        Brightness = null,
-                        UnsupportedReason = "Este monitor não responde a DDC/CI ou o recurso está desativado no menu OSD."
-                    });
-                }
+                enumerated.Add(new EnumeratedMonitorInfo(
+                    deviceId,
+                    probe.FriendlyName,
+                    mon.IsPrimary,
+                    probe.Probed,
+                    probe.Supported,
+                    probe.Brightness));
             }
 
-            return displays;
+            return ReconcileDisplays(wmiDisplays, enumerated, deviceInternalMap);
         }
 
         [SupportedOSPlatform("windows")]
         private IReadOnlyList<DisplayMonitorStateDto> EnumerateDisplaysWindows()
         {
-            var displays = new List<DisplayMonitorStateDto>();
             var wmiDisplays = ReadWmiDisplaysWindows();
-            displays.AddRange(wmiDisplays);
-
             var monitors = EnumerateHMonitorsWindows();
-            bool hasWmiInternal = wmiDisplays.Count > 0;
+            var deviceInternalMap = QueryDeviceInternalFlagsWindows();
+            var enumerated = new List<EnumeratedMonitorInfo>(monitors.Count);
             int externalIndex = 0;
 
             foreach (var mon in monitors)
             {
                 string deviceId = NormalizeDeviceName(mon.DeviceName, ++externalIndex);
                 bool probed = TryReadDdcciMonitorWithTimeout(mon.Handle, out var physicalName, out var ddcciBrightness, out var ddcciSupported);
+                enumerated.Add(new EnumeratedMonitorInfo(
+                    deviceId,
+                    physicalName,
+                    mon.IsPrimary,
+                    probed,
+                    ddcciSupported,
+                    ddcciBrightness));
+            }
 
-                if (probed && ddcciSupported)
+            return ReconcileDisplays(wmiDisplays, enumerated, deviceInternalMap);
+        }
+
+        internal static bool IsInternalOutputTechnology(uint outputTechnology)
+        {
+            return outputTechnology == OutputTechInternal ||
+                   outputTechnology == OutputTechDisplayPortEmbedded ||
+                   outputTechnology == OutputTechUdiEmbedded ||
+                   outputTechnology == OutputTechLvds;
+        }
+
+        internal static IReadOnlyList<DisplayMonitorStateDto> ReconcileDisplays(
+            IReadOnlyList<DisplayMonitorStateDto> wmiDisplays,
+            IReadOnlyList<EnumeratedMonitorInfo> hMonitors,
+            IReadOnlyDictionary<string, bool> deviceIsInternalMap)
+        {
+            var displays = new List<DisplayMonitorStateDto>();
+            var wmiClones = new List<DisplayMonitorStateDto>(wmiDisplays.Count);
+            foreach (var wmi in wmiDisplays)
+            {
+                wmiClones.Add(new DisplayMonitorStateDto
                 {
-                    displays.Add(new DisplayMonitorStateDto
+                    MonitorId = wmi.MonitorId,
+                    FriendlyName = wmi.FriendlyName,
+                    IsPrimary = wmi.IsPrimary,
+                    IsInternal = wmi.IsInternal,
+                    ControlMethod = wmi.ControlMethod,
+                    SupportsBrightness = wmi.SupportsBrightness,
+                    Brightness = wmi.Brightness,
+                    UnsupportedReason = wmi.UnsupportedReason
+                });
+            }
+
+            bool hasWmiInternal = wmiClones.Count > 0;
+            bool hasCcdInfo = deviceIsInternalMap.Count > 0;
+            int nextUnmatchedWmi = 0;
+            bool anyExternalPrimary = false;
+
+            var nonInternalDisplays = new List<DisplayMonitorStateDto>();
+
+            foreach (var mon in hMonitors)
+            {
+                bool isInternalByCcd = hasCcdInfo &&
+                    deviceIsInternalMap.TryGetValue(mon.DeviceId, out bool isInternal) &&
+                    isInternal;
+
+                if (isInternalByCcd && hasWmiInternal)
+                {
+                    if (nextUnmatchedWmi < wmiClones.Count)
                     {
-                        MonitorId = $"ddcci:{deviceId}",
-                        FriendlyName = string.IsNullOrWhiteSpace(physicalName) ? $"Monitor {deviceId}" : physicalName,
+                        wmiClones[nextUnmatchedWmi].IsPrimary = mon.IsPrimary;
+                        nextUnmatchedWmi++;
+                    }
+                    continue;
+                }
+
+                if (mon.IsPrimary)
+                {
+                    anyExternalPrimary = true;
+                }
+
+                if (mon.DdcciProbed && mon.DdcciSupported)
+                {
+                    nonInternalDisplays.Add(new DisplayMonitorStateDto
+                    {
+                        MonitorId = $"ddcci:{mon.DeviceId}",
+                        FriendlyName = string.IsNullOrWhiteSpace(mon.FriendlyName) ? $"Monitor {mon.DeviceId}" : mon.FriendlyName,
                         IsPrimary = mon.IsPrimary,
                         IsInternal = false,
                         ControlMethod = DisplayControlMethods.Ddcci,
                         SupportsBrightness = true,
-                        Brightness = ddcciBrightness
+                        Brightness = mon.DdcciBrightness
                     });
                 }
-                else if (mon.IsPrimary && hasWmiInternal)
+                else if (!hasCcdInfo && mon.IsPrimary && hasWmiInternal)
                 {
-                    // Painel interno já representado via WMI.
-                    continue;
+                    // Fallback quando CCD não retornou caminhos ativos: painel interno já representado via WMI.
+                    if (nextUnmatchedWmi < wmiClones.Count)
+                    {
+                        wmiClones[nextUnmatchedWmi].IsPrimary = true;
+                        nextUnmatchedWmi++;
+                    }
+                    anyExternalPrimary = false;
                 }
                 else
                 {
-                    displays.Add(new DisplayMonitorStateDto
+                    nonInternalDisplays.Add(new DisplayMonitorStateDto
                     {
-                        MonitorId = $"display:{deviceId}",
-                        FriendlyName = string.IsNullOrWhiteSpace(physicalName) ? $"Monitor {deviceId}" : physicalName,
+                        MonitorId = $"display:{mon.DeviceId}",
+                        FriendlyName = string.IsNullOrWhiteSpace(mon.FriendlyName) ? $"Monitor {mon.DeviceId}" : mon.FriendlyName,
                         IsPrimary = mon.IsPrimary,
                         IsInternal = false,
                         ControlMethod = DisplayControlMethods.Unsupported,
@@ -448,7 +519,77 @@ namespace Command.Services
                 }
             }
 
+            if (anyExternalPrimary)
+            {
+                for (int i = nextUnmatchedWmi; i < wmiClones.Count; i++)
+                {
+                    wmiClones[i].IsPrimary = false;
+                }
+            }
+
+            displays.AddRange(wmiClones);
+            displays.AddRange(nonInternalDisplays);
             return displays;
+        }
+
+        [SupportedOSPlatform("windows")]
+        private static Dictionary<string, bool> QueryDeviceInternalFlagsWindows()
+        {
+            var result = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            uint flags = QdcOnlyActivePaths;
+            int sizeResult = GetDisplayConfigBufferSizes(flags, out uint numPaths, out uint numModes);
+            if (sizeResult != ErrorSuccess || numPaths == 0)
+            {
+                return result;
+            }
+
+            var paths = new DisplayConfigPathInfo[numPaths];
+            var modes = new DisplayConfigModeInfo[Math.Max(1u, numModes)];
+            int queryResult = QueryDisplayConfigActivePaths(
+                flags,
+                ref numPaths,
+                paths,
+                ref numModes,
+                modes,
+                IntPtr.Zero);
+            if (queryResult != ErrorSuccess)
+            {
+                return result;
+            }
+
+            for (int i = 0; i < numPaths && i < paths.Length; i++)
+            {
+                var path = paths[i];
+                var sourceName = new DisplayConfigSourceDeviceName
+                {
+                    Header = new DisplayConfigDeviceInfoHeader
+                    {
+                        Type = DisplayConfigDeviceInfoGetSourceName,
+                        Size = (uint)Marshal.SizeOf<DisplayConfigSourceDeviceName>(),
+                        AdapterId = path.SourceInfo.AdapterId,
+                        Id = path.SourceInfo.Id
+                    }
+                };
+                if (DisplayConfigGetDeviceInfo(ref sourceName) == ErrorSuccess)
+                {
+                    string gdiDeviceName = sourceName.GetViewGdiDeviceName();
+                    if (!string.IsNullOrWhiteSpace(gdiDeviceName))
+                    {
+                        string normalized = NormalizeDeviceName(gdiDeviceName, i + 1);
+                        bool isInternal = IsInternalOutputTechnology(path.TargetInfo.OutputTechnology);
+                        if (result.TryGetValue(normalized, out bool existing))
+                        {
+                            result[normalized] = existing || isInternal;
+                        }
+                        else
+                        {
+                            result[normalized] = isInternal;
+                        }
+                    }
+                }
+            }
+
+            return result;
         }
 
         [SupportedOSPlatform("windows")]
@@ -528,6 +669,88 @@ namespace Command.Services
 #pragma warning restore CA1031
         }
 
+        internal bool TryRunDdcciOperationForHandle<T>(
+            IntPtr hMonitor,
+            Func<T> operation,
+            out T result,
+            out bool timedOut,
+            out bool busy)
+        {
+            result = default!;
+            timedOut = false;
+            busy = false;
+
+            if (_inFlightDdcciByHandle.TryGetValue(hMonitor, out var existing) && !existing.IsCompleted)
+            {
+                busy = true;
+                return false;
+            }
+
+            Task<T>? task = null;
+            task = Task.Run(() =>
+            {
+                try
+                {
+                    return operation();
+                }
+                finally
+                {
+                    if (task != null)
+                    {
+                        _inFlightDdcciByHandle.TryRemove(new KeyValuePair<IntPtr, Task>(hMonitor, task));
+                    }
+                }
+            });
+
+            _inFlightDdcciByHandle[hMonitor] = task;
+
+            if (!task.Wait(_ddcciTimeout))
+            {
+                timedOut = true;
+                return false;
+            }
+
+            result = task.Result;
+            return true;
+        }
+
+        private async Task<(bool Completed, bool TimedOut, bool Busy, T Result)> TryRunDdcciOperationForHandleAsync<T>(
+            IntPtr hMonitor,
+            Func<T> operation,
+            CancellationToken cancellationToken)
+        {
+            if (_inFlightDdcciByHandle.TryGetValue(hMonitor, out var existing) && !existing.IsCompleted)
+            {
+                return (false, false, true, default!);
+            }
+
+            Task<T>? task = null;
+            task = Task.Run(() =>
+            {
+                try
+                {
+                    return operation();
+                }
+                finally
+                {
+                    if (task != null)
+                    {
+                        _inFlightDdcciByHandle.TryRemove(new KeyValuePair<IntPtr, Task>(hMonitor, task));
+                    }
+                }
+            });
+
+            _inFlightDdcciByHandle[hMonitor] = task;
+
+            var (completed, result) = await WaitWithTimeoutAsync(task, _ddcciTimeout, cancellationToken).ConfigureAwait(false);
+            if (!completed)
+            {
+                return (false, true, false, default!);
+            }
+
+            return (true, false, false, result);
+        }
+
         [SupportedOSPlatform("windows")]
         private bool TryReadDdcciMonitorWithTimeout(
             IntPtr hMonitor,
@@ -535,7 +758,28 @@ namespace Command.Services
             out int brightness,
             out bool supported)
         {
-            var probe = TryReadDdcciMonitorWithTimeoutAsync(hMonitor, CancellationToken.None).GetAwaiter().GetResult();
+            friendlyName = null;
+            brightness = 0;
+            supported = false;
+
+            if (!TryRunDdcciOperationForHandle(
+                hMonitor,
+                () => TryReadDdcciMonitorSync(hMonitor),
+                out var probe,
+                out bool timedOut,
+                out bool busy))
+            {
+                if (busy)
+                {
+                    Lib.Log.Debug("DisplayControlAdapter: operação DDC/CI anterior ainda em andamento para o monitor");
+                }
+                else if (timedOut)
+                {
+                    Lib.Log.Debug("DisplayControlAdapter: timeout ao consultar monitor DDC/CI");
+                }
+                return false;
+            }
+
             friendlyName = probe.FriendlyName;
             brightness = probe.Brightness;
             supported = probe.Supported;
@@ -547,11 +791,21 @@ namespace Command.Services
             IntPtr hMonitor,
             CancellationToken cancellationToken)
         {
-            var task = Task.Run(() => TryReadDdcciMonitorSync(hMonitor));
-            var (completed, probe) = await WaitWithTimeoutAsync(task, _ddcciTimeout, cancellationToken).ConfigureAwait(false);
+            var (completed, timedOut, busy, probe) = await TryRunDdcciOperationForHandleAsync(
+                hMonitor,
+                () => TryReadDdcciMonitorSync(hMonitor),
+                cancellationToken).ConfigureAwait(false);
+
             if (!completed)
             {
-                Lib.Log.Debug("DisplayControlAdapter: timeout ao consultar monitor DDC/CI");
+                if (busy)
+                {
+                    Lib.Log.Debug("DisplayControlAdapter: operação DDC/CI anterior ainda em andamento para o monitor");
+                }
+                else if (timedOut)
+                {
+                    Lib.Log.Debug("DisplayControlAdapter: timeout ao consultar monitor DDC/CI");
+                }
                 return (false, false, 0, null);
             }
 
@@ -625,11 +879,19 @@ namespace Command.Services
                 return (false, brightness, "Monitor externo não encontrado.");
             }
 
-            var task = Task.Run(() => TrySetDdcciBrightnessSync(targetHandle, brightness));
-            var (completed, result) = await WaitWithTimeoutAsync(task, _ddcciTimeout, cancellationToken).ConfigureAwait(false);
+            var (completed, _, busy, result) = await TryRunDdcciOperationForHandleAsync(
+                targetHandle,
+                () => TrySetDdcciBrightnessSync(targetHandle, brightness),
+                cancellationToken).ConfigureAwait(false);
+
             if (!completed)
             {
-                return (false, brightness, "Tempo esgotado ao enviar comando DDC/CI para o monitor.");
+                return (
+                    false,
+                    brightness,
+                    busy
+                        ? "Monitor ocupado com comando DDC/CI anterior em andamento."
+                        : "Tempo esgotado ao enviar comando DDC/CI para o monitor.");
             }
 
             return result;
@@ -675,41 +937,97 @@ namespace Command.Services
         [SupportedOSPlatform("windows")]
         private static string QueryProjectionModeWindows()
         {
-            uint flags = QdcDatabaseCurrent;
-            int sizeResult = GetDisplayConfigBufferSizes(flags, out uint numPathArrayElements, out uint numModeInfoArrayElements);
-            if (sizeResult != ErrorSuccess || numPathArrayElements == 0)
+            int sizeResult = GetDisplayConfigBufferSizes(QdcDatabaseCurrent, out uint numPathArrayElements, out uint numModeInfoArrayElements);
+            if (sizeResult == ErrorSuccess && numPathArrayElements > 0)
             {
-                flags = QdcOnlyActivePaths;
-                sizeResult = GetDisplayConfigBufferSizes(flags, out numPathArrayElements, out numModeInfoArrayElements);
-                if (sizeResult != ErrorSuccess || numPathArrayElements == 0)
+                var paths = new DisplayConfigPathInfo[numPathArrayElements];
+                var modes = new DisplayConfigModeInfo[Math.Max(1u, numModeInfoArrayElements)];
+                int queryResult = QueryDisplayConfig(
+                    QdcDatabaseCurrent,
+                    ref numPathArrayElements,
+                    paths,
+                    ref numModeInfoArrayElements,
+                    modes,
+                    out uint currentTopologyId);
+
+                if (queryResult == ErrorSuccess)
                 {
-                    return DisplayProjectionModes.Unknown;
+                    string mapped = currentTopologyId switch
+                    {
+                        SdcTopologyInternal => DisplayProjectionModes.Internal,
+                        SdcTopologyClone => DisplayProjectionModes.Clone,
+                        SdcTopologyExtend => DisplayProjectionModes.Extend,
+                        SdcTopologyExternal => DisplayProjectionModes.External,
+                        _ => DisplayProjectionModes.Unknown
+                    };
+                    if (!string.Equals(mapped, DisplayProjectionModes.Unknown, StringComparison.Ordinal))
+                    {
+                        return mapped;
+                    }
                 }
             }
 
-            var paths = new DisplayConfigPathInfo[numPathArrayElements];
-            var modes = new DisplayConfigModeInfo[Math.Max(1u, numModeInfoArrayElements)];
-            int queryResult = QueryDisplayConfig(
-                flags,
-                ref numPathArrayElements,
-                paths,
-                ref numModeInfoArrayElements,
-                modes,
-                out uint currentTopologyId);
-
-            if (queryResult != ErrorSuccess)
+            // Fallback com QDC_ONLY_ACTIVE_PATHS exige currentTopologyId = IntPtr.Zero no Win32.
+            int activeSizeResult = GetDisplayConfigBufferSizes(QdcOnlyActivePaths, out uint activePathsCount, out uint activeModesCount);
+            if (activeSizeResult != ErrorSuccess || activePathsCount == 0)
             {
                 return DisplayProjectionModes.Unknown;
             }
 
-            return currentTopologyId switch
+            var activePaths = new DisplayConfigPathInfo[activePathsCount];
+            var activeModes = new DisplayConfigModeInfo[Math.Max(1u, activeModesCount)];
+            int activeQueryResult = QueryDisplayConfigActivePaths(
+                QdcOnlyActivePaths,
+                ref activePathsCount,
+                activePaths,
+                ref activeModesCount,
+                activeModes,
+                IntPtr.Zero);
+
+            if (activeQueryResult != ErrorSuccess || activePathsCount == 0)
             {
-                SdcTopologyInternal => DisplayProjectionModes.Internal,
-                SdcTopologyClone => DisplayProjectionModes.Clone,
-                SdcTopologyExtend => DisplayProjectionModes.Extend,
-                SdcTopologyExternal => DisplayProjectionModes.External,
-                _ => DisplayProjectionModes.Unknown
-            };
+                return DisplayProjectionModes.Unknown;
+            }
+
+            var summaries = new List<ActiveDisplayPathSummary>((int)activePathsCount);
+            for (int i = 0; i < activePathsCount && i < activePaths.Length; i++)
+            {
+                var p = activePaths[i];
+                summaries.Add(new ActiveDisplayPathSummary(
+                    p.SourceInfo.AdapterId.LowPart,
+                    p.SourceInfo.AdapterId.HighPart,
+                    p.SourceInfo.Id,
+                    p.TargetInfo.Id,
+                    p.TargetInfo.OutputTechnology));
+            }
+
+            return InferProjectionModeFromActivePaths(summaries);
+        }
+
+        internal static string InferProjectionModeFromActivePaths(IReadOnlyList<ActiveDisplayPathSummary> activePaths)
+        {
+            if (activePaths == null || activePaths.Count == 0)
+            {
+                return DisplayProjectionModes.Unknown;
+            }
+
+            var sourceGroups = activePaths
+                .GroupBy(p => (p.AdapterLowPart, p.AdapterHighPart, p.SourceId))
+                .ToList();
+
+            if (sourceGroups.Any(g => g.Count() > 1))
+            {
+                return DisplayProjectionModes.Clone;
+            }
+
+            if (sourceGroups.Count > 1)
+            {
+                return DisplayProjectionModes.Extend;
+            }
+
+            return IsInternalOutputTechnology(activePaths[0].OutputTechnology)
+                ? DisplayProjectionModes.Internal
+                : DisplayProjectionModes.External;
         }
 
         [SupportedOSPlatform("windows")]
@@ -869,6 +1187,32 @@ namespace Command.Services
             out uint numPathArrayElements,
             out uint numModeInfoArrayElements);
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DisplayConfigDeviceInfoHeader
+        {
+            public uint Type;
+            public uint Size;
+            public Luid AdapterId;
+            public uint Id;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private unsafe struct DisplayConfigSourceDeviceName
+        {
+            public DisplayConfigDeviceInfoHeader Header;
+            public fixed char ViewGdiDeviceName[32];
+
+            public string GetViewGdiDeviceName()
+            {
+                fixed (char* ptr = ViewGdiDeviceName)
+                {
+                    var span = new ReadOnlySpan<char>(ptr, 32);
+                    int nullIdx = span.IndexOf('\0');
+                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
+                }
+            }
+        }
+
         [LibraryImport("user32.dll", SetLastError = false)]
         private static partial int QueryDisplayConfig(
             uint flags,
@@ -877,6 +1221,18 @@ namespace Command.Services
             ref uint numModeInfoArrayElements,
             [Out] DisplayConfigModeInfo[] modeInfoArray,
             out uint currentTopologyId);
+
+        [LibraryImport("user32.dll", EntryPoint = "QueryDisplayConfig", SetLastError = false)]
+        private static partial int QueryDisplayConfigActivePaths(
+            uint flags,
+            ref uint numPathArrayElements,
+            [Out] DisplayConfigPathInfo[] pathArray,
+            ref uint numModeInfoArrayElements,
+            [Out] DisplayConfigModeInfo[] modeInfoArray,
+            IntPtr currentTopologyId);
+
+        [LibraryImport("user32.dll", SetLastError = false)]
+        private static partial int DisplayConfigGetDeviceInfo(ref DisplayConfigSourceDeviceName requestPacket);
 
         [LibraryImport("user32.dll", EntryPoint = "SetDisplayConfig", SetLastError = false)]
         private static partial int SetDisplayConfigNative(

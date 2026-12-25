@@ -33,7 +33,7 @@ class DesktopStreamDiagnosticsHud extends StatelessWidget {
                 color: colors.scrim,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: colors.onScrimMuted.withValues(alpha: 0.25),
+                  color: colors.onScrimMuted.withValues(alpha: 0.45),
                 ),
               ),
               child: DefaultTextStyle(

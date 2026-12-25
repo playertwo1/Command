@@ -84,46 +84,77 @@ class ConnectionTroubleshooterService {
   }
 
   /// Constrói a lista inicial de verificações no estado pendente.
-  static List<ConnectionCheckResult> initialChecks() => [
-    ConnectionCheckResult(
-      id: 'wifi',
-      title: tr('Rede Wi-Fi local'),
-      status: TroubleshootStatus.pending,
-      summary: tr('Aguardando verificação…'),
-    ),
-    ConnectionCheckResult(
-      id: 'subnet',
-      title: tr('Comparação de sub-rede'),
-      status: TroubleshootStatus.pending,
-      summary: tr('Aguardando verificação…'),
-    ),
-    ConnectionCheckResult(
-      id: 'discovery',
-      title: tr('Descoberta mDNS e UDP'),
-      status: TroubleshootStatus.pending,
-      summary: tr('Aguardando verificação…'),
-    ),
-    ConnectionCheckResult(
-      id: 'http_ping',
-      title: tr('Conexão HTTP (/api/ping)'),
-      status: TroubleshootStatus.pending,
-      summary: tr('Aguardando verificação…'),
-    ),
-    ConnectionCheckResult(
-      id: 'https_control',
-      title: tr('Porta de controle HTTPS (4788)'),
-      status: TroubleshootStatus.pending,
-      summary: tr('Aguardando verificação…'),
-    ),
-    ConnectionCheckResult(
-      id: 'auth',
-      title: tr('Autenticação (API Key)'),
-      status: TroubleshootStatus.pending,
-      summary: tr('Aguardando verificação…'),
-    ),
-  ];
+  static List<ConnectionCheckResult> initialChecks({
+    ConnectionTransport transport = ConnectionTransport.lan,
+    int? usbControlPort,
+  }) {
+    if (transport == ConnectionTransport.usb) {
+      final port =
+          usbControlPort ??
+          int.tryParse(Constants.defaultUsbControlPort) ??
+          4789;
+      return [
+        ConnectionCheckResult(
+          id: 'usb_route',
+          title: tr('Rota da Ponte USB'),
+          status: TroubleshootStatus.pending,
+          summary: tr('Aguardando verificação…'),
+        ),
+        ConnectionCheckResult(
+          id: 'https_control',
+          title: tr('Porta de controle HTTPS ({port})', {'port': '$port'}),
+          status: TroubleshootStatus.pending,
+          summary: tr('Aguardando verificação…'),
+        ),
+        ConnectionCheckResult(
+          id: 'auth',
+          title: tr('Autenticação (Bearer HTTPS)'),
+          status: TroubleshootStatus.pending,
+          summary: tr('Aguardando verificação…'),
+        ),
+      ];
+    }
+    return [
+      ConnectionCheckResult(
+        id: 'wifi',
+        title: tr('Rede Wi-Fi local'),
+        status: TroubleshootStatus.pending,
+        summary: tr('Aguardando verificação…'),
+      ),
+      ConnectionCheckResult(
+        id: 'subnet',
+        title: tr('Comparação de sub-rede'),
+        status: TroubleshootStatus.pending,
+        summary: tr('Aguardando verificação…'),
+      ),
+      ConnectionCheckResult(
+        id: 'discovery',
+        title: tr('Descoberta mDNS e UDP'),
+        status: TroubleshootStatus.pending,
+        summary: tr('Aguardando verificação…'),
+      ),
+      ConnectionCheckResult(
+        id: 'http_ping',
+        title: tr('Conexão HTTP (/api/ping)'),
+        status: TroubleshootStatus.pending,
+        summary: tr('Aguardando verificação…'),
+      ),
+      ConnectionCheckResult(
+        id: 'https_control',
+        title: tr('Porta de controle HTTPS (4788)'),
+        status: TroubleshootStatus.pending,
+        summary: tr('Aguardando verificação…'),
+      ),
+      ConnectionCheckResult(
+        id: 'auth',
+        title: tr('Autenticação (API Key)'),
+        status: TroubleshootStatus.pending,
+        summary: tr('Aguardando verificação…'),
+      ),
+    ];
+  }
 
-  /// Executa todas as 6 verificações sequencialmente, notificando [onUpdate] a cada passo.
+  /// Executa todas as verificações sequencialmente, notificando [onUpdate] a cada passo.
   Future<ConnectionTroubleshootResult> run({
     SavedPc? pc,
     String? targetIp,
@@ -136,11 +167,22 @@ class ConnectionTroubleshooterService {
         ? const Duration(seconds: 5)
         : checkTimeout;
 
+    final effectiveIp = _cleanHost(targetIp ?? pc?.ip);
+    final transport = resolveConnectionTransport(pc: pc, targetIp: effectiveIp);
+
+    if (transport == ConnectionTransport.usb) {
+      return _runUsbFlow(
+        pc: pc,
+        effectiveIp: effectiveIp ?? '127.0.0.1',
+        boundedTimeout: boundedTimeout,
+        onUpdate: onUpdate,
+      );
+    }
+
     final checks = initialChecks();
     void emit() => onUpdate?.call(List.unmodifiable(checks));
     emit();
 
-    final effectiveIp = _cleanHost(targetIp ?? pc?.ip);
     final effectivePort =
         int.tryParse(targetPort ?? pc?.port ?? Constants.defaultPort) ?? 4787;
     final apiKey = pc?.apiKey;
@@ -442,6 +484,147 @@ class ConnectionTroubleshooterService {
     );
   }
 
+  Future<ConnectionTroubleshootResult> _runUsbFlow({
+    required SavedPc? pc,
+    required String effectiveIp,
+    required Duration boundedTimeout,
+    void Function(List<ConnectionCheckResult> checks)? onUpdate,
+  }) async {
+    final usbPort =
+        int.tryParse(
+          pc?.effectiveControlPort ?? Constants.defaultUsbControlPort,
+        ) ??
+        4789;
+    final checks = initialChecks(
+      transport: ConnectionTransport.usb,
+      usbControlPort: usbPort,
+    );
+    void emit() => onUpdate?.call(List.unmodifiable(checks));
+    emit();
+
+    _eventLog.record(
+      category: 'troubleshooter',
+      message: 'Iniciando diagnóstico da Ponte USB para $effectiveIp:$usbPort',
+      targetHost: effectiveIp,
+    );
+
+    // 1. Rota da Ponte USB (loopback ADB reverse)
+    checks[0] = checks[0].copyWith(
+      status: TroubleshootStatus.pass,
+      summary: tr('Ponte USB configurada em {host}:{port} (ADB reverse).', {
+        'host': effectiveIp,
+        'port': '$usbPort',
+      }),
+      durationMs: 0,
+    );
+    emit();
+
+    // 2. Porta HTTPS de controle (4789)
+    final certificatePin = pc?.controlCertificatePin?.trim();
+    final usePinnedControl = !kIsWeb && (pc?.hasPinnedControl ?? false);
+    final httpsTitle = _httpsControlTitle(usbPort);
+    checks[1] = checks[1].copyWith(
+      title: httpsTitle,
+      status: TroubleshootStatus.running,
+      summary: tr('Verificando porta HTTPS {port} via Ponte USB…', {
+        'port': '$usbPort',
+      }),
+    );
+    emit();
+
+    checks[1] = await _probeHttpsControlPort(
+      effectiveIp,
+      usbPort,
+      boundedTimeout,
+      certificatePin: certificatePin,
+      isUsb: true,
+    );
+    final httpsControlReachable = checks[1].status == TroubleshootStatus.pass;
+    emit();
+
+    // 3. Autenticação Bearer HTTPS
+    checks[2] = checks[2].copyWith(
+      status: TroubleshootStatus.running,
+      summary: tr('Validando credencial do dispositivo via HTTPS…'),
+    );
+    emit();
+
+    PcNetworkDiagnosticsReport? pcNetworkDiagnostics;
+    if (!usePinnedControl) {
+      checks[2] = checks[2].copyWith(
+        status: TroubleshootStatus.warning,
+        summary: tr(
+          'Credencial HTTPS fixada não encontrada para este PC na Ponte USB.',
+        ),
+        remediation: tr(
+          'Refaça o pareamento pelo QR Code na bandeja do Windows para habilitar a autenticação via Ponte USB.',
+        ),
+        durationMs: 0,
+      );
+    } else if (!httpsControlReachable) {
+      checks[2] = checks[2].copyWith(
+        status: TroubleshootStatus.warning,
+        summary: checks[1].requiresRepair
+            ? tr(
+                'Verificação ignorada porque o certificado HTTPS da Bridge não foi validado.',
+              )
+            : tr(
+                'Verificação ignorada porque a porta HTTPS da Ponte USB não respondeu.',
+              ),
+        remediation: checks[1].requiresRepair
+            ? tr(
+                'Refaça o pareamento via QR para atualizar o certificado antes de validar o token.',
+              )
+            : tr(
+                'Verifique o cabo USB, aceite a depuração USB no Android e confirme que a Ponte USB está ativa na bandeja do Windows.',
+              ),
+        durationMs: 0,
+      );
+    } else {
+      final authProbe = await _probePinnedAuth(
+        effectiveIp,
+        usbPort,
+        certificatePin!,
+        pc!.controlCredential!,
+        boundedTimeout,
+      );
+      checks[2] = authProbe.check;
+      pcNetworkDiagnostics = authProbe.diagnostics;
+    }
+    emit();
+
+    final nowUtc = DateTime.now().toUtc();
+    _eventLog.recordTroubleshootResult(
+      checks,
+      timestampUtc: nowUtc,
+      pcNetworkDiagnostics: pcNetworkDiagnostics,
+    );
+
+    final failedIds = checks
+        .where((c) => c.status == TroubleshootStatus.fail)
+        .map((c) => c.id)
+        .toList();
+    _eventLog.record(
+      category: 'troubleshooter',
+      level: failedIds.isEmpty
+          ? ConnectionEventLevel.info
+          : ConnectionEventLevel.warning,
+      message: failedIds.isEmpty
+          ? 'Diagnóstico da Ponte USB concluído sem falhas críticas'
+          : 'Diagnóstico da Ponte USB concluído com falhas em: ${failedIds.join(", ")}',
+      targetHost: effectiveIp,
+    );
+
+    return ConnectionTroubleshootResult(
+      timestampUtc: nowUtc,
+      checks: List.unmodifiable(checks),
+      discoveredDevices: const [],
+      localWifiIp: null,
+      targetIp: effectiveIp,
+      pcNetworkDiagnostics: pcNetworkDiagnostics,
+    );
+  }
+
   ConnectionCheckResult _evaluateSubnet(
     ConnectionCheckResult base, {
     required String? localWifiIp,
@@ -583,17 +766,28 @@ class ConnectionTroubleshooterService {
     int port,
     Duration timeout, {
     String? certificatePin,
+    bool isUsb = false,
   }) async {
     final title = _httpsControlTitle(port);
     final trimmedPin = certificatePin?.trim();
     if (!kIsWeb && trimmedPin != null && trimmedPin.isNotEmpty) {
-      return _probePinnedHttpsPing(
+      final result = await _probePinnedHttpsPing(
         host,
         port,
         trimmedPin,
         timeout,
         title: title,
       );
+      if (isUsb &&
+          result.status == TroubleshootStatus.fail &&
+          !result.requiresRepair) {
+        return result.copyWith(
+          remediation: tr(
+            'Verifique o cabo USB, aceite o aviso de depuração USB no Android e confirme que a opção Ponte USB está ativa na bandeja do Windows.',
+          ),
+        );
+      }
+      return result;
     }
 
     final sw = Stopwatch()..start();
@@ -601,6 +795,10 @@ class ConnectionTroubleshooterService {
         ? await _probeTcpPort(host, port, timeout)
         : await _defaultTcpProbe(host, port, timeout);
     sw.stop();
+
+    final usbRemediation = tr(
+      'Verifique o cabo USB, aceite o aviso de depuração USB no Android e confirme que a opção Ponte USB está ativa na bandeja do Windows.',
+    );
 
     switch (outcome) {
       case TcpProbeOutcome.reachable:
@@ -622,10 +820,12 @@ class ConnectionTroubleshooterService {
           summary: tr('Conexão recusada na porta HTTPS {port}.', {
             'port': '$port',
           }),
-          remediation: tr(
-            'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
-            {'port': '$port'},
-          ),
+          remediation: isUsb
+              ? usbRemediation
+              : tr(
+                  'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
+                  {'port': '$port'},
+                ),
           durationMs: sw.elapsedMilliseconds,
         );
       case TcpProbeOutcome.timeout:
@@ -636,10 +836,12 @@ class ConnectionTroubleshooterService {
           summary: tr('Tempo esgotado na porta HTTPS {port}.', {
             'port': '$port',
           }),
-          remediation: tr(
-            'Use "Liberar no firewall (rede local)" na bandeja do Windows para liberar a porta TCP {port}.',
-            {'port': '$port'},
-          ),
+          remediation: isUsb
+              ? usbRemediation
+              : tr(
+                  'Use "Liberar no firewall (rede local)" na bandeja do Windows para liberar a porta TCP {port}.',
+                  {'port': '$port'},
+                ),
           durationMs: sw.elapsedMilliseconds,
         );
       case TcpProbeOutcome.error:
@@ -650,9 +852,11 @@ class ConnectionTroubleshooterService {
           summary: tr('Não foi possível verificar a porta HTTPS {port}.', {
             'port': '$port',
           }),
-          remediation: tr(
-            'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
-          ),
+          remediation: isUsb
+              ? usbRemediation
+              : tr(
+                  'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
+                ),
           durationMs: sw.elapsedMilliseconds,
         );
     }

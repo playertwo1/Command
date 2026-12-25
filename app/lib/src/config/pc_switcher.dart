@@ -126,7 +126,7 @@ Widget _buildPcSwitcherTile({
     Widget? trailing;
     if (isWaking) {
       trailing = Semantics(
-        label: tr('Acordando...'),
+        label: tr('Acordando {name}…', {'name': pc.name}),
         child: ExcludeSemantics(
           child: SizedBox(
             key: ValueKey('pc-menu-waking-${pc.id}'),
@@ -147,7 +147,7 @@ Widget _buildPcSwitcherTile({
           size: 18,
           color: theme.colorScheme.primary,
         ),
-        tooltip: tr('Acordar'),
+        tooltip: tr('Acordar {name}', {'name': pc.name}),
         onPressed: onWake,
       );
     } else if (canWakeOrConfigure && !pc.hasWakeOnLan) {
@@ -158,7 +158,7 @@ Widget _buildPcSwitcherTile({
           size: 18,
           color: theme.colorScheme.onSurfaceVariant,
         ),
-        tooltip: tr('Configurar WoL'),
+        tooltip: tr('Configurar WoL para {name}', {'name': pc.name}),
         onPressed: onConfigureWol,
       );
     }
@@ -224,9 +224,9 @@ Future<void> showPcSwitcherSheet(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    tr('Trocar de PC'),
-                    style: Theme.of(sheetContext).textTheme.titleMedium,
+                  AccessibleSectionHeader.sheet(
+                    title: tr('Trocar de PC'),
+                    headingLevel: 2,
                   ),
                   const SizedBox(height: 8),
                   for (final pc in pcs)

@@ -441,6 +441,11 @@ class TrackpadKeyboardPanel extends StatelessWidget {
     );
     final activeModifiers = controller.activeModifiers;
     final keyboardMode = controller.mode;
+    final selectedChipForeground = CommandColors.onTintedPrimary(
+      scheme,
+      surfaceColor: cmd.elevated,
+      tintAlpha: 0.25,
+    );
 
     final modifierChips = trackpadModifierOrder.map((modifier) {
       final selected = activeModifiers.contains(modifier);
@@ -458,7 +463,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         label: Text(
           modifier,
           style: TextStyle(
-            color: selected ? scheme.primary : scheme.onSurface,
+            color: selected ? selectedChipForeground : scheme.onSurface,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -592,14 +597,14 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   Icons.bolt,
                   size: 14,
                   color: keyboardMode == KeyboardInputMode.live
-                      ? scheme.primary
+                      ? selectedChipForeground
                       : cmd.muted,
                 ),
                 label: Text(
                   tr('Ao vivo'),
                   style: TextStyle(
                     color: keyboardMode == KeyboardInputMode.live
-                        ? scheme.primary
+                        ? selectedChipForeground
                         : scheme.onSurface,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -628,14 +633,14 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   Icons.edit_note,
                   size: 14,
                   color: keyboardMode == KeyboardInputMode.compose
-                      ? scheme.primary
+                      ? selectedChipForeground
                       : cmd.muted,
                 ),
                 label: Text(
                   tr('Compor'),
                   style: TextStyle(
                     color: keyboardMode == KeyboardInputMode.compose
-                        ? scheme.primary
+                        ? selectedChipForeground
                         : scheme.onSurface,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,

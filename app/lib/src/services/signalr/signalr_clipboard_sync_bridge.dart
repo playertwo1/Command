@@ -77,9 +77,56 @@ class ClipboardUpdatePayload {
   }
 }
 
+class ClipboardImageUpdatePayload {
+  final String id;
+  final String kind;
+  final String contentHash;
+  final int byteLength;
+  final int width;
+  final int height;
+  final DateTime timestampUtc;
+
+  const ClipboardImageUpdatePayload({
+    required this.id,
+    required this.kind,
+    required this.contentHash,
+    required this.byteLength,
+    required this.width,
+    required this.height,
+    required this.timestampUtc,
+  });
+
+  factory ClipboardImageUpdatePayload.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] ?? json['Id'] ?? '').toString().trim();
+    final kind = (json['kind'] ?? json['Kind'] ?? 'image').toString().trim();
+    final contentHash = (json['contentHash'] ?? json['ContentHash'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final byteLength = parseJsonInt(json['byteLength'] ?? json['ByteLength']);
+    final width = parseJsonInt(json['width'] ?? json['Width']);
+    final height = parseJsonInt(json['height'] ?? json['Height']);
+    final rawTs = json['timestampUtc'] ?? json['TimestampUtc'];
+    final timestampUtc = rawTs is String
+        ? (DateTime.tryParse(rawTs)?.toUtc() ?? DateTime.now().toUtc())
+        : DateTime.now().toUtc();
+
+    return ClipboardImageUpdatePayload(
+      id: id,
+      kind: kind.isEmpty ? 'image' : kind,
+      contentHash: contentHash,
+      byteLength: byteLength,
+      width: width,
+      height: height,
+      timestampUtc: timestampUtc,
+    );
+  }
+}
+
 /// Manages opt-in PC-to-phone auto clipboard sync preference persistence,
-/// hub synchronization (`SetClipboardAutoSync`), and `ReceiveClipboardUpdate`
-/// payload validation, deduplication, and clipboard writes (text and two-phase REST images).
+/// hub synchronization (`SetClipboardAutoSync`), `ReceiveClipboardUpdate`
+/// (text and two-phase REST images), and `ReceiveClipboardImageUpdate` payload
+/// validation and deduplication.
 class SignalRClipboardSyncBridge {
   /// Chave de persistência do toggle opt-in de sincronização automática PC -> celular.
   static const String autoClipboardSyncPrefsKey = 'clipboard_auto_sync_enabled';
@@ -87,12 +134,14 @@ class SignalRClipboardSyncBridge {
   SignalRClipboardSyncBridge({
     required Signal<bool> autoClipboardSyncEnabled,
     required Signal<ClipboardUpdatePayload?> lastClipboardUpdate,
+    Signal<ClipboardImageUpdatePayload?>? lastClipboardImageUpdate,
     required bool Function() isHubConnected,
     required Future<void> Function(String method, List<Object> args) invokeHub,
     bool isWeb = kIsWeb,
     Logger? logger,
   }) : _autoClipboardSyncEnabled = autoClipboardSyncEnabled,
        _lastClipboardUpdate = lastClipboardUpdate,
+       _lastClipboardImageUpdate = lastClipboardImageUpdate,
        _isHubConnected = isHubConnected,
        _invokeHub = invokeHub,
        _isWeb = isWeb,
@@ -100,12 +149,14 @@ class SignalRClipboardSyncBridge {
 
   final Signal<bool> _autoClipboardSyncEnabled;
   final Signal<ClipboardUpdatePayload?> _lastClipboardUpdate;
+  final Signal<ClipboardImageUpdatePayload?>? _lastClipboardImageUpdate;
   final bool Function() _isHubConnected;
   final Future<void> Function(String method, List<Object> args) _invokeHub;
   final bool _isWeb;
   final Logger _logger;
 
   String? _lastClipboardContentHash;
+  String? _lastClipboardImageContentHash;
   bool _autoClipboardPrefLoaded = false;
 
   /// Escritor de área de transferência (texto) injetável para testes unitários.
@@ -276,6 +327,40 @@ class SignalRClipboardSyncBridge {
       return true;
     } catch (e) {
       _logger.warning('Error handling ReceiveClipboardUpdate: $e');
+      return false;
+    }
+  }
+
+  Future<bool> handleReceiveClipboardImageUpdate(
+    List<Object?>? arguments,
+  ) async {
+    if (_isWeb || !_autoClipboardSyncEnabled.value) {
+      return false;
+    }
+    if (arguments == null || arguments.isEmpty) {
+      return false;
+    }
+
+    try {
+      final raw = arguments[0];
+      if (raw is! Map) {
+        return false;
+      }
+
+      final payload = ClipboardImageUpdatePayload.fromJson(
+        Map<String, dynamic>.from(raw),
+      );
+      if (payload.contentHash.isEmpty) {
+        return false;
+      }
+      if (_lastClipboardImageContentHash == payload.contentHash) {
+        return false;
+      }
+      _lastClipboardImageContentHash = payload.contentHash;
+      _lastClipboardImageUpdate?.value = payload;
+      return true;
+    } catch (e) {
+      _logger.warning('Error handling ReceiveClipboardImageUpdate: $e');
       return false;
     }
   }

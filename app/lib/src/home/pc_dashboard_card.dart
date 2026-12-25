@@ -595,9 +595,21 @@ class PcDashboardCard extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          if (pc.isUsbLoopback) ...[
+                            AccessibleBadge(
+                              key: ValueKey('pc-usb-badge-${pc.id}'),
+                              leadingIcon: Icons.usb,
+                              label: tr('USB'),
+                              tintColor: theme.colorScheme.primary,
+                              usePrimaryToken: true,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
                           Expanded(
                             child: Text(
-                              '${pc.ip}:${pc.port}',
+                              pc.isUsbLoopback
+                                  ? '${pc.ip}:${pc.effectiveControlPort}'
+                                  : '${pc.ip}:${pc.port}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(

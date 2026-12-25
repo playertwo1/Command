@@ -114,6 +114,11 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
     required String label,
   }) {
     final isSelected = activeIndex == index;
+    final selectedForeground = CommandColors.onTintedPrimary(
+      theme.colorScheme,
+      surfaceColor: theme.colorScheme.surfaceContainerHighest,
+      tintAlpha: 0.25,
+    );
     return Expanded(
       child: AccessibleSurface(
         onTap: () => _selectSortIndex(index),
@@ -140,7 +145,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                 fontSize: 12,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 color: isSelected
-                    ? theme.colorScheme.primary
+                    ? selectedForeground
                     : theme.colorScheme.onSurfaceVariant,
               ),
             ),

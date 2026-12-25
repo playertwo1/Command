@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,23 +11,28 @@ class ConnectionChip extends StatelessWidget {
     this.onTap,
     this.compact = false,
     this.signalRService,
+    this.transport,
   });
 
   final VoidCallback? onTap;
   final bool compact;
   final SignalRService? signalRService;
+  final ConnectionTransport? transport;
 
   @override
   Widget build(BuildContext context) {
     final service = signalRService ?? Injector.get<SignalRService>();
     final status = service.connectionStatus.watch(context);
+    final effectiveTransport =
+        transport ?? resolveConnectionTransport(baseUrl: service.activeBaseUrl);
+    final isUsb = effectiveTransport == ConnectionTransport.usb;
     final connected = status == 'Connected';
     final connecting =
         status == 'Connecting...' || status.startsWith('Reconnecting');
     final failed = status == 'Build Error' || status.startsWith('Conn Error');
 
     final label = switch (status) {
-      'Connected' => tr('Conectado ao PC'),
+      'Connected' => isUsb ? tr('Conectado via USB') : tr('Conectado ao PC'),
       'Connecting...' => tr('Conectando…'),
       _ when status.startsWith('Reconnecting') => tr('Reconectando…'),
       'URL Empty' => tr('PC não configurado'),
@@ -39,7 +45,7 @@ class ConnectionChip extends StatelessWidget {
     final visibleLabel = !compact
         ? label
         : switch (status) {
-            'Connected' => tr('Online'),
+            'Connected' => isUsb ? tr('USB') : tr('Online'),
             'Connecting...' => tr('Conectando…'),
             _ when status.startsWith('Reconnecting') => tr('Reconectando…'),
             'Build Error' => tr('Erro'),
@@ -60,7 +66,7 @@ class ConnectionChip extends StatelessWidget {
       minRatio: kWcagMinNormalTextContrast,
     );
     final icon = connected
-        ? Icons.link
+        ? (isUsb ? Icons.usb : Icons.link)
         : connecting
         ? Icons.sync
         : Icons.link_off;

@@ -203,6 +203,46 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     }
   }
 
+  Future<void> _downloadArchivePaths(
+    List<String> relativePaths, {
+    String? fallbackFileName,
+  }) async {
+    final outcome = await _controller.downloadArchive(
+      relativePaths,
+      suggestedFileName: fallbackFileName,
+    );
+    if (!mounted) return;
+    final colors = CommandColors.of(context);
+    if (outcome.succeeded) {
+      _showSnackBar(
+        tr('ZIP salvo: {name}', {'name': outcome.fileName}),
+        colors.success,
+        colors.onSuccess,
+      );
+    } else if (outcome.errorMessage != null) {
+      _showSnackBar(outcome.errorMessage!, colors.danger, colors.onDanger);
+    }
+  }
+
+  Future<void> _confirmDeleteSelected() async {
+    if (!_controller.canUpload || _controller.selectedPaths.isEmpty) return;
+    final count = _controller.selectedPaths.length;
+    final confirmed = await showDeleteItemDialog(
+      context,
+      tr('{count} item(ns) selecionado(s)', {'count': '$count'}),
+    );
+    if (!confirmed || !mounted) return;
+
+    final outcome = await _controller.deleteSelected();
+    if (!mounted) return;
+    final colors = CommandColors.of(context);
+    if (outcome.success && outcome.message != null) {
+      _showSnackBar(outcome.message!, colors.success, colors.onSuccess);
+    } else if (outcome.errorMessage != null) {
+      _showSnackBar(outcome.errorMessage!, colors.danger, colors.onDanger);
+    }
+  }
+
   bool _isRootSelected(String rootId) {
     if (_controller.rootId == rootId) return true;
     final lower = rootId.toLowerCase();
@@ -374,74 +414,125 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
             '$rootLabel${_controller.currentPath.isNotEmpty ? '/${_controller.currentPath}' : ''}';
 
         return Scaffold(
-          appBar: AppBar(
-            titleSpacing: isCompact ? 8 : null,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr('Gerenciador de Arquivos'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+          appBar: _controller.isSelectionMode
+              ? AppBar(
+                  key: const ValueKey('file_manager_selection_bar'),
+                  leading: IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: tr('Limpar seleção'),
+                    onPressed: _controller.clearSelection,
                   ),
-                ),
-                Text(
-                  widget.targetPcName == null
-                      ? location
-                      : '${widget.targetPcName} · $location',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: colors.muted),
-                ),
-              ],
-            ),
-            actions: isCompact
-                ? [
-                    _buildRootSwitcherButton(scheme),
-                    _buildCompactOverflowMenu(),
-                  ]
-                : [
-                    if (_controller.canUpload) ...[
+                  title: Text(
+                    tr('{count} selecionado(s)', {
+                      'count': '${_controller.selectionCount}',
+                    }),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  actions: [
+                    IconButton(
+                      key: const ValueKey('batch_select_all_button'),
+                      icon: const Icon(Icons.select_all),
+                      tooltip: tr('Selecionar tudo'),
+                      onPressed: _controller.isBatchBusy
+                          ? null
+                          : _controller.selectAll,
+                    ),
+                    IconButton(
+                      key: const ValueKey('batch_download_zip_button'),
+                      icon: const Icon(Icons.folder_zip_outlined),
+                      tooltip: tr('Baixar ZIP'),
+                      onPressed: _controller.isBatchBusy
+                          ? null
+                          : () => unawaited(
+                              _downloadArchivePaths(
+                                _controller.selectedPaths.toList(),
+                              ),
+                            ),
+                    ),
+                    if (_controller.canUpload)
                       IconButton(
-                        key: const ValueKey('create_folder_button'),
-                        icon: _controller.isCreatingFolder
-                            ? const ExcludeSemantics(
-                                child: SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              )
-                            : const Icon(Icons.create_new_folder_outlined),
-                        tooltip: tr('Nova pasta'),
-                        onPressed: _controller.isCreatingFolder
+                        key: const ValueKey('batch_delete_button'),
+                        icon: Icon(Icons.delete_outline, color: colors.danger),
+                        tooltip: tr('Excluir selecionados'),
+                        onPressed: _controller.isBatchBusy
                             ? null
-                            : _promptCreateFolder,
+                            : _confirmDeleteSelected,
                       ),
-                      IconButton(
-                        key: const ValueKey('upload_files_button'),
-                        icon: const Icon(Icons.upload_file_outlined),
-                        tooltip: tr('Enviar arquivos'),
-                        onPressed:
-                            (_controller.isUploading ||
-                                _controller.isPickingFiles)
-                            ? null
-                            : _uploadFiles,
+                  ],
+                )
+              : AppBar(
+                  titleSpacing: isCompact ? 8 : null,
+                  title: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('Gerenciador de Arquivos'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        widget.targetPcName == null
+                            ? location
+                            : '${widget.targetPcName} · $location',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: colors.muted),
                       ),
                     ],
-                    _buildRootSwitcherButton(scheme),
-                    IconButton(
-                      icon: const Icon(Icons.refresh),
-                      tooltip: tr('Atualizar'),
-                      onPressed: _controller.fetchDirectory,
-                    ),
-                  ],
-          ),
+                  ),
+                  actions: isCompact
+                      ? [
+                          _buildRootSwitcherButton(scheme),
+                          _buildCompactOverflowMenu(),
+                        ]
+                      : [
+                          if (_controller.canUpload) ...[
+                            IconButton(
+                              key: const ValueKey('create_folder_button'),
+                              icon: _controller.isCreatingFolder
+                                  ? const ExcludeSemantics(
+                                      child: SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.create_new_folder_outlined,
+                                    ),
+                              tooltip: tr('Nova pasta'),
+                              onPressed: _controller.isCreatingFolder
+                                  ? null
+                                  : _promptCreateFolder,
+                            ),
+                            IconButton(
+                              key: const ValueKey('upload_files_button'),
+                              icon: const Icon(Icons.upload_file_outlined),
+                              tooltip: tr('Enviar arquivos'),
+                              onPressed:
+                                  (_controller.isUploading ||
+                                      _controller.isPickingFiles)
+                                  ? null
+                                  : _uploadFiles,
+                            ),
+                          ],
+                          _buildRootSwitcherButton(scheme),
+                          IconButton(
+                            icon: const Icon(Icons.refresh),
+                            tooltip: tr('Atualizar'),
+                            onPressed: _controller.fetchDirectory,
+                          ),
+                        ],
+                ),
           body: Column(
             children: [
               RemoteFileBreadcrumbsBar(
@@ -535,7 +626,17 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           canUpload: _controller.canUpload,
           isDownloaded: _controller.savedFilePaths.containsKey(fileKey),
           isDownloading: _controller.downloadingPaths.contains(fileKey),
-          isBusy: _controller.isItemBusy(fileKey),
+          isBusy: _controller.isItemBusy(fileKey) || _controller.isBatchBusy,
+          isSelectionMode: _controller.isSelectionMode,
+          isSelected: _controller.isSelected(item),
+          onToggleSelect: () => _controller.toggleSelection(item),
+          onDownloadZip: item.isDirectory
+              ? () => unawaited(
+                  _downloadArchivePaths([
+                    item.relativePath,
+                  ], fallbackFileName: '${item.name}.zip'),
+                )
+              : null,
           downloadProgress: _controller.downloadProgress[fileKey],
           onOpenFolder: () =>
               unawaited(_controller.navigateToSubfolder(item.relativePath)),

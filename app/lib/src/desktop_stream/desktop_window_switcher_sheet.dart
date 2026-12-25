@@ -166,12 +166,16 @@ class _DesktopWindowSwitcherSheetState
             children: [
               Row(
                 children: [
-                  Icon(Icons.view_carousel_outlined, color: scheme.primary),
-                  const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      tr('Janelas abertas'),
-                      style: theme.textTheme.titleMedium?.copyWith(
+                    child: AccessibleSectionHeader.sheet(
+                      leading: Icon(
+                        Icons.view_carousel_outlined,
+                        color: scheme.primary,
+                      ),
+                      leadingSpacing: 8,
+                      title: tr('Janelas abertas'),
+                      headingLevel: 2,
+                      titleStyle: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -192,25 +196,29 @@ class _DesktopWindowSwitcherSheetState
               ),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.danger.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: colors.danger.withValues(alpha: 0.4),
+                AccessibleStatusRegion(
+                  announcement: _errorMessage!,
+                  assertiveness: Assertiveness.assertive,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
-                  ),
-                  child: Text(
-                    _errorMessage!,
-                    style: TextStyle(
-                      color: colors.danger,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                    decoration: BoxDecoration(
+                      color: colors.danger.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: colors.danger.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Text(
+                      _errorMessage!,
+                      style: TextStyle(
+                        color: colors.danger,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -340,7 +348,9 @@ class _DesktopWindowSwitcherSheetState
                             ),
                             AccessibleIconButton(
                               key: ValueKey('window_minimize_${window.handle}'),
-                              tooltip: tr('Minimizar janela'),
+                              tooltip: tr('Minimizar janela {title}', {
+                                'title': window.title,
+                              }),
                               icon: const Icon(Icons.minimize, size: 18),
                               onPressed: _isBusy
                                   ? null
@@ -350,7 +360,9 @@ class _DesktopWindowSwitcherSheetState
                             ),
                             AccessibleIconButton(
                               key: ValueKey('window_maximize_${window.handle}'),
-                              tooltip: tr('Maximizar janela'),
+                              tooltip: tr('Maximizar janela {title}', {
+                                'title': window.title,
+                              }),
                               icon: const Icon(Icons.crop_square, size: 18),
                               onPressed: _isBusy
                                   ? null
@@ -360,7 +372,9 @@ class _DesktopWindowSwitcherSheetState
                             ),
                             AccessibleIconButton(
                               key: ValueKey('window_close_${window.handle}'),
-                              tooltip: tr('Fechar janela'),
+                              tooltip: tr('Fechar janela {title}', {
+                                'title': window.title,
+                              }),
                               icon: Icon(
                                 Icons.close,
                                 size: 18,

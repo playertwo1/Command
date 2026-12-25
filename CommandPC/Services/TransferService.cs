@@ -160,6 +160,65 @@ namespace Command.Services
         public FileManagementResult DeleteItem(string rootId, string relativePath, string requestingDeviceId) =>
             _fileManagement.DeleteItem(rootId, relativePath, requestingDeviceId);
 
+        public ArchiveDownloadPlanResult PrepareArchiveDownload(
+            string rootId,
+            IReadOnlyList<string> relativePaths,
+            string requestingDeviceId) =>
+            _outboundFiles.PrepareArchiveDownload(rootId, relativePaths, requestingDeviceId);
+
+        public Task WriteArchiveAsync(
+            ArchiveDownloadPlanResult plan,
+            Stream outputStream,
+            CancellationToken cancellationToken = default) =>
+            _outboundFiles.WriteArchiveAsync(plan, outputStream, cancellationToken);
+
+        public BatchDeleteResult DeleteBatch(
+            string rootId,
+            IReadOnlyList<string> relativePaths,
+            string requestingDeviceId)
+        {
+            if (relativePaths == null || relativePaths.Count == 0)
+            {
+                return new BatchDeleteResult(0, 0, 0, Array.Empty<BatchDeleteItemResult>());
+            }
+
+            var results = new List<BatchDeleteItemResult>();
+            var seen = new HashSet<string>(TransferPathPolicy.PathComparer);
+            int deleted = 0;
+            int failed = 0;
+
+            foreach (var rawPath in relativePaths)
+            {
+                if (results.Count >= 200)
+                {
+                    break;
+                }
+                if (string.IsNullOrWhiteSpace(rawPath))
+                {
+                    continue;
+                }
+                var trimmed = rawPath.Trim();
+                if (!seen.Add(trimmed))
+                {
+                    continue;
+                }
+
+                var outcome = _fileManagement.DeleteItem(rootId, trimmed, requestingDeviceId);
+                if (outcome.Success)
+                {
+                    deleted++;
+                    results.Add(new BatchDeleteItemResult(trimmed, true));
+                }
+                else
+                {
+                    failed++;
+                    results.Add(new BatchDeleteItemResult(trimmed, false, outcome.ErrorCode, outcome.ErrorMessage));
+                }
+            }
+
+            return new BatchDeleteResult(results.Count, deleted, failed, results);
+        }
+
         public Task<ChunkUploadResult> UploadChunkAsync(
             string uploadId,
             string rootId,
