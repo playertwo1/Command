@@ -1,6 +1,7 @@
 import 'package:command/core/theme/command_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../atoms/accessible_progress_indicator.dart';
 import '../atoms/accessible_status_region.dart';
 
 /// Semantic state categories rendered by [SectionStateView].
@@ -130,7 +131,7 @@ class SectionStateView extends StatelessWidget {
                       SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator.decorative(
                           strokeWidth: 2,
                           color: accent,
                         ),

@@ -131,7 +131,7 @@ Widget _buildPcSwitcherTile({
           key: ValueKey('pc-menu-waking-${pc.id}'),
           width: 20,
           height: 20,
-          child: CircularProgressIndicator(
+          child: AccessibleProgressIndicator.decorative(
             strokeWidth: 2,
             color: theme.colorScheme.primary,
           ),

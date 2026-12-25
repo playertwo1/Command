@@ -201,7 +201,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Center(
-              child: CircularProgressIndicator(
+              child: AccessibleProgressIndicator(
                 strokeWidth: 2,
                 semanticsLabel: tr('Carregando...'),
               ),

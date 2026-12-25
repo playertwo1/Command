@@ -380,7 +380,9 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
                           ? const SizedBox(
                               width: 16,
                               height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: AccessibleProgressIndicator.decorative(
+                                strokeWidth: 2,
+                              ),
                             )
                           : const Icon(Icons.auto_awesome, size: 18),
                       label: Text(

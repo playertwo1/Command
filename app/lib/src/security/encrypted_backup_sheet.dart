@@ -607,7 +607,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: AccessibleProgressIndicator.decorative(
+                      strokeWidth: 2,
+                    ),
                   )
                 : const Icon(Icons.verified_user_outlined),
             label: Text(
@@ -717,7 +719,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: AccessibleProgressIndicator.decorative(
+                              strokeWidth: 2,
+                            ),
                           )
                         : Icon(Icons.ios_share, color: scheme.primary),
                     label: Text(
@@ -889,7 +893,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: AccessibleProgressIndicator.decorative(
+                      strokeWidth: 2,
+                    ),
                   )
                 : const Icon(Icons.verified_user_outlined),
             label: Text(
@@ -1074,7 +1080,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: AccessibleProgressIndicator.decorative(
+                            strokeWidth: 2,
+                          ),
                         )
                       : const Icon(Icons.undo_rounded, size: 18),
                   label: Text(tr('Reverter restauração')),

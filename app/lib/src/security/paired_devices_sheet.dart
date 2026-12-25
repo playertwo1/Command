@@ -536,10 +536,11 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                                 ? SizedBox(
                                     width: 14,
                                     height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: colors.danger,
-                                    ),
+                                    child:
+                                        AccessibleProgressIndicator.decorative(
+                                          strokeWidth: 2,
+                                          color: colors.danger,
+                                        ),
                                   )
                                 : const Icon(Icons.link_off, size: 16),
                             label: Text(

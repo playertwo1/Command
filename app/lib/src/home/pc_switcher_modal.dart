@@ -169,7 +169,7 @@ class _PcSwitcherModalState extends State<PcSwitcherModal> {
                       height: 24,
                       child: Padding(
                         padding: const EdgeInsets.all(2),
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator.decorative(
                           strokeWidth: 2,
                           color: primary,
                         ),

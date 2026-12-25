@@ -252,7 +252,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: AccessibleProgressIndicator.decorative(
+                      strokeWidth: 2,
+                    ),
                   )
                 : const Icon(Icons.refresh),
             tooltip: _refreshing

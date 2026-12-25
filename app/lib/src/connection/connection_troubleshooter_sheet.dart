@@ -163,7 +163,10 @@ class _ConnectionTroubleshooterSheetState
         return SizedBox(
           width: 20,
           height: 20,
-          child: CircularProgressIndicator(strokeWidth: 2.2, color: color),
+          child: AccessibleProgressIndicator.decorative(
+            strokeWidth: 2.2,
+            color: color,
+          ),
         );
       case TroubleshootStatus.pending:
         return Icon(Icons.radio_button_unchecked, color: color, size: 20);

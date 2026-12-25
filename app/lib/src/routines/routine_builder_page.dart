@@ -415,13 +415,13 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                   ? SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(
+                      child: AccessibleProgressIndicator.decorative(
                         strokeWidth: 2,
                         color: accent,
                       ),
                     )
                   : Icon(Icons.check, color: accent),
-              tooltip: tr('Salvar rotina'),
+              tooltip: _isSaving ? tr('Salvando…') : tr('Salvar rotina'),
               onPressed: _isSaving ? null : _handleSave,
             ),
           ],
@@ -595,13 +595,24 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                   ),
                 ),
                 child: _isSaving
-                    ? SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: onAccent,
-                        ),
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AccessibleProgressIndicator.decorative(
+                            size: 18,
+                            strokeWidth: 2,
+                            color: onAccent,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            tr('Salvando…'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
                       )
                     : Text(
                         tr('Salvar Rotina'),
@@ -1100,7 +1111,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               const SizedBox(
                 width: 14,
                 height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AccessibleProgressIndicator.decorative(strokeWidth: 2),
               ),
               const SizedBox(width: 8),
               Expanded(

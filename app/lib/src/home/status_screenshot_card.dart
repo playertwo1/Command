@@ -231,7 +231,7 @@ class StatusScreenshotCard extends StatelessWidget {
                   ? SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(
+                      child: AccessibleProgressIndicator.decorative(
                         strokeWidth: 2,
                         color: theme.colorScheme.onPrimary,
                       ),

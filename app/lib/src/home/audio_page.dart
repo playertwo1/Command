@@ -384,7 +384,7 @@ class AudioPage extends StatelessWidget {
             const SizedBox(
               width: 16,
               height: 16,
-              child: CircularProgressIndicator(
+              child: AccessibleProgressIndicator.decorative(
                 key: Key('call_audio_banner_loading'),
                 strokeWidth: 2,
               ),

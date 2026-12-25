@@ -621,7 +621,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
+                      ),
                     )
                   : Icon(
                       Icons.system_update_alt,

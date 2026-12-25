@@ -319,7 +319,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
+                      ),
                     )
                   : const Icon(Icons.create_new_folder_outlined),
               title: Text(tr('Nova pasta')),
@@ -393,7 +395,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(
+                                child: AccessibleProgressIndicator.decorative(
                                   strokeWidth: 2,
                                 ),
                               )

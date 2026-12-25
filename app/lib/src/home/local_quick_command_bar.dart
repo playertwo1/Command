@@ -402,9 +402,10 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                 SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(
+                  child: AccessibleProgressIndicator(
                     strokeWidth: 2,
                     color: scheme.primary,
+                    semanticsLabel: tr('Executando...'),
                   ),
                 )
               else

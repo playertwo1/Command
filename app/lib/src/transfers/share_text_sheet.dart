@@ -358,7 +358,7 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                       ? SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
+                          child: AccessibleProgressIndicator.decorative(
                             strokeWidth: 2,
                             color: openCtaFg,
                           ),
@@ -392,7 +392,7 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                     ? SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator.decorative(
                           strokeWidth: 2,
                           color: ctaFg,
                         ),

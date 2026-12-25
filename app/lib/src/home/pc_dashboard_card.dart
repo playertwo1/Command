@@ -241,7 +241,7 @@ class PcDashboardCard extends StatelessWidget {
         SizedBox(
           width: 11,
           height: 11,
-          child: CircularProgressIndicator(
+          child: AccessibleProgressIndicator.decorative(
             strokeWidth: 1.8,
             color: scheme.onSurfaceVariant,
           ),
@@ -252,7 +252,7 @@ class PcDashboardCard extends StatelessWidget {
         SizedBox(
           width: 11,
           height: 11,
-          child: CircularProgressIndicator(
+          child: AccessibleProgressIndicator.decorative(
             strokeWidth: 1.8,
             color: scheme.primary,
           ),
@@ -632,7 +632,7 @@ class PcDashboardCard extends StatelessWidget {
                           SizedBox(
                             width: 14,
                             height: 14,
-                            child: CircularProgressIndicator(
+                            child: AccessibleProgressIndicator.decorative(
                               strokeWidth: 2,
                               color: theme.colorScheme.primary,
                             ),

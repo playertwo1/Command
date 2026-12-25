@@ -759,7 +759,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
         ? SizedBox(
             width: 14,
             height: 14,
-            child: CircularProgressIndicator(
+            child: AccessibleProgressIndicator.decorative(
               strokeWidth: 2,
               color: isBound ? scheme.onPrimaryContainer : accent,
             ),

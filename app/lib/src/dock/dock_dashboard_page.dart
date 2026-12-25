@@ -494,7 +494,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                     ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator.decorative(
                           strokeWidth: 2,
                           color: scheme.primary,
                         ),
@@ -538,7 +538,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                     ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator.decorative(
                           strokeWidth: 2,
                           color: scheme.primary,
                         ),
@@ -910,7 +910,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
             SizedBox(
               width: 14,
               height: 14,
-              child: CircularProgressIndicator(
+              child: AccessibleProgressIndicator.decorative(
                 strokeWidth: 2,
                 color: scheme.primary,
               ),

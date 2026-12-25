@@ -514,7 +514,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                   ? SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(
+                      child: AccessibleProgressIndicator.decorative(
                         strokeWidth: 2,
                         color: _isSuccess
                             ? colors.onSuccess

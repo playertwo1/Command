@@ -110,7 +110,7 @@ class StatusTransferCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Center(
-                child: CircularProgressIndicator(
+                child: AccessibleProgressIndicator(
                   strokeWidth: 2,
                   semanticsLabel: tr('Carregando...'),
                 ),
@@ -164,12 +164,11 @@ class StatusTransferCard extends StatelessWidget {
                           ),
                         ),
                         icon: isDownloading
-                            ? SizedBox(
+                            ? const SizedBox(
                                 width: 14,
                                 height: 14,
-                                child: CircularProgressIndicator(
+                                child: AccessibleProgressIndicator.decorative(
                                   strokeWidth: 2,
-                                  semanticsLabel: tr('Baixando...'),
                                 ),
                               )
                             : const Icon(Icons.download, size: 16),
@@ -285,10 +284,9 @@ class StatusTransferCard extends StatelessWidget {
                     ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator.decorative(
                           strokeWidth: 2,
                           color: tintedPrimaryFg,
-                          semanticsLabel: tr('Enviando para o PC...'),
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),

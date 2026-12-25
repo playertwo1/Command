@@ -580,7 +580,9 @@ class _NotificationMirroringSettingsPageState
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
+                      ),
                     )
                   : const Icon(Icons.send_rounded, size: 18),
               label: Text(
@@ -620,7 +622,9 @@ class _NotificationMirroringSettingsPageState
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: AccessibleProgressIndicator.decorative(
+                      strokeWidth: 2,
+                    ),
                   )
                 : const Icon(Icons.refresh),
             tooltip: _refreshing

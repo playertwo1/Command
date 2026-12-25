@@ -267,7 +267,7 @@ class DynamicDeckButton extends StatelessWidget {
           children: [
             SizedBox.square(
               dimension: diameter,
-              child: CircularProgressIndicator(
+              child: AccessibleProgressIndicator.decorative(
                 value: p,
                 strokeWidth: small ? 4 : 6,
                 backgroundColor: fg.withValues(alpha: 0.12),

@@ -165,7 +165,9 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
+                      ),
                     )
                   : const Icon(Icons.refresh),
             )

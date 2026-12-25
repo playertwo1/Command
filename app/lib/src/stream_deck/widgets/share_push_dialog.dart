@@ -1122,7 +1122,9 @@ class _SharePushDialogState extends State<SharePushDialog> {
                         ? const SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: AccessibleProgressIndicator.decorative(
+                              strokeWidth: 2,
+                            ),
                           )
                         : const Icon(Icons.send, size: 18),
                     label: Text(tr('Enviar agora')),

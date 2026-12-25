@@ -285,7 +285,7 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
         child: SizedBox(
           width: 20,
           height: 20,
-          child: CircularProgressIndicator(
+          child: AccessibleProgressIndicator(
             strokeWidth: 2,
             semanticsLabel: tr('Carregando miniatura da imagem'),
           ),
@@ -518,7 +518,7 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Center(
-                      child: CircularProgressIndicator(
+                      child: AccessibleProgressIndicator(
                         semanticsLabel: tr(
                           'Carregando histórico da área de transferência',
                         ),
