@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Command.Hubs;
+using Command.Interop;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -113,9 +114,9 @@ namespace Command.Services
 
         private static uint ForegroundPid()
         {
-            var hwnd = GetForegroundWindow();
+            var hwnd = User32NativeMethods.GetForegroundWindow();
             if (hwnd == IntPtr.Zero) return 0;
-            GetWindowThreadProcessId(hwnd, out var pid);
+            User32NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
             return pid;
         }
 
@@ -123,19 +124,17 @@ namespace Command.Services
         public static List<Actions.FieldOption> RunningApps()
         {
             var titles = new Dictionary<uint, string>();
-            EnumWindowsProc callback = (hwnd, _) =>
+            User32NativeMethods.EnumWindows((hwnd, _) =>
             {
                 if (!IsWindowVisible(hwnd)) return true;
                 var length = GetWindowTextLength(hwnd);
                 if (length == 0) return true;
                 var buffer = new char[length + 1];
                 var copied = GetWindowText(hwnd, buffer, buffer.Length);
-                GetWindowThreadProcessId(hwnd, out var pid);
+                User32NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
                 titles.TryAdd(pid, copied > 0 ? new string(buffer, 0, copied) : string.Empty);
                 return true;
-            };
-            EnumWindows(Marshal.GetFunctionPointerForDelegate(callback), IntPtr.Zero);
-            GC.KeepAlive(callback);
+            }, IntPtr.Zero);
 
             var ownPid = (uint)Environment.ProcessId;
             return titles
@@ -147,20 +146,6 @@ namespace Command.Services
                 .OrderBy(o => o.Value, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
-
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
-
-        [LibraryImport("user32.dll")]
-        private static partial IntPtr GetForegroundWindow();
-
-        [LibraryImport("user32.dll")]
-        private static partial uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
-
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EnumWindows(IntPtr callback, IntPtr lParam);
 
         [LibraryImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]

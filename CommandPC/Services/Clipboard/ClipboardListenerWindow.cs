@@ -3,13 +3,14 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using Command.Interop;
 
 namespace Command.Services
 {
     internal sealed partial class ClipboardListenerHost : IDisposable
     {
         private const int WmClipboardUpdate = 0x031D;
-        private const int WmQuit = 0x0012;
+        private const uint WmQuit = 0x0012;
         private static readonly IntPtr HwndMessage = new(-3);
 
         private readonly object _listenerLock = new();
@@ -46,7 +47,7 @@ namespace Command.Services
                     ClipboardListenerWindow? window = null;
                     try
                     {
-                        _listenerThreadId = GetCurrentThreadId();
+                        _listenerThreadId = Kernel32NativeMethods.GetCurrentThreadId();
                         window = new ClipboardListenerWindow(_onClipboardUpdated);
                         if (!window.Start())
                         {
@@ -144,7 +145,7 @@ namespace Command.Services
             {
                 try
                 {
-                    _ = PostThreadMessage(threadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
+                    _ = User32NativeMethods.PostThreadMessage(threadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
                 }
 #pragma warning disable CA1031 // Best-effort thread quit signal during shutdown
                 catch (Exception ex)
@@ -258,12 +259,5 @@ namespace Command.Services
         [LibraryImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool IsClipboardFormatAvailable(uint format);
-
-        [LibraryImport("user32.dll", EntryPoint = "PostThreadMessageW", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool PostThreadMessage(uint idThread, int msg, IntPtr wParam, IntPtr lParam);
-
-        [LibraryImport("kernel32.dll")]
-        private static partial uint GetCurrentThreadId();
     }
 }
