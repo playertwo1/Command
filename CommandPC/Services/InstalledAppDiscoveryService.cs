@@ -5,6 +5,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Command.Interop;
 using Microsoft.Win32;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -613,7 +614,7 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
 #pragma warning restore CA1031
         finally
         {
-            if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
+            if (hBitmap != IntPtr.Zero) Gdi32NativeMethods.DeleteObject(hBitmap);
             if (factory != null) MarshalFinalRelease(factory);
         }
     }
@@ -648,10 +649,6 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
         IntPtr pbc,
         ref Guid riid,
         out IShellItemImageFactory? ppv);
-
-    [DllImport("gdi32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeleteObject(IntPtr hObject);
 
     public IReadOnlyList<InstalledApp> GetAll()
     {

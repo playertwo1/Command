@@ -21,26 +21,6 @@ namespace Command.Services
         internal const int CURSOR_SHOWING = 0x00000001;
         internal const uint DI_NORMAL = 0x0003;
 
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct RECT
-        {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        internal struct MONITORINFOEX
-        {
-            public int cbSize;
-            public RECT rcMonitor;
-            public RECT rcWork;
-            public uint dwFlags;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-            public string szDevice;
-        }
-
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         internal struct DEVMODE
         {
@@ -77,8 +57,6 @@ namespace Command.Services
             public int dmPanningWidth;
             public int dmPanningHeight;
         }
-
-        internal delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct BITMAPINFOHEADER
@@ -129,9 +107,6 @@ namespace Command.Services
             public IntPtr hbmColor;
         }
 
-        [DllImport("kernel32.dll")]
-        internal static extern uint GetCurrentThreadId();
-
         [DllImport("user32.dll", SetLastError = true)]
         internal static extern IntPtr GetThreadDesktop(uint dwThreadId);
 
@@ -153,12 +128,6 @@ namespace Command.Services
         [DllImport("gdi32.dll", SetLastError = true)]
         internal static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
 
-        [DllImport("user32.dll")]
-        internal static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")]
-        internal static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX lpmi);
-
         [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "EnumDisplaySettingsW")]
         internal static extern bool EnumDisplaySettings(string lpszDeviceName, int iModeNum, ref DEVMODE lpDevMode);
 
@@ -179,9 +148,6 @@ namespace Command.Services
 
         [DllImport("gdi32.dll", SetLastError = true)]
         internal static extern bool DeleteDC(IntPtr hdc);
-
-        [DllImport("gdi32.dll", SetLastError = true)]
-        internal static extern bool DeleteObject(IntPtr hObject);
 
         [DllImport("gdi32.dll", SetLastError = true)]
         internal static extern bool BitBlt(IntPtr hdcDest, int nXDest, int nYDest, int nWidth, int nHeight, IntPtr hdcSrc, int nXSrc, int nYSrc, uint dwRop);

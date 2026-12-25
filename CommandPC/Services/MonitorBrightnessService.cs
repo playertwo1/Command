@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Management;
 using System.Runtime.InteropServices;
+using Command.Interop;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Services
@@ -352,15 +353,17 @@ namespace Command.Services
         private static List<IntPtr> EnumerateDisplayMonitors()
         {
             var handles = new List<IntPtr>();
-            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (hMonitor, _, _, _) =>
-            {
-                handles.Add(hMonitor);
-                return true;
-            }, IntPtr.Zero);
+            User32NativeMethods.EnumDisplayMonitors(
+                IntPtr.Zero,
+                IntPtr.Zero,
+                (IntPtr hMonitor, IntPtr _, ref User32NativeMethods.RECT _, IntPtr _) =>
+                {
+                    handles.Add(hMonitor);
+                    return true;
+                },
+                IntPtr.Zero);
             return handles;
         }
-
-        private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, IntPtr lprcMonitor, IntPtr dwData);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
         private struct PHYSICAL_MONITOR
@@ -370,9 +373,6 @@ namespace Command.Services
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
             public string szPhysicalMonitorDescription;
         }
-
-        [DllImport("user32.dll")]
-        private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
 
         [DllImport("dxva2.dll", SetLastError = true)]
         private static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, out uint pdwNumberOfPhysicalMonitors);

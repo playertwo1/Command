@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Command.Interop;
 using Command.Models;
 
 namespace Command.Lib.Input
@@ -60,7 +61,7 @@ namespace Command.Lib.Input
             var thread = _thread;
             if (thread != null)
             {
-                PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                User32NativeMethods.PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
                 thread.Join(TimeSpan.FromSeconds(2));
                 _thread = null;
             }
@@ -70,12 +71,12 @@ namespace Command.Lib.Input
 
         private void HookLoop(ManualResetEventSlim ready)
         {
-            _threadId = GetCurrentThreadId();
+            _threadId = Kernel32NativeMethods.GetCurrentThreadId();
             _proc = HookCallback;
             var hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
             ready.Set();
             if (hook == IntPtr.Zero) return;
-            using var timeout = new System.Threading.Timer(_ => PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero),
+            using var timeout = new System.Threading.Timer(_ => User32NativeMethods.PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero),
                 null, MaxDuration, Timeout.InfiniteTimeSpan);
             try
             {
@@ -283,12 +284,6 @@ namespace Command.Lib.Input
 
         [DllImport("user32.dll")]
         private static extern IntPtr DispatchMessage(ref MSG lpMsg);
-
-        [DllImport("user32.dll")]
-        private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
-
-        [DllImport("kernel32.dll")]
-        private static extern uint GetCurrentThreadId();
 
         [DllImport("user32.dll")]
         private static extern uint MapVirtualKey(uint uCode, uint uMapType);

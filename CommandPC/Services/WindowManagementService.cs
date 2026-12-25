@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using Command.Interop;
 using Command.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -33,7 +34,7 @@ namespace Command.Services
         public IReadOnlyList<IntPtr> EnumerateTopLevelWindows()
         {
             var handles = new List<IntPtr>();
-            EnumWindows((hWnd, _) =>
+            User32NativeMethods.EnumWindows((hWnd, _) =>
             {
                 handles.Add(hWnd);
                 return true;
@@ -47,7 +48,7 @@ namespace Command.Services
 
         public bool IsIconic(IntPtr hWnd) => NativeIsIconic(hWnd);
 
-        public IntPtr GetForegroundWindow() => NativeGetForegroundWindow();
+        public IntPtr GetForegroundWindow() => User32NativeMethods.GetForegroundWindow();
 
         public string GetWindowText(IntPtr hWnd)
         {
@@ -64,7 +65,7 @@ namespace Command.Services
 
         public uint GetWindowProcessId(IntPtr hWnd)
         {
-            NativeGetWindowThreadProcessId(hWnd, out var pid);
+            User32NativeMethods.GetWindowThreadProcessId(hWnd, out var pid);
             return pid;
         }
 
@@ -97,11 +98,6 @@ namespace Command.Services
 
         public uint GetCurrentProcessId() => (uint)Environment.ProcessId;
 
-        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-
-        [DllImport("user32.dll")]
-        private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
-
         [DllImport("user32.dll", EntryPoint = "IsWindow")]
         private static extern bool NativeIsWindow(IntPtr hWnd);
 
@@ -110,12 +106,6 @@ namespace Command.Services
 
         [DllImport("user32.dll", EntryPoint = "IsIconic")]
         private static extern bool NativeIsIconic(IntPtr hWnd);
-
-        [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
-        private static extern IntPtr NativeGetForegroundWindow();
-
-        [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")]
-        private static extern uint NativeGetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
         [DllImport("user32.dll", EntryPoint = "GetWindowText", CharSet = CharSet.Unicode)]
         private static extern int NativeGetWindowText(IntPtr hWnd, StringBuilder text, int count);

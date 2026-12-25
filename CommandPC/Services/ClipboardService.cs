@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Command.Interop;
 using Command.Models;
 
 namespace Command.Services
@@ -97,7 +98,7 @@ namespace Command.Services
         private const int RetryDelayMs = 25;
         private const int StaQueueCapacity = 64;
         private const int WmClipboardUpdate = 0x031D;
-        private const int WmQuit = 0x0012;
+        private const uint WmQuit = 0x0012;
         private static readonly IntPtr HwndMessage = new(-3);
         private static readonly TimeSpan StaTimeout = TimeSpan.FromSeconds(5);
 
@@ -419,7 +420,7 @@ namespace Command.Services
                     ClipboardListenerWindow? window = null;
                     try
                     {
-                        _listenerThreadId = GetCurrentThreadId();
+                        _listenerThreadId = Kernel32NativeMethods.GetCurrentThreadId();
                         window = new ClipboardListenerWindow(OnNativeClipboardUpdate);
                         if (!window.Start())
                         {
@@ -519,7 +520,7 @@ namespace Command.Services
             {
                 try
                 {
-                    _ = PostThreadMessage(threadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
+                    _ = User32NativeMethods.PostThreadMessage(threadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
                 }
 #pragma warning disable CA1031 // Best-effort thread quit signal during shutdown
                 catch (Exception ex)
@@ -1625,12 +1626,5 @@ namespace Command.Services
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool IsClipboardFormatAvailable(uint format);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool PostThreadMessage(uint idThread, int msg, IntPtr wParam, IntPtr lParam);
-
-        [DllImport("kernel32.dll")]
-        private static extern uint GetCurrentThreadId();
     }
 }
