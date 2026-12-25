@@ -274,42 +274,62 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void ProfileShareService_ReturnsPlainLanguageLocalizedErrors()
+        public void ProfileShareService_ErrorsUsePlainLanguageAndTranslateInPtEnEs()
         {
             var svc = new ProfileShareService();
+            var invalidInputs = new[]
+            {
+                "",
+                "INVALID:abc",
+                "CMD1:a",
+                "CMD1:!!!not-base64!!!",
+                "CMD1:" + new string('A', ProfileShareService.MaxEncodedLength + 1),
+            };
+
+            var forbiddenJargon = new[] { "CMD1:", "Base64Url", "Base64", "Deflate", "JSON", "descomprimir" };
+
             var prevEnglish = L.English;
+            var prevSpanish = L.Spanish;
             var prevUiCulture = System.Globalization.CultureInfo.CurrentUICulture;
             try
             {
-                // Portuguese (default)
-                L.English = false;
-                var emptyPt = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("   "));
-                var prefixPt = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("BAD:123"));
-                var corruptPt = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("CMD1:a"));
-                foreach (var msg in new[] { emptyPt.Message, prefixPt.Message, corruptPt.Message })
+                foreach (var input in invalidInputs)
                 {
-                    Assert.DoesNotContain("Base64", msg, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("JSON", msg, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("descomprimir", msg, StringComparison.OrdinalIgnoreCase);
+                    L.English = false;
+                    L.Spanish = false;
+                    var pt = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview(input)).Message;
+
+                    L.English = true;
+                    var en = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview(input)).Message;
+
+                    L.Spanish = true;
+                    var es = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview(input)).Message;
+
+                    Assert.NotEqual(pt, en);
+                    Assert.NotEqual(pt, es);
+                    Assert.NotEqual(en, es);
+
+                    foreach (var jargon in forbiddenJargon)
+                    {
+                        Assert.DoesNotContain(jargon, pt, StringComparison.OrdinalIgnoreCase);
+                        Assert.DoesNotContain(jargon, en, StringComparison.OrdinalIgnoreCase);
+                        Assert.DoesNotContain(jargon, es, StringComparison.OrdinalIgnoreCase);
+                    }
                 }
 
-                // English
-                L.English = true;
-                var emptyEn = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview(""));
-                var prefixEn = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("BAD:123"));
-                var corruptEn = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("CMD1:!!!"));
-                Assert.Contains("shared profile code", emptyEn.Message, StringComparison.OrdinalIgnoreCase);
-                Assert.Contains("CMD1:", prefixEn.Message, StringComparison.Ordinal);
-                Assert.Contains("corrupted", corruptEn.Message, StringComparison.OrdinalIgnoreCase);
-
-                // Spanish UI lookup
+                // Spanish UI lookup also resolves plain-language share error messages
                 System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("es");
-                Assert.Contains("CMD1:", L.Ui("Formato inválido. O código de perfil deve começar com CMD1:."), StringComparison.Ordinal);
-                Assert.Contains("dañado", L.Ui("O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."), StringComparison.OrdinalIgnoreCase);
+                Assert.Contains(
+                    "incompleto",
+                    L.Ui("Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."),
+                    StringComparison.OrdinalIgnoreCase);
             }
             finally
             {
-                L.English = prevEnglish;
+                L.English = false;
+                L.Spanish = false;
+                if (prevEnglish) L.English = true;
+                else if (prevSpanish) L.Spanish = true;
                 System.Globalization.CultureInfo.CurrentUICulture = prevUiCulture;
             }
         }

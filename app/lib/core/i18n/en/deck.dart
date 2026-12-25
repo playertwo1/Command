@@ -427,6 +427,13 @@ const Map<String, String> enDeck = {
   'Este perfil contém ações privilegiadas que exigem aprovação no PC.':
       'This profile contains privileged actions that require PC approval.',
   'Pré-visualizar': 'Preview',
+  'Escanear QR code': 'Scan QR code',
+  'ou cole o código': 'or paste code',
+  'Escanear QR do perfil': 'Scan profile QR',
+  'Aponte a câmera para o QR code do perfil compartilhado':
+      'Point the camera at the shared profile QR code',
+  'Este perfil é grande demais para gerar um QR code. Você ainda pode compartilhá-lo copiando o código de texto abaixo.':
+      'This profile is too large to generate a QR code. You can still share it by copying the text code below.',
 
   // Hold-to-press & multi-action conditions
   'Manter pressionado enquanto segura': 'Hold key while pressed',
@@ -447,13 +454,53 @@ const Map<String, String> enDeck = {
   'Nome da cena': 'Scene name',
   'Inverter condição (NÃO)': 'Negate condition (NOT)',
 
+  // Custom variables & label interpolation
+  'Variáveis': 'Variables',
+  'Variáveis personalizadas': 'Custom variables',
+  'Atualizar variáveis': 'Refresh variables',
+  'Nova': 'New',
+  'Nova variável': 'New variable',
+  'Editar variável': 'Edit variable',
+  'Excluir variável': 'Delete variable',
+  'Excluir variável?': 'Delete variable?',
+  'Excluir "{name}"? Botões que usam este nome mostrarão o valor padrão.':
+      'Delete "{name}"? Buttons referencing it will show the fallback value.',
+  'Variável criada.': 'Variable created.',
+  'Variável atualizada.': 'Variable updated.',
+  'Variável excluída.': 'Variable deleted.',
+  'Falha ao salvar variável: {error}': 'Failed to save variable: {error}',
+  'Falha ao excluir variável: {error}': 'Failed to delete variable: {error}',
+  'Use {{ vars.nome }} no rótulo de qualquer botão para exibir o valor ao vivo.':
+      'Use {{ vars.name }} in any button label to display its live value.',
+  'Carregando variáveis': 'Loading variables',
+  'Nenhuma variável criada ainda. Toque em "Nova" para criar a primeira.':
+      'No variables created yet. Tap "New" to create your first one.',
+  'Nome da variável': 'Variable name',
+  'Valor atual': 'Current value',
+  'Valor inicial (reset)': 'Initial value (reset)',
+  'Valor esperado': 'Expected value',
+  'Valor numérico': 'Numeric value',
+  'Booleano': 'Boolean',
+  'Número': 'Number',
+  'Texto': 'Text',
+  'Use apenas letras, números, _ e . (máx. 64 caracteres).':
+      'Use only letters, numbers, _ and . (max 64 characters).',
+  'Informe um número válido.': 'Enter a valid number.',
+  'Informe um valor inicial numérico válido.':
+      'Enter a valid numeric initial value.',
+  'Variável é igual a...': 'Variable equals...',
+  'Variável é diferente de...': 'Variable does not equal...',
+  'Variável é maior que...': 'Variable is greater than...',
+  'Variável é maior ou igual a...': 'Variable is greater than or equal to...',
+  'Variável é menor que...': 'Variable is less than...',
+  'Variável é menor ou igual a...': 'Variable is less than or equal to...',
+  'Variável é verdadeira': 'Variable is truthy',
+
   // Compartilhamento de perfis (QR, limites, retry)
   'Este perfil excede o limite do QR code. Use "Copiar código" para compartilhar.':
       'This profile exceeds the QR code limit. Use "Copy code" to share.',
   'Escanear QR': 'Scan QR',
   'Importar perfil — aponte para o QR': 'Import profile — point at the QR',
-  'Aponte a câmera para o QR code do perfil compartilhado':
-      'Point the camera at the shared profile QR code',
 
   // Política de scripts no host
   'Desativado no PC': 'Disabled on PC',

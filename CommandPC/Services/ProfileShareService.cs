@@ -82,14 +82,14 @@ namespace Command.Services
         public ProfileSharePreviewResult DecodeAndPreview(string? rawCode)
         {
             if (string.IsNullOrWhiteSpace(rawCode))
-                throw new ArgumentException(L.T("Informe um código de perfil compartilhado."));
+                throw new ArgumentException(L.T("Cole ou escaneie um código de compartilhamento para continuar."));
 
             var trimmed = rawCode.Trim();
             if (trimmed.Length > MaxEncodedLength)
-                throw new ArgumentException(L.T("O código do perfil é grande demais para importar."));
+                throw new ArgumentException(L.T("Este código de compartilhamento é grande demais para ser importado."));
 
             if (!trimmed.StartsWith(Prefix, StringComparison.Ordinal))
-                throw new ArgumentException(L.T("Formato inválido. O código de perfil deve começar com CMD1:."));
+                throw new ArgumentException(L.T("Este código de compartilhamento não é válido. Peça a quem enviou para copiá-lo novamente."));
 
             var payload = trimmed[Prefix.Length..];
             var base64 = payload.Replace('-', '+').Replace('_', '/');
@@ -97,7 +97,7 @@ namespace Command.Services
             {
                 case 2: base64 += "=="; break;
                 case 3: base64 += "="; break;
-                case 1: throw new ArgumentException(L.T("O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."));
+                case 1: throw new ArgumentException(L.T("Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."));
             }
 
             byte[] compressed;
@@ -107,7 +107,7 @@ namespace Command.Services
             }
             catch (FormatException ex)
             {
-                throw new ArgumentException(L.T("O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."), ex);
+                throw new ArgumentException(L.T("Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."), ex);
             }
 
             byte[] decompressed;
@@ -123,14 +123,14 @@ namespace Command.Services
                 {
                     total += read;
                     if (total > MaxDecompressedBytes)
-                        throw new ArgumentException(L.T("O perfil compartilhado excede o limite máximo suportado."));
+                        throw new ArgumentException(L.T("Este perfil compartilhado é grande demais para ser importado."));
                     output.Write(buffer, 0, read);
                 }
                 decompressed = output.ToArray();
             }
             catch (InvalidDataException ex)
             {
-                throw new ArgumentException(L.T("O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."), ex);
+                throw new ArgumentException(L.T("Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."), ex);
             }
 
             DeckProfile? profile;
@@ -140,11 +140,11 @@ namespace Command.Services
             }
             catch (JsonException ex)
             {
-                throw new ArgumentException(L.T("O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."), ex);
+                throw new ArgumentException(L.T("Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."), ex);
             }
 
             if (profile == null)
-                throw new ArgumentException(L.T("O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."));
+                throw new ArgumentException(L.T("Este código de compartilhamento não contém um perfil válido."));
 
             profile.Buttons ??= new List<DeckButton>();
             profile.Rows = Math.Clamp(profile.Rows <= 0 ? 3 : profile.Rows, 1, 20);

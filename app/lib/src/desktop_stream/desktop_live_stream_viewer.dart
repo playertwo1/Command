@@ -127,6 +127,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
             _LiveStreamAudioErrorStrip(
               controller: controller,
               onRetry: () => _handleToggleAudio(true),
+              onDismiss: controller.clearAudioError,
             ),
             _LiveStreamCardPreview(
               controller: controller,
@@ -425,10 +426,12 @@ class _LiveStreamAudioErrorStrip extends StatelessWidget {
   const _LiveStreamAudioErrorStrip({
     required this.controller,
     required this.onRetry,
+    required this.onDismiss,
   });
 
   final DesktopStreamController controller;
   final VoidCallback onRetry;
+  final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -485,6 +488,16 @@ class _LiveStreamAudioErrorStrip extends StatelessWidget {
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh, size: 16),
                       label: Text(tr('Tentar novamente')),
+                    ),
+                    AccessibleIconButton(
+                      key: const Key('live-stream-audio-dismiss-button'),
+                      icon: Icon(
+                        Icons.close,
+                        color: colors.foreground,
+                        size: 18,
+                      ),
+                      tooltip: tr('Dispensar aviso de áudio'),
+                      onPressed: onDismiss,
                     ),
                   ],
                 ),

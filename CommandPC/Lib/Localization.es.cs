@@ -164,17 +164,17 @@ namespace Command.Lib
             ["Documento"] = "Documento",
             ["Remover a pasta de destino \"{name}\"?"] = "¿Eliminar la carpeta de destino \"{name}\"?",
             ["cópia"] = "copia",
-
             // ---- Compartilhamento de perfis ----
             ["Perfil inválido."] = "Perfil no válido.",
             ["Perfil não encontrado."] = "Perfil no encontrado.",
-            ["Código de compartilhamento inválido."] = "Código de uso compartido no válido.",
+            ["Código de compartilhamento inválido."] = "Código para compartir no válido.",
             ["Dispositivos de visualização não podem editar o Deck."] = "Los dispositivos de solo lectura no pueden editar el Deck.",
-            ["Informe um código de perfil compartilhado."] = "Ingresa un código de perfil compartido.",
-            ["O código do perfil é grande demais para importar."] = "El código del perfil es demasiado grande para importar.",
-            ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Formato no válido. El código del perfil debe comenzar con CMD1:.",
-            ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "El código del perfil está incompleto o dañado. Cópialo o escanéalo de nuevo.",
-            ["O perfil compartilhado excede o limite máximo suportado."] = "El perfil compartido supera el tamaño máximo admitido.",
+            ["Cole ou escaneie um código de compartilhamento para continuar."] = "Pega o escanea un código para compartir para continuar.",
+            ["Este código de compartilhamento é grande demais para ser importado."] = "Este código para compartir es demasiado grande para importarlo.",
+            ["Este código de compartilhamento não é válido. Peça a quem enviou para copiá-lo novamente."] = "Este código para compartir no es válido. Pide a quien lo envió que lo copie de nuevo.",
+            ["Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."] = "Este código para compartir está incompleto o no es válido. Pide a quien lo envió que lo copie de nuevo.",
+            ["Este perfil compartilhado é grande demais para ser importado."] = "Este perfil compartido es demasiado grande para importarlo.",
+            ["Este código de compartilhamento não contém um perfil válido."] = "Este código para compartir no contiene un perfil válido.",
 
             // ---- Scripts no host ----
             ["Permitir execução de scripts"] = "Permitir ejecución de scripts",
@@ -203,6 +203,12 @@ namespace Command.Lib
             ["Ponte USB desativada e encaminhamento ADB removido."] = "Puente USB desactivado y reenvío ADB eliminado.",
             ["Selecionar executável do ADB (adb.exe)"] = "Seleccionar ejecutable de ADB (adb.exe)",
             ["Serviço USB ainda está inicializando. Tente novamente em instantes."] = "El servicio USB aún se está iniciando. Inténtalo de nuevo en un momento.",
+
+            // ---- Variáveis do deck ----
+            ["Limite máximo de {max} variáveis atingido."] = "Se alcanzó el límite máximo de {max} variables.",
+            ["Operação de variável desconhecida: {operation}."] = "Operación de variable desconocida: {operation}.",
+            ["Valor da variável excede o limite de {max} caracteres."] = "El valor de la variable excede el límite de {max} caracteres.",
+            ["Variável \"{name}\" não encontrada."] = "Variable \"{name}\" no encontrada.",
         };
     }
 }

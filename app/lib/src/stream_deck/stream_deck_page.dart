@@ -17,6 +17,7 @@ import 'package:command/src/stream_deck/triggers/triggers_page.dart';
 import 'package:command/src/stream_deck/widgets/deck_app_bar.dart';
 import 'package:command/src/stream_deck/widgets/mobile_deck_body.dart';
 import 'package:command/src/stream_deck/widgets/profile_manager_sheet.dart';
+import 'package:command/src/stream_deck/widgets/variable_manager_sheet.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -222,6 +223,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                     builder: (_) => TriggersPage(initialProfiles: profiles),
                   ),
                 ),
+                onManageVariables: () => VariableManagerSheet.show(context),
                 onOpenSettings: () =>
                     Navigator.of(context).pushNamed('/config'),
               ),
