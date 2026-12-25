@@ -4,7 +4,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/qr_scan_page.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -65,6 +65,15 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
     });
   }
 
+  Uint8List? _tryDecodeQr(String? rawBase64) {
+    if (rawBase64 == null || rawBase64.isEmpty) return null;
+    try {
+      return base64Decode(rawBase64);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _copyCode() async {
     final code = _encoded?.code;
     if (code == null || code.isEmpty) return;
@@ -79,9 +88,11 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final qrBytes = (_encoded?.qrPngBase64?.isNotEmpty == true)
-        ? base64Decode(_encoded!.qrPngBase64!)
-        : null;
+    final scheme = Theme.of(context).colorScheme;
+    final qrBytes = _tryDecodeQr(_encoded?.qrPngBase64);
+    final qrOmittedForSize =
+        _encoded != null &&
+        (_encoded!.qrPngBase64 == null || _encoded!.qrPngBase64!.isEmpty);
 
     return AlertDialog(
       title: Text(tr('Compartilhar perfil')),
@@ -103,10 +114,7 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
             ? AccessibleStatusRegion(
                 announcement: _error!,
                 assertiveness: Assertiveness.assertive,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                child: Text(_error!, style: TextStyle(color: scheme.error)),
               )
             : SingleChildScrollView(
                 child: Column(
@@ -134,30 +142,33 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                    ] else ...[
+                    ] else if (qrOmittedForSize) ...[
                       Container(
-                        key: const ValueKey('share_qr_limit_notice'),
-                        padding: const EdgeInsets.all(10),
+                        key: const ValueKey('share_qr_size_notice'),
+                        padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
+                          color: scheme.surfaceContainerHighest.withValues(
+                            alpha: 0.6,
+                          ),
+                          border: Border.all(color: scheme.outlineVariant),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
                               Icons.info_outline,
                               size: 18,
-                              color: CommandColors.of(context).info,
+                              color: scheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 tr(
-                                  'Este perfil excede o limite do QR code. Use "Copiar código" para compartilhar.',
+                                  'Este perfil é grande demais para gerar um QR code. Você ainda pode compartilhá-lo copiando o código de texto abaixo.',
                                 ),
-                                style: Theme.of(context).textTheme.bodySmall,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
                               ),
                             ),
                           ],
@@ -173,11 +184,7 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
                             'Segredos e credenciais foram removidos automaticamente.',
                           ),
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
+                              ?.copyWith(color: scheme.onSurfaceVariant),
                         ),
                       ),
                     SelectableText(
@@ -198,7 +205,7 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
         ),
         if (_error != null)
           FilledButton.icon(
-            key: const ValueKey('share_profile_retry_button'),
+            key: const ValueKey('share_retry_button'),
             onPressed: _loading ? null : _load,
             icon: const Icon(Icons.refresh, size: 18),
             label: Text(tr('Tentar novamente')),
@@ -214,9 +221,12 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
   }
 }
 
-/// Dialog para colar, pré-visualizar e importar um código de perfil compartilhado (`CMD1:...`).
+/// Dialog para colar ou escanear (no celular), pré-visualizar e importar um código de perfil compartilhado (`CMD1:...`).
 class ImportSharedProfileDialog extends StatefulWidget {
   final StreamDeckController controller;
+
+  @visibleForTesting
+  final bool? canScanQr;
 
   /// Optional test hook overriding the mobile QR scan flow.
   @visibleForTesting
@@ -225,6 +235,7 @@ class ImportSharedProfileDialog extends StatefulWidget {
   const ImportSharedProfileDialog({
     super.key,
     required this.controller,
+    this.canScanQr,
     this.onScanQr,
   });
 
@@ -250,11 +261,12 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
   String? _error;
   bool _busy = false;
 
-  bool get _canScanQr =>
-      widget.onScanQr != null ||
-      (!kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.android ||
-              defaultTargetPlatform == TargetPlatform.iOS));
+  bool get _supportsQrScan =>
+      widget.canScanQr ??
+      (widget.onScanQr != null ||
+          (!kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS)));
 
   @override
   void dispose() {
@@ -263,7 +275,7 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
     super.dispose();
   }
 
-  Future<void> _scanQr() async {
+  Future<void> _scanQrCode() async {
     if (_busy) return;
     final String? scanned;
     if (widget.onScanQr != null) {
@@ -273,9 +285,9 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
         MaterialPageRoute(
           builder: (_) => const QrScanPage(
             acceptPrefixes: ['CMD1:'],
-            title: 'Importar perfil — aponte para o QR',
-            hint: 'Aponte a câmera para o QR code do perfil compartilhado',
             showPinFallback: false,
+            title: 'Escanear QR do perfil',
+            hint: 'Aponte a câmera para o QR code do perfil compartilhado',
           ),
         ),
       );
@@ -338,6 +350,7 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
     return AlertDialog(
       title: Text(tr('Importar perfil por código')),
       content: SizedBox(
@@ -347,10 +360,41 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_supportsQrScan) ...[
+                FilledButton.tonalIcon(
+                  key: const ValueKey('import_scan_qr_button'),
+                  onPressed: _busy ? null : _scanQrCode,
+                  icon: const Icon(Icons.qr_code_scanner, size: 20),
+                  label: Text(tr('Escanear QR code')),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 44),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(child: Divider(color: scheme.outlineVariant)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        tr('ou cole o código'),
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                    Expanded(child: Divider(color: scheme.outlineVariant)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
               TextField(
                 controller: _codeController,
                 enabled: !_busy,
                 maxLines: 3,
+                minLines: 2,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(fontFamily: 'JetBrains Mono'),
                 decoration: InputDecoration(
                   labelText: tr('Código de compartilhamento'),
                   hintText: 'CMD1:...',
@@ -365,24 +409,31 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
                   }
                 },
               ),
-              if (_canScanQr) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  key: const ValueKey('import_scan_qr_button'),
-                  onPressed: _busy ? null : _scanQr,
-                  icon: const Icon(Icons.qr_code_scanner, size: 18),
-                  label: Text(tr('Escanear QR')),
-                ),
-              ],
               const SizedBox(height: 12),
               if (_busy)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: AccessibleStatusRegion(
                     announcement: tr('Carregando...'),
-                    child: LinearProgressIndicator(
-                      key: const ValueKey('import_profile_loading'),
-                      semanticsLabel: tr('Carregando...'),
+                    child: Row(
+                      key: const ValueKey('import_busy_indicator'),
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            semanticsLabel: tr('Carregando...'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          tr('Carregando...'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -412,6 +463,7 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
               if (_preview != null) ...[
                 TextField(
                   controller: _nameController,
+                  enabled: !_busy,
                   decoration: InputDecoration(
                     labelText: tr('Nome do perfil'),
                     border: const OutlineInputBorder(),
@@ -424,16 +476,40 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
                     'rows': _preview!.rows,
                     'cols': _preview!.columns,
                   }),
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
                 if (_preview!.containsPrivilegedActions) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    tr(
-                      'Este perfil contém ações privilegiadas que exigem aprovação no PC.',
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colors.warning.withValues(alpha: 0.10),
+                      border: Border.all(
+                        color: colors.warning.withValues(alpha: 0.30),
+                      ),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: CommandColors.of(context).warning,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 18,
+                          color: colors.warning,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            tr(
+                              'Este perfil contém ações privilegiadas que exigem aprovação no PC.',
+                            ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.warning),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

@@ -81,6 +81,16 @@ class SecurityUpdatesClient {
     return [];
   }
 
+  /// Consulta se a execução de scripts está permitida no host Windows.
+  Future<ScriptsPolicyModel> getScriptsPolicy() async {
+    final response = await _transport.dio.get('/api/v1/security/scripts');
+    final data = response.data;
+    if (data is Map) {
+      return ScriptsPolicyModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    return const ScriptsPolicyModel(enabled: false);
+  }
+
   /// Exporta backup criptografado com chave derivada por PBKDF2/Argon2 e AES-GCM (Onda P1).
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(
     String passphrase,
@@ -260,16 +270,6 @@ class SecurityUpdatesClient {
     return UpdateStatusModel.fromJson(
       Map<String, dynamic>.from(response.data as Map),
     );
-  }
-
-  /// Consulta se a execução de scripts está habilitada na política de segurança do PC.
-  Future<bool> getScriptsPolicy() async {
-    final response = await _transport.dio.get('/api/v1/security/scripts');
-    final data = response.data;
-    if (data is Map && data['enabled'] is bool) {
-      return data['enabled'] as bool;
-    }
-    return false;
   }
 
   /// Obtém métricas de estabilidade e integridade da bridge (Onda P2).

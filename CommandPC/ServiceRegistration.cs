@@ -3,6 +3,8 @@ using Command.Actions.Providers;
 using Command.Hubs;
 using Command.Integrations;
 using Command.Services;
+using Command.Services.Sliders;
+using Command.Services.Sliders.Adapters;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,7 +21,6 @@ namespace Command
             services.AddSingleton<IAudioControlService, AudioControlService>();
             services.AddSingleton<IAppActivator, AppActivator>();
             services.AddSingleton<IWindowManagementService, WindowManagementService>();
-            services.AddSingleton<UnifiedSliderService>();
             services.AddSingleton<MediaControlService>();
             services.AddSingleton<StreamDeckConfigService>();
             services.AddSingleton<ProfileShareService>();
@@ -109,7 +110,20 @@ namespace Command
             services.AddHostedSingleton<TriggerService>();
             services.AddHostedSingleton<InfoService>();
             services.AddHostedSingleton<ForegroundWatcher>();
-            services.AddHostedSingleton<TriggerService>();
+
+            // Unified deck slider services and target adapters
+            services.AddSingleton<IMonitorBrightnessService, MonitorBrightnessService>();
+            services.AddSingleton<SliderWriteThrottler>();
+            services.AddSingleton<ISliderTargetAdapter, AudioOutputSliderAdapter>();
+            services.AddSingleton<ISliderTargetAdapter, AudioInputSliderAdapter>();
+            services.AddSingleton<ISliderTargetAdapter, AppVolumeSliderAdapter>();
+            services.AddSingleton<ISliderTargetAdapter, MonitorBrightnessSliderAdapter>();
+            services.AddSingleton<ISliderTargetAdapter, MediaSeekSliderAdapter>();
+            services.AddSingleton<ISliderTargetAdapter, ObsAudioSliderAdapter>();
+            services.AddSingleton<ISliderTargetAdapter, DiscordVolumeSliderAdapter>();
+            services.AddSingleton<ISliderTargetAdapter, HomeAssistantLightSliderAdapter>();
+            services.AddSingleton<ISliderTargetAdapter, TuyaLightSliderAdapter>();
+            services.AddSingleton<SliderService>();
             return services;
         }
 

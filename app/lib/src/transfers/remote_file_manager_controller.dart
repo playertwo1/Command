@@ -6,11 +6,11 @@ import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
 import 'package:flutter/services.dart' show MissingPluginException;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../home/friendly_pc_error.dart';
 import 'async_sha256.dart';
+import 'transfer_device_id.dart';
 
 /// Tracks transfer byte progress, 250 ms EWMA transfer speed, and 100 ms UI
 /// notification throttling.
@@ -127,7 +127,6 @@ class CrudOutcome {
 /// cancellation, and CRUD operations independently of [BuildContext].
 class RemoteFileManagerController extends ChangeNotifier {
   static const int resumableThresholdBytes = 4 * 1024 * 1024;
-  static const String _persistedDeviceIdKey = 'transfer_device_id';
 
   final CommandClient client;
   final String? deviceId;
@@ -174,6 +173,7 @@ class RemoteFileManagerController extends ChangeNotifier {
   List<DirectoryBrowseItem> get items => _items;
   List<DestinationFolder> get destinations => _destinations;
   bool get isLoading => _isLoading;
+  bool get isPickingFiles => _isPickingFiles;
   bool get isUploading => _isUploading;
   bool get isCreatingFolder => _isCreatingFolder;
   String? get uploadingFileName => _uploadingFileName;
@@ -188,24 +188,10 @@ class RemoteFileManagerController extends ChangeNotifier {
   bool isItemBusy(String key) => _busyItemKeys.contains(key);
 
   Future<String> _resolveTransferDeviceId() async {
-    final explicit = deviceId?.trim();
-    if (explicit != null && explicit.isNotEmpty) {
-      return explicit;
-    }
-    if (_resolvedDeviceId != null) {
-      return _resolvedDeviceId!;
-    }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final existing = prefs.getString(_persistedDeviceIdKey)?.trim();
-      if (existing != null && existing.isNotEmpty) {
-        _resolvedDeviceId = existing;
-        return existing;
-      }
-      final created = const Uuid().v4();
-      await prefs.setString(_persistedDeviceIdKey, created);
-      _resolvedDeviceId = created;
-      return created;
+      final resolved = await getOrCreateTransferDeviceId();
+      _resolvedDeviceId = resolved;
+      return resolved;
     } catch (_) {
       _resolvedDeviceId ??= const Uuid().v4();
       return _resolvedDeviceId!;
@@ -395,14 +381,11 @@ class RemoteFileManagerController extends ChangeNotifier {
       token.cancel('user_cancelled');
     }
     final sessionId = _activeStreamSessionId;
-    if (sessionId != null) {
-      final cancelDeviceId =
-          _activeStreamDeviceId ??
-          deviceId ??
-          _resolvedDeviceId ??
-          const Uuid().v4();
+    final streamDeviceId = _activeStreamDeviceId;
+    _activeStreamSessionId = null;
+    if (sessionId != null && streamDeviceId != null) {
       unawaited(
-        client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
+        client.cancelStreamUpload(sessionId, streamDeviceId).catchError((_) {}),
       );
     }
   }
@@ -483,6 +466,7 @@ class RemoteFileManagerController extends ChangeNotifier {
     if (!canUpload || _isUploading || _isPickingFiles) return null;
 
     _isPickingFiles = true;
+    _notify();
     List<PlatformFile> pickedFiles;
     try {
       final pickFn = pickFiles ?? _defaultPickFiles;
@@ -491,6 +475,7 @@ class RemoteFileManagerController extends ChangeNotifier {
       return UploadOutcome(errorMessage: friendlyPcError(e));
     } finally {
       _isPickingFiles = false;
+      _notify();
     }
 
     if (_disposed || pickedFiles.isEmpty) {
@@ -521,8 +506,8 @@ class RemoteFileManagerController extends ChangeNotifier {
         final filePath = picked.path;
         final canStreamFromDisk =
             !kIsWeb &&
-            bytes == null &&
             filePath != null &&
+            filePath.isNotEmpty &&
             await File(filePath).exists();
 
         if (canStreamFromDisk) {
@@ -794,14 +779,11 @@ class RemoteFileManagerController extends ChangeNotifier {
       _uploadCancelToken!.cancel('disposed');
     }
     final sessionId = _activeStreamSessionId;
-    if (sessionId != null) {
-      final cancelDeviceId =
-          _activeStreamDeviceId ??
-          deviceId ??
-          _resolvedDeviceId ??
-          const Uuid().v4();
+    final streamDeviceId = _activeStreamDeviceId;
+    _activeStreamSessionId = null;
+    if (sessionId != null && streamDeviceId != null) {
       unawaited(
-        client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
+        client.cancelStreamUpload(sessionId, streamDeviceId).catchError((_) {}),
       );
     }
     super.dispose();

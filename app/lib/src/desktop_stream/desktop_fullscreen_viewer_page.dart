@@ -540,6 +540,18 @@ class _DesktopFullScreenViewerPageState
     }
   }
 
+  void _handleToggleAudio(bool enabled) {
+    unawaited(
+      widget.controller.setAudioEnabled(
+        enabled,
+        baseUrl: widget.baseUrl,
+        apiKey: widget.apiKey,
+        bearerToken: widget.client?.bearerToken,
+        certificatePin: widget.client?.certificatePin,
+      ),
+    );
+  }
+
   void _handleBackPressed() {
     unawaited(_gestureController.releaseDragLockIfActive());
     Navigator.of(context).pop();
@@ -889,14 +901,8 @@ class _DesktopFullScreenViewerPageState
                               onSelectDisplay: _handleSelectDisplay,
                               onSelectPreset: _handleSelectPreset,
                               onTogglePlayback: _handleTogglePlayback,
-                              onToggleAudio: () => unawaited(
-                                widget.controller.setAudioEnabled(
-                                  !widget.controller.audioEnabled,
-                                  baseUrl: widget.baseUrl,
-                                  apiKey: widget.apiKey,
-                                  bearerToken: widget.client?.bearerToken,
-                                  certificatePin: widget.client?.certificatePin,
-                                ),
+                              onToggleAudio: () => _handleToggleAudio(
+                                !widget.controller.audioEnabled,
                               ),
                               onOpenWindowSwitcher: _openWindowSwitcher,
                               onSelectSystemAction: _handleSystemAction,
@@ -915,11 +921,32 @@ class _DesktopFullScreenViewerPageState
                                 controller: widget.controller,
                               ),
                             ),
-                          if (_statusBannerMessage != null)
-                            DesktopFullScreenStatusBanner(
-                              message: _statusBannerMessage!,
-                              isError: _statusBannerIsError,
-                            ),
+                          ValueListenableBuilder<DesktopStreamControlState>(
+                            valueListenable:
+                                widget.controller.controlStateListenable,
+                            builder: (context, state, _) {
+                              if (_statusBannerMessage != null) {
+                                return DesktopFullScreenStatusBanner(
+                                  message: _statusBannerMessage!,
+                                  isError: _statusBannerIsError,
+                                );
+                              }
+                              final audioError = state.audioErrorMessage;
+                              if (audioError != null) {
+                                return DesktopFullScreenStatusBanner(
+                                  key: const ValueKey(
+                                    'desktop_fullscreen_audio_error_banner',
+                                  ),
+                                  message: audioError,
+                                  isError: true,
+                                  icon: Icons.volume_off,
+                                  actionLabel: tr('Tentar novamente'),
+                                  onAction: () => _handleToggleAudio(true),
+                                );
+                              }
+                              return const SizedBox.shrink();
+                            },
+                          ),
                           if (!showKeyboardPanel)
                             DesktopFullScreenModeHint(
                               controller: widget.controller,

@@ -517,10 +517,16 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
     super.key,
     required this.message,
     required this.isError,
+    this.icon = Icons.lock_outline,
+    this.actionLabel,
+    this.onAction,
   });
 
   final String message;
   final bool isError;
+  final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -546,7 +552,7 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.lock_outline, size: 18, color: bannerColor),
+              Icon(icon, size: 18, color: bannerColor),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -558,6 +564,30 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
                   ),
                 ),
               ),
+              if (actionLabel != null && onAction != null) ...[
+                const SizedBox(width: 8),
+                TextButton(
+                  key: const ValueKey(
+                    'desktop_fullscreen_banner_action_button',
+                  ),
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    foregroundColor: bannerColor,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                  ),
+                  child: Text(
+                    actionLabel!,
+                    style: TextStyle(
+                      color: bannerColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

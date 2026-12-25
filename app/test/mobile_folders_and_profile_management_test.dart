@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
@@ -18,6 +20,7 @@ class _FakeDeckClient extends CommandClient {
   final List<DeckProfile> savedProfiles = [];
   final List<String> deletedProfileIds = [];
   final List<List<String>> reorderCalls = [];
+  Completer<void>? reorderGate;
 
   @override
   Future<List<DeckProfile>> getProfiles() async => List.of(profiles);
@@ -73,6 +76,9 @@ class _FakeDeckClient extends CommandClient {
   @override
   Future<List<DeckProfile>> reorderProfiles(List<String> profileIds) async {
     reorderCalls.add(List.of(profileIds));
+    if (reorderGate != null) {
+      await reorderGate!.future;
+    }
     final byId = {for (final p in profiles) p.id: p};
     profiles = [for (final id in profileIds) byId[id]!];
     return List.of(profiles);
@@ -456,6 +462,9 @@ void main() {
       expect(client.deletedProfileIds, contains('p2'));
 
       // Now only 1 top-level profile ('Principal') remains -> its delete button is disabled
+      // and reorder controls are hidden.
+      expect(find.byIcon(Icons.arrow_upward), findsNothing);
+      expect(find.byIcon(Icons.arrow_downward), findsNothing);
       final principalTile = find.ancestor(
         of: find.text('Principal').last,
         matching: find.byType(ListTile),
@@ -464,6 +473,171 @@ void main() {
         find.descendant(of: principalTile, matching: find.byType(IconButton)),
       );
       expect(deleteBtn.onPressed, isNull);
+    },
+  );
+
+  testWidgets(
+    'mobile profile manager exposes accessible reorder buttons, drag handle semantics, loading guard, and heading semantics',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final client = _FakeDeckClient([
+          DeckProfile(
+            id: 'p1',
+            revision: 'r1',
+            name: 'Principal',
+            rows: 2,
+            columns: 2,
+            useCustomGrid: true,
+          ),
+          DeckProfile(
+            id: 'p2',
+            revision: 'r2',
+            name: 'Jogos',
+            rows: 2,
+            columns: 2,
+            useCustomGrid: true,
+          ),
+          DeckProfile(
+            id: 'p3',
+            revision: 'r3',
+            name: 'Trabalho',
+            rows: 2,
+            columns: 2,
+            useCustomGrid: true,
+          ),
+          DeckProfile(
+            id: 'f1',
+            revision: 'r4',
+            name: 'Mídia',
+            isFolder: true,
+            rows: 2,
+            columns: 2,
+            useCustomGrid: true,
+          ),
+        ]);
+        _setupServices(client);
+        addTearDown(GetIt.I.reset);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StreamDeckPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Gerenciar perfis'));
+        await tester.pumpAndSettle();
+
+        // Sheet title and section headings expose isHeader and headingLevel semantics
+        final sheetHeaderNode = tester.getSemantics(
+          find.text('Perfis e pastas'),
+        );
+        expect(
+          sheetHeaderNode,
+          matchesSemantics(label: 'Perfis e pastas', isHeader: true),
+        );
+        expect(sheetHeaderNode.getSemanticsData().headingLevel, 2);
+
+        final mainProfilesHeaderNode = tester.getSemantics(
+          find.text('Perfis principais'),
+        );
+        expect(
+          mainProfilesHeaderNode,
+          matchesSemantics(label: 'Perfis principais', isHeader: true),
+        );
+        expect(mainProfilesHeaderNode.getSemanticsData().headingLevel, 3);
+
+        final foldersHeaderNode = tester.getSemantics(find.text('Pastas'));
+        expect(
+          foldersHeaderNode,
+          matchesSemantics(label: 'Pastas', isHeader: true),
+        );
+        expect(foldersHeaderNode.getSemanticsData().headingLevel, 3);
+
+        // Drag handles expose profile-specific tooltip and semantic labels and are enabled
+        for (final name in ['Principal', 'Jogos', 'Trabalho']) {
+          final expectedDragLabel = 'Arrastar $name para reordenar';
+          expect(find.byTooltip(expectedDragLabel), findsOneWidget);
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.label == expectedDragLabel,
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.getSemantics(find.byTooltip(expectedDragLabel)).label,
+            contains(expectedDragLabel),
+          );
+        }
+        for (final listener in tester.widgetList<ReorderableDragStartListener>(
+          find.byType(ReorderableDragStartListener),
+        )) {
+          expect(listener.enabled, isTrue);
+        }
+
+        // Boundary disabled states: first cannot move up, last cannot move down
+        AccessibleIconButton findMoveButton(String tooltip) =>
+            tester.widget<AccessibleIconButton>(
+              find.byWidgetPredicate(
+                (w) => w is AccessibleIconButton && w.tooltip == tooltip,
+              ),
+            );
+
+        expect(findMoveButton('Mover Principal para cima').onPressed, isNull);
+        expect(
+          findMoveButton('Mover Principal para baixo').onPressed,
+          isNotNull,
+        );
+        expect(findMoveButton('Mover Jogos para cima').onPressed, isNotNull);
+        expect(findMoveButton('Mover Jogos para baixo').onPressed, isNotNull);
+        expect(findMoveButton('Mover Trabalho para cima').onPressed, isNotNull);
+        expect(findMoveButton('Mover Trabalho para baixo').onPressed, isNull);
+
+        // Move 'Principal' down -> [p2, p1, p3, f1]
+        await tester.tap(find.byTooltip('Mover Principal para baixo'));
+        await tester.pumpAndSettle();
+        expect(client.reorderCalls.last, ['p2', 'p1', 'p3', 'f1']);
+
+        // Move 'Trabalho' up -> [p2, p3, p1, f1]
+        await tester.tap(find.byTooltip('Mover Trabalho para cima'));
+        await tester.pumpAndSettle();
+        expect(client.reorderCalls.last, ['p2', 'p3', 'p1', 'f1']);
+
+        // While a reorder request is in flight (isLoading == true), move buttons and drag handles are disabled
+        client.reorderGate = Completer<void>();
+        await tester.tap(find.byTooltip('Mover Jogos para baixo'));
+        await tester.pump();
+
+        for (final btn in tester.widgetList<AccessibleIconButton>(
+          find.descendant(
+            of: find.byType(ReorderableListView),
+            matching: find.byType(AccessibleIconButton),
+          ),
+        )) {
+          expect(btn.onPressed, isNull);
+        }
+        for (final listener in tester.widgetList<ReorderableDragStartListener>(
+          find.byType(ReorderableDragStartListener),
+        )) {
+          expect(listener.enabled, isFalse);
+        }
+
+        client.reorderGate!.complete();
+        client.reorderGate = null;
+        await tester.pumpAndSettle();
+
+        expect(client.reorderCalls.last, ['p3', 'p2', 'p1', 'f1']);
+        expect(
+          findMoveButton('Mover Trabalho para baixo').onPressed,
+          isNotNull,
+        );
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 

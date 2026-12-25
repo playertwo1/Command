@@ -20,6 +20,7 @@ class CommandClient {
   final String baseUrl;
 
   late final MixerClient mixer = MixerClient(transport);
+  late final SliderClient slider = SliderClient(transport);
   late final MediaClient media = MediaClient(transport);
   late final IntegrationsClient integrations = IntegrationsClient(transport);
   late final StreamDeckClient streamDeck = StreamDeckClient(transport);
@@ -38,10 +39,10 @@ class CommandClient {
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
   late final CallAudioClient callAudio = CallAudioClient(transport);
+  late final VariablesClient variables = VariablesClient(transport);
   late final TriggersClient triggers = TriggersClient(transport);
   late final IconPacksClient iconPacks = IconPacksClient(transport);
   late final WindowsClient windows = WindowsClient(transport);
-  late final SliderClient sliders = SliderClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
     : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -85,6 +86,16 @@ class CommandClient {
   Future<Map<String, dynamic>> toggleMute(AudioTarget target) async =>
       (await mixer.toggleMute(target)).toJson();
   Future<bool?> getMuteState(String process) => mixer.getMuteState(process);
+
+  // ---- Sliders ----
+  Future<List<SliderTargetCategory>> getSliderTargets() => slider.getTargets();
+  Future<SliderValue> getSliderValue(String target, String entityId) =>
+      slider.getValue(target, entityId);
+  Future<SliderValue> setSliderValue(
+    String target,
+    String entityId,
+    double value,
+  ) => slider.setValue(target, entityId, value);
 
   // ---- Integrations (Discord, OBS, Tuya) ----
   Future<Map<String, dynamic>?> getDiscordState({
@@ -615,7 +626,7 @@ class CommandClient {
       security.revokePairedDevice(deviceId);
   Future<List<SecurityAuditEntryModel>> getSecurityAudit({int limit = 100}) =>
       security.getSecurityAudit(limit: limit);
-  Future<bool> getScriptsPolicy() => security.getScriptsPolicy();
+  Future<ScriptsPolicyModel> getScriptsPolicy() => security.getScriptsPolicy();
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(
     String passphrase,
   ) => security.exportEncryptedBackup(passphrase);
@@ -702,6 +713,20 @@ class CommandClient {
     String text, {
     bool openUrl = false,
   }) => clipboard.setClipboardText(text, openUrl: openUrl);
+  Future<ClipboardImagePayload?> getClipboardImage() =>
+      clipboard.getClipboardImage();
+  Future<ClipboardImageWriteResult> setClipboardImage(
+    Uint8List bytes, {
+    String mimeType = 'image/png',
+  }) => clipboard.setClipboardImage(bytes, mimeType: mimeType);
+  Future<ClipboardHistorySnapshot> getClipboardHistory() =>
+      clipboard.getClipboardHistory();
+  Future<Uint8List?> getClipboardHistoryImage(String entryId) =>
+      clipboard.getClipboardHistoryImage(entryId);
+  Future<ClipboardHistoryRestoreResult> restoreClipboardHistoryEntry(
+    String entryId,
+  ) => clipboard.restoreClipboardHistoryEntry(entryId);
+  Future<int> clearClipboardHistory() => clipboard.clearClipboardHistory();
 
   // ---- Pairing ----
   Future<PairingSession> createPairingSession() =>
@@ -724,6 +749,21 @@ class CommandClient {
   Future<CallStateEventResult> resumeCallAudio() => callAudio.resumeCallAudio();
   Future<CallStateEventResult> dismissCallAudio() =>
       callAudio.dismissCallAudio();
+
+  // ---- Variables ----
+  Future<List<UserVariableModel>> getVariables() => variables.getVariables();
+  Future<UserVariableModel> upsertVariable({
+    required String name,
+    required String type,
+    required String value,
+    String? initialValue,
+  }) => variables.upsertVariable(
+    name: name,
+    type: type,
+    value: value,
+    initialValue: initialValue,
+  );
+  Future<void> deleteVariable(String name) => variables.deleteVariable(name);
 
   // ---- Windows ----
   Future<List<DesktopWindow>> getWindows() => windows.getWindows();

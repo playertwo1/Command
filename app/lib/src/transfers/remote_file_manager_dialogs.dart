@@ -4,35 +4,17 @@ import 'package:material_ui/material_ui.dart';
 /// Prompts the user for a new folder name and returns the trimmed name, or
 /// `null` if cancelled or empty.
 Future<String?> showCreateFolderDialog(BuildContext context) async {
-  final controller = TextEditingController();
-  try {
-    final createdName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Nova pasta')),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(labelText: tr('Nome da pasta')),
-          onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Cancelar')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text(tr('Criar')),
-          ),
-        ],
-      ),
-    );
-    if (createdName == null || createdName.isEmpty) return null;
-    return createdName;
-  } finally {
-    controller.dispose();
-  }
+  final createdName = await showDialog<String>(
+    context: context,
+    builder: (ctx) => _TextPromptDialog(
+      title: tr('Nova pasta'),
+      labelText: tr('Nome da pasta'),
+      confirmLabel: tr('Criar'),
+      cancelLabel: tr('Cancelar'),
+    ),
+  );
+  if (createdName == null || createdName.isEmpty) return null;
+  return createdName;
 }
 
 /// Prompts the user to rename [currentName] and returns the trimmed new name,
@@ -41,36 +23,77 @@ Future<String?> showRenameItemDialog(
   BuildContext context,
   String currentName,
 ) async {
-  final controller = TextEditingController(text: currentName);
-  try {
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Renomear')),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(labelText: tr('Novo nome')),
-          onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Cancelar')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text(tr('Salvar')),
-          ),
-        ],
+  final newName = await showDialog<String>(
+    context: context,
+    builder: (ctx) => _TextPromptDialog(
+      title: tr('Renomear'),
+      labelText: tr('Novo nome'),
+      initialValue: currentName,
+      confirmLabel: tr('Salvar'),
+      cancelLabel: tr('Cancelar'),
+    ),
+  );
+  if (newName == null || newName.isEmpty || newName == currentName) {
+    return null;
+  }
+  return newName;
+}
+
+class _TextPromptDialog extends StatefulWidget {
+  const _TextPromptDialog({
+    required this.title,
+    required this.labelText,
+    required this.confirmLabel,
+    required this.cancelLabel,
+    this.initialValue = '',
+  });
+
+  final String title;
+  final String labelText;
+  final String initialValue;
+  final String confirmLabel;
+  final String cancelLabel;
+
+  @override
+  State<_TextPromptDialog> createState() => _TextPromptDialogState();
+}
+
+class _TextPromptDialogState extends State<_TextPromptDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: InputDecoration(labelText: widget.labelText),
+        onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
     );
-    if (newName == null || newName.isEmpty || newName == currentName) {
-      return null;
-    }
-    return newName;
-  } finally {
-    controller.dispose();
   }
 }
 

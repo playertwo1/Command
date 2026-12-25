@@ -19,6 +19,7 @@ jobs:
   version:
     name: Próxima versão
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.next.outputs.version }}
     steps:
@@ -46,6 +47,7 @@ jobs:
     name: Backend (Windows .exe)
     needs: version
     runs-on: windows-latest
+    timeout-minutes: 25
     env:
       # Sem commit que gere release, empacota com uma versao qualquer: nada e publicado.
       VERSION: ${{ needs.version.outputs.version || '0.0.0' }}
@@ -171,6 +173,7 @@ jobs:
     name: App (Android APK)
     needs: version
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
@@ -239,6 +242,7 @@ jobs:
     name: semantic-release
     needs: [version, backend, app]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
       issues: write
