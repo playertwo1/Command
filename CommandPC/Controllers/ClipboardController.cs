@@ -128,7 +128,7 @@ namespace Command.Controllers
         [HttpPost("image")]
         public async Task<IActionResult> PostImage()
         {
-            var mimeType = WindowsClipboardService.NormalizeAllowedImageMimeType(Request?.ContentType);
+            var mimeType = ClipboardImageCodec.NormalizeAllowedImageMimeType(Request?.ContentType);
             if (mimeType is null)
             {
                 return StatusCode(415, new
