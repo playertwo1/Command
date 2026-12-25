@@ -242,7 +242,7 @@ namespace Command.Services
         }
     }
 
-    internal sealed class WindowsHostPrivacyModeNativeBackend : IHostPrivacyModeNativeBackend
+    internal sealed partial class WindowsHostPrivacyModeNativeBackend : IHostPrivacyModeNativeBackend
     {
         private const int WH_KEYBOARD_LL = 13;
         private const int WH_MOUSE_LL = 14;
@@ -262,6 +262,7 @@ namespace Command.Services
         private const int SM_CXVIRTUALSCREEN = 78;
         private const int SM_CYVIRTUALSCREEN = 79;
 
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate IntPtr LowLevelHookProc(int nCode, IntPtr wParam, IntPtr lParam);
 
         private readonly object _sync = new();
@@ -355,11 +356,11 @@ namespace Command.Services
 
                         if (_magHwnd != IntPtr.Zero)
                         {
-                            var zeroColorEffect = new MAGCOLOREFFECT
+                            var zeroColorEffect = new MAGCOLOREFFECT();
+                            unsafe
                             {
-                                transform = new float[25]
-                            };
-                            zeroColorEffect.transform[24] = 1.0f;
+                                zeroColorEffect.transform[24] = 1.0f;
+                            }
                             MagSetColorEffect(_magHwnd, ref zeroColorEffect);
                         }
 
@@ -367,8 +368,8 @@ namespace Command.Services
                         _mouseProc = MouseHookCallback;
 
                         IntPtr hMod = GetModuleHandleW(null);
-                        _keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, _keyboardProc, hMod, 0);
-                        _mouseHook = SetWindowsHookExW(WH_MOUSE_LL, _mouseProc, hMod, 0);
+                        _keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, Marshal.GetFunctionPointerForDelegate(_keyboardProc), hMod, 0);
+                        _mouseHook = SetWindowsHookExW(WH_MOUSE_LL, Marshal.GetFunctionPointerForDelegate(_mouseProc), hMod, 0);
 
                         if (_keyboardHook == IntPtr.Zero || _mouseHook == IntPtr.Zero)
                         {
@@ -541,26 +542,25 @@ namespace Command.Services
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct MAGCOLOREFFECT
+        private unsafe struct MAGCOLOREFFECT
         {
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 25)]
-            public float[] transform;
+            public fixed float transform[25];
         }
 
-        [DllImport("Magnification.dll", SetLastError = true)]
+        [LibraryImport("Magnification.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool MagInitialize();
+        private static partial bool MagInitialize();
 
-        [DllImport("Magnification.dll", SetLastError = true)]
+        [LibraryImport("Magnification.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool MagUninitialize();
+        private static partial bool MagUninitialize();
 
-        [DllImport("Magnification.dll", SetLastError = true)]
+        [LibraryImport("Magnification.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool MagSetColorEffect(IntPtr hwnd, ref MAGCOLOREFFECT pEffect);
+        private static partial bool MagSetColorEffect(IntPtr hwnd, ref MAGCOLOREFFECT pEffect);
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr CreateWindowExW(
+        [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        private static partial IntPtr CreateWindowExW(
             uint dwExStyle,
             string lpClassName,
             string lpWindowName,
@@ -574,45 +574,45 @@ namespace Command.Services
             IntPtr hInstance,
             IntPtr lpParam);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+        private static partial bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DestroyWindow(IntPtr hWnd);
+        private static partial bool DestroyWindow(IntPtr hWnd);
 
-        [DllImport("user32.dll")]
-        private static extern int GetSystemMetrics(int nIndex);
+        [LibraryImport("user32.dll")]
+        private static partial int GetSystemMetrics(int nIndex);
 
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr SetWindowsHookExW(int idHook, LowLevelHookProc lpfn, IntPtr hMod, uint dwThreadId);
+        [LibraryImport("user32.dll", SetLastError = true)]
+        private static partial IntPtr SetWindowsHookExW(int idHook, IntPtr lpfn, IntPtr hMod, uint dwThreadId);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+        private static partial bool UnhookWindowsHookEx(IntPtr hhk);
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+        [LibraryImport("user32.dll")]
+        private static partial IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
 
-        [DllImport("user32.dll")]
-        private static extern int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+        [LibraryImport("user32.dll")]
+        private static partial int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
-        [DllImport("user32.dll")]
+        [LibraryImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool TranslateMessage(ref MSG lpMsg);
+        private static partial bool TranslateMessage(ref MSG lpMsg);
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr DispatchMessageW(ref MSG lpMsg);
+        [LibraryImport("user32.dll")]
+        private static partial IntPtr DispatchMessageW(ref MSG lpMsg);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool PostThreadMessageW(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
+        private static partial bool PostThreadMessageW(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
 
-        [DllImport("kernel32.dll")]
-        private static extern uint GetCurrentThreadId();
+        [LibraryImport("kernel32.dll")]
+        private static partial uint GetCurrentThreadId();
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr GetModuleHandleW(string? lpModuleName);
+        [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        private static partial IntPtr GetModuleHandleW(string? lpModuleName);
     }
 }

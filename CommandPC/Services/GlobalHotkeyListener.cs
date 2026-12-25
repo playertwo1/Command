@@ -173,7 +173,7 @@ namespace Command.Services
     /// Registers global Win32 hotkeys on a dedicated message-loop thread using RegisterHotKey/UnregisterHotKey.
     /// On non-Windows platforms, safely tracks registrations in memory as a no-op backend.
     /// </summary>
-    public sealed class WindowsGlobalHotkeyListener : IGlobalHotkeyRegistrar
+    public sealed partial class WindowsGlobalHotkeyListener : IGlobalHotkeyRegistrar
     {
         private const uint WmHotkey = 0x0312;
         private const uint WmQuit = 0x0012;
@@ -391,26 +391,26 @@ namespace Command.Services
             public int ptY;
         }
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+        private static partial bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+        private static partial bool UnregisterHotKey(IntPtr hWnd, int id);
 
-        [DllImport("user32.dll")]
-        private static extern int GetMessage(out WinMsg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+        [LibraryImport("user32.dll", EntryPoint = "GetMessageW")]
+        private static partial int GetMessage(out WinMsg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
-        [DllImport("user32.dll")]
+        [LibraryImport("user32.dll", EntryPoint = "PeekMessageW")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool PeekMessage(out WinMsg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
+        private static partial bool PeekMessage(out WinMsg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", EntryPoint = "PostThreadMessageW", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool PostThreadMessage(uint threadId, uint msg, UIntPtr wParam, IntPtr lParam);
+        private static partial bool PostThreadMessage(uint threadId, uint msg, UIntPtr wParam, IntPtr lParam);
 
-        [DllImport("kernel32.dll")]
-        private static extern uint GetCurrentThreadId();
+        [LibraryImport("kernel32.dll")]
+        private static partial uint GetCurrentThreadId();
     }
 }

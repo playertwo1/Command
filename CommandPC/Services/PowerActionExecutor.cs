@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Command.Services
 {
-    public class PowerActionExecutor
+    public partial class PowerActionExecutor
     {
         private readonly IJobHistoryService? _jobHistory;
         private readonly Func<bool>? _lockWorkstationInvoker;
@@ -289,10 +289,15 @@ namespace Command.Services
             return true;
         }
 
-        [DllImport("user32.dll", EntryPoint = "LockWorkStation", SetLastError = true)]
-        private static extern bool LockWorkStationNative();
+        [LibraryImport("user32.dll", EntryPoint = "LockWorkStation", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool LockWorkStationNative();
 
-        [DllImport("Powrprof.dll", EntryPoint = "SetSuspendState", SetLastError = true)]
-        private static extern bool SetSuspendStateNative(bool hibernate, bool forceCritical, bool disableWakeEvent);
+        [LibraryImport("Powrprof.dll", EntryPoint = "SetSuspendState", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetSuspendStateNative(
+            [MarshalAs(UnmanagedType.Bool)] bool hibernate,
+            [MarshalAs(UnmanagedType.Bool)] bool forceCritical,
+            [MarshalAs(UnmanagedType.Bool)] bool disableWakeEvent);
     }
 }

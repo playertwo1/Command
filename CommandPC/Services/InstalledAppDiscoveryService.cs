@@ -197,7 +197,7 @@ public sealed class InstalledAppCatalogBuilder
 }
 
 /// <summary>Local-only inventory. Reads registered application launch points; never starts them.</summary>
-public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
+public sealed partial class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
 {
     public static readonly TimeSpan DefaultStalenessTtl = TimeSpan.FromMinutes(15);
     public const int DefaultMaxIconCacheEntries = 512;
@@ -592,12 +592,16 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
     private static string? TryExtractShellImageDataUri(string parsingPath)
     {
         var iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+        var factoryPtr = IntPtr.Zero;
         IShellItemImageFactory? factory = null;
         var hBitmap = IntPtr.Zero;
         try
         {
-            var hr = SHCreateItemFromParsingName(parsingPath, IntPtr.Zero, ref iid, out factory);
-            if (hr != 0 || factory == null) return null;
+            var hr = SHCreateItemFromParsingName(parsingPath, IntPtr.Zero, ref iid, out factoryPtr);
+            if (hr != 0 || factoryPtr == IntPtr.Zero) return null;
+            factory = (IShellItemImageFactory)Marshal.GetObjectForIUnknown(factoryPtr);
+            Marshal.Release(factoryPtr);
+            factoryPtr = IntPtr.Zero;
             // SIIGBF_RESIZETOFIT (0x00) extracts packaged Store/MSIX and Win32 shell icons cleanly.
             hr = factory.GetImage(new NativeSize(32, 32), 0x00, out hBitmap);
             if (hr != 0 || hBitmap == IntPtr.Zero) return null;
@@ -615,6 +619,7 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
         {
             if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
             if (factory != null) MarshalFinalRelease(factory);
+            if (factoryPtr != IntPtr.Zero) Marshal.Release(factoryPtr);
         }
     }
 
@@ -642,16 +647,16 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
         public NativeSize(int cx, int cy) { this.cx = cx; this.cy = cy; }
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
-    private static extern int SHCreateItemFromParsingName(
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHCreateItemFromParsingName(
         string pszPath,
         IntPtr pbc,
         ref Guid riid,
-        out IShellItemImageFactory? ppv);
+        out IntPtr ppv);
 
-    [DllImport("gdi32.dll")]
+    [LibraryImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeleteObject(IntPtr hObject);
+    private static partial bool DeleteObject(IntPtr hObject);
 
     public IReadOnlyList<InstalledApp> GetAll()
     {
