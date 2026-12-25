@@ -502,117 +502,12 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          key: const ValueKey('desktop_deck_top_bar'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.outlineVariant,
-                              ),
-                            ),
-                          ),
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Wrap(
-                              alignment: WrapAlignment.end,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                const ConnectionChip(),
-                                IconButton(
-                                  key: const ValueKey('deck-undo-button'),
-                                  icon: const Icon(Icons.undo),
-                                  tooltip: tr('Desfazer'),
-                                  onPressed: canUndo ? _handleUndo : null,
-                                ),
-                                IconButton(
-                                  key: const ValueKey('deck-redo-button'),
-                                  icon: const Icon(Icons.redo),
-                                  tooltip: tr('Refazer'),
-                                  onPressed: canRedo ? _handleRedo : null,
-                                ),
-                                AccessibleIconButton(
-                                  key: const ValueKey('deck-triggers-button'),
-                                  icon: const Icon(Icons.bolt_outlined),
-                                  tooltip: tr('Gatilhos do Deck'),
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => TriggersPage(
-                                        initialProfiles: profiles,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  key: const ValueKey('send-to-phone-button'),
-                                  onPressed: () =>
-                                      SharePushDialog.show(context),
-                                  icon: const Icon(
-                                    Icons.send_to_mobile,
-                                    size: 18,
-                                  ),
-                                  label: Text(tr('Enviar para o celular')),
-                                  style: OutlinedButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  key: const ValueKey('pair-device-qr-button'),
-                                  onPressed: () =>
-                                      PairingQrDialog.show(context),
-                                  icon: const Icon(Icons.qr_code_2, size: 18),
-                                  label: Text(tr('Parear dispositivo (QR)')),
-                                  style: OutlinedButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.palette_outlined),
-                                  tooltip: tr('Aparência'),
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          const AppearanceSettingsPage(),
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.edit),
-                                  tooltip: tr(
-                                    'Perfil (nome e troca automática)',
-                                  ),
-                                  onPressed: () =>
-                                      _renameProfile(currentProfile),
-                                ),
-                                IconButton(
-                                  icon: Icon(
-                                    widget.isFullscreen
-                                        ? Icons.fullscreen_exit
-                                        : Icons.fullscreen,
-                                  ),
-                                  tooltip: widget.isFullscreen
-                                      ? tr('Sair da tela cheia')
-                                      : tr('Tela cheia'),
-                                  onPressed: widget.onToggleFullscreen,
-                                ),
-                              ],
-                            ),
-                          ),
+                        _buildTopBar(
+                          context,
+                          currentProfile,
+                          profiles: profiles,
+                          canUndo: canUndo,
+                          canRedo: canRedo,
                         ),
                         Expanded(
                           child: Center(
@@ -771,6 +666,123 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(
+    BuildContext context,
+    DeckProfile? currentProfile, {
+    required List<DeckProfile> profiles,
+    required bool canUndo,
+    required bool canRedo,
+  }) {
+    return DecoratedBox(
+      key: const ValueKey('desktop_deck_top_bar'),
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+      ),
+      child: Material(
+        key: const ValueKey('desktop-top-bar'),
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SizedBox(
+                width: constraints.maxWidth,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ConnectionChip(compact: constraints.maxWidth < 600),
+                    IconButton(
+                      key: const ValueKey('deck-undo-button'),
+                      icon: const Icon(Icons.undo),
+                      tooltip: tr('Desfazer'),
+                      onPressed: canUndo ? _handleUndo : null,
+                    ),
+                    IconButton(
+                      key: const ValueKey('deck-redo-button'),
+                      icon: const Icon(Icons.redo),
+                      tooltip: tr('Refazer'),
+                      onPressed: canRedo ? _handleRedo : null,
+                    ),
+                    AccessibleIconButton(
+                      key: const ValueKey('deck-triggers-button'),
+                      icon: const Icon(Icons.bolt_outlined),
+                      tooltip: tr('Gatilhos do Deck'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              TriggersPage(initialProfiles: profiles),
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('send-to-phone-button'),
+                      onPressed: () => SharePushDialog.show(context),
+                      icon: const Icon(Icons.send_to_mobile, size: 18),
+                      label: Text(tr('Enviar para o celular')),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('pair-device-qr-button'),
+                      onPressed: () => PairingQrDialog.show(context),
+                      icon: const Icon(Icons.qr_code_2, size: 18),
+                      label: Text(tr('Parear dispositivo (QR)')),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.palette_outlined),
+                      tooltip: tr('Aparência'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const AppearanceSettingsPage(),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.edit),
+                      tooltip: tr('Perfil (nome e troca automática)'),
+                      onPressed: () => _renameProfile(currentProfile),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        widget.isFullscreen
+                            ? Icons.fullscreen_exit
+                            : Icons.fullscreen,
+                      ),
+                      tooltip: widget.isFullscreen
+                          ? tr('Sair da tela cheia')
+                          : tr('Tela cheia'),
+                      onPressed: widget.onToggleFullscreen,
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),

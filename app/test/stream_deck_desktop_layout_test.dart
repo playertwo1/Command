@@ -6,6 +6,7 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
+import 'package:command/src/stream_deck/widgets/connection_chip.dart';
 import 'package:command/src/stream_deck/widgets/pairing_qr_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -330,6 +331,200 @@ void main() {
         Assertiveness.assertive.index,
       );
       handle.dispose();
+    },
+  );
+
+  for (final viewport in const [
+    Size(1024, 768),
+    Size(1280, 800),
+    Size(1600, 900),
+  ]) {
+    testWidgets(
+      'docked responsive top bar fits without overflow or grid overlap at ${viewport.width.toInt()}x${viewport.height.toInt()}',
+      (tester) async {
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final client = _FakePairingCommandClient(statusScript: ['pending']);
+        GetIt.I.registerSingleton<CommandClient>(client);
+        GetIt.I.registerSingleton<SignalRService>(
+          SignalRService()..connectionStatus.value = 'Connected',
+        );
+        final controller = StreamDeckController(client: client);
+        await controller.loadProfiles();
+
+        var fullscreenToggles = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SteamDeckDesktopLayout(
+              controller: controller,
+              onToggleFullscreen: () => fullscreenToggles++,
+              isFullscreen: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final compactDesktop = viewport.width < 1200;
+        final expectedLeftWidth = compactDesktop ? 210.0 : 250.0;
+        final expectedRightWidth = compactDesktop ? 290.0 : 350.0;
+
+        // Single Integrações button, only in the left sidebar.
+        expect(find.byIcon(Icons.extension_outlined), findsOneWidget);
+        expect(find.text('Integrações'), findsOneWidget);
+        final integrationsRect = tester.getRect(
+          find.byIcon(Icons.extension_outlined),
+        );
+        expect(integrationsRect.right, lessThanOrEqualTo(expectedLeftWidth));
+
+        // Top bar sits inside the center pane and above the scrollable grid.
+        final topBarFinder = find.byKey(const ValueKey('desktop-top-bar'));
+        expect(topBarFinder, findsOneWidget);
+        final topBarRect = tester.getRect(topBarFinder);
+        expect(topBarRect.left, closeTo(expectedLeftWidth, 0.5));
+        expect(
+          topBarRect.right,
+          closeTo(viewport.width - expectedRightWidth, 0.5),
+        );
+
+        final gridScrollRect = tester.getRect(
+          find.byType(SingleChildScrollView),
+        );
+        expect(topBarRect.bottom, lessThanOrEqualTo(gridScrollRect.top + 0.5));
+
+        final captionFinder = find.textContaining('Grade do celular:');
+        expect(captionFinder, findsOneWidget);
+        final captionRect = tester.getRect(captionFinder);
+        expect(topBarRect.bottom, lessThanOrEqualTo(captionRect.top));
+
+        // Compact ConnectionChip when center pane inner width < 600dp.
+        final chip = tester.widget<ConnectionChip>(find.byType(ConnectionChip));
+        final centerInnerWidth =
+            viewport.width - expectedLeftWidth - expectedRightWidth - 32;
+        final expectCompact = centerInnerWidth < 600;
+        expect(chip.compact, expectCompact);
+        expect(
+          find.text(expectCompact ? 'Online' : 'Conectado ao PC'),
+          findsOneWidget,
+        );
+
+        // All toolbar controls stay within the top bar bounds without clipping.
+        final toolbarControls = <Finder>[
+          find.byType(ConnectionChip),
+          find.byKey(const ValueKey('deck-undo-button')),
+          find.byKey(const ValueKey('deck-redo-button')),
+          find.byKey(const ValueKey('deck-triggers-button')),
+          find.byKey(const ValueKey('send-to-phone-button')),
+          find.byKey(const ValueKey('pair-device-qr-button')),
+          find.byTooltip('Aparência'),
+          find.byTooltip('Perfil (nome e troca automática)'),
+          find.byTooltip('Tela cheia'),
+        ];
+        for (final control in toolbarControls) {
+          expect(control, findsOneWidget);
+          final rect = tester.getRect(control);
+          expect(rect.left, greaterThanOrEqualTo(topBarRect.left - 0.5));
+          expect(rect.right, lessThanOrEqualTo(topBarRect.right + 0.5));
+          expect(rect.top, greaterThanOrEqualTo(topBarRect.top - 0.5));
+          expect(rect.bottom, lessThanOrEqualTo(topBarRect.bottom + 0.5));
+        }
+
+        // Toolbar actions remain tappable.
+        await tester.tap(find.byTooltip('Tela cheia'));
+        await tester.pump();
+        expect(fullscreenToggles, 1);
+
+        await tester.tap(find.byKey(const ValueKey('pair-device-qr-button')));
+        await tester.pump();
+        await tester.pump();
+        expect(client.createCalls, 1);
+        await tester.tap(find.text('Fechar'));
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
+  testWidgets(
+    'tall deck grid scrolls below docked top bar without overlapping at 1024x768',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final client = _FakePairingCommandClient(statusScript: ['pending']);
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(
+        SignalRService()
+          ..connectionStatus.value = 'Connected'
+          ..deckLayout.value = {'columns': 5, 'rows': 8},
+      );
+      final controller = StreamDeckController(client: client);
+      await controller.loadProfiles();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SteamDeckDesktopLayout(
+            controller: controller,
+            onToggleFullscreen: () {},
+            isFullscreen: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final topBarRect = tester.getRect(
+        find.byKey(const ValueKey('desktop-top-bar')),
+      );
+      final gridScrollRect = tester.getRect(find.byType(SingleChildScrollView));
+      final captionRect = tester.getRect(
+        find.textContaining('Grade do celular: 5 × 8'),
+      );
+
+      expect(topBarRect.bottom, lessThanOrEqualTo(gridScrollRect.top + 0.5));
+      expect(topBarRect.bottom, lessThanOrEqualTo(captionRect.top));
+    },
+  );
+
+  testWidgets(
+    'empty profile state stays centered below docked top bar when currentProfile is null',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final client = _FakePairingCommandClient(statusScript: ['pending']);
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(
+        SignalRService()..connectionStatus.value = 'Connected',
+      );
+      final controller = StreamDeckController(client: client);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SteamDeckDesktopLayout(
+            controller: controller,
+            onToggleFullscreen: () {},
+            isFullscreen: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final topBarRect = tester.getRect(
+        find.byKey(const ValueKey('desktop-top-bar')),
+      );
+      final emptyTextFinder = find.text('Nenhum perfil selecionado');
+      expect(emptyTextFinder, findsOneWidget);
+      final emptyTextRect = tester.getRect(emptyTextFinder);
+
+      expect(topBarRect.bottom, lessThanOrEqualTo(emptyTextRect.top));
+      final centerPaneCenterX = (topBarRect.left + topBarRect.right) / 2;
+      expect(emptyTextRect.center.dx, closeTo(centerPaneCenterX, 1.0));
     },
   );
 
