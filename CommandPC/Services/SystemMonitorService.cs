@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 
 namespace Command.Services
 {
-    public class SystemMonitorService : BackgroundService
+    public partial class SystemMonitorService : BackgroundService
     {
         private readonly ILogger<SystemMonitorService> _logger;
         private readonly IHubContext<DeckHub> _hubContext;
@@ -265,9 +265,9 @@ namespace Command.Services
             var cpu = _cpuCounter?.NextValue() ?? 0;
 
             // RAM via GlobalMemoryStatusEx: total, disponível e % de uso de uma vez.
-            var mem = new MEMORYSTATUSEX();
+            var mem = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
             float ramTotal = 0, ramAvailable = 0, ramLoad = 0;
-            if (GlobalMemoryStatusEx(mem))
+            if (GlobalMemoryStatusEx(ref mem))
             {
                 ramTotal = mem.ullTotalPhys / (1024f * 1024f); // MB
                 ramAvailable = mem.ullAvailPhys / (1024f * 1024f); // MB
@@ -538,7 +538,7 @@ namespace Command.Services
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private class MEMORYSTATUSEX
+        private struct MEMORYSTATUSEX
         {
             public uint dwLength;
             public uint dwMemoryLoad;
@@ -549,15 +549,10 @@ namespace Command.Services
             public ulong ullTotalVirtual;
             public ulong ullAvailVirtual;
             public ulong ullAvailExtendedVirtual;
-
-            public MEMORYSTATUSEX()
-            {
-                dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>();
-            }
         }
 
-        [DllImport("kernel32.dll", SetLastError = true)]
+        [LibraryImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX lpBuffer);
+        private static partial bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
     }
 }

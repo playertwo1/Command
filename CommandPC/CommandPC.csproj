@@ -12,9 +12,10 @@
     <Company>Command</Company>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <WarningsAsErrors>IDE0051;IDE0052;CA1031</WarningsAsErrors>
+    <WarningsAsErrors>IDE0051;IDE0052;CA1031;SYSLIB1054</WarningsAsErrors>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <Version>1.6.2</Version>
   </PropertyGroup>

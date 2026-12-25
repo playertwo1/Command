@@ -20,7 +20,7 @@ namespace Command.Services
         bool TrySetProjectionMode(string mode, out string? errorMessage);
     }
 
-    public sealed class WindowsDisplayControlAdapter : IDisplayControlAdapter, IDisposable
+    public sealed partial class WindowsDisplayControlAdapter : IDisplayControlAdapter, IDisposable
     {
         private const uint InvalidSessionId = 0xFFFFFFFF;
         private const uint MonitorInfoPrimaryFlag = 0x00000001;
@@ -370,7 +370,7 @@ namespace Command.Services
 
             try
             {
-                string? name = physicalMonitors[0].SzPhysicalMonitorDescription?.Trim();
+                string? name = physicalMonitors[0].GetDescription().Trim();
                 if (GetMonitorBrightness(physicalMonitors[0].HPhysicalMonitor, out uint min, out uint current, out uint max) &&
                     max > min)
                 {
@@ -506,19 +506,21 @@ namespace Command.Services
         private static List<(IntPtr Handle, string DeviceName, bool IsPrimary)> EnumerateHMonitorsWindows()
         {
             var monitors = new List<(IntPtr Handle, string DeviceName, bool IsPrimary)>();
+            MonitorEnumProc callback = (IntPtr hMonitor, IntPtr _, ref Rect _, IntPtr _) =>
+            {
+                var info = new MonitorInfoEx { CbSize = (uint)Marshal.SizeOf<MonitorInfoEx>() };
+                if (GetMonitorInfo(hMonitor, ref info))
+                {
+                    monitors.Add((hMonitor, info.GetDeviceName(), (info.DwFlags & MonitorInfoPrimaryFlag) != 0));
+                }
+                return true;
+            };
             EnumDisplayMonitors(
                 IntPtr.Zero,
                 IntPtr.Zero,
-                (IntPtr hMonitor, IntPtr _, ref Rect _, IntPtr _) =>
-                {
-                    var info = new MonitorInfoEx { CbSize = (uint)Marshal.SizeOf<MonitorInfoEx>() };
-                    if (GetMonitorInfo(hMonitor, ref info))
-                    {
-                        monitors.Add((hMonitor, info.SzDevice ?? string.Empty, (info.DwFlags & MonitorInfoPrimaryFlag) != 0));
-                    }
-                    return true;
-                },
+                Marshal.GetFunctionPointerForDelegate(callback),
                 IntPtr.Zero);
+            GC.KeepAlive(callback);
             return monitors;
         }
 
@@ -545,6 +547,8 @@ namespace Command.Services
 
         // ---- Win32 P/Invoke ----
 
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref Rect lprcMonitor, IntPtr dwData);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -556,23 +560,41 @@ namespace Command.Services
             public int Bottom;
         }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct MonitorInfoEx
+        [StructLayout(LayoutKind.Sequential)]
+        private unsafe struct MonitorInfoEx
         {
             public uint CbSize;
             public Rect RcMonitor;
             public Rect RcWork;
             public uint DwFlags;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-            public string SzDevice;
+            public fixed char SzDevice[32];
+
+            public string GetDeviceName()
+            {
+                fixed (char* ptr = SzDevice)
+                {
+                    var span = new ReadOnlySpan<char>(ptr, 32);
+                    int nullIdx = span.IndexOf('\0');
+                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
+                }
+            }
         }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct PhysicalMonitor
+        [StructLayout(LayoutKind.Sequential)]
+        private unsafe struct PhysicalMonitor
         {
             public IntPtr HPhysicalMonitor;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
-            public string SzPhysicalMonitorDescription;
+            public fixed char SzPhysicalMonitorDescription[128];
+
+            public string GetDescription()
+            {
+                fixed (char* ptr = SzPhysicalMonitorDescription)
+                {
+                    var span = new ReadOnlySpan<char>(ptr, 128);
+                    int nullIdx = span.IndexOf('\0');
+                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
+                }
+            }
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -609,8 +631,7 @@ namespace Command.Services
             public uint Scaling;
             public DisplayConfigRational RefreshRate;
             public uint ScanLineOrdering;
-            [MarshalAs(UnmanagedType.Bool)]
-            public bool TargetAvailable;
+            public int TargetAvailable;
             public uint StatusFlags;
         }
 
@@ -623,71 +644,70 @@ namespace Command.Services
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct DisplayConfigModeInfo
+        private unsafe struct DisplayConfigModeInfo
         {
             public uint InfoType;
             public uint Id;
             public Luid AdapterId;
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)]
-            public byte[] ModeData;
+            public fixed byte ModeData[48];
         }
 
-        [DllImport("kernel32.dll", SetLastError = false)]
-        private static extern uint WTSGetActiveConsoleSessionId();
+        [LibraryImport("kernel32.dll", SetLastError = false)]
+        private static partial uint WTSGetActiveConsoleSessionId();
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool EnumDisplayMonitors(
+        private static partial bool EnumDisplayMonitors(
             IntPtr hdc,
             IntPtr lprcClip,
-            MonitorEnumProc lpfnEnum,
+            IntPtr lpfnEnum,
             IntPtr dwData);
 
-        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfoEx lpmi);
+        private static partial bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfoEx lpmi);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(
+        private static partial bool GetNumberOfPhysicalMonitorsFromHMONITOR(
             IntPtr hMonitor,
             out uint pdwNumberOfPhysicalMonitors);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetPhysicalMonitorsFromHMONITOR(
+        private static partial bool GetPhysicalMonitorsFromHMONITOR(
             IntPtr hMonitor,
             uint dwPhysicalMonitorArraySize,
             [Out] PhysicalMonitor[] pPhysicalMonitorArray);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetMonitorBrightness(
+        private static partial bool GetMonitorBrightness(
             IntPtr hMonitor,
             out uint pdwMinimumBrightness,
             out uint pdwCurrentBrightness,
             out uint pdwMaximumBrightness);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetMonitorBrightness(
+        private static partial bool SetMonitorBrightness(
             IntPtr hMonitor,
             uint dwNewBrightness);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
+        [LibraryImport("dxva2.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DestroyPhysicalMonitors(
+        private static partial bool DestroyPhysicalMonitors(
             uint dwPhysicalMonitorArraySize,
             [In] PhysicalMonitor[] pPhysicalMonitorArray);
 
-        [DllImport("user32.dll", SetLastError = false)]
-        private static extern int GetDisplayConfigBufferSizes(
+        [LibraryImport("user32.dll", SetLastError = false)]
+        private static partial int GetDisplayConfigBufferSizes(
             uint flags,
             out uint numPathArrayElements,
             out uint numModeInfoArrayElements);
 
-        [DllImport("user32.dll", SetLastError = false)]
-        private static extern int QueryDisplayConfig(
+        [LibraryImport("user32.dll", SetLastError = false)]
+        private static partial int QueryDisplayConfig(
             uint flags,
             ref uint numPathArrayElements,
             [Out] DisplayConfigPathInfo[] pathArray,
@@ -695,8 +715,8 @@ namespace Command.Services
             [Out] DisplayConfigModeInfo[] modeInfoArray,
             out uint currentTopologyId);
 
-        [DllImport("user32.dll", EntryPoint = "SetDisplayConfig", SetLastError = false)]
-        private static extern int SetDisplayConfigNative(
+        [LibraryImport("user32.dll", EntryPoint = "SetDisplayConfig", SetLastError = false)]
+        private static partial int SetDisplayConfigNative(
             uint numPathArrayElements,
             IntPtr pathArray,
             uint numModeInfoArrayElements,
