@@ -130,9 +130,10 @@ class PcMicUplinkPlugin(
             controlCertificatePin = certificatePin,
             apiKey = apiKey,
             acceptLanguage = "pt-BR",
+            controlCredential = bearerToken,
         )
 
-        val okClient = PinnedTlsHttpClientFactory.build(target)
+        val okClient = PinnedTlsHttpClientFactory.createClient(target)
             .newBuilder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .pingInterval(15, TimeUnit.SECONDS)
