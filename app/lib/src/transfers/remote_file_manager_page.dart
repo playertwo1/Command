@@ -5,7 +5,6 @@ import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
-
 import 'remote_file_manager_controller.dart';
 import 'remote_file_manager_dialogs.dart';
 import 'remote_file_manager_widgets.dart';

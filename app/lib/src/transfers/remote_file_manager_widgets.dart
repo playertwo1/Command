@@ -192,7 +192,13 @@ class RemoteFileUploadBanner extends StatelessWidget {
                       ),
                       Text(
                         statusText,
-                        style: TextStyle(fontSize: 12, color: colors.muted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.muted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ],
                   ),
