@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
-import 'package:command/core/command_client/models/display_models.dart';
-import 'package:command/core/command_client/pinned_tls_client.dart';
+import 'package:command/core/command_client/command_client.dart';
 import 'package:command/core/i18n/i18n.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart';
@@ -44,6 +43,10 @@ class DesktopStreamControlState {
     this.audioEnabled = false,
     this.audioState = PcAudioStreamState.idle,
     this.audioErrorMessage,
+    this.isCapturingSnapshot = false,
+    this.isRecording = false,
+    this.recordingDuration = Duration.zero,
+    this.recordingErrorMessage,
   });
 
   final bool isPlaying;
@@ -55,6 +58,10 @@ class DesktopStreamControlState {
   final bool audioEnabled;
   final PcAudioStreamState audioState;
   final String? audioErrorMessage;
+  final bool isCapturingSnapshot;
+  final bool isRecording;
+  final Duration recordingDuration;
+  final String? recordingErrorMessage;
 
   @override
   bool operator ==(Object other) {
@@ -68,6 +75,10 @@ class DesktopStreamControlState {
         other.audioEnabled == audioEnabled &&
         other.audioState == audioState &&
         other.audioErrorMessage == audioErrorMessage &&
+        other.isCapturingSnapshot == isCapturingSnapshot &&
+        other.isRecording == isRecording &&
+        other.recordingDuration == recordingDuration &&
+        other.recordingErrorMessage == recordingErrorMessage &&
         listEquals(other.displays, displays);
   }
 
@@ -81,6 +92,10 @@ class DesktopStreamControlState {
     audioEnabled,
     audioState,
     audioErrorMessage,
+    isCapturingSnapshot,
+    isRecording,
+    recordingDuration,
+    recordingErrorMessage,
     Object.hashAll(displays),
   );
 }
@@ -362,6 +377,7 @@ class DesktopStreamController extends ChangeNotifier {
         );
       case 'onVideoFallback':
         final baseUrl = _lastBaseUrl;
+        _clearRecordingStateOnly();
         _h264Active = false;
         _h264TextureId = null;
         if (baseUrl != null && _isPlaying) {
@@ -378,11 +394,18 @@ class DesktopStreamController extends ChangeNotifier {
         }
       case 'onVideoClosed':
         if (_h264Active && _isPlaying) {
+          _clearRecordingStateOnly();
           _h264Active = false;
           _h264TextureId = null;
           _isPlaying = false;
           notifyListeners();
         }
+      case 'onRecordingError':
+        final args = call.arguments is Map ? call.arguments as Map : const {};
+        _clearRecordingStateOnly();
+        _recordingErrorMessage =
+            args['message']?.toString() ?? tr('Falha ao gravar transmissão.');
+        notifyListeners();
     }
   }
 
@@ -436,6 +459,13 @@ class DesktopStreamController extends ChangeNotifier {
   bool _audioEnabled = false;
   PcAudioStreamState _audioState = PcAudioStreamState.idle;
   String? _audioErrorMessage;
+  bool _isCapturingSnapshot = false;
+  bool _isRecording = false;
+  Duration _recordingDuration = Duration.zero;
+  String? _recordingErrorMessage;
+  String? _recordingFilePath;
+  Timer? _recordingTimer;
+  Stopwatch? _recordingStopwatch;
   String? _lastBaseUrl;
   String? _lastApiKey;
   String? _lastBearerToken;
@@ -456,6 +486,12 @@ class DesktopStreamController extends ChangeNotifier {
   bool get isAudioSupported =>
       _audioSupportedForTesting ??
       (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+  bool get isH264Active => _h264Active;
+  bool get isCapturingSnapshot => _isCapturingSnapshot;
+  bool get isRecording => _isRecording;
+  Duration get recordingDuration => _recordingDuration;
+  String? get recordingErrorMessage => _recordingErrorMessage;
+  bool get canRecord => _isPlaying && _h264Active && isH264Supported;
   Uint8List? get latestFrame => _latestFrame;
   String? get errorMessage => _errorMessage;
   int get fps => _fps;
@@ -638,6 +674,109 @@ class DesktopStreamController extends ChangeNotifier {
     } on MissingPluginException {
       // Ignored in tests.
     } catch (_) {}
+  }
+
+  /// Captura um snapshot da transmissão atual (frame MJPEG local ou captura remota para H.264).
+  Future<Uint8List?> captureSnapshot({
+    CommandClient? client,
+    String? displayId,
+  }) async {
+    if (_isDisposed || _isCapturingSnapshot) return null;
+    _isCapturingSnapshot = true;
+    notifyListeners();
+    try {
+      if (_latestFrame != null && !_h264Active) {
+        return Uint8List.fromList(_latestFrame!);
+      }
+      if (client != null) {
+        final requestId = 'snap_${DateTime.now().microsecondsSinceEpoch}';
+        final info = await client.screenshots.captureScreenshot(
+          requestId: requestId,
+          displayId: displayId ?? _displayId,
+        );
+        return await client.screenshots.getScreenshotBytes(info.id);
+      }
+      if (_latestFrame != null) {
+        return Uint8List.fromList(_latestFrame!);
+      }
+      return null;
+    } finally {
+      _isCapturingSnapshot = false;
+      notifyListeners();
+    }
+  }
+
+  /// Inicia a gravação MP4 da transmissão H.264 no Android via MediaMuxer.
+  Future<String?> startRecording({required String outputPath}) async {
+    if (_isDisposed) return null;
+    if (!canRecord) {
+      _recordingErrorMessage = tr(
+        'Gravação disponível apenas durante transmissão H.264.',
+      );
+      notifyListeners();
+      return null;
+    }
+    if (_isRecording) {
+      return _recordingFilePath;
+    }
+    _recordingErrorMessage = null;
+    try {
+      final path = await _h264Channel.invokeMethod<String>('startRecording', {
+        'path': outputPath,
+      });
+      if (_isDisposed) return null;
+      _isRecording = true;
+      _recordingFilePath = path ?? outputPath;
+      _recordingDuration = Duration.zero;
+      _recordingStopwatch = Stopwatch()..start();
+      _recordingTimer?.cancel();
+      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (_isDisposed || !_isRecording) return;
+        _recordingDuration = _recordingStopwatch?.elapsed ?? Duration.zero;
+        notifyListeners();
+      });
+      notifyListeners();
+      return _recordingFilePath;
+    } on MissingPluginException {
+      _recordingErrorMessage = tr('Gravação não suportada neste dispositivo.');
+      notifyListeners();
+      return null;
+    } catch (e) {
+      _recordingErrorMessage = friendlyPcError(e);
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Finaliza a gravação H.264 atual e retorna o caminho do MP4 salvo, se houver.
+  Future<String?> stopRecording() async {
+    final wasRecording = _isRecording;
+    final fallbackPath = _recordingFilePath;
+    _clearRecordingStateOnly();
+    notifyListeners();
+    if (!wasRecording || !isH264Supported) {
+      return null;
+    }
+    try {
+      final savedPath = await _h264Channel.invokeMethod<String>(
+        'stopRecording',
+      );
+      return savedPath ?? fallbackPath;
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _clearRecordingStateOnly() {
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+    _recordingStopwatch?.stop();
+    _recordingStopwatch = null;
+    _isRecording = false;
+    _recordingDuration = Duration.zero;
+    _recordingFilePath = null;
   }
 
   @visibleForTesting
@@ -1037,6 +1176,10 @@ class DesktopStreamController extends ChangeNotifier {
       audioEnabled: _audioEnabled,
       audioState: _audioState,
       audioErrorMessage: _audioErrorMessage,
+      isCapturingSnapshot: _isCapturingSnapshot,
+      isRecording: _isRecording,
+      recordingDuration: _recordingDuration,
+      recordingErrorMessage: _recordingErrorMessage,
     );
   }
 
@@ -1053,6 +1196,7 @@ class DesktopStreamController extends ChangeNotifier {
   Future<void> stop() async {
     _generation++;
     _isPlaying = false;
+    _clearRecordingStateOnly();
     final wasAudioActive =
         _audioEnabled || _audioState != PcAudioStreamState.idle;
     final wasH264Active = _h264Active || _h264TextureId != null;

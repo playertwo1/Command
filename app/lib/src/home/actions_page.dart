@@ -13,6 +13,7 @@ import '../connection/pc_store.dart';
 import '../desktop_stream/desktop_live_stream_viewer.dart';
 import '../dock/dock_dashboard_page.dart';
 import '../power/power_control_card.dart';
+import '../remote_input/clipboard_history_sheet.dart';
 import '../remote_input/presenter_page.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
@@ -454,6 +455,19 @@ class _ActionsPageState extends State<ActionsPage>
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   ),
+                AccessibleIconButton(
+                  key: const Key('home-clipboard-history-button'),
+                  tooltip: tr('Histórico da área de transferência'),
+                  icon: const Icon(Icons.history_rounded),
+                  onPressed:
+                      _clipboardBusy || overviewController.targetClient == null
+                      ? null
+                      : () {
+                          final client = overviewController.targetClient;
+                          if (client == null) return;
+                          ClipboardHistorySheet.show(context, client: client);
+                        },
+                ),
               ],
             ),
             const SizedBox(height: 12),

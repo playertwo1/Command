@@ -55,6 +55,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var phoneCompanionPlugin: PhoneCompanionPlugin? = null
     private var mediaSessionPlugin: CommandMediaSessionPlugin? = null
     private var pcAudioPlayerPlugin: PcAudioPlayerPlugin? = null
+    private var pcMicUplinkPlugin: PcMicUplinkPlugin? = null
+    private var smsBridgePlugin: SmsBridgePlugin? = null
     private var h264StreamPlayerPlugin: H264StreamPlayerPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
     private var callAudioChannel: MethodChannel? = null
@@ -62,6 +64,22 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
     private var pendingPhoneStatePermissionResult: MethodChannel.Result? = null
+    private var pendingMicPermissionCallback: ((Boolean) -> Unit)? = null
+    private var pendingSmsPermissionsCallback: ((Boolean) -> Unit)? = null
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val cb = pendingMicPermissionCallback
+            pendingMicPermissionCallback = null
+            cb?.invoke(granted)
+        }
+    private val smsPermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val cb = pendingSmsPermissionsCallback
+            pendingSmsPermissionsCallback = null
+            val granted = (results[Manifest.permission.READ_SMS] == true) &&
+                (results[Manifest.permission.SEND_SMS] == true)
+            cb?.invoke(granted)
+        }
     private val phoneStatePermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             val pendingResult = pendingPhoneStatePermissionResult
@@ -132,6 +150,28 @@ class MainActivity : FlutterFragmentActivity() {
         mediaSessionPlugin = CommandMediaSessionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         pcAudioPlayerPlugin?.dispose()
         pcAudioPlayerPlugin = PcAudioPlayerPlugin(flutterEngine.dartExecutor.binaryMessenger)
+        pcMicUplinkPlugin?.dispose()
+        pcMicUplinkPlugin = PcMicUplinkPlugin(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        ) { callback ->
+            pendingMicPermissionCallback = callback
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+        smsBridgePlugin?.dispose()
+        smsBridgePlugin = SmsBridgePlugin(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        ) { callback ->
+            pendingSmsPermissionsCallback = callback
+            smsPermissionsLauncher.launch(
+                arrayOf(
+                    Manifest.permission.READ_SMS,
+                    Manifest.permission.SEND_SMS,
+                    Manifest.permission.READ_CONTACTS,
+                ),
+            )
+        }
         h264StreamPlayerPlugin?.dispose()
         h264StreamPlayerPlugin = H264StreamPlayerPlugin(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -623,6 +663,10 @@ class MainActivity : FlutterFragmentActivity() {
         mediaSessionPlugin = null
         pcAudioPlayerPlugin?.dispose()
         pcAudioPlayerPlugin = null
+        pcMicUplinkPlugin?.dispose()
+        pcMicUplinkPlugin = null
+        smsBridgePlugin?.dispose()
+        smsBridgePlugin = null
         h264StreamPlayerPlugin?.dispose()
         h264StreamPlayerPlugin = null
         channel?.setMethodCallHandler(null)
