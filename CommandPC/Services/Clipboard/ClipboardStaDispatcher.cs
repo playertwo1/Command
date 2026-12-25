@@ -150,6 +150,10 @@ namespace Command.Services
                             var result = item.Work();
                             item.Completion.TrySetResult(result);
                         }
+                        catch (ArgumentException ex)
+                        {
+                            item.Completion.TrySetException(ex);
+                        }
 #pragma warning disable CA1031 // Marshal any STA worker exception to the awaiting caller
                         catch (Exception ex)
                         {

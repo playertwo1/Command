@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -465,7 +467,7 @@ namespace Command.Services
             else if (OperatingSystem.IsWindows())
             {
                 var writeMeta = await RunOnStaDispatcherAsync(
-                    () => ClipboardImageCodec.WriteWindowsClipboardImageOnCurrentSta(bytesCopy),
+                    () => ClipboardImageCodec.WriteWindowsClipboardImageOnCurrentSta(bytesCopy, normalizedMime),
                     cancellationToken).ConfigureAwait(false);
                 if (writeMeta.Width > 0 && writeMeta.Height > 0)
                 {
@@ -676,6 +678,10 @@ namespace Command.Services
         {
             return _staDispatcher.RunAsync(action, cancellationToken);
         }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static Bitmap DecodeWindowsClipboardBitmap(byte[] imageBytes, string normalizedMime) =>
+            ClipboardImageCodec.DecodeWindowsClipboardBitmap(imageBytes, normalizedMime);
 
         private static void LaunchDefaultBrowser(Uri uri)
         {
