@@ -6,6 +6,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,6 +15,8 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Command.Models;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace Command.Services
 {
@@ -734,7 +737,7 @@ namespace Command.Services
             else if (OperatingSystem.IsWindows())
             {
                 var writeMeta = await RunOnStaDispatcherAsync(
-                    () => WriteWindowsClipboardImageOnCurrentSta(bytesCopy),
+                    () => WriteWindowsClipboardImageOnCurrentSta(bytesCopy, normalizedMime),
                     cancellationToken).ConfigureAwait(false);
                 if (writeMeta.Width > 0 && writeMeta.Height > 0)
                 {
@@ -1239,13 +1242,14 @@ namespace Command.Services
             });
         }
 
-        private static (int Width, int Height, string? EchoHash) WriteWindowsClipboardImageOnCurrentSta(byte[] imageBytes)
+        private static (int Width, int Height, string? EchoHash) WriteWindowsClipboardImageOnCurrentSta(
+            byte[] imageBytes,
+            string normalizedMime)
         {
+            using var bitmap = DecodeWindowsClipboardBitmap(imageBytes, normalizedMime);
+
             return ExecuteWithRetry(() =>
             {
-                using var input = new MemoryStream(imageBytes, writable: false);
-                using var decoded = Image.FromStream(input);
-                using var bitmap = new Bitmap(decoded);
                 Clipboard.SetImage(bitmap);
 
                 string? echoHash = null;
@@ -1272,6 +1276,113 @@ namespace Command.Services
 
                 return (bitmap.Width, bitmap.Height, echoHash);
             });
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static Bitmap DecodeWindowsClipboardBitmap(byte[] imageBytes, string normalizedMime)
+        {
+            if (string.Equals(normalizedMime, "image/webp", StringComparison.OrdinalIgnoreCase))
+            {
+                return DecodeWebpToBitmap(imageBytes);
+            }
+
+            using var input = new MemoryStream(imageBytes, writable: false);
+            using var decoded = Image.FromStream(input);
+            return new Bitmap(decoded);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Bitmap DecodeWebpToBitmap(byte[] imageBytes)
+        {
+            try
+            {
+                return DecodeWebpToBitmapCoreAsync(imageBytes).GetAwaiter().GetResult();
+            }
+            catch (COMException ex)
+            {
+                throw new ArgumentException("Failed to decode WebP clipboard image.", nameof(imageBytes), ex);
+            }
+            catch (NotSupportedException ex)
+            {
+                throw new ArgumentException("WebP clipboard image format is not supported.", nameof(imageBytes), ex);
+            }
+            catch (OverflowException ex)
+            {
+                throw new ArgumentException("WebP clipboard image dimensions are invalid.", nameof(imageBytes), ex);
+            }
+        }
+
+        private static async Task<Bitmap> DecodeWebpToBitmapCoreAsync(byte[] imageBytes)
+        {
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+            {
+                writer.WriteBytes(imageBytes);
+                await writer.StoreAsync().AsTask().ConfigureAwait(false);
+                await writer.FlushAsync().AsTask().ConfigureAwait(false);
+                writer.DetachStream();
+            }
+
+            stream.Seek(0);
+
+            var decoder = await BitmapDecoder.CreateAsync(stream).AsTask().ConfigureAwait(false);
+            var pixelWidth = checked((int)decoder.OrientedPixelWidth);
+            var pixelHeight = checked((int)decoder.OrientedPixelHeight);
+            if (pixelWidth <= 0 || pixelHeight <= 0)
+            {
+                throw new ArgumentException("Decoded WebP image has invalid dimensions.", nameof(imageBytes));
+            }
+
+            var pixelData = await decoder.GetPixelDataAsync(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Straight,
+                new BitmapTransform(),
+                ExifOrientationMode.RespectExifOrientation,
+                ColorManagementMode.DoNotColorManage).AsTask().ConfigureAwait(false);
+
+            var bgraPixels = pixelData.DetachPixelData();
+            var expectedByteCount = checked(pixelWidth * pixelHeight * 4);
+            if (bgraPixels.Length < expectedByteCount)
+            {
+                throw new ArgumentException("Decoded WebP pixel buffer is truncated.", nameof(imageBytes));
+            }
+
+            var bitmap = new Bitmap(pixelWidth, pixelHeight, PixelFormat.Format32bppArgb);
+            try
+            {
+                var rect = new Rectangle(0, 0, pixelWidth, pixelHeight);
+                var bitmapData = bitmap.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                try
+                {
+                    var sourceStride = pixelWidth * 4;
+                    if (bitmapData.Stride == sourceStride)
+                    {
+                        Marshal.Copy(bgraPixels, 0, bitmapData.Scan0, expectedByteCount);
+                    }
+                    else
+                    {
+                        for (var y = 0; y < pixelHeight; y++)
+                        {
+                            Marshal.Copy(
+                                bgraPixels,
+                                y * sourceStride,
+                                IntPtr.Add(bitmapData.Scan0, y * bitmapData.Stride),
+                                sourceStride);
+                        }
+                    }
+                }
+                finally
+                {
+                    bitmap.UnlockBits(bitmapData);
+                }
+
+                return bitmap;
+            }
+            catch
+            {
+                bitmap.Dispose();
+                throw;
+            }
         }
 
         internal static bool TryReadImageDimensions(
@@ -1489,6 +1600,10 @@ namespace Command.Services
                         {
                             var result = item.Work();
                             item.Completion.TrySetResult(result);
+                        }
+                        catch (ArgumentException ex)
+                        {
+                            item.Completion.TrySetException(ex);
                         }
 #pragma warning disable CA1031 // Marshal any STA worker exception to the awaiting caller
                         catch (Exception ex)
