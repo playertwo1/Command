@@ -33,10 +33,12 @@ class RemoteFileManagerPage extends StatefulWidget {
 
 class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   late final RemoteFileManagerController _controller;
+  late final TextEditingController _searchController;
 
   @override
   void initState() {
     super.initState();
+    _searchController = TextEditingController();
     _controller = RemoteFileManagerController(
       client: widget.client,
       initialRootId: widget.initialRootId,
@@ -44,11 +46,25 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       saveFile: widget.saveFile,
       pickFiles: widget.pickFiles,
     );
+    _controller.addListener(_syncSearchController);
     unawaited(_controller.initialize());
+  }
+
+  void _syncSearchController() {
+    if (_searchController.text != _controller.searchQuery) {
+      _searchController.value = TextEditingValue(
+        text: _controller.searchQuery,
+        selection: TextSelection.collapsed(
+          offset: _controller.searchQuery.length,
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_syncSearchController);
+    _searchController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -431,6 +447,15 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                 onNavigateToCrumbIndex: (i) =>
                     unawaited(_controller.navigateToCrumbIndex(i)),
               ),
+              RemoteFileSearchSortBar(
+                searchController: _searchController,
+                searchQuery: _controller.searchQuery,
+                onSearchChanged: _controller.setSearchQuery,
+                onClearSearch: _controller.clearSearch,
+                sortField: _controller.sortField,
+                sortAscending: _controller.sortAscending,
+                onSelectSortField: _controller.selectSortField,
+              ),
               if (_controller.isUploading)
                 RemoteFileUploadBanner(
                   uploadingFileName: _controller.uploadingFileName,
@@ -480,12 +505,26 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         ),
       );
     }
+    if (_controller.visibleItems.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          child: SectionStateView(
+            kind: SectionStateKind.empty,
+            icon: Icons.search_off,
+            title: tr('Nenhum arquivo encontrado'),
+            actionLabel: tr('Limpar filtro'),
+            actionIcon: Icons.clear,
+            onAction: _controller.clearSearch,
+          ),
+        ),
+      );
+    }
 
     return ListView.separated(
-      itemCount: _controller.items.length,
+      itemCount: _controller.visibleItems.length,
       separatorBuilder: (_, __) => const Divider(height: 1, indent: 64),
       itemBuilder: (context, index) {
-        final item = _controller.items[index];
+        final item = _controller.visibleItems[index];
         final fileKey = _controller.fileKey(item);
         return RemoteFileRowTile(
           item: item,
