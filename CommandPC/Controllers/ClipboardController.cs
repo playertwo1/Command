@@ -221,9 +221,9 @@ namespace Command.Controllers
         }
 
         [HttpGet("history/{id}/image")]
-        public IActionResult GetHistoryImage(string id)
+        public IActionResult GetHistoryImage(string id, [FromQuery] int? maxDimension = null)
         {
-            var result = _clipboardService.GetHistoryImage(id);
+            var result = _clipboardService.GetHistoryImage(id, maxDimension);
             if (!result.Found || result.ImageBytes is null || result.ImageBytes.Length == 0)
             {
                 return NotFound(new { error = "HISTORY_IMAGE_NOT_FOUND" });

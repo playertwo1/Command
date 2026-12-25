@@ -172,10 +172,18 @@ class ClipboardClient {
   }
 
   /// Baixa os bytes de uma imagem armazenada no histórico em memória do PC.
-  Future<Uint8List?> getClipboardHistoryImage(String entryId) async {
+  /// Quando [maxDimension] é informado, o host retorna uma miniatura em cache
+  /// preservando proporção dentro do limite solicitado.
+  Future<Uint8List?> getClipboardHistoryImage(
+    String entryId, {
+    int? maxDimension,
+  }) async {
     try {
       final response = await _transport.dio.get<List<int>>(
         '/api/v1/clipboard/history/$entryId/image',
+        queryParameters: maxDimension != null
+            ? {'maxDimension': maxDimension}
+            : null,
         options: Options(responseType: ResponseType.bytes),
       );
       final data = response.data;

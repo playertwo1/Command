@@ -9,6 +9,8 @@ namespace Command.Models
         public const int MaxImageBytes = 10 * 1024 * 1024;
         public const int MaxHistoryEntries = 20;
         public const long MaxHistoryImageBytes = 50L * 1024 * 1024;
+        public const int MinThumbnailMaxDimension = 64;
+        public const int MaxThumbnailMaxDimension = 512;
 
         public static readonly IReadOnlyList<string> AllowedImageMimeTypes = new[]
         {

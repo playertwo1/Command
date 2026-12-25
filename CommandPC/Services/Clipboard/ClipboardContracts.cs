@@ -74,7 +74,7 @@ namespace Command.Services
             string mimeType,
             CancellationToken cancellationToken = default);
         ClipboardHistoryResponse GetHistory();
-        ClipboardHistoryImageResult GetHistoryImage(string entryId);
+        ClipboardHistoryImageResult GetHistoryImage(string entryId, int? maxDimension = null);
         Task<ClipboardHistoryRestoreResult> RestoreHistoryEntryAsync(
             string entryId,
             CancellationToken cancellationToken = default);

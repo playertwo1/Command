@@ -209,6 +209,16 @@ namespace Command.Services
                 };
             }
 
+            if (Directory.Exists(canonicalPath))
+            {
+                return new PushTokenRegistrationResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_PATH",
+                    ErrorMessage = "Pastas não podem ser enviadas diretamente; selecione um arquivo."
+                };
+            }
+
             var fi = new FileInfo(canonicalPath);
             if (!fi.Exists)
             {

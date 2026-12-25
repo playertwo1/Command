@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Command.Models;
 
 namespace Command.Services
@@ -20,7 +21,22 @@ namespace Command.Services
     {
         private readonly object _historyLock = new();
         private readonly List<ClipboardHistoryRecord> _history = new();
+        private readonly Dictionary<string, Dictionary<int, CachedThumbnail>> _thumbnailCache = new(StringComparer.OrdinalIgnoreCase);
         private long _totalHistoryImageBytes;
+        private int _thumbnailGenerationCount;
+
+        internal int ThumbnailGenerationCount => Volatile.Read(ref _thumbnailGenerationCount);
+
+        internal int CachedThumbnailEntryCount
+        {
+            get
+            {
+                lock (_historyLock)
+                {
+                    return _thumbnailCache.Count;
+                }
+            }
+        }
 
         public ClipboardHistoryResponse GetHistory()
         {
@@ -51,15 +67,28 @@ namespace Command.Services
             }
         }
 
-        public ClipboardHistoryImageResult GetHistoryImage(string entryId)
+        public ClipboardHistoryImageResult GetHistoryImage(string entryId, int? maxDimension = null)
         {
             if (string.IsNullOrWhiteSpace(entryId))
             {
                 return new ClipboardHistoryImageResult(false, null, null, null);
             }
 
+            int? clampedMaxDimension = maxDimension.HasValue
+                ? Math.Clamp(
+                    maxDimension.Value,
+                    ClipboardLimits.MinThumbnailMaxDimension,
+                    ClipboardLimits.MaxThumbnailMaxDimension)
+                : null;
+
+            string canonicalId;
+            byte[] sourceBytes;
+            string sourceMimeType;
+            string? contentHash;
+
             lock (_historyLock)
             {
+                ClipboardHistoryRecord? found = null;
                 for (var i = 0; i < _history.Count; i++)
                 {
                     var item = _history[i];
@@ -67,16 +96,99 @@ namespace Command.Services
                         item.Kind == ClipboardKinds.Image &&
                         item.ImageBytes is not null)
                     {
-                        return new ClipboardHistoryImageResult(
-                            true,
-                            (byte[])item.ImageBytes.Clone(),
-                            item.MimeType ?? "image/png",
-                            item.ContentHash);
+                        found = item;
+                        break;
                     }
+                }
+
+                if (found is null || found.ImageBytes is null)
+                {
+                    return new ClipboardHistoryImageResult(false, null, null, null);
+                }
+
+                var mimeType = found.MimeType ?? "image/png";
+                if (!clampedMaxDimension.HasValue)
+                {
+                    return new ClipboardHistoryImageResult(
+                        true,
+                        (byte[])found.ImageBytes.Clone(),
+                        mimeType,
+                        found.ContentHash);
+                }
+
+                var targetMax = clampedMaxDimension.Value;
+                if (_thumbnailCache.TryGetValue(found.Id, out var sizeCache) &&
+                    sizeCache.TryGetValue(targetMax, out var cachedThumbnail))
+                {
+                    return new ClipboardHistoryImageResult(
+                        true,
+                        (byte[])cachedThumbnail.Bytes.Clone(),
+                        cachedThumbnail.MimeType,
+                        found.ContentHash);
+                }
+
+                if (found.Width is > 0 &&
+                    found.Height is > 0 &&
+                    found.Width.Value <= targetMax &&
+                    found.Height.Value <= targetMax)
+                {
+                    return new ClipboardHistoryImageResult(
+                        true,
+                        (byte[])found.ImageBytes.Clone(),
+                        mimeType,
+                        found.ContentHash);
+                }
+
+                canonicalId = found.Id;
+                sourceBytes = found.ImageBytes;
+                sourceMimeType = mimeType;
+                contentHash = found.ContentHash;
+            }
+
+            // Decode and resize outside _historyLock so thumbnail generation never blocks clipboard reads/writes.
+            var generated = ClipboardImageCodec.TryGenerateThumbnail(sourceBytes, sourceMimeType, clampedMaxDimension.Value);
+            if (!generated.Resized)
+            {
+                return new ClipboardHistoryImageResult(
+                    true,
+                    (byte[])sourceBytes.Clone(),
+                    sourceMimeType,
+                    contentHash);
+            }
+
+            Interlocked.Increment(ref _thumbnailGenerationCount);
+
+            lock (_historyLock)
+            {
+                var stillPresent = false;
+                for (var i = 0; i < _history.Count; i++)
+                {
+                    if (string.Equals(_history[i].Id, canonicalId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        stillPresent = true;
+                        break;
+                    }
+                }
+
+                if (stillPresent)
+                {
+                    if (!_thumbnailCache.TryGetValue(canonicalId, out var sizeCache))
+                    {
+                        sizeCache = new Dictionary<int, CachedThumbnail>();
+                        _thumbnailCache[canonicalId] = sizeCache;
+                    }
+
+                    sizeCache[clampedMaxDimension.Value] = new CachedThumbnail(
+                        generated.Bytes,
+                        generated.MimeType);
                 }
             }
 
-            return new ClipboardHistoryImageResult(false, null, null, null);
+            return new ClipboardHistoryImageResult(
+                true,
+                (byte[])generated.Bytes.Clone(),
+                generated.MimeType,
+                contentHash);
         }
 
         public ClipboardHistoryRecord? FindEntry(string entryId)
@@ -106,6 +218,7 @@ namespace Command.Services
             {
                 var cleared = _history.Count;
                 _history.Clear();
+                _thumbnailCache.Clear();
                 _totalHistoryImageBytes = 0;
                 return cleared;
             }
@@ -162,6 +275,7 @@ namespace Command.Services
                         if (existing.Kind == ClipboardKinds.Image)
                         {
                             _totalHistoryImageBytes = Math.Max(0, _totalHistoryImageBytes - existing.ByteLength);
+                            _thumbnailCache.Remove(existing.Id);
                         }
 
                         _history.RemoveAt(i);
@@ -182,6 +296,7 @@ namespace Command.Services
                     if (evicted.Kind == ClipboardKinds.Image)
                     {
                         _totalHistoryImageBytes = Math.Max(0, _totalHistoryImageBytes - evicted.ByteLength);
+                        _thumbnailCache.Remove(evicted.Id);
                     }
                 }
 
@@ -206,6 +321,7 @@ namespace Command.Services
                     var evictedImage = _history[oldestImageIndex];
                     _history.RemoveAt(oldestImageIndex);
                     _totalHistoryImageBytes = Math.Max(0, _totalHistoryImageBytes - evictedImage.ByteLength);
+                    _thumbnailCache.Remove(evictedImage.Id);
                 }
 
                 return record.Id;
@@ -227,5 +343,9 @@ namespace Command.Services
 
             return compact[..160] + "…";
         }
+
+        private sealed record CachedThumbnail(
+            byte[] Bytes,
+            string MimeType);
     }
 }

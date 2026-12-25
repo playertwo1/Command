@@ -42,6 +42,8 @@ namespace Command.Services
 
         public Func<bool>? ShouldProcessLiveUpdates { get; set; }
         internal int StaWorkerCreationCount => _staDispatcher.WorkerCreationCount;
+        internal int ThumbnailGenerationCount => _historyStore.ThumbnailGenerationCount;
+        internal int CachedThumbnailEntryCount => _historyStore.CachedThumbnailEntryCount;
 
         public WindowsClipboardService(
             Func<string?>? readClipboardText = null,
@@ -498,7 +500,8 @@ namespace Command.Services
 
         public ClipboardHistoryResponse GetHistory() => _historyStore.GetHistory();
 
-        public ClipboardHistoryImageResult GetHistoryImage(string entryId) => _historyStore.GetHistoryImage(entryId);
+        public ClipboardHistoryImageResult GetHistoryImage(string entryId, int? maxDimension = null) =>
+            _historyStore.GetHistoryImage(entryId, maxDimension);
 
         public async Task<ClipboardHistoryRestoreResult> RestoreHistoryEntryAsync(
             string entryId,
@@ -682,6 +685,13 @@ namespace Command.Services
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static Bitmap DecodeWindowsClipboardBitmap(byte[] imageBytes, string normalizedMime) =>
             ClipboardImageCodec.DecodeWindowsClipboardBitmap(imageBytes, normalizedMime);
+
+        internal static bool TryReadImageDimensions(
+            ReadOnlySpan<byte> bytes,
+            string mimeType,
+            out int width,
+            out int height) =>
+            ClipboardImageCodec.TryReadImageDimensions(bytes, mimeType, out width, out height);
 
         private static void LaunchDefaultBrowser(Uri uri)
         {

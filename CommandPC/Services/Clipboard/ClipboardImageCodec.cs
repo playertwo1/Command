@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -288,6 +289,92 @@ namespace Command.Services
             {
                 bitmap.Dispose();
                 throw;
+            }
+        }
+
+        internal static (bool Resized, byte[] Bytes, string MimeType) TryGenerateThumbnail(
+            byte[] sourceBytes,
+            string sourceMimeType,
+            int maxDimension)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return (false, sourceBytes, sourceMimeType);
+            }
+
+            try
+            {
+                using var input = new MemoryStream(sourceBytes, writable: false);
+                using var sourceImage = Image.FromStream(input);
+                if (sourceImage.Width <= 0 || sourceImage.Height <= 0)
+                {
+                    return (false, sourceBytes, sourceMimeType);
+                }
+
+                if (sourceImage.Width <= maxDimension && sourceImage.Height <= maxDimension)
+                {
+                    return (false, sourceBytes, sourceMimeType);
+                }
+
+                var scale = Math.Min(
+                    (double)maxDimension / sourceImage.Width,
+                    (double)maxDimension / sourceImage.Height);
+                var targetWidth = Math.Clamp((int)Math.Round(sourceImage.Width * scale), 1, maxDimension);
+                var targetHeight = Math.Clamp((int)Math.Round(sourceImage.Height * scale), 1, maxDimension);
+
+                using var thumbnail = new Bitmap(targetWidth, targetHeight, PixelFormat.Format32bppArgb);
+                thumbnail.SetResolution(sourceImage.HorizontalResolution, sourceImage.VerticalResolution);
+
+                using (var graphics = Graphics.FromImage(thumbnail))
+                {
+                    graphics.CompositingMode = CompositingMode.SourceCopy;
+                    graphics.CompositingQuality = CompositingQuality.HighQuality;
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    graphics.SmoothingMode = SmoothingMode.HighQuality;
+                    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+                    using var wrapMode = new ImageAttributes();
+                    wrapMode.SetWrapMode(WrapMode.TileFlipXY);
+                    graphics.DrawImage(
+                        sourceImage,
+                        new Rectangle(0, 0, targetWidth, targetHeight),
+                        0,
+                        0,
+                        sourceImage.Width,
+                        sourceImage.Height,
+                        GraphicsUnit.Pixel,
+                        wrapMode);
+                }
+
+                var useJpeg = string.Equals(sourceMimeType, "image/jpeg", StringComparison.OrdinalIgnoreCase);
+                var outputFormat = useJpeg ? ImageFormat.Jpeg : ImageFormat.Png;
+                var outputMimeType = useJpeg ? "image/jpeg" : "image/png";
+
+                using var output = new MemoryStream();
+                thumbnail.Save(output, outputFormat);
+                var thumbnailBytes = output.ToArray();
+                if (thumbnailBytes.Length == 0)
+                {
+                    return (false, sourceBytes, sourceMimeType);
+                }
+
+                return (true, thumbnailBytes, outputMimeType);
+            }
+            catch (ArgumentException)
+            {
+                return (false, sourceBytes, sourceMimeType);
+            }
+            catch (ExternalException)
+            {
+                return (false, sourceBytes, sourceMimeType);
+            }
+            catch (OutOfMemoryException)
+            {
+                return (false, sourceBytes, sourceMimeType);
+            }
+            catch (NotSupportedException)
+            {
+                return (false, sourceBytes, sourceMimeType);
             }
         }
 

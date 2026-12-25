@@ -53,7 +53,17 @@ class SignalRSharePushBridge {
         );
         return;
       }
-      if (!payload.isFile && !payload.isUrl) return;
+      if (payload.isFileBatch &&
+          (payload.files.isEmpty ||
+              payload.files.any(
+                (f) => f.fileName.trim().isEmpty || f.token.trim().isEmpty,
+              ))) {
+        _logger.warning(
+          'Rejected ReceiveSharePush with incomplete file_batch payload',
+        );
+        return;
+      }
+      if (!payload.isFile && !payload.isUrl && !payload.isFileBatch) return;
 
       if (!_seenPushIds.add(payload.pushId)) {
         return;
