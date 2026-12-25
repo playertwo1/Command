@@ -174,6 +174,7 @@ class RemoteFileManagerController extends ChangeNotifier {
   List<DirectoryBrowseItem> get items => _items;
   List<DestinationFolder> get destinations => _destinations;
   bool get isLoading => _isLoading;
+  bool get isPickingFiles => _isPickingFiles;
   bool get isUploading => _isUploading;
   bool get isCreatingFolder => _isCreatingFolder;
   String? get uploadingFileName => _uploadingFileName;
@@ -483,6 +484,7 @@ class RemoteFileManagerController extends ChangeNotifier {
     if (!canUpload || _isUploading || _isPickingFiles) return null;
 
     _isPickingFiles = true;
+    _notify();
     List<PlatformFile> pickedFiles;
     try {
       final pickFn = pickFiles ?? _defaultPickFiles;
@@ -491,6 +493,7 @@ class RemoteFileManagerController extends ChangeNotifier {
       return UploadOutcome(errorMessage: friendlyPcError(e));
     } finally {
       _isPickingFiles = false;
+      _notify();
     }
 
     if (_disposed || pickedFiles.isEmpty) {

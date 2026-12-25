@@ -255,6 +255,7 @@ const Map<String, String> enScreens = {
       'Available for Download (PC Outbound)',
   'Nenhum arquivo disponível na pasta outbound do PC.':
       'No files available in the outbound folder of the PC.',
+  'Baixado': 'Downloaded',
   'Baixando...': 'Downloading...',
   'Baixar': 'Download',
   'Enviando para o PC...': 'Sending to the PC...',
