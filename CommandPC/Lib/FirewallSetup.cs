@@ -76,17 +76,11 @@ namespace Command.Lib
                 Add(UdpRule, "UDP", DiscoveryPort),
                 Add(MdnsRule, "UDP", MdnsPort));
 
-        internal static string BuildRemoveCommands() =>
-            string.Join(" & ", Delete(TcpRule), Delete(HttpsRule), Delete(UdpRule), Delete(MdnsRule));
-
         /// <summary>
         /// Cria (ou recria) as regras. Pede elevacao (UAC); devolve false se o usuario
         /// recusar ou algo falhar.
         /// </summary>
         public static bool AddRules() => RunElevated(BuildAddCommands());
-
-        /// <summary>Remove as regras (desinstalacao). Tambem pede elevacao.</summary>
-        public static bool RemoveRules() => RunElevated(BuildRemoveCommands());
 
         private static string Delete(string name) =>
             $"netsh advfirewall firewall delete rule name=\"{name}\" >nul 2>&1";

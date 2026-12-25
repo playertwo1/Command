@@ -51,10 +51,7 @@ class CommandClient {
   String get currentBaseUrl => transport.currentBaseUrl;
   void setApiKey(String? key) => transport.setApiKey(key);
   String? get apiKey => transport.apiKey;
-  void setBearerToken(String? token) => transport.setBearerToken(token);
   String? get bearerToken => transport.bearerToken;
-  void setCertificatePin(String? pin, {String? baseUrl}) =>
-      transport.setCertificatePin(pin, baseUrl: baseUrl);
   String? get certificatePin => transport.certificatePin;
   void configurePinnedHttps({
     required String baseUrl,
@@ -170,7 +167,6 @@ class CommandClient {
 
   // ---- StreamDeck ----
   Future<List<DeckProfile>> getProfiles() => streamDeck.getProfiles();
-  Future<DeckProfile> getProfile(String id) => streamDeck.getProfile(id);
   Future<DeckProfile> saveProfile(DeckProfile profile) =>
       streamDeck.saveProfile(profile);
   Future<void> transferDeckButton({
@@ -222,7 +218,6 @@ class CommandClient {
     bool stripPrivileged = false,
   }) =>
       streamDeck.importBackupDetailed(bytes, stripPrivileged: stripPrivileged);
-  Future<int> importBackup(List<int> bytes) => streamDeck.importBackup(bytes);
   Future<List<StarterTemplateSummary>> getStarterTemplates() =>
       streamDeck.getStarterTemplates();
   Future<DeckProfile> applyStarterTemplate(String templateId) =>
@@ -317,8 +312,6 @@ class CommandClient {
     String screenshotId, {
     String? deviceId,
   }) => screenshots.getScreenshotBytes(screenshotId, deviceId: deviceId);
-  String getScreenshotUrl(String screenshotId, {String? deviceId}) =>
-      screenshots.getScreenshotUrl(screenshotId, deviceId: deviceId);
 
   // ---- Transfers ----
   Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) =>
@@ -436,48 +429,6 @@ class CommandClient {
     deviceId: deviceId,
     rootId: rootId,
     conflictPolicy: conflictPolicy,
-    subPath: subPath,
-    onSendProgress: onSendProgress,
-    cancelToken: cancelToken,
-  );
-  Future<ResumableUploadStatus> getResumableUploadStatus({
-    required String uploadId,
-    required String fileName,
-    String? rootId,
-    String? deviceId,
-    String? subPath,
-  }) => transfers.getResumableUploadStatus(
-    uploadId: uploadId,
-    fileName: fileName,
-    rootId: rootId,
-    deviceId: deviceId,
-    subPath: subPath,
-  );
-  Future<ChunkUploadResponse> uploadChunk({
-    required String uploadId,
-    required String fileName,
-    required int offset,
-    required int totalSize,
-    required bool isLastChunk,
-    required Uint8List chunkBytes,
-    String? expectedSha256,
-    String? rootId,
-    String? requestId,
-    String? deviceId,
-    String? subPath,
-    void Function(int sentBytes, int totalBytes)? onSendProgress,
-    CancelToken? cancelToken,
-  }) => transfers.uploadChunk(
-    uploadId: uploadId,
-    fileName: fileName,
-    offset: offset,
-    totalSize: totalSize,
-    isLastChunk: isLastChunk,
-    chunkBytes: chunkBytes,
-    expectedSha256: expectedSha256,
-    rootId: rootId,
-    requestId: requestId,
-    deviceId: deviceId,
     subPath: subPath,
     onSendProgress: onSendProgress,
     cancelToken: cancelToken,
@@ -681,8 +632,6 @@ class CommandClient {
   }) => remoteInput.startRemoteInputSession(deviceId: deviceId);
   Future<void> endRemoteInputSession({String? deviceId}) =>
       remoteInput.endRemoteInputSession(deviceId: deviceId);
-  Future<RemoteControlSessionInfo> getRemoteInputSession({String? deviceId}) =>
-      remoteInput.getRemoteInputSession(deviceId: deviceId);
   Future<void> sendMouseMove(double dx, double dy, {String? deviceId}) =>
       remoteInput.sendMouseMove(dx, dy, deviceId: deviceId);
   Future<void> sendMouseClick(

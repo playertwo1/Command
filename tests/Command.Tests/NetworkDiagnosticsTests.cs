@@ -29,17 +29,6 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void FirewallSetup_BuildRemoveCommands_RemovesAllFourRequiredRules()
-        {
-            var commands = FirewallSetup.BuildRemoveCommands();
-
-            Assert.Contains($"delete rule name=\"{FirewallSetup.TcpRule}\"", commands);
-            Assert.Contains($"delete rule name=\"{FirewallSetup.HttpsRule}\"", commands);
-            Assert.Contains($"delete rule name=\"{FirewallSetup.UdpRule}\"", commands);
-            Assert.Contains($"delete rule name=\"{FirewallSetup.MdnsRule}\"", commands);
-        }
-
-        [Fact]
         public void FirewallSetup_GetRuleStatuses_VerifiesAllFourRulesIndividually()
         {
             var statuses = FirewallSetup.GetRuleStatuses(name => name != FirewallSetup.MdnsRule);
