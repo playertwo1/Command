@@ -1298,18 +1298,12 @@ namespace Command.Services
             {
                 return DecodeWebpToBitmapCoreAsync(imageBytes).GetAwaiter().GetResult();
             }
-            catch (COMException ex)
+#pragma warning disable CA1031 // CsWinRT maps WINCODEC_ERR_* HRESULTs to base System.Exception as well as COMException
+            catch (Exception ex) when (ex is not ArgumentException and not OperationCanceledException)
             {
-                throw new ArgumentException("Failed to decode WebP clipboard image.", nameof(imageBytes), ex);
+                throw new ArgumentException("Invalid WebP image payload.", nameof(imageBytes), ex);
             }
-            catch (NotSupportedException ex)
-            {
-                throw new ArgumentException("WebP clipboard image format is not supported.", nameof(imageBytes), ex);
-            }
-            catch (OverflowException ex)
-            {
-                throw new ArgumentException("WebP clipboard image dimensions are invalid.", nameof(imageBytes), ex);
-            }
+#pragma warning restore CA1031
         }
 
         private static async Task<Bitmap> DecodeWebpToBitmapCoreAsync(byte[] imageBytes)
