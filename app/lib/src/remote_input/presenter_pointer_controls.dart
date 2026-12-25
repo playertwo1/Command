@@ -193,31 +193,38 @@ class _PresenterGyroPointerButtonState
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: isPointing
-                      ? accent.withValues(alpha: 0.2)
-                      : colors.surface,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: isPointing
-                        ? accent.withValues(alpha: 0.5)
-                        : colors.border,
+              if (isPointing)
+                AccessibleBadge(
+                  label: pillText,
+                  tintColor: accent,
+                  usePrimaryToken: true,
+                  surfaceColor: colors.surface,
+                  tintAlpha: 0.2,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Text(
+                    pillText,
+                    style: TextStyle(
+                      color: colors.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                child: Text(
-                  pillText,
-                  style: TextStyle(
-                    color: isPointing ? accent : colors.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
             ],
           ),
         ),

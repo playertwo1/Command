@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/stream_deck/widgets/slider_types.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// "Mostrar no botão": monitor do PC ou informação (relógio, clima, comando, URL...),
@@ -83,15 +84,30 @@ class InfoSection extends StatelessWidget {
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         children: [
           DropdownButtonFormField<String?>(
+            isExpanded: true,
             initialValue: hasType ? type : null,
             decoration: InputDecoration(
               labelText: tr('Informação'),
               border: const OutlineInputBorder(),
             ),
             items: [
-              DropdownMenuItem(value: null, child: Text(tr('Nenhuma'))),
+              DropdownMenuItem(
+                value: null,
+                child: Text(
+                  tr('Nenhuma'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               ...options.map(
-                (e) => DropdownMenuItem(value: e.key, child: Text(tr(e.value))),
+                (e) => DropdownMenuItem(
+                  value: e.key,
+                  child: Text(
+                    tr(e.value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ],
             // Trocar o tipo zera os parâmetros do anterior.
@@ -111,7 +127,7 @@ class InfoSection extends StatelessWidget {
               ),
             ),
           ..._fields(context),
-          if (hasType)
+          if (hasType && !isSliderDynamicType(type))
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(
@@ -372,6 +388,7 @@ class _MixerSliderSettingsState extends State<MixerSliderSettings> {
       children: [
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: _deviceKind,
           decoration: InputDecoration(
             labelText: tr('Tipo'),
@@ -380,11 +397,19 @@ class _MixerSliderSettingsState extends State<MixerSliderSettings> {
           items: [
             DropdownMenuItem(
               value: 'output',
-              child: Text(tr('Saída (alto-falante/fone)')),
+              child: Text(
+                tr('Saída (alto-falante/fone)'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             DropdownMenuItem(
               value: 'input',
-              child: Text(tr('Entrada (microfone)')),
+              child: Text(
+                tr('Entrada (microfone)'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
           onChanged: (value) {
@@ -398,6 +423,7 @@ class _MixerSliderSettingsState extends State<MixerSliderSettings> {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: currentId != null && availableIds.contains(currentId)
               ? currentId
               : null,
@@ -410,13 +436,21 @@ class _MixerSliderSettingsState extends State<MixerSliderSettings> {
             if (currentId != null && !availableIds.contains(currentId))
               DropdownMenuItem(
                 value: currentId,
-                child: Text(tr('Dispositivo indisponível')),
+                child: Text(
+                  tr('Dispositivo indisponível'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             for (final device in _devices)
               if (device.id != null)
                 DropdownMenuItem(
                   value: device.id!,
-                  child: Text(_label(device), overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    _label(device),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
           ],
           onChanged: (value) {
@@ -490,6 +524,7 @@ class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
   List<SliderTarget> _targets = const [];
   bool _loading = false;
   bool _loadFailed = false;
+  int _loadRequestId = 0;
 
   @override
   void initState() {
@@ -498,6 +533,8 @@ class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
   }
 
   Future<void> _loadTargets() async {
+    final requestId = ++_loadRequestId;
+    final requestedKind = _kind;
     setState(() {
       _loading = true;
       _loadFailed = false;
@@ -505,13 +542,16 @@ class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
     try {
       final client = Injector.get<CommandClient>();
       final all = await client.sliders.listTargets();
-      final list = all.where((t) => t.category == _kind).toList();
-      if (!mounted) return;
+      if (!mounted || requestId != _loadRequestId) return;
+      final list = all.where((t) => t.category == requestedKind).toList();
       setState(() => _targets = list);
     } catch (_) {
-      if (mounted) setState(() => _loadFailed = true);
+      if (!mounted || requestId != _loadRequestId) return;
+      setState(() => _loadFailed = true);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && requestId == _loadRequestId) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -535,6 +575,7 @@ class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
         if (widget.fixedKind == null) ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _kindLabels.containsKey(_kind) ? _kind : 'pc_audio',
             decoration: InputDecoration(
               labelText: tr('Categoria'),
@@ -544,7 +585,11 @@ class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
               for (final entry in _kindLabels.entries)
                 DropdownMenuItem(
                   value: entry.key,
-                  child: Text(tr(entry.value)),
+                  child: Text(
+                    tr(entry.value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
             ],
             onChanged: (value) {
@@ -561,6 +606,7 @@ class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
         ],
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: currentId != null && availableIds.contains(currentId)
               ? currentId
               : null,
@@ -573,12 +619,20 @@ class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
             if (currentId != null && !availableIds.contains(currentId))
               DropdownMenuItem(
                 value: currentId,
-                child: Text(tr('Alvo indisponível')),
+                child: Text(
+                  tr('Alvo indisponível'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             for (final target in _targets)
               DropdownMenuItem(
                 value: target.targetId,
-                child: Text(target.label, overflow: TextOverflow.ellipsis),
+                child: Text(
+                  target.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
           ],
           onChanged: (value) {
@@ -602,6 +656,21 @@ class _UnifiedSliderSettingsState extends State<UnifiedSliderSettings> {
               style: TextStyle(
                 fontSize: 12,
                 color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ),
+        if (!_loading && !_loadFailed && _targets.isEmpty)
+          Padding(
+            key: const ValueKey('unified_slider_empty_state'),
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                tr('Nenhum alvo disponível nesta categoria.'),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -684,6 +753,7 @@ class _DisplayBrightnessSliderSettingsState
       children: [
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: availableIds.contains(_monitorId) ? _monitorId : 'all',
           decoration: InputDecoration(
             labelText: tr('Monitor'),
@@ -692,7 +762,11 @@ class _DisplayBrightnessSliderSettingsState
           items: [
             DropdownMenuItem(
               value: 'all',
-              child: Text(tr('Todos os monitores')),
+              child: Text(
+                tr('Todos os monitores'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             for (final display in _displays)
               DropdownMenuItem(
@@ -701,6 +775,7 @@ class _DisplayBrightnessSliderSettingsState
                   display.supportsBrightness
                       ? display.friendlyName
                       : '${display.friendlyName} (${tr('sem suporte')})',
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

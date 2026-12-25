@@ -56,60 +56,110 @@ class DisplayControlSection extends StatelessWidget {
         style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (isLoading && current == null) {
-      content = Text(
-        tr('Consultando monitores conectados...'),
-        style: TextStyle(color: cmd.muted, fontSize: 12),
+      final loadingText = tr('Consultando monitores conectados...');
+      content = AccessibleStatusRegion(
+        announcement: loadingText,
+        assertiveness: Assertiveness.polite,
+        child: Text(
+          loadingText,
+          style: TextStyle(color: cmd.muted, fontSize: 12),
+        ),
       );
     } else if (fetchError != null && current == null) {
-      content = Row(
-        children: [
-          Icon(Icons.error_outline, size: 15, color: error),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              fetchError!,
-              style: TextStyle(color: error, fontSize: 12),
+      content = AccessibleStatusRegion(
+        announcement: fetchError!,
+        assertiveness: Assertiveness.assertive,
+        child: Row(
+          children: [
+            Icon(Icons.error_outline, size: 15, color: error),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                fetchError!,
+                style: TextStyle(color: error, fontSize: 12),
+              ),
             ),
-          ),
-          TextButton(
-            onPressed: onRetryLoad,
-            child: Text(tr('Recarregar'), style: const TextStyle(fontSize: 12)),
-          ),
-        ],
+            TextButton(
+              onPressed: onRetryLoad,
+              child: Text(
+                tr('Recarregar'),
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
       );
     } else if (current == null) {
       content = const SizedBox.shrink();
     } else if (current.isOldBackend) {
-      content = Text(
-        current.errorMessage ??
-            tr(
-              'Host desatualizado: atualize o Command no PC para controlar brilho e projeção.',
-            ),
-        style: TextStyle(color: cmd.muted, fontSize: 12),
+      final oldBackendMessage =
+          current.errorMessage ??
+          tr(
+            'Host desatualizado: atualize o Command no PC para controlar brilho e projeção.',
+          );
+      content = AccessibleStatusRegion(
+        announcement: oldBackendMessage,
+        assertiveness: Assertiveness.assertive,
+        child: Text(
+          oldBackendMessage,
+          style: TextStyle(color: cmd.muted, fontSize: 12),
+        ),
       );
     } else if (current.state == 'no_interactive_session') {
-      content = Text(
-        current.errorMessage ??
-            tr('Nenhuma sessão interativa ativa disponível no PC.'),
-        style: TextStyle(color: cmd.warning, fontSize: 12),
+      final sessionMessage =
+          current.errorMessage ??
+          tr('Nenhuma sessão interativa ativa disponível no PC.');
+      content = AccessibleStatusRegion(
+        announcement: sessionMessage,
+        assertiveness: Assertiveness.assertive,
+        child: Text(
+          sessionMessage,
+          style: TextStyle(color: cmd.warning, fontSize: 12),
+        ),
       );
     } else {
+      final readOnlyMessage = tr(
+        'Modo somente leitura: este dispositivo não tem permissão para alterar brilho ou projeção.',
+      );
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (fetchError != null)
+            Padding(
+              key: const ValueKey('display-inline-error'),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: StatusBanner(
+                tone: StatusBannerTone.error,
+                icon: Icons.error_outline,
+                liveRegion: true,
+                announcement: fetchError!,
+                trailing: TextButton(
+                  key: const ValueKey('display-inline-retry-button'),
+                  onPressed: isLoading ? null : onRetryLoad,
+                  child: Text(
+                    tr('Recarregar'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+                child: Text(fetchError!, style: const TextStyle(fontSize: 12)),
+              ),
+            ),
           if (!current.canModify)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                tr(
-                  'Modo somente leitura: este dispositivo não tem permissão para alterar brilho ou projeção.',
+              child: AccessibleStatusRegion(
+                announcement: readOnlyMessage,
+                assertiveness: Assertiveness.assertive,
+                child: Text(
+                  readOnlyMessage,
+                  style: TextStyle(color: cmd.warning, fontSize: 12),
                 ),
-                style: TextStyle(color: cmd.warning, fontSize: 12),
               ),
             ),
-          Text(
-            tr('Modo de projeção'),
-            style: TextStyle(
+          AccessibleSectionHeader.section(
+            title: tr('Modo de projeção'),
+            headingLevel: 4,
+            titleStyle: TextStyle(
               color: cmd.muted,
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -143,9 +193,10 @@ class DisplayControlSection extends StatelessWidget {
             }).toList(),
           ),
           const SizedBox(height: 12),
-          Text(
-            tr('Brilho dos monitores'),
-            style: TextStyle(
+          AccessibleSectionHeader.section(
+            title: tr('Brilho dos monitores'),
+            headingLevel: 4,
+            titleStyle: TextStyle(
               color: cmd.muted,
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -166,11 +217,6 @@ class DisplayControlSection extends StatelessWidget {
                       .clamp(0, 100);
               final sliderEnabled =
                   current.canModify && monitor.supportsBrightness;
-              final methodTag = switch (monitor.controlMethod) {
-                'wmi' => 'WMI',
-                'ddcci' => 'DDC/CI',
-                _ => tr('Sem suporte'),
-              };
               return Padding(
                 key: ValueKey('display-monitor-${monitor.monitorId}'),
                 padding: const EdgeInsets.only(bottom: 8),
@@ -194,25 +240,6 @@ class DisplayControlSection extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: scheme.onSurface,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (sliderEnabled ? accent : cmd.muted)
-                                .withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            methodTag,
-                            style: TextStyle(
-                              color: sliderEnabled ? accent : cmd.muted,
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
@@ -259,7 +286,7 @@ class DisplayControlSection extends StatelessWidget {
                       Text(
                         monitor.unsupportedReason ??
                             tr(
-                              'Este monitor não suporta controle de brilho (DDC/CI indisponível).',
+                              'Este monitor não suporta controle de brilho pelo PC.',
                             ),
                         style: TextStyle(color: cmd.muted, fontSize: 12),
                       ),
@@ -299,26 +326,50 @@ class DisplayControlSection extends StatelessWidget {
               fontWeight: FontWeight.w600,
               fontSize: 13,
             ),
-            trailing: activeModeBadge == null
+            trailing: (activeModeBadge == null && !isConnected)
                 ? null
-                : Container(
-                    key: const ValueKey('display-active-mode-badge'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      activeModeBadge,
-                      style: TextStyle(
-                        color: accent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (activeModeBadge != null)
+                        AccessibleBadge(
+                          key: const ValueKey('display-active-mode-badge'),
+                          label: activeModeBadge,
+                          tintColor: accent,
+                          usePrimaryToken: true,
+                          borderRadius: 999,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                        ),
+                      if (isConnected) ...[
+                        const SizedBox(width: 4),
+                        IconButton(
+                          key: const ValueKey('display-refresh-button'),
+                          tooltip: tr('Atualizar monitores'),
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: isLoading ? null : onRetryLoad,
+                          icon: isLoading
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    semanticsLabel: tr(
+                                      'Atualizando monitores...',
+                                    ),
+                                  ),
+                                )
+                              : const Icon(Icons.refresh, size: 16),
+                        ),
+                      ],
+                    ],
                   ),
           ),
           const SizedBox(height: 8),

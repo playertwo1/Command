@@ -157,6 +157,24 @@ class TransferUploadCoordinator {
     return ChunkUploadResponse.fromJson(response.data as Map<String, dynamic>);
   }
 
+  static final RegExp _guidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+  static const String _zeroGuid = '00000000-0000-0000-0000-000000000000';
+
+  static void _validateGuidHeader(String value, String name) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty ||
+        trimmed == _zeroGuid ||
+        !_guidPattern.hasMatch(trimmed)) {
+      throw ArgumentError.value(
+        value,
+        name,
+        'Must be a valid non-zero hyphenated GUID.',
+      );
+    }
+  }
+
   /// Envia o arquivo por blocos com início imediato: a sessão é aberta só com metadados e o SHA-256 é
   /// calculado conforme os bytes são lidos para enviar, entregue na finalização. Nada é lido antes
   /// da preparação. Contra um PC anterior (rejeita a preparação sem hash com `INVALID_METADATA`) usa o
@@ -175,7 +193,9 @@ class TransferUploadCoordinator {
     void Function(int confirmed)? onProgress,
     void Function(UploadPhase phase)? onPhase,
   }) async {
-    final headers = _sessionHeaders(deviceId, sessionId);
+    _validateGuidHeader(sessionId, 'sessionId');
+    _validateGuidHeader(deviceId, 'deviceId');
+    final headers = _sessionHeaders(deviceId.trim(), sessionId.trim());
     onPhase?.call(UploadPhase.connecting);
     Response<Map<String, dynamic>> prepared;
     try {
@@ -357,9 +377,13 @@ class TransferUploadCoordinator {
   }
 
   Future<void> cancelStreamUpload(String sessionId, String deviceId) async {
+    _validateGuidHeader(sessionId, 'sessionId');
+    _validateGuidHeader(deviceId, 'deviceId');
     await _transport.dio.delete<void>(
       _sessionRoute,
-      options: Options(headers: _sessionHeaders(deviceId, sessionId)),
+      options: Options(
+        headers: _sessionHeaders(deviceId.trim(), sessionId.trim()),
+      ),
     );
   }
 

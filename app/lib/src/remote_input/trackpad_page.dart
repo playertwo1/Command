@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:command/core/core.dart';
+import 'package:command/src/remote_input/clipboard_history_sheet.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
@@ -323,6 +324,12 @@ class _TrackpadPageState extends State<TrackpadPage>
     }
   }
 
+  Future<void> _openClipboardHistory() async {
+    final client = _sessionCoordinator.client;
+    if (_clipboardBusy || client == null) return;
+    await ClipboardHistorySheet.show(context, client: client);
+  }
+
   Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
     if (!_keyboardController.showPanel) return const SizedBox.shrink();
     return TrackpadKeyboardPanel(
@@ -330,6 +337,7 @@ class _TrackpadPageState extends State<TrackpadPage>
       wrapShortcuts: wrapShortcuts,
       onSendClipboard: _sendClipboardToPc,
       onPullClipboard: _pullPcClipboard,
+      onOpenClipboardHistory: _openClipboardHistory,
       clipboardEnabled: !_clipboardBusy && _sessionCoordinator.client != null,
     );
   }

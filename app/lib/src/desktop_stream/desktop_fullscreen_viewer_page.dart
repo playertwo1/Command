@@ -696,9 +696,7 @@ class _DesktopFullScreenViewerPageState
     Size containerSize,
     DesktopStreamControlState state,
   ) {
-    final theme = Theme.of(context);
     final colors = CommandColors.of(context);
-    final primary = theme.colorScheme.primary;
 
     if (!state.hasFrame) {
       return Column(
@@ -706,7 +704,7 @@ class _DesktopFullScreenViewerPageState
         children: [
           if (state.isPlaying)
             CircularProgressIndicator(
-              color: primary,
+              color: colors.onScrimPrimary,
               semanticsLabel: tr('Carregando stream...'),
             )
           else

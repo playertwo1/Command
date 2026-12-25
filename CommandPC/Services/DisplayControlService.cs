@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Hubs;
 using Command.Models;
@@ -20,6 +21,13 @@ namespace Command.Services
     public sealed class DisplayControlService : IDisplayControlService, IDisposable
     {
         public const string StateEvent = "ReceiveDisplayState";
+        private static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromSeconds(5);
+
+        private sealed record CachedDisplaySnapshot(
+            List<DisplayMonitorStateDto> Displays,
+            string? ProjectionMode,
+            long Timestamp,
+            long Version);
 
         private readonly IDisplayControlAdapter? _adapter;
         private WindowsDisplayControlAdapter? _ownedNativeAdapter;
@@ -27,7 +35,12 @@ namespace Command.Services
         private readonly IDesktopCaptureProvider? _captureProvider;
         private readonly IHubContext<DeckHub>? _hubContext;
         private readonly ILogger<DisplayControlService>? _logger;
-        private readonly object _syncLock = new();
+        private readonly TimeProvider _timeProvider;
+        private readonly TimeSpan _cacheTtl;
+        private readonly SemaphoreSlim _syncLock = new(1, 1);
+
+        private CachedDisplaySnapshot? _cachedSnapshot;
+        private long _cacheVersion;
 
         private readonly List<DisplayMonitorStateDto> _simulatedDisplays = new()
         {
@@ -65,26 +78,37 @@ namespace Command.Services
             IJobHistoryService? jobHistory = null,
             IDesktopCaptureProvider? captureProvider = null,
             IHubContext<DeckHub>? hubContext = null,
-            ILogger<DisplayControlService>? logger = null)
+            ILogger<DisplayControlService>? logger = null,
+            TimeProvider? timeProvider = null,
+            TimeSpan? cacheTtl = null)
         {
             _adapter = adapter;
             _jobHistory = jobHistory;
             _captureProvider = captureProvider;
             _hubContext = hubContext;
             _logger = logger;
+            _timeProvider = timeProvider ?? TimeProvider.System;
+            _cacheTtl = cacheTtl.HasValue && cacheTtl.Value > TimeSpan.Zero
+                ? cacheTtl.Value
+                : DefaultCacheTtl;
         }
 
         public DisplayStateDto GetState(bool canModify = true)
         {
-            lock (_syncLock)
+            _syncLock.Wait();
+            try
             {
-                return BuildStateLocked(canModify);
+                return BuildStateLocked(canModify, forceRefresh: false);
+            }
+            finally
+            {
+                _syncLock.Release();
             }
         }
 
         public async Task<DisplayControlResultDto> SetBrightnessAsync(SetDisplayBrightnessRequest? request, string? deviceId = null)
         {
-            var now = DateTime.UtcNow;
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
             if (request == null)
             {
                 return new DisplayControlResultDto
@@ -126,17 +150,24 @@ namespace Command.Services
             }
 
             DisplayControlResultDto result;
-            lock (_syncLock)
+            await _syncLock.WaitAsync().ConfigureAwait(false);
+            try
             {
                 var adapter = ResolveAdapter();
                 if (adapter != null)
                 {
-                    result = ExecuteNativeBrightnessLocked(adapter, targetId, request.Brightness, now);
+                    result = await Task.Run(
+                        () => ExecuteNativeBrightnessLocked(adapter, targetId, request.Brightness, now))
+                        .ConfigureAwait(false);
                 }
                 else
                 {
                     result = ExecuteSimulatedBrightnessLocked(targetId, request.Brightness, now);
                 }
+            }
+            finally
+            {
+                _syncLock.Release();
             }
 
             if (result.Success && result.DisplayState != null)
@@ -149,7 +180,7 @@ namespace Command.Services
 
         public async Task<DisplayControlResultDto> SetDisplayModeAsync(SetDisplayModeRequest? request, string? deviceId = null)
         {
-            var now = DateTime.UtcNow;
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
             if (request == null || !DisplayProjectionModes.TryNormalize(request.Mode, out var normalizedMode))
             {
                 return new DisplayControlResultDto
@@ -182,61 +213,70 @@ namespace Command.Services
             }
 
             DisplayControlResultDto result;
-            lock (_syncLock)
+            await _syncLock.WaitAsync().ConfigureAwait(false);
+            try
             {
                 var adapter = ResolveAdapter();
                 if (adapter != null)
                 {
-                    if (!adapter.HasValidInteractiveSession())
+                    result = await Task.Run(() =>
                     {
-                        result = new DisplayControlResultDto
+                        if (!adapter.HasValidInteractiveSession())
                         {
-                            Success = false,
-                            Status = "failed",
-                            JobId = job?.Id,
-                            ErrorCode = "NO_INTERACTIVE_SESSION",
-                            ErrorMessage = "Nenhuma sessão interativa válida disponível para alterar o modo de projeção.",
-                            TimestampUtc = DateTime.UtcNow
-                        };
-                    }
-                    else if (!adapter.TrySetProjectionMode(normalizedMode, out var err))
-                    {
-                        result = new DisplayControlResultDto
+                            return new DisplayControlResultDto
+                            {
+                                Success = false,
+                                Status = "failed",
+                                JobId = job?.Id,
+                                ErrorCode = "NO_INTERACTIVE_SESSION",
+                                ErrorMessage = "Nenhuma sessão interativa válida disponível para alterar o modo de projeção.",
+                                TimestampUtc = _timeProvider.GetUtcNow().UtcDateTime
+                            };
+                        }
+
+                        if (!adapter.TrySetProjectionMode(normalizedMode, out var err))
                         {
-                            Success = false,
-                            Status = "failed",
-                            JobId = job?.Id,
-                            ErrorCode = "DISPLAY_MODE_FAILED",
-                            ErrorMessage = err ?? "Falha ao alterar o modo de projeção.",
-                            TimestampUtc = DateTime.UtcNow
-                        };
-                    }
-                    else
-                    {
+                            return new DisplayControlResultDto
+                            {
+                                Success = false,
+                                Status = "failed",
+                                JobId = job?.Id,
+                                ErrorCode = "DISPLAY_MODE_FAILED",
+                                ErrorMessage = err ?? "Falha ao alterar o modo de projeção.",
+                                TimestampUtc = _timeProvider.GetUtcNow().UtcDateTime
+                            };
+                        }
+
+                        InvalidateCacheLocked();
                         _captureProvider?.InvalidateDisplayCache();
-                        result = new DisplayControlResultDto
+                        return new DisplayControlResultDto
                         {
                             Success = true,
                             Status = "executed",
                             JobId = job?.Id,
-                            DisplayState = BuildStateLocked(canModify: true),
-                            TimestampUtc = DateTime.UtcNow
+                            DisplayState = BuildStateLocked(canModify: true, forceRefresh: true),
+                            TimestampUtc = _timeProvider.GetUtcNow().UtcDateTime
                         };
-                    }
+                    }).ConfigureAwait(false);
                 }
                 else
                 {
                     _simulatedMode = normalizedMode;
+                    InvalidateCacheLocked();
                     _captureProvider?.InvalidateDisplayCache();
                     result = new DisplayControlResultDto
                     {
                         Success = true,
                         Status = "simulated",
                         JobId = job?.Id,
-                        DisplayState = BuildStateLocked(canModify: true),
-                        TimestampUtc = DateTime.UtcNow
+                        DisplayState = BuildStateLocked(canModify: true, forceRefresh: true),
+                        TimestampUtc = _timeProvider.GetUtcNow().UtcDateTime
                     };
                 }
+            }
+            finally
+            {
+                _syncLock.Release();
             }
 
             if (job != null)
@@ -271,11 +311,48 @@ namespace Command.Services
         {
             _ownedNativeAdapter?.Dispose();
             _ownedNativeAdapter = null;
+            _syncLock.Dispose();
         }
 
-        private DisplayStateDto BuildStateLocked(bool canModify)
+        private void InvalidateCacheLocked()
         {
-            var now = DateTime.UtcNow;
+            _cacheVersion++;
+            _cachedSnapshot = null;
+        }
+
+        private bool IsSnapshotFresh(CachedDisplaySnapshot? snapshot)
+        {
+            return snapshot != null && _timeProvider.GetElapsedTime(snapshot.Timestamp) < _cacheTtl;
+        }
+
+        private CachedDisplaySnapshot GetOrRefreshDisplaysLocked(
+            IDisplayControlAdapter adapter,
+            bool forceRefresh,
+            out bool wasCacheHit)
+        {
+            if (!forceRefresh && IsSnapshotFresh(_cachedSnapshot))
+            {
+                wasCacheHit = true;
+                return _cachedSnapshot!;
+            }
+
+            wasCacheHit = false;
+            var displays = adapter.GetDisplays().Select(CloneDisplay).ToList();
+            string? preservedMode = !forceRefresh && _cachedSnapshot != null
+                ? _cachedSnapshot.ProjectionMode
+                : null;
+            var snapshot = new CachedDisplaySnapshot(
+                displays,
+                preservedMode,
+                _timeProvider.GetTimestamp(),
+                _cacheVersion);
+            _cachedSnapshot = snapshot;
+            return snapshot;
+        }
+
+        private DisplayStateDto BuildStateLocked(bool canModify, bool forceRefresh)
+        {
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
             var adapter = ResolveAdapter();
             if (adapter == null)
             {
@@ -305,13 +382,30 @@ namespace Command.Services
                 };
             }
 
-            var displays = adapter.GetDisplays();
-            var mode = adapter.GetProjectionMode();
+            var snapshot = GetOrRefreshDisplaysLocked(adapter, forceRefresh, out _);
+            string? mode = snapshot.ProjectionMode;
+            if (forceRefresh || string.IsNullOrWhiteSpace(mode))
+            {
+                string queried = adapter.GetProjectionMode();
+                mode = string.IsNullOrWhiteSpace(queried) ? DisplayProjectionModes.Unknown : queried;
+                snapshot = snapshot with { ProjectionMode = mode };
+                _cachedSnapshot = snapshot;
+            }
 
+            return BuildStateDtoFromSnapshot(snapshot, canModify, now);
+        }
+
+        private static DisplayStateDto BuildStateDtoFromSnapshot(
+            CachedDisplaySnapshot snapshot,
+            bool canModify,
+            DateTime now)
+        {
             return new DisplayStateDto
             {
-                Displays = displays,
-                ProjectionMode = string.IsNullOrWhiteSpace(mode) ? DisplayProjectionModes.Unknown : mode,
+                Displays = snapshot.Displays.Select(CloneDisplay).ToList(),
+                ProjectionMode = string.IsNullOrWhiteSpace(snapshot.ProjectionMode)
+                    ? DisplayProjectionModes.Unknown
+                    : snapshot.ProjectionMode,
                 SupportedModes = DisplayProjectionModes.AllowedModes,
                 CanModify = canModify,
                 State = "ready",
@@ -337,10 +431,17 @@ namespace Command.Services
                 };
             }
 
-            var currentDisplays = adapter.GetDisplays();
+            var snapshot = GetOrRefreshDisplaysLocked(adapter, forceRefresh: false, out bool wasCacheHit);
             if (string.Equals(targetId, "all", StringComparison.OrdinalIgnoreCase))
             {
-                var controllable = currentDisplays.Where(d => d.SupportsBrightness).ToList();
+                var controllable = snapshot.Displays.Where(d => d.SupportsBrightness).ToList();
+                if (controllable.Count == 0 && wasCacheHit)
+                {
+                    InvalidateCacheLocked();
+                    snapshot = GetOrRefreshDisplaysLocked(adapter, forceRefresh: true, out _);
+                    controllable = snapshot.Displays.Where(d => d.SupportsBrightness).ToList();
+                }
+
                 if (controllable.Count == 0)
                 {
                     return new DisplayControlResultDto
@@ -357,8 +458,9 @@ namespace Command.Services
                 int updatedCount = 0;
                 foreach (var display in controllable)
                 {
-                    if (adapter.TrySetBrightness(display.MonitorId, brightness, out _, out var err))
+                    if (adapter.TrySetBrightness(display.MonitorId, brightness, out int appliedBrightness, out var err))
                     {
+                        display.Brightness = appliedBrightness;
                         updatedCount++;
                     }
                     else
@@ -379,17 +481,26 @@ namespace Command.Services
                     };
                 }
 
+                var updatedUtc = _timeProvider.GetUtcNow().UtcDateTime;
                 return new DisplayControlResultDto
                 {
                     Success = true,
                     Status = "executed",
-                    DisplayState = BuildStateLocked(canModify: true),
-                    TimestampUtc = DateTime.UtcNow
+                    DisplayState = BuildStateDtoFromSnapshot(snapshot, canModify: true, updatedUtc),
+                    TimestampUtc = updatedUtc
                 };
             }
 
-            var matched = currentDisplays.FirstOrDefault(
+            var matched = snapshot.Displays.FirstOrDefault(
                 d => string.Equals(d.MonitorId, targetId, StringComparison.OrdinalIgnoreCase));
+
+            if (matched == null && wasCacheHit)
+            {
+                InvalidateCacheLocked();
+                snapshot = GetOrRefreshDisplaysLocked(adapter, forceRefresh: true, out _);
+                matched = snapshot.Displays.FirstOrDefault(
+                    d => string.Equals(d.MonitorId, targetId, StringComparison.OrdinalIgnoreCase));
+            }
 
             if (matched == null)
             {
@@ -415,7 +526,7 @@ namespace Command.Services
                 };
             }
 
-            if (!adapter.TrySetBrightness(matched.MonitorId, brightness, out _, out var setError))
+            if (!adapter.TrySetBrightness(matched.MonitorId, brightness, out int applied, out var setError))
             {
                 return new DisplayControlResultDto
                 {
@@ -427,12 +538,14 @@ namespace Command.Services
                 };
             }
 
+            matched.Brightness = applied;
+            var doneUtc = _timeProvider.GetUtcNow().UtcDateTime;
             return new DisplayControlResultDto
             {
                 Success = true,
                 Status = "executed",
-                DisplayState = BuildStateLocked(canModify: true),
-                TimestampUtc = DateTime.UtcNow
+                DisplayState = BuildStateDtoFromSnapshot(snapshot, canModify: true, doneUtc),
+                TimestampUtc = doneUtc
             };
         }
 
@@ -462,8 +575,8 @@ namespace Command.Services
                 {
                     Success = true,
                     Status = "simulated",
-                    DisplayState = BuildStateLocked(canModify: true),
-                    TimestampUtc = DateTime.UtcNow
+                    DisplayState = BuildStateLocked(canModify: true, forceRefresh: false),
+                    TimestampUtc = _timeProvider.GetUtcNow().UtcDateTime
                 };
             }
 
@@ -499,8 +612,8 @@ namespace Command.Services
             {
                 Success = true,
                 Status = "simulated",
-                DisplayState = BuildStateLocked(canModify: true),
-                TimestampUtc = DateTime.UtcNow
+                DisplayState = BuildStateLocked(canModify: true, forceRefresh: false),
+                TimestampUtc = _timeProvider.GetUtcNow().UtcDateTime
             };
         }
 

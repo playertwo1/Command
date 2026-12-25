@@ -67,15 +67,82 @@ class ConnectionTroubleshooterSheet extends StatefulWidget {
 class _ConnectionTroubleshooterSheetState
     extends State<ConnectionTroubleshooterSheet> {
   late final ConnectionTroubleshooterService _service;
-  List<ConnectionCheckResult> _checks =
-      ConnectionTroubleshooterService.initialChecks();
+  late final ConnectionTransport _transport;
+  late List<ConnectionCheckResult> _checks;
   bool _running = false;
 
   @override
   void initState() {
     super.initState();
     _service = widget.service ?? ConnectionTroubleshooterService();
+    _transport = resolveConnectionTransport(
+      pc: widget.pc,
+      targetIp: widget.targetIp,
+    );
+    _checks = ConnectionTroubleshooterService.initialChecks(
+      transport: _transport,
+      usbControlPort: int.tryParse(widget.pc?.effectiveControlPort ?? ''),
+    );
     unawaited(_runChecks());
+  }
+
+  Widget _buildTransportBanner(ThemeData theme) {
+    final host = (widget.targetIp ?? widget.pc?.ip ?? '').trim();
+    final port = _transport == ConnectionTransport.usb
+        ? (widget.pc?.effectiveControlPort ?? '4789')
+        : (widget.pc?.hasPinnedControl == true
+              ? widget.pc!.effectiveControlPort
+              : (widget.targetPort ?? widget.pc?.port ?? '4787'));
+    final (IconData icon, String label, String badge) = switch (_transport) {
+      ConnectionTransport.usb => (Icons.usb, tr('Ponte USB'), 'USB'),
+      ConnectionTransport.tailscale => (
+        Icons.vpn_lock_outlined,
+        tr('Tailscale'),
+        'Tailscale',
+      ),
+      ConnectionTransport.lan => (
+        Icons.lan_outlined,
+        tr('Rede local (LAN)'),
+        'LAN',
+      ),
+    };
+    final endpoint = host.isNotEmpty ? '$host:$port' : tr('Descoberta local');
+    final primaryFg = CommandColors.onTintedPrimary(theme.colorScheme);
+
+    return Container(
+      key: const ValueKey('troubleshooter_transport_banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: theme.colorScheme.primary.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: primaryFg),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '$label · $endpoint',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          AccessibleBadge(
+            label: badge,
+            tintColor: theme.colorScheme.primary,
+            usePrimaryToken: true,
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _runChecks() async {
@@ -211,7 +278,9 @@ class _ConnectionTroubleshooterSheetState
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
+            _buildTransportBanner(theme),
+            const SizedBox(height: 10),
             Builder(
               builder: (context) {
                 final summaryText = _running

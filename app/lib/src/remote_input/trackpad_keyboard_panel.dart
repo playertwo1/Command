@@ -344,6 +344,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
   final bool wrapShortcuts;
   final VoidCallback? onSendClipboard;
   final VoidCallback? onPullClipboard;
+  final VoidCallback? onOpenClipboardHistory;
   final bool clipboardEnabled;
 
   const TrackpadKeyboardPanel({
@@ -352,6 +353,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
     this.wrapShortcuts = false,
     this.onSendClipboard,
     this.onPullClipboard,
+    this.onOpenClipboardHistory,
     this.clipboardEnabled = true,
   });
 
@@ -439,6 +441,11 @@ class TrackpadKeyboardPanel extends StatelessWidget {
     );
     final activeModifiers = controller.activeModifiers;
     final keyboardMode = controller.mode;
+    final selectedChipForeground = CommandColors.onTintedPrimary(
+      scheme,
+      surfaceColor: cmd.elevated,
+      tintAlpha: 0.25,
+    );
 
     final modifierChips = trackpadModifierOrder.map((modifier) {
       final selected = activeModifiers.contains(modifier);
@@ -456,7 +463,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         label: Text(
           modifier,
           style: TextStyle(
-            color: selected ? scheme.primary : scheme.onSurface,
+            color: selected ? selectedChipForeground : scheme.onSurface,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -476,7 +483,9 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (onSendClipboard != null || onPullClipboard != null) ...[
+          if (onSendClipboard != null ||
+              onPullClipboard != null ||
+              onOpenClipboardHistory != null) ...[
             Row(
               children: [
                 Expanded(
@@ -542,6 +551,38 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     onPressed: clipboardEnabled ? onPullClipboard : null,
                   ),
                 ),
+                if (onOpenClipboardHistory != null) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    key: const Key('trackpad-clipboard-history-button'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.onSurface,
+                      side: BorderSide(color: cmd.border),
+                      backgroundColor: cmd.elevated,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    icon: Icon(
+                      Icons.history_rounded,
+                      size: 16,
+                      color: ensureMinContrast(scheme.primary, cmd.elevated),
+                    ),
+                    label: Text(
+                      tr('Histórico'),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: clipboardEnabled ? onOpenClipboardHistory : null,
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 10),
@@ -568,14 +609,14 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   Icons.bolt,
                   size: 14,
                   color: keyboardMode == KeyboardInputMode.live
-                      ? scheme.primary
+                      ? selectedChipForeground
                       : cmd.muted,
                 ),
                 label: Text(
                   tr('Ao vivo'),
                   style: TextStyle(
                     color: keyboardMode == KeyboardInputMode.live
-                        ? scheme.primary
+                        ? selectedChipForeground
                         : scheme.onSurface,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -604,14 +645,14 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   Icons.edit_note,
                   size: 14,
                   color: keyboardMode == KeyboardInputMode.compose
-                      ? scheme.primary
+                      ? selectedChipForeground
                       : cmd.muted,
                 ),
                 label: Text(
                   tr('Compor'),
                   style: TextStyle(
                     color: keyboardMode == KeyboardInputMode.compose
-                        ? scheme.primary
+                        ? selectedChipForeground
                         : scheme.onSurface,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,

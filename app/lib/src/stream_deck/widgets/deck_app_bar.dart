@@ -22,6 +22,8 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback onOpenStarterTemplates;
   final VoidCallback onImportProfile;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenTriggers;
+  final ConnectionTransport? transport;
 
   const DeckAppBar({
     super.key,
@@ -38,6 +40,8 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onOpenStarterTemplates,
     required this.onImportProfile,
     required this.onOpenSettings,
+    this.onOpenTriggers,
+    this.transport,
   });
 
   @override
@@ -46,13 +50,15 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
   ({IconData icon, Color color, String label}) _connectionIndicatorInfo(
     BuildContext context,
     String status,
+    ConnectionTransport effectiveTransport,
   ) {
     final statusTheme = StatusTheme.of(context);
+    final isUsb = effectiveTransport == ConnectionTransport.usb;
     if (status == 'Connected') {
       return (
-        icon: Icons.wifi,
+        icon: isUsb ? Icons.usb : Icons.wifi,
         color: statusTheme.success,
-        label: tr('Conectado ao PC'),
+        label: isUsb ? tr('Conectado via USB') : tr('Conectado ao PC'),
       );
     }
     if (status == 'Connecting...') {
@@ -107,10 +113,16 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget _buildConnectionStatusButton() {
     return Builder(
       builder: (context) {
-        final status = Injector.get<SignalRService>().connectionStatus.watch(
+        final signalR = Injector.get<SignalRService>();
+        final status = signalR.connectionStatus.watch(context);
+        final effectiveTransport =
+            transport ??
+            resolveConnectionTransport(baseUrl: signalR.activeBaseUrl);
+        final info = _connectionIndicatorInfo(
           context,
+          status,
+          effectiveTransport,
         );
-        final info = _connectionIndicatorInfo(context, status);
         return AccessibleIconButton(
           key: const ValueKey('deck_connection_status_button'),
           onPressed: onOpenConnectionTroubleshooter,
@@ -154,6 +166,7 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
                 onOpenProfileSettings: onOpenProfileSettings,
                 onOpenStarterTemplates: onOpenStarterTemplates,
                 onImportProfile: onImportProfile,
+                onOpenTriggers: onOpenTriggers,
                 onOpenSettings: onOpenSettings,
               ),
             ]
@@ -166,6 +179,13 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
                 tooltip: tr('Gerenciar perfis'),
                 onPressed: onManageProfiles,
               ),
+              if (onOpenTriggers != null)
+                IconButton(
+                  key: const ValueKey('deck_app_bar_triggers_button'),
+                  icon: const Icon(Icons.bolt_outlined),
+                  tooltip: tr('Gatilhos do Deck'),
+                  onPressed: onOpenTriggers,
+                ),
               PopupMenuButton<String>(
                 icon: const Icon(Icons.tune),
                 tooltip: tr('Perfil'),
@@ -233,6 +253,7 @@ class _DeckOverflowMenuButton extends StatefulWidget {
     required this.onOpenStarterTemplates,
     required this.onImportProfile,
     required this.onOpenSettings,
+    this.onOpenTriggers,
   });
 
   final bool hasActiveProfile;
@@ -242,6 +263,7 @@ class _DeckOverflowMenuButton extends StatefulWidget {
   final VoidCallback onOpenStarterTemplates;
   final VoidCallback onImportProfile;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenTriggers;
 
   @override
   State<_DeckOverflowMenuButton> createState() =>
@@ -285,6 +307,9 @@ class _DeckOverflowMenuButtonState extends State<_DeckOverflowMenuButton> {
             break;
           case 'import':
             widget.onImportProfile();
+            break;
+          case 'triggers':
+            widget.onOpenTriggers?.call();
             break;
           case 'switch_pc':
             unawaited(showPcSwitcherSheet(context));
@@ -331,6 +356,17 @@ class _DeckOverflowMenuButtonState extends State<_DeckOverflowMenuButton> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.upload_file),
               title: Text(tr('Importar perfil')),
+            ),
+          ),
+        if (widget.onOpenTriggers != null)
+          PopupMenuItem<String>(
+            key: const ValueKey('deck_menu_triggers'),
+            value: 'triggers',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.bolt_outlined),
+              title: Text(tr('Gatilhos do Deck')),
             ),
           ),
         const PopupMenuDivider(),

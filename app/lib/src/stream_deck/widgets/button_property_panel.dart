@@ -13,6 +13,7 @@ import '../buttons/colors.dart';
 import 'editor/info_section.dart';
 import 'editor/look_pickers.dart';
 import 'editor/two_state_section.dart';
+import 'slider_types.dart';
 
 /// Editor de um botão: rótulo, ações (toque, toque longo, toque duplo), dois estados,
 /// informação no botão, ícone e cores. A escolha de cada ação fica no [ActionPicker];
@@ -101,8 +102,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   /// Ações que refletem um estado ligado/desligado (e portanto têm "cor de ativo").
   bool get _isStatefulAction => _catalog.find(_tap?.type)?.stateful ?? false;
 
-  bool get _isMixerSlider =>
-      _infoType == 'mixer_slider' || _infoType == 'display_brightness_slider';
+  bool get _isMixerSlider => isSliderDynamicType(_infoType);
 
   bool get _showsActive =>
       !_isMixerSlider && (_isStatefulAction || _twoState.toggle);
@@ -387,8 +387,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                       onChanged: (type, params) => setState(() {
                         _infoType = type;
                         _infoParams = params;
-                        if ((type == 'mixer_slider' ||
-                                type == 'display_brightness_slider') &&
+                        if (isSliderDynamicType(type) &&
                             _columnSpan == 1 &&
                             _rowSpan == 1) {
                           _columnSpan = 2;

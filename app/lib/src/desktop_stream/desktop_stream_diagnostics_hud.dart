@@ -32,7 +32,7 @@ class DesktopStreamDiagnosticsHud extends StatelessWidget {
               color: colors.scrim,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: colors.onScrimMuted.withValues(alpha: 0.25),
+                color: colors.onScrimMuted.withValues(alpha: 0.45),
               ),
             ),
             child: DefaultTextStyle(
@@ -51,7 +51,7 @@ class DesktopStreamDiagnosticsHud extends StatelessWidget {
                       Icon(
                         Icons.monitor_heart_outlined,
                         size: 13,
-                        color: colors.success,
+                        color: colors.onScrimSuccess,
                       ),
                       const SizedBox(width: 6),
                       Text(

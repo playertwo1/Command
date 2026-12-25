@@ -418,6 +418,12 @@ namespace Command.Services
                 throw new ArgumentException("scheduleTime inválido. Use formato HH:mm.", nameof(incoming));
             }
 
+            if (!string.IsNullOrWhiteSpace(incoming.Weekdays) &&
+                StepConditionEvaluator.TryEvaluateWeekday(incoming.Weekdays, DayOfWeek.Monday) is null)
+            {
+                throw new ArgumentException("weekdays inválido. Use dias da semana válidos separados por vírgula (ex.: seg,ter,qua).", nameof(incoming));
+            }
+
             var id = string.IsNullOrWhiteSpace(incoming.Id) ? Guid.NewGuid().ToString("N") : incoming.Id.Trim();
             var name = string.IsNullOrWhiteSpace(incoming.Name)
                 ? $"{eventType} -> {(string.IsNullOrWhiteSpace(savedButton.Label) ? buttonId : savedButton.Label)}"

@@ -1,6 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
 import 'package:command/src/stream_deck/widgets/dynamic_deck_button.dart';
+import 'package:command/src/stream_deck/widgets/slider_types.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Ajusta a grade mobile ao espaço disponível sem alterar as posições persistidas.
@@ -18,6 +19,8 @@ class MobileDeckGrid extends StatelessWidget {
   onShowButtonMenu;
   final void Function(DeckButton button, {int? gridRows, int? gridColumns})
   onEditButton;
+  final void Function(int row, int column, {int? gridRows, int? gridColumns})?
+  onEmptySlotTap;
   final void Function(
     DeckProfile source,
     DeckButton button,
@@ -41,6 +44,7 @@ class MobileDeckGrid extends StatelessWidget {
     this.onButtonHoldEnd,
     required this.onShowButtonMenu,
     required this.onEditButton,
+    this.onEmptySlotTap,
     required this.onMoveDraggedButton,
     required this.onSwapDraggedButtons,
   });
@@ -61,8 +65,18 @@ class MobileDeckGrid extends StatelessWidget {
         action: DeckAction(type: 'none'),
       );
       return DeckEmptyTile(
-        onTap: () =>
-            onEditButton(novo, gridRows: gridRows, gridColumns: gridColumns),
+        onTap: onEmptySlotTap != null
+            ? () => onEmptySlotTap!(
+                row,
+                col,
+                gridRows: gridRows,
+                gridColumns: gridColumns,
+              )
+            : () => onEditButton(
+                novo,
+                gridRows: gridRows,
+                gridColumns: gridColumns,
+              ),
         onLongPress: () =>
             onEditButton(novo, gridRows: gridRows, gridColumns: gridColumns),
       );
@@ -73,10 +87,7 @@ class MobileDeckGrid extends StatelessWidget {
     // abre o editor como sempre.
     final hasLongPress = existing.longPressAction != null;
     final hasDoubleTap = existing.doubleTapAction != null;
-    final isVolumeSlider =
-        existing.dynamicType == 'mixer_slider' ||
-        existing.dynamicType == 'display_brightness_slider' ||
-        existing.dynamicType == 'slider';
+    final isVolumeSlider = isSliderDynamicType(existing.dynamicType);
     final isHoldToPress =
         !editMode && existing.holdToPress && existing.action?.type == 'hotkey';
     final failed = failedButtonId == existing.id;

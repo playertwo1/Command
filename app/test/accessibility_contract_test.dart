@@ -119,7 +119,8 @@ void main() {
   }
 
   final centeredCircularLoaderPattern = RegExp(
-    r'\bCenter\s*\(\s*child\s*:\s*(?:const\s+)?CircularProgressIndicator\s*\(',
+    r'\bCenter\s*\(\s*child\s*:\s*(?:(?:const\s+)?(?:SizedBox(?:\.square)?|Padding)\s*\([^;{}]*?child\s*:\s*)*(?:const\s+)?CircularProgressIndicator\s*\(',
+    dotAll: true,
   );
 
   /// Flags bare [CircularProgressIndicator] calls outside shared UI primitives
@@ -1150,6 +1151,73 @@ class _AccessibleSurfaceState {
       final regressedViolations =
           findMissingAccessibleSurfaceInteractivityCallbacks(regressedFixture);
       expect(regressedViolations, hasLength(5));
+    },
+  );
+
+  test(
+    'findBareCircularProgressIndicators catches strokeWidth spinners nested in Center > SizedBox.square / Padding',
+    () {
+      const syntheticNested = '''
+Widget build() {
+  return const Center(
+    child: SizedBox.square(
+      dimension: 18,
+      child: CircularProgressIndicator(strokeWidth: 2),
+    ),
+  );
+}
+''';
+      const syntheticLabeled = '''
+Widget build() {
+  return Center(
+    child: SizedBox.square(
+      dimension: 18,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        semanticsLabel: tr('Carregando…'),
+      ),
+    ),
+  );
+}
+''';
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticNested,
+          'lib/src/sample.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticLabeled,
+          'lib/src/sample.dart',
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'audited modal bottom sheets declare AccessibleSectionHeader.sheet or Semantics(header: true)',
+    () {
+      const sheetFiles = <String>[
+        'lib/src/desktop_stream/desktop_window_switcher_sheet.dart',
+        'lib/src/remote_input/clipboard_history_sheet.dart',
+        'lib/src/config/pc_switcher.dart',
+      ];
+      final hasHeader = RegExp(
+        r'AccessibleSectionHeader\.sheet\s*\(|Semantics\s*\([^)]*header\s*:\s*true',
+        dotAll: true,
+      );
+      for (final path in sheetFiles) {
+        final source = File(path).readAsStringSync();
+        expect(
+          hasHeader.hasMatch(source),
+          isTrue,
+          reason:
+              '$path is missing AccessibleSectionHeader.sheet or Semantics(header: true)',
+        );
+      }
     },
   );
 }

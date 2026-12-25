@@ -808,4 +808,80 @@ void main() {
       },
     );
   });
+
+  group('StatusCardShell & StatusCardErrorNotice WCAG 2.2 semantics', () {
+    testWidgets(
+      'StatusTransferCard, StatusScreenshotCard, and StatusTopProcessesCard expose level-3 headings and live-region error banners',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            SingleChildScrollView(
+              child: Column(
+                children: [
+                  StatusTransferCard(
+                    targetPcName: 'Workstation',
+                    outboundFiles: const [],
+                    loading: false,
+                    error: 'Falha ao enviar arquivo',
+                    pendingDownloads: const {},
+                    uploadingInbound: false,
+                    onOpenRemoteFileManager: () {},
+                    onRefresh: () {},
+                    onDownloadFile: (_) {},
+                    onPickAndSendFile: () {},
+                  ),
+                  StatusScreenshotCard(
+                    lastScreenshot: null,
+                    lastScreenshotBytes: null,
+                    capturing: false,
+                    error: 'Falha ao capturar tela',
+                    onCapture: () {},
+                  ),
+                  StatusTopProcessesCard(
+                    topProcesses: const TopProcessesData(
+                      byMemory: [],
+                      byCpu: [],
+                    ),
+                    loading: false,
+                    error: null,
+                    onRefresh: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final headers = tester
+            .widgetList<AccessibleSectionHeader>(
+              find.byType(AccessibleSectionHeader),
+            )
+            .where((h) => h.headingLevel == 3)
+            .map((h) => h.title)
+            .toList();
+        expect(
+          headers,
+          containsAll(<String>[
+            'Transferência de Arquivos',
+            'Captura de Tela',
+            'Top Processos',
+          ]),
+        );
+
+        final banners = tester
+            .widgetList<StatusBanner>(find.byType(StatusBanner))
+            .where((b) => b.liveRegion && b.tone == StatusBannerTone.error)
+            .toList();
+        expect(banners.length, greaterThanOrEqualTo(2));
+        expect(
+          banners.map((b) => b.announcement),
+          containsAll(<String>[
+            'Falha ao enviar arquivo',
+            'Falha ao capturar tela',
+          ]),
+        );
+      },
+    );
+  });
 }

@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/actions_clipboard_card.dart';
 import 'package:command/src/home/actions_page.dart';
+import 'package:command/src/remote_input/clipboard_history_sheet.dart';
+import 'package:command/src/remote_input/trackpad_keyboard_panel.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/transfers/share_text_sheet.dart';
@@ -13,6 +17,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockCommandClient extends Mock implements CommandClient {}
+
+class _MockClipboardClient extends Mock implements ClipboardClient {}
 
 class _FakeHttpClientAdapter implements HttpClientAdapter {
   _FakeHttpClientAdapter(this.handler);
@@ -727,6 +733,303 @@ void main() {
         ]);
         expect(second, isTrue);
         expect(written, ['hello from PC', 'second copy']);
+      },
+    );
+  });
+
+  group('ClipboardHistorySheet wiring and hardening', () {
+    late _MockCommandClient client;
+    late _MockClipboardClient clipboardClient;
+
+    // Minimal valid 1x1 transparent PNG.
+    final samplePng = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    );
+
+    final sampleEntries = <ClipboardHistoryEntry>[
+      ClipboardHistoryEntry(
+        id: 'entry-1',
+        kind: 'text',
+        previewText: 'Comando importante',
+        byteLength: 18,
+        contentHash: 'hash-1',
+        timestampUtc: DateTime.utc(2026, 12, 22, 10, 0),
+      ),
+      ClipboardHistoryEntry(
+        id: 'entry-2',
+        kind: 'image',
+        width: 1920,
+        height: 1080,
+        byteLength: 204800,
+        contentHash: 'hash-2',
+        timestampUtc: DateTime.utc(2026, 12, 22, 9, 55),
+      ),
+    ];
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      client = _MockCommandClient();
+      clipboardClient = _MockClipboardClient();
+      when(() => client.clipboard).thenReturn(clipboardClient);
+    });
+
+    testWidgets(
+      'opens ClipboardHistorySheet from ActionsClipboardCard and TrackpadKeyboardPanel',
+      (tester) async {
+        when(
+          () => clipboardClient.getClipboardHistory(),
+        ).thenAnswer((_) async => sampleEntries);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(
+              const ThemeSettings(presetId: 'ametista'),
+              Brightness.dark,
+            ),
+            home: Scaffold(
+              body: ActionsClipboardCard(client: client, signalR: null),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('home-clipboard-history-button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ClipboardHistorySheet), findsOneWidget);
+        expect(find.text('Comando importante'), findsOneWidget);
+
+        Navigator.of(tester.element(find.byType(ClipboardHistorySheet))).pop();
+        await tester.pumpAndSettle();
+
+        final kbController = TrackpadKeyboardController(
+          isInputBlocked: () => false,
+          onSendKey: (_) {},
+          onEnqueueText: (_) {},
+          onSendComposeText: (_) => true,
+          onResetQueue: () {},
+        );
+        addTearDown(kbController.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(
+              const ThemeSettings(presetId: 'ametista'),
+              Brightness.dark,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TrackpadKeyboardPanel(
+                  controller: kbController,
+                  onSendClipboard: () {},
+                  onPullClipboard: () {},
+                  onOpenClipboardHistory: () =>
+                      ClipboardHistorySheet.show(context, client: client),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('trackpad-clipboard-history-button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ClipboardHistorySheet), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'requires confirmation to clear history and surfaces clear errors inline',
+      (tester) async {
+        when(
+          () => clipboardClient.getClipboardHistory(),
+        ).thenAnswer((_) async => sampleEntries);
+        when(
+          () => clipboardClient.clearClipboardHistory(),
+        ).thenThrow(Exception('network down'));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(
+              const ThemeSettings(presetId: 'ametista'),
+              Brightness.dark,
+            ),
+            home: Scaffold(body: ClipboardHistorySheet(client: client)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap clear -> cancel leaves entries intact
+        await tester.tap(
+          find.byKey(const Key('clipboard-history-clear-button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Limpar histórico da área de transferência?'),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const Key('clipboard-history-cancel-clear-button')),
+        );
+        await tester.pumpAndSettle();
+        verifyNever(() => clipboardClient.clearClipboardHistory());
+        expect(find.text('Comando importante'), findsOneWidget);
+
+        // Tap clear -> confirm -> error is shown inline
+        await tester.tap(
+          find.byKey(const Key('clipboard-history-clear-button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('clipboard-history-confirm-clear-button')),
+        );
+        await tester.pumpAndSettle();
+
+        verify(() => clipboardClient.clearClipboardHistory()).called(1);
+        expect(
+          find.byKey(const Key('clipboard-history-status-banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Não foi possível limpar o histórico da área de transferência.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'shows inline retry on load error and guards concurrent actions',
+      (tester) async {
+        var loadCalls = 0;
+        when(() => clipboardClient.getClipboardHistory()).thenAnswer((_) async {
+          loadCalls++;
+          if (loadCalls == 1) {
+            throw Exception('timeout');
+          }
+          return sampleEntries;
+        });
+
+        final restoreCompleter = Completer<void>();
+        when(
+          () => clipboardClient.restoreClipboardHistory('entry-1'),
+        ).thenAnswer((_) => restoreCompleter.future);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(
+              const ThemeSettings(presetId: 'ametista'),
+              Brightness.dark,
+            ),
+            home: Scaffold(body: ClipboardHistorySheet(client: client)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('clipboard-history-error-banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('clipboard-history-retry-button')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const Key('clipboard-history-retry-button')),
+        );
+        await tester.pumpAndSettle();
+        expect(loadCalls, 2);
+        expect(find.text('Comando importante'), findsOneWidget);
+
+        // Rapid repeated taps on restore only trigger one API call
+        final restoreBtn = find.byKey(
+          const Key('clipboard-history-restore-entry-1'),
+        );
+        await tester.tap(restoreBtn);
+        await tester.pump();
+        await tester.tap(restoreBtn, warnIfMissed: false);
+        await tester.pump();
+
+        verify(
+          () => clipboardClient.restoreClipboardHistory('entry-1'),
+        ).called(1);
+
+        restoreCompleter.complete();
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('clipboard-history-status-banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Item restaurado na área de transferência do PC.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'renders without vertical overflow on 390x844 portrait and 800x360 landscape',
+      (tester) async {
+        when(
+          () => clipboardClient.getClipboardHistory(),
+        ).thenAnswer((_) async => sampleEntries);
+        when(
+          () => clipboardClient.getClipboardImage(),
+        ).thenAnswer((_) async => samplePng);
+
+        for (final size in const [Size(390, 844), Size(800, 360)]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAppTheme(
+                const ThemeSettings(presetId: 'ametista'),
+                Brightness.dark,
+              ),
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => ElevatedButton(
+                    onPressed: () =>
+                        ClipboardHistorySheet.show(context, client: client),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('Open'));
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(const Key('clipboard-history-pull-image-button')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(
+            find.byKey(const Key('clipboard-history-status-banner')),
+            findsOneWidget,
+          );
+
+          Navigator.of(
+            tester.element(find.byType(ClipboardHistorySheet)),
+          ).pop();
+          await tester.pumpAndSettle();
+        }
       },
     );
   });

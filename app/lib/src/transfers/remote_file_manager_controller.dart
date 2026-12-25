@@ -6,11 +6,11 @@ import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
 import 'package:flutter/services.dart' show MissingPluginException;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../home/friendly_pc_error.dart';
 import 'async_sha256.dart';
+import 'transfer_device_identity.dart';
 
 /// Tracks transfer byte progress, 250 ms EWMA transfer speed, and 100 ms UI
 /// notification throttling.
@@ -127,7 +127,6 @@ class CrudOutcome {
 /// cancellation, and CRUD operations independently of [BuildContext].
 class RemoteFileManagerController extends ChangeNotifier {
   static const int resumableThresholdBytes = 4 * 1024 * 1024;
-  static const String _persistedDeviceIdKey = 'transfer_device_id';
 
   final CommandClient client;
   final String? deviceId;
@@ -189,27 +188,32 @@ class RemoteFileManagerController extends ChangeNotifier {
 
   Future<String> _resolveTransferDeviceId() async {
     final explicit = deviceId?.trim();
-    if (explicit != null && explicit.isNotEmpty) {
-      return explicit;
+    if (isValidNonZeroHyphenatedGuid(explicit)) {
+      _resolvedDeviceId = explicit;
+      return explicit!;
     }
-    if (_resolvedDeviceId != null) {
+    if (isValidNonZeroHyphenatedGuid(_resolvedDeviceId)) {
       return _resolvedDeviceId!;
     }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final existing = prefs.getString(_persistedDeviceIdKey)?.trim();
-      if (existing != null && existing.isNotEmpty) {
-        _resolvedDeviceId = existing;
-        return existing;
-      }
-      final created = const Uuid().v4();
-      await prefs.setString(_persistedDeviceIdKey, created);
-      _resolvedDeviceId = created;
-      return created;
-    } catch (_) {
-      _resolvedDeviceId ??= const Uuid().v4();
-      return _resolvedDeviceId!;
+    final resolved = await getOrCreateTransferDeviceId(
+      inMemoryFallback: _resolvedDeviceId,
+    );
+    _resolvedDeviceId = resolved;
+    return resolved;
+  }
+
+  String _resolveCancelDeviceId() {
+    if (isValidNonZeroHyphenatedGuid(_activeStreamDeviceId)) {
+      return _activeStreamDeviceId!.trim();
     }
+    if (isValidNonZeroHyphenatedGuid(_resolvedDeviceId)) {
+      return _resolvedDeviceId!.trim();
+    }
+    if (isValidNonZeroHyphenatedGuid(deviceId)) {
+      return deviceId!.trim();
+    }
+    _resolvedDeviceId = const Uuid().v4();
+    return _resolvedDeviceId!;
   }
 
   bool get canUpload => _rootId.toLowerCase() != 'outbound';
@@ -396,11 +400,7 @@ class RemoteFileManagerController extends ChangeNotifier {
     }
     final sessionId = _activeStreamSessionId;
     if (sessionId != null) {
-      final cancelDeviceId =
-          _activeStreamDeviceId ??
-          deviceId ??
-          _resolvedDeviceId ??
-          const Uuid().v4();
+      final cancelDeviceId = _resolveCancelDeviceId();
       unawaited(
         client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
       );
@@ -795,11 +795,7 @@ class RemoteFileManagerController extends ChangeNotifier {
     }
     final sessionId = _activeStreamSessionId;
     if (sessionId != null) {
-      final cancelDeviceId =
-          _activeStreamDeviceId ??
-          deviceId ??
-          _resolvedDeviceId ??
-          const Uuid().v4();
+      final cancelDeviceId = _resolveCancelDeviceId();
       unawaited(
         client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
       );

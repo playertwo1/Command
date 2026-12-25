@@ -93,8 +93,8 @@ void main() {
 
         await expectLater(
           coordinator.uploadStream(
-            sessionId: 'sess-bad',
-            deviceId: 'dev-1',
+            sessionId: '11111111-1111-4111-8111-111111111111',
+            deviceId: '22222222-2222-4222-8222-222222222222',
             fileName: 'a.bin',
             length: 10,
             openRead: (s, e) => const Stream.empty(),
@@ -113,10 +113,12 @@ void main() {
         final expectedDigest = sha256.convert(data).toString();
         var prepareCalls = 0;
 
+        const legacySessionId = '33333333-3333-4333-8333-333333333333';
+        const legacyDeviceId = '44444444-4444-4444-8444-444444444444';
         final dio = Dio();
         final adapter = _ScriptedUploadAdapter((options) async {
-          expect(options.headers['X-Device-Id'], 'dev-legacy');
-          expect(options.headers['X-Upload-Session'], 'sess-legacy');
+          expect(options.headers['X-Device-Id'], legacyDeviceId);
+          expect(options.headers['X-Upload-Session'], legacySessionId);
 
           if (options.method == 'POST') {
             prepareCalls++;
@@ -147,8 +149,8 @@ void main() {
 
         final phases = <UploadPhase>[];
         final res = await coordinator.uploadStream(
-          sessionId: 'sess-legacy',
-          deviceId: 'dev-legacy',
+          sessionId: legacySessionId,
+          deviceId: legacyDeviceId,
           fileName: 'legacy.bin',
           length: data.length,
           openRead: (s, e) => Stream.value(data.sublist(s, e)),
@@ -170,12 +172,14 @@ void main() {
     test(
       'cancelStreamUpload sends DELETE with X-Device-Id and X-Upload-Session',
       () async {
+        const cancelSessionId = '55555555-5555-4555-8555-555555555555';
+        const cancelDeviceId = '66666666-6666-4666-8666-666666666666';
         final dio = Dio();
         final adapter = _ScriptedUploadAdapter((options) async {
           expect(options.method, 'DELETE');
           expect(options.path, '/api/transfers/upload/session');
-          expect(options.headers['X-Device-Id'], 'dev-c');
-          expect(options.headers['X-Upload-Session'], 'sess-c');
+          expect(options.headers['X-Device-Id'], cancelDeviceId);
+          expect(options.headers['X-Upload-Session'], cancelSessionId);
           return _jsonResponse(200, {});
         });
         dio.httpClientAdapter = adapter;
@@ -184,7 +188,7 @@ void main() {
           CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
         );
 
-        await coordinator.cancelStreamUpload('sess-c', 'dev-c');
+        await coordinator.cancelStreamUpload(cancelSessionId, cancelDeviceId);
         expect(adapter.requests, hasLength(1));
       },
     );

@@ -428,12 +428,19 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
                 ),
                 if (_preview!.containsPrivilegedActions) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    tr(
+                  StatusBanner(
+                    tone: StatusBannerTone.warning,
+                    icon: Icons.warning_amber_rounded,
+                    liveRegion: true,
+                    announcement: tr(
                       'Este perfil contém ações privilegiadas que exigem aprovação no PC.',
                     ),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: CommandColors.of(context).warning,
+                    assertiveness: Assertiveness.polite,
+                    child: Text(
+                      tr(
+                        'Este perfil contém ações privilegiadas que exigem aprovação no PC.',
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
                 ],

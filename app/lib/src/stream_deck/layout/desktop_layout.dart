@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../widgets/button_transfer_dialog.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
@@ -38,24 +36,13 @@ class SteamDeckDesktopLayout extends StatefulWidget {
 
 class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   DeckButton? _selectedButton;
-  DeckButton? _clipboardButton;
   var _panelKey = GlobalKey<ButtonPropertyPanelState>();
   final _editorFocusNode = FocusNode(debugLabel: 'DeckDesktopEditor');
-  int _clipboardPasteSeq = 0;
 
   @override
   void dispose() {
     _editorFocusNode.dispose();
     super.dispose();
-  }
-
-  static DeckButton _cloneButton(DeckButton button) => DeckButton.fromJson(
-    jsonDecode(jsonEncode(button.toJson())) as Map<String, dynamic>,
-  );
-
-  String _nextButtonId() {
-    _clipboardPasteSeq++;
-    return '${DateTime.now().microsecondsSinceEpoch}_$_clipboardPasteSeq';
   }
 
   bool _shouldIgnoreShortcut() {
@@ -129,7 +116,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   void _handleCopy() {
     final selected = _selectedButton;
     if (selected == null || selected.id.isEmpty) return;
-    _clipboardButton = _cloneButton(selected);
+    widget.controller.copyButton(selected);
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(tr('Botão copiado.'))));
@@ -139,7 +126,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     final selected = _selectedButton;
     if (selected == null || selected.id.isEmpty) return;
     await _guardDirty(() async {
-      _clipboardButton = _cloneButton(selected);
+      widget.controller.copyButton(selected);
       final err = await widget.controller.updateButton(
         DeckButton(
           id: '',
@@ -168,17 +155,15 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   }
 
   Future<void> _handlePaste() async {
-    final clip = _clipboardButton;
+    final clip = widget.controller.clipboardButton.value;
     final selected = _selectedButton;
     final profile = widget.controller.currentProfile.value;
     if (clip == null || selected == null || profile == null) return;
     await _guardDirty(() async {
-      final pasted = _cloneButton(clip).copyWith(
-        id: _nextButtonId(),
-        row: selected.row,
-        column: selected.column,
+      final err = await widget.controller.pasteButtonAt(
+        selected.row,
+        selected.column,
       );
-      final err = await widget.controller.updateButton(pasted);
       if (!mounted) return;
       if (err != null) {
         ScaffoldMessenger.of(
@@ -186,10 +171,13 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         ).showSnackBar(SnackBar(content: Text(err)));
         return;
       }
+      final pasted = widget.controller.currentProfile.value?.buttons
+          .where((b) => b.row == selected.row && b.column == selected.column)
+          .firstOrNull;
       _reconcileSelection(
-        preferredId: pasted.id,
-        preferredRow: pasted.row,
-        preferredCol: pasted.column,
+        preferredId: pasted?.id,
+        preferredRow: selected.row,
+        preferredCol: selected.column,
       );
       ScaffoldMessenger.of(
         context,

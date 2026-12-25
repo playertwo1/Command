@@ -141,4 +141,46 @@ void main() {
       expect(find.text('Importar'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'ImportSharedProfileDialog renders privileged-action warning via StatusBanner with polite liveRegion',
+    (tester) async {
+      when(() => client.previewSharedProfile('CMD1:PRIV')).thenAnswer(
+        (_) async => const SharedProfilePreview(
+          name: 'Admin Deck',
+          buttonCount: 4,
+          rows: 2,
+          columns: 2,
+          actionTypes: ['script'],
+          containsPrivilegedActions: true,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ImportSharedProfileDialog(
+              controller: controller,
+              onScanQr: () async => 'CMD1:PRIV',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('import_scan_qr_button')));
+      await tester.pumpAndSettle();
+
+      final warningBanners = tester
+          .widgetList<StatusBanner>(find.byType(StatusBanner))
+          .where((b) => b.tone == StatusBannerTone.warning && b.liveRegion)
+          .toList();
+      expect(warningBanners, hasLength(1));
+      expect(warningBanners.first.assertiveness, Assertiveness.polite);
+      expect(
+        warningBanners.first.announcement,
+        contains('ações privilegiadas'),
+      );
+    },
+  );
 }
