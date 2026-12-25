@@ -19,7 +19,7 @@ namespace Command.Audio
     /// (Windows 10 1809+ / Windows 11, same WinRT COM mechanism used by EarTrumpet).
     /// Always releases COM interfaces immediately and degrades cleanly on unsupported builds.
     /// </summary>
-    public sealed class AudioPolicyConfigService : IAudioPolicyConfigService
+    public sealed partial class AudioPolicyConfigService : IAudioPolicyConfigService
     {
         private const int EDataFlowRender = 0;
         private const int ERoleMultimedia = 1;
@@ -247,14 +247,14 @@ namespace Command.Audio
             return hash > 0 ? rest[..hash] : rest;
         }
 
-        [DllImport("combase.dll", PreserveSig = true)]
-        private static extern int RoGetActivationFactory(IntPtr activatableClassId, ref Guid iid, out IntPtr factory);
+        [LibraryImport("combase.dll")]
+        private static partial int RoGetActivationFactory(IntPtr activatableClassId, ref Guid iid, out IntPtr factory);
 
-        [DllImport("combase.dll", PreserveSig = true)]
-        private static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)] string sourceString, uint length, out IntPtr hstring);
+        [LibraryImport("combase.dll", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial int WindowsCreateString(string sourceString, uint length, out IntPtr hstring);
 
-        [DllImport("combase.dll", PreserveSig = true)]
-        private static extern int WindowsDeleteString(IntPtr hstring);
+        [LibraryImport("combase.dll")]
+        private static partial int WindowsDeleteString(IntPtr hstring);
 
         [ComImport, Guid("2a59116d-6c4f-45e0-a74f-707e3fef9258"), InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
         private interface IAudioPolicyConfigFactoryWin10

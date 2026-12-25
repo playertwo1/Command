@@ -571,6 +571,8 @@ const Map<String, String> enConfig = {
       'Turn on the option above to edit these rules.',
   'Atualize o Command no PC para editar estas regras.':
       'Update Command on your PC to edit these rules.',
+  'Executar botões salvos automaticamente em eventos e horários':
+      'Run saved buttons automatically on events and schedules',
   'Execução de scripts': 'Script execution',
   'Ativada no PC': 'Enabled on PC',
   'Desativada no PC': 'Disabled on PC',
