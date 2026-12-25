@@ -1279,10 +1279,10 @@ void main() {
         expect(mockClient.clickCalls.last['normalizedY'], greaterThan(0.32));
         expect(mockClient.clickCalls.last['normalizedY'], lessThan(0.45));
 
-        // Tapping 100% chip resets transform to identity and hides the chip.
+        // Tapping 100% chip resets transform to identity and disables the reset button.
         await tester.tap(resetChip);
         await tester.pumpAndSettle();
-        expect(resetChip, findsNothing);
+        expect(tester.widget<AccessibleSurface>(resetChip).onTap, isNull);
 
         final resetTransform = tester.widget<Transform>(
           find.byKey(const ValueKey('desktop_viewport_transform')),
@@ -1343,16 +1343,24 @@ void main() {
 
       await pinchZoomIn();
       expect(
-        find.byKey(const ValueKey('desktop_zoom_reset_chip')),
-        findsOneWidget,
+        tester
+            .widget<AccessibleSurface>(
+              find.byKey(const ValueKey('desktop_zoom_reset_chip')),
+            )
+            .onTap,
+        isNotNull,
       );
 
       // Resize container -> resets zoom to 1.0.
       await tester.binding.setSurfaceSize(const Size(600, 300));
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('desktop_zoom_reset_chip')),
-        findsNothing,
+        tester
+            .widget<AccessibleSurface>(
+              find.byKey(const ValueKey('desktop_zoom_reset_chip')),
+            )
+            .onTap,
+        isNull,
       );
       expect(
         tester
@@ -1367,15 +1375,23 @@ void main() {
       // Zoom again, then change stream aspectRatio -> resets zoom to 1.0.
       await pinchZoomIn();
       expect(
-        find.byKey(const ValueKey('desktop_zoom_reset_chip')),
-        findsOneWidget,
+        tester
+            .widget<AccessibleSurface>(
+              find.byKey(const ValueKey('desktop_zoom_reset_chip')),
+            )
+            .onTap,
+        isNotNull,
       );
 
       controller.setStreamStateForTesting(aspectRatio: 16 / 9);
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('desktop_zoom_reset_chip')),
-        findsNothing,
+        tester
+            .widget<AccessibleSurface>(
+              find.byKey(const ValueKey('desktop_zoom_reset_chip')),
+            )
+            .onTap,
+        isNull,
       );
       expect(
         tester

@@ -2471,10 +2471,10 @@ void main() {
           greaterThan(unzoomed.dy + 0.08),
         );
 
-        // Tapping 100% chip resets transform to identity and hides the chip.
+        // Tapping 100% chip resets transform to identity and disables the reset button.
         await tester.tap(resetChip);
         await tester.pumpAndSettle();
-        expect(resetChip, findsNothing);
+        expect(tester.widget<AccessibleSurface>(resetChip).onTap, isNull);
 
         final resetTransform = tester.widget<Transform>(
           find.byKey(const Key('trackpad-viewport-transform')),
@@ -2541,15 +2541,26 @@ void main() {
         // 1) Pinch in Trackpad mode -> zoomed, then resize container -> resets to 1.0.
         await pinchZoomIn();
         expect(
-          find.byKey(const Key('trackpad-zoom-reset-chip')),
-          findsOneWidget,
+          tester
+              .widget<AccessibleSurface>(
+                find.byKey(const Key('trackpad-zoom-reset-chip')),
+              )
+              .onTap,
+          isNotNull,
         );
         expect(clientA.scrollCalls, isEmpty);
         expect(clientA.clickCalls, isEmpty);
 
         await tester.binding.setSurfaceSize(const Size(900, 420));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('trackpad-zoom-reset-chip')), findsNothing);
+        expect(
+          tester
+              .widget<AccessibleSurface>(
+                find.byKey(const Key('trackpad-zoom-reset-chip')),
+              )
+              .onTap,
+          isNull,
+        );
         expect(
           tester
               .widget<Transform>(
@@ -2563,18 +2574,33 @@ void main() {
         // 2) Zoom again, then change stream aspectRatio -> resets to 1.0.
         await pinchZoomIn();
         expect(
-          find.byKey(const Key('trackpad-zoom-reset-chip')),
-          findsOneWidget,
+          tester
+              .widget<AccessibleSurface>(
+                find.byKey(const Key('trackpad-zoom-reset-chip')),
+              )
+              .onTap,
+          isNotNull,
         );
         streamCtrl.setStreamStateForTesting(aspectRatio: 16 / 9);
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('trackpad-zoom-reset-chip')), findsNothing);
+        expect(
+          tester
+              .widget<AccessibleSurface>(
+                find.byKey(const Key('trackpad-zoom-reset-chip')),
+              )
+              .onTap,
+          isNull,
+        );
 
         // 3) Zoom again, then switch active PC -> resets to 1.0.
         await pinchZoomIn();
         expect(
-          find.byKey(const Key('trackpad-zoom-reset-chip')),
-          findsOneWidget,
+          tester
+              .widget<AccessibleSurface>(
+                find.byKey(const Key('trackpad-zoom-reset-chip')),
+              )
+              .onTap,
+          isNotNull,
         );
 
         await tester.tap(find.byKey(const Key('pc-selector-button')));
