@@ -634,5 +634,266 @@ void main() {
         expect(observedPhases, contains(UploadPhase.done));
       },
     );
+
+    test(
+      'filters visibleItems case-insensitively while preserving raw items and resets search on navigation',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final client = _FakeFileManagerClient()
+          ..nextItems = [
+            DirectoryBrowseItem(
+              name: 'Reports',
+              relativePath: 'Reports',
+              isDirectory: true,
+              sizeBytes: 0,
+              extension: '',
+              modifiedAtUtc: DateTime.utc(2026, 3, 1),
+            ),
+            DirectoryBrowseItem(
+              name: 'Quarterly_Report.PDF',
+              relativePath: 'Quarterly_Report.PDF',
+              isDirectory: false,
+              sizeBytes: 2048,
+              extension: '.pdf',
+              modifiedAtUtc: DateTime.utc(2026, 3, 2),
+            ),
+            DirectoryBrowseItem(
+              name: 'notes.txt',
+              relativePath: 'notes.txt',
+              isDirectory: false,
+              sizeBytes: 128,
+              extension: '.txt',
+              modifiedAtUtc: DateTime.utc(2026, 3, 3),
+            ),
+          ];
+
+        final controller = RemoteFileManagerController(client: client);
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        expect(controller.hasActiveSearch, isFalse);
+        expect(controller.items, hasLength(3));
+        expect(controller.visibleItems, hasLength(3));
+
+        controller.setSearchQuery('  rEpOrT ');
+        expect(controller.hasActiveSearch, isTrue);
+        expect(controller.items, hasLength(3));
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'Reports',
+          'Quarterly_Report.PDF',
+        ]);
+
+        controller.setSearchQuery('nonexistent');
+        expect(controller.visibleItems, isEmpty);
+        expect(controller.items, hasLength(3));
+
+        controller.clearSearch();
+        expect(controller.searchQuery, isEmpty);
+        expect(controller.hasActiveSearch, isFalse);
+        expect(controller.visibleItems, hasLength(3));
+
+        // Navigation clears active search across all navigation entry points.
+        controller.setSearchQuery('notes');
+        await controller.navigateToSubfolder('Reports/2026');
+        expect(controller.searchQuery, isEmpty);
+
+        controller.setSearchQuery('notes');
+        await controller.navigateUp();
+        expect(controller.searchQuery, isEmpty);
+
+        controller.setSearchQuery('notes');
+        await controller.navigateToCrumbIndex(-1);
+        expect(controller.searchQuery, isEmpty);
+
+        controller.setSearchQuery('notes');
+        await controller.selectRoot('inbound');
+        expect(controller.searchQuery, isEmpty);
+      },
+    );
+
+    test(
+      'sorts by name, type, modified, and size with direction toggling and directory-first tie-breaking',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final client = _FakeFileManagerClient()
+          ..nextItems = [
+            DirectoryBrowseItem(
+              name: 'zeta_dir',
+              relativePath: 'zeta_dir',
+              isDirectory: true,
+              sizeBytes: 0,
+              extension: '',
+              modifiedAtUtc: DateTime.utc(2026, 1, 10),
+            ),
+            DirectoryBrowseItem(
+              name: 'Alpha_dir',
+              relativePath: 'Alpha_dir',
+              isDirectory: true,
+              sizeBytes: 0,
+              extension: '',
+              modifiedAtUtc: DateTime.utc(2026, 5, 10),
+            ),
+            DirectoryBrowseItem(
+              name: 'beta.txt',
+              relativePath: 'beta.txt',
+              isDirectory: false,
+              sizeBytes: 500,
+              extension: '.txt',
+              modifiedAtUtc: DateTime.utc(2026, 2, 1),
+            ),
+            DirectoryBrowseItem(
+              name: 'alpha.pdf',
+              relativePath: 'alpha.pdf',
+              isDirectory: false,
+              sizeBytes: 5000,
+              extension: '.pdf',
+              modifiedAtUtc: DateTime.utc(2026, 4, 1),
+            ),
+            DirectoryBrowseItem(
+              name: 'gamma.csv',
+              relativePath: 'gamma.csv',
+              isDirectory: false,
+              sizeBytes: 100,
+              extension: '.csv',
+              modifiedAtUtc: DateTime.utc(2026, 6, 1),
+            ),
+          ];
+
+        final controller = RemoteFileManagerController(client: client);
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        // Default: name ascending, directories first.
+        expect(controller.sortField, RemoteFileSortField.name);
+        expect(controller.sortAscending, isTrue);
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'Alpha_dir',
+          'zeta_dir',
+          'alpha.pdf',
+          'beta.txt',
+          'gamma.csv',
+        ]);
+
+        // Re-selecting name flips to descending (directories still first).
+        controller.selectSortField(RemoteFileSortField.name);
+        expect(controller.sortField, RemoteFileSortField.name);
+        expect(controller.sortAscending, isFalse);
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'zeta_dir',
+          'Alpha_dir',
+          'gamma.csv',
+          'beta.txt',
+          'alpha.pdf',
+        ]);
+
+        // Switching to size defaults to descending; folders stay A->Z by tie-breaker.
+        controller.selectSortField(RemoteFileSortField.size);
+        expect(controller.sortField, RemoteFileSortField.size);
+        expect(controller.sortAscending, isFalse);
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'Alpha_dir',
+          'zeta_dir',
+          'alpha.pdf',
+          'beta.txt',
+          'gamma.csv',
+        ]);
+
+        // Re-selecting size flips to ascending.
+        controller.selectSortField(RemoteFileSortField.size);
+        expect(controller.sortAscending, isTrue);
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'Alpha_dir',
+          'zeta_dir',
+          'gamma.csv',
+          'beta.txt',
+          'alpha.pdf',
+        ]);
+
+        // Switching to modified defaults to descending (newest first).
+        controller.selectSortField(RemoteFileSortField.modified);
+        expect(controller.sortField, RemoteFileSortField.modified);
+        expect(controller.sortAscending, isFalse);
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'Alpha_dir',
+          'zeta_dir',
+          'gamma.csv',
+          'alpha.pdf',
+          'beta.txt',
+        ]);
+
+        // Re-selecting modified flips to ascending (oldest first).
+        controller.selectSortField(RemoteFileSortField.modified);
+        expect(controller.sortAscending, isTrue);
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'zeta_dir',
+          'Alpha_dir',
+          'beta.txt',
+          'alpha.pdf',
+          'gamma.csv',
+        ]);
+
+        // Switching to type defaults to ascending (.csv, .pdf, .txt); folders stay A->Z.
+        controller.selectSortField(RemoteFileSortField.type);
+        expect(controller.sortField, RemoteFileSortField.type);
+        expect(controller.sortAscending, isTrue);
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'Alpha_dir',
+          'zeta_dir',
+          'gamma.csv',
+          'alpha.pdf',
+          'beta.txt',
+        ]);
+
+        // Re-selecting type flips to descending (.txt, .pdf, .csv); folders stay A->Z.
+        controller.selectSortField(RemoteFileSortField.type);
+        expect(controller.sortAscending, isFalse);
+        expect(controller.visibleItems.map((e) => e.name).toList(), [
+          'Alpha_dir',
+          'zeta_dir',
+          'beta.txt',
+          'alpha.pdf',
+          'gamma.csv',
+        ]);
+      },
+    );
+
+    test(
+      'persists and restores sort preference in SharedPreferences and falls back on unknown values',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final client = _FakeFileManagerClient();
+
+        final first = RemoteFileManagerController(client: client);
+        addTearDown(first.dispose);
+        await first.initialize();
+
+        first.selectSortField(RemoteFileSortField.size); // size desc
+        first.selectSortField(RemoteFileSortField.size); // size asc
+        // Allow unawaited SharedPreferences write to flush.
+        await Future<void>.delayed(Duration.zero);
+
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(remoteFileSortFieldPrefsKey), 'size');
+        expect(prefs.getBool(remoteFileSortAscendingPrefsKey), isTrue);
+
+        // New controller restores persisted sort state on initialize().
+        final restored = RemoteFileManagerController(client: client);
+        addTearDown(restored.dispose);
+        await restored.initialize();
+        expect(restored.sortField, RemoteFileSortField.size);
+        expect(restored.sortAscending, isTrue);
+
+        // Unknown persisted value falls back cleanly to ascending name sort.
+        SharedPreferences.setMockInitialValues({
+          remoteFileSortFieldPrefsKey: 'unknown_mode',
+          remoteFileSortAscendingPrefsKey: false,
+        });
+        final fallback = RemoteFileManagerController(client: client);
+        addTearDown(fallback.dispose);
+        await fallback.initialize();
+        expect(fallback.sortField, RemoteFileSortField.name);
+        expect(fallback.sortAscending, isTrue);
+      },
+    );
   });
 }

@@ -83,9 +83,7 @@ namespace Command.Services
 
             var raw = new List<(string DeviceName, bool IsPrimary, Rectangle LogicalBounds, Rectangle PhysicalBounds)>();
 
-            DesktopCaptureNativeMethods.EnumDisplayMonitors(
-                IntPtr.Zero,
-                IntPtr.Zero,
+            DesktopCaptureNativeMethods.MonitorEnumProc callback =
                 (IntPtr hMonitor, IntPtr _, ref DesktopCaptureNativeMethods.RECT _, IntPtr _) =>
                 {
                     var mi = new DesktopCaptureNativeMethods.MONITORINFOEX
@@ -106,15 +104,16 @@ namespace Command.Services
 
                     var logical = new Rectangle(mi.rcMonitor.Left, mi.rcMonitor.Top, logicalW, logicalH);
                     var physical = logical;
+                    string deviceName = mi.GetDeviceName();
 
-                    if (!string.IsNullOrWhiteSpace(mi.szDevice))
+                    if (!string.IsNullOrWhiteSpace(deviceName))
                     {
                         var dm = new DesktopCaptureNativeMethods.DEVMODE
                         {
                             dmSize = (short)Marshal.SizeOf<DesktopCaptureNativeMethods.DEVMODE>()
                         };
                         if (DesktopCaptureNativeMethods.EnumDisplaySettings(
-                                mi.szDevice,
+                                deviceName,
                                 DesktopCaptureNativeMethods.ENUM_CURRENT_SETTINGS,
                                 ref dm) &&
                             dm.dmPelsWidth > 0 && dm.dmPelsHeight > 0)
@@ -124,10 +123,16 @@ namespace Command.Services
                     }
 
                     bool isPrimary = (mi.dwFlags & DesktopCaptureNativeMethods.MONITORINFOF_PRIMARY) != 0;
-                    raw.Add((mi.szDevice ?? string.Empty, isPrimary, logical, physical));
+                    raw.Add((deviceName, isPrimary, logical, physical));
                     return true;
-                },
+                };
+
+            DesktopCaptureNativeMethods.EnumDisplayMonitors(
+                IntPtr.Zero,
+                IntPtr.Zero,
+                Marshal.GetFunctionPointerForDelegate(callback),
                 IntPtr.Zero);
+            GC.KeepAlive(callback);
 
             if (raw.Count == 0)
             {
