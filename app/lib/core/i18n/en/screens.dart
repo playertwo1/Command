@@ -1,5 +1,15 @@
 /// Telas sem tradução até 2026-12-12: rotinas, energia, transferências, status, trackpad e Deck.
 const Map<String, String> enScreens = {
+  'Buscar arquivos': 'Search files',
+  'Filtrar por nome...': 'Filter by name...',
+  'Limpar filtro': 'Clear filter',
+  'Ordenar arquivos': 'Sort files',
+  'Modificado': 'Modified',
+  'Data de modificação': 'Modified date',
+  'Tamanho': 'Size',
+  'Crescente': 'Ascending',
+  'Decrescente': 'Descending',
+  'Nenhum arquivo encontrado': 'No matching files',
   'Não foi possível carregar os celulares pareados.':
       'Could not load paired phones.',
   'Escolher pasta compartilhada': 'Choose shared folder',
@@ -255,6 +265,7 @@ const Map<String, String> enScreens = {
       'Available for Download (PC Outbound)',
   'Nenhum arquivo disponível na pasta outbound do PC.':
       'No files available in the outbound folder of the PC.',
+  'Baixado': 'Downloaded',
   'Baixando...': 'Downloading...',
   'Baixar': 'Download',
   'Enviando para o PC...': 'Sending to the PC...',
@@ -1553,8 +1564,16 @@ const Map<String, String> enScreens = {
   '"{name}" movido para a Lixeira.': '"{name}" moved to the Recycle Bin.',
   'Erro ao excluir: {error}': 'Error deleting: {error}',
   'Mais ações': 'More actions',
+  'Enviando': 'Sending',
   'Enviando...': 'Uploading...',
   'Enviando arquivos...': 'Uploading files...',
+  'Enviando {name}': 'Uploading {name}',
+  'Progresso do envio': 'Upload progress',
+  'Progresso do envio de {name}': 'Upload progress for {name}',
+  'Progresso do download de {name}': 'Download progress for {name}',
+  'Preparando a retomada…': 'Preparing to resume…',
+  'Preparando arquivo (PC legado)…': 'Preparing file (legacy PC)…',
+  '{transferred} de {total}': '{transferred} of {total}',
 
   // Media & PC Audio Stream
   'Silenciar áudio do PC': 'Mute PC audio',
@@ -1641,4 +1660,45 @@ const Map<String, String> enScreens = {
   'Falha ao alterar o modo de projeção.': 'Failed to change projection mode.',
   'Não foi possível alterar o modo de projeção: {error}':
       'Could not change projection mode: {error}',
+
+  // Clipboard image sync & volatile history
+  'Formato de imagem da área de transferência não suportado.':
+      'Unsupported clipboard image format.',
+  'A imagem excede o limite de 10 MiB.': 'Image exceeds the 10 MiB limit.',
+  'Imagem enviada para o PC ({size} KiB).': 'Image sent to PC ({size} KiB).',
+  'Não foi possível enviar a imagem para o PC. Confira a conexão.':
+      'Could not send image to the PC. Check your connection.',
+  'Imagem do PC copiada para este dispositivo.':
+      'PC image copied to this device.',
+  'Não foi possível copiar a imagem neste dispositivo.':
+      'Could not copy the image to this device.',
+  'A área de transferência do PC não contém texto nem imagem.':
+      'The PC clipboard has no text or image.',
+  'A área de transferência do PC excede o limite permitido.':
+      'The PC clipboard exceeds the allowed limit.',
+  'Histórico da área de transferência limpo.': 'Clipboard history cleared.',
+  'Não foi possível limpar o histórico da área de transferência.':
+      'Could not clear clipboard history.',
+  'Não foi possível baixar a imagem do histórico.':
+      'Could not download the history image.',
+  'Imagem copiada para este dispositivo.': 'Image copied to this device.',
+  'Item de histórico sem conteúdo de texto.':
+      'History item has no text content.',
+  'Texto copiado para este dispositivo.': 'Text copied to this device.',
+  'Não foi possível copiar o item para este dispositivo.':
+      'Could not copy item to this device.',
+  'Não foi possível restaurar o item na área de transferência do PC.':
+      'Could not restore item to the PC clipboard.',
+  'Miniatura da imagem copiada': 'Copied image thumbnail',
+  'Carregando miniatura da imagem': 'Loading image thumbnail',
+  'Imagem na área de transferência': 'Clipboard image',
+  'Copiar item do histórico para este dispositivo':
+      'Copy history item to this device',
+  'Copiar aqui': 'Copy here',
+  'Atualizar histórico': 'Refresh history',
+  'Armazenado apenas em memória no PC (até 20 itens; senhas são ignoradas).':
+      'Stored in PC memory only (up to 20 items; passwords are skipped).',
+  'Carregando histórico da área de transferência': 'Loading clipboard history',
+  'Nenhum item no histórico recente. Copie texto ou imagem no PC para começar.':
+      'No recent history items. Copy text or an image on your PC to get started.',
 };

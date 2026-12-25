@@ -133,7 +133,8 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
       final stability = await widget.client!.getSystemStability();
       bool? scriptsEnabled;
       try {
-        scriptsEnabled = await widget.client!.getScriptsPolicy();
+        final policy = await widget.client!.getScriptsPolicy();
+        scriptsEnabled = policy.enabled;
         ActionCatalog.instance.scriptsEnabled.value = scriptsEnabled;
       } catch (_) {
         // Bridge antiga ou mock sem endpoint /api/v1/security/scripts.
@@ -617,10 +618,12 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   ? null
                   : _handleCheckUpdatesAndStability,
               icon: _isCheckingSystem
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const ExcludeSemantics(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     )
                   : Icon(
                       Icons.system_update_alt,

@@ -57,6 +57,8 @@ object BackgroundFlutterBridge {
         profileId: String? = null,
         buttonId: String? = null,
         clipboardText: String? = null,
+        clipboardImageBytes: ByteArray? = null,
+        clipboardImageMimeType: String? = null,
         showToast: Boolean = false,
         suppressForegroundNotification: Boolean = false,
         onComplete: (ActionResult) -> Unit = {},
@@ -77,6 +79,12 @@ object BackgroundFlutterBridge {
         }
         if (clipboardText != null) {
             args["clipboardText"] = clipboardText
+        }
+        if (clipboardImageBytes != null && clipboardImageBytes.isNotEmpty()) {
+            args["clipboardImageBytes"] = clipboardImageBytes
+        }
+        if (!clipboardImageMimeType.isNullOrBlank()) {
+            args["clipboardImageMimeType"] = clipboardImageMimeType
         }
         mainHandler.post {
             queue.addLast(

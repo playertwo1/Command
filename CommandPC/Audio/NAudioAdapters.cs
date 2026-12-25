@@ -18,7 +18,11 @@ namespace Command.Audio
 
         public uint GetProcessID() => _session.GetProcessID;
 
-        public float Volume => _session.SimpleAudioVolume.Volume;
+        public float Volume
+        {
+            get => _session.SimpleAudioVolume.Volume;
+            set => _session.SimpleAudioVolume.Volume = System.Math.Clamp(value, 0f, 1f);
+        }
 
         public bool Mute
         {

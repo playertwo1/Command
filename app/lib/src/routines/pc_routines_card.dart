@@ -756,12 +756,14 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
     final accent = _accentOn(colors.surface);
     final showLock = pinEnabled || routine.requiresConfirmation;
     final iconWidget = isRunning
-        ? SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: isBound ? scheme.onPrimaryContainer : accent,
+        ? ExcludeSemantics(
+            child: SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: isBound ? scheme.onPrimaryContainer : accent,
+              ),
             ),
           )
         : Icon(

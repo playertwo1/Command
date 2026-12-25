@@ -249,10 +249,12 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
           IconButton(
             key: const Key('btn_refresh_call_audio_status'),
             icon: _refreshing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                ? const ExcludeSemantics(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   )
                 : const Icon(Icons.refresh),
             tooltip: _refreshing

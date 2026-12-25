@@ -57,7 +57,14 @@ namespace Command.Services
         public int OutputVolume { get; private set; }
         public string VoiceMode { get; private set; } = ""; // PUSH_TO_TALK | VOICE_ACTIVITY
         private volatile List<object> _participants = new();
+        private volatile List<(string Id, string Name)> _participantEntries = new();
         private readonly ConcurrentDictionary<string, bool> _userMute = new();
+        private readonly ConcurrentDictionary<string, double> _userVolume = new();
+
+        public IReadOnlyList<(string Id, string Name)> GetParticipants() => _participantEntries;
+
+        public double GetCachedUserVolume(string userId) =>
+            _userVolume.TryGetValue(userId, out var v) ? v : 100.0;
 
         /// <summary>True quando há Client ID + Secret salvos (app Discord configurado).</summary>
         public bool Configured
@@ -377,24 +384,35 @@ namespace Command.Services
                     VoiceChannelName = d.TryGetProperty("name", out var nm) ? nm.GetString() : null;
                     VoiceGuildId = d.TryGetProperty("guild_id", out var gid) ? gid.GetString() : null;
                     var parts = new List<object>();
+                    var entries = new List<(string Id, string Name)>();
                     if (d.TryGetProperty("voice_states", out var vss) && vss.ValueKind == JsonValueKind.Array)
                         foreach (var v in vss.EnumerateArray())
                         {
                             if (!v.TryGetProperty("user", out var u)) continue;
+                            var uid = u.TryGetProperty("id", out var uidEl) ? uidEl.GetString() : null;
+                            var username = u.TryGetProperty("username", out var un) ? un.GetString() : "";
+                            var nick = v.TryGetProperty("nick", out var nk) ? nk.GetString() : null;
                             parts.Add(new
                             {
-                                id = u.TryGetProperty("id", out var uid) ? uid.GetString() : null,
-                                username = u.TryGetProperty("username", out var un) ? un.GetString() : "",
-                                nick = v.TryGetProperty("nick", out var nk) ? nk.GetString() : null,
+                                id = uid,
+                                username,
+                                nick,
                             });
+                            if (!string.IsNullOrWhiteSpace(uid))
+                            {
+                                var displayName = !string.IsNullOrWhiteSpace(nick) ? nick! : (username ?? uid);
+                                entries.Add((uid!, displayName));
+                            }
                         }
                     _participants = parts;
+                    _participantEntries = entries;
                 }
                 else
                 {
                     VoiceChannelId = null;
                     VoiceChannelName = null;
                     _participants = new();
+                    _participantEntries = new();
                 }
             }
 #pragma warning disable CA1031 // Best-effort voice channel refresh falls back to cleared state
@@ -404,6 +422,7 @@ namespace Command.Services
                 VoiceChannelId = null;
                 VoiceChannelName = null;
                 _participants = new();
+                _participantEntries = new();
             }
 #pragma warning restore CA1031
             await BroadcastStateAsync();
@@ -449,6 +468,7 @@ namespace Command.Services
             if (volume.HasValue) args["volume"] = Math.Clamp(volume.Value, 0, 200);
             await SendCommandAsync("SET_USER_VOICE_SETTINGS", args);
             if (mute.HasValue) _userMute[userId] = mute.Value;
+            if (volume.HasValue) _userVolume[userId] = Math.Clamp(volume.Value, 0, 200);
         }
 
         public Task ToggleUserMuteAsync(string userId) =>

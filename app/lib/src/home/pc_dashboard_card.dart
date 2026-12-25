@@ -238,23 +238,27 @@ class PcDashboardCard extends StatelessWidget {
       ),
       PcReachabilityStatus.checking => (
         scheme.onSurfaceVariant,
-        SizedBox(
-          width: 11,
-          height: 11,
-          child: CircularProgressIndicator(
-            strokeWidth: 1.8,
-            color: scheme.onSurfaceVariant,
+        ExcludeSemantics(
+          child: SizedBox(
+            width: 11,
+            height: 11,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.8,
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),
       PcReachabilityStatus.waking => (
         scheme.primary,
-        SizedBox(
-          width: 11,
-          height: 11,
-          child: CircularProgressIndicator(
-            strokeWidth: 1.8,
-            color: scheme.primary,
+        ExcludeSemantics(
+          child: SizedBox(
+            width: 11,
+            height: 11,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.8,
+              color: scheme.primary,
+            ),
           ),
         ),
       ),
@@ -629,12 +633,14 @@ class PcDashboardCard extends StatelessWidget {
                         key: ValueKey('pc-wol-action-${pc.id}'),
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: theme.colorScheme.primary,
+                          ExcludeSemantics(
+                            child: SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: theme.colorScheme.primary,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),

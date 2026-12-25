@@ -1,75 +1,75 @@
-using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Command.Auth;
-using Command.Services;
+using Command.Services.Sliders;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Command.Controllers
 {
-    [ApiController]
     [Route("api/v1/slider")]
-    [Authorize]
+    [ApiController]
     public sealed class SliderController : ControllerBase
     {
-        private readonly UnifiedSliderService _sliders;
+        private readonly SliderService _sliders;
 
-        public SliderController(UnifiedSliderService sliders)
+        public SliderController(SliderService sliders)
         {
             _sliders = sliders;
         }
 
         [HttpGet("targets")]
-        public async Task<IActionResult> ListTargets(CancellationToken ct)
+        public async Task<IActionResult> GetTargets(CancellationToken ct)
         {
-            var targets = await _sliders.ListTargetsAsync(ct);
-            return Ok(new { targets });
+            var targets = await _sliders.GetTargetsAsync(ct).ConfigureAwait(false);
+            return Ok(targets);
         }
 
         [HttpGet("value")]
-        public async Task<IActionResult> GetValue([FromQuery] string? targetId, CancellationToken ct)
+        public async Task<IActionResult> GetValue(
+            [FromQuery] string? target,
+            [FromQuery] string? entityId,
+            CancellationToken ct)
         {
-            if (string.IsNullOrWhiteSpace(targetId))
-                return BadRequest(new { error = "targetId é obrigatório." });
-
-            var result = await _sliders.GetValueAsync(targetId, ct);
-            if (result is null)
-                return NotFound(new { error = "Alvo de slider não encontrado ou indisponível." });
-            return Ok(result);
+            try
+            {
+                var value = await _sliders.GetValueAsync(target ?? string.Empty, entityId ?? string.Empty, ct).ConfigureAwait(false);
+                return Ok(value);
+            }
+            catch (SliderTargetInvalidException ex)
+            {
+                return BadRequest(new { error = ex.Code, message = ex.Message });
+            }
+            catch (SliderTargetUnavailableException ex)
+            {
+                return StatusCode(503, new { error = ex.Code, message = ex.Message, available = false });
+            }
         }
 
-        [HttpPost("value")]
+        [HttpPut("value")]
         [Authorize(Policy = AuthPolicies.FullControl)]
-        public async Task<IActionResult> SetValue([FromBody] SetSliderValueRequest? body, CancellationToken ct)
+        public async Task<IActionResult> SetValue(
+            [FromBody] SliderWriteRequest? request,
+            CancellationToken ct)
         {
-            if (body is null || string.IsNullOrWhiteSpace(body.TargetId) || !body.Value.HasValue)
-                return BadRequest(new { error = "targetId e value são obrigatórios." });
+            if (request == null)
+            {
+                return BadRequest(new { error = "invalid_request", message = "Request body is required." });
+            }
 
             try
             {
-                var updated = await _sliders.SetValueAsync(body.TargetId, body.Value.Value, ct);
-                return Ok(updated);
+                var value = await _sliders.SetValueAsync(request.Target, request.EntityId, request.Value, ct).ConfigureAwait(false);
+                return Ok(value);
             }
-            catch (ArgumentException ex)
+            catch (SliderTargetInvalidException ex)
             {
-                return BadRequest(new { error = ex.Message });
+                return BadRequest(new { error = ex.Code, message = ex.Message });
             }
-            catch (KeyNotFoundException ex)
+            catch (SliderTargetUnavailableException ex)
             {
-                return NotFound(new { error = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return UnprocessableEntity(new { error = ex.Message });
+                return StatusCode(503, new { error = ex.Code, message = ex.Message, available = false });
             }
         }
-    }
-
-    public sealed class SetSliderValueRequest
-    {
-        public string? TargetId { get; set; }
-        public double? Value { get; set; }
     }
 }

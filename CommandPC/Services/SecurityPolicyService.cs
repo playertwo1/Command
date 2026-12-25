@@ -13,9 +13,11 @@ namespace Command.Services
 {
     public class SecurityPolicyService : ISecurityPolicyService
     {
+        public static string DefaultPolicyFilePath => Path.Combine(AppPaths.LocalDir, "security-policy.json");
+
         public static SecurityPolicyService Shared { get; } = new(
             PairedDeviceCredentialStore.Shared,
-            Path.Combine(AppPaths.LocalDir, "security-policy.json"));
+            DefaultPolicyFilePath);
 
         private static readonly JsonSerializerOptions PolicyJsonOptions = new()
         {
@@ -40,12 +42,15 @@ namespace Command.Services
 
         public bool ScriptsEnabled => _scriptsEnabled;
 
+        public event Action<bool>? ScriptsEnabledChanged;
+
         public void SetScriptsEnabled(bool enabled, string? actor = null)
         {
             _scriptsEnabled = enabled;
             PersistScriptsPolicy(enabled);
             RecordAudit(actor ?? "host", "script_policy", allowed: true, enabled ? "SCRIPTS_ENABLED" : "SCRIPTS_DISABLED");
             ScriptsPolicyChanged?.Invoke(enabled);
+            ScriptsEnabledChanged?.Invoke(enabled);
         }
 
         public SecurityPolicyService() : this(credentialStore: null, policyFilePath: null)
@@ -81,6 +86,7 @@ namespace Command.Services
                 lock (_policyFileLock)
                 {
                     var json = File.ReadAllText(_policyFilePath);
+                    if (string.IsNullOrWhiteSpace(json)) return;
                     var model = JsonSerializer.Deserialize<PersistedSecurityPolicy>(json, PolicyJsonOptions);
                     if (model is not null)
                     {
@@ -121,7 +127,6 @@ namespace Command.Services
             }
 #pragma warning restore CA1031
         }
-
         public IReadOnlyList<DevicePermissionDto> GetDevicePermissions()
         {
             if (_credentialStore is null)

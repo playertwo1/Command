@@ -5,7 +5,6 @@ import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
-
 import 'remote_file_manager_controller.dart';
 import 'remote_file_manager_dialogs.dart';
 import 'remote_file_manager_widgets.dart';
@@ -34,10 +33,12 @@ class RemoteFileManagerPage extends StatefulWidget {
 
 class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   late final RemoteFileManagerController _controller;
+  late final TextEditingController _searchController;
 
   @override
   void initState() {
     super.initState();
+    _searchController = TextEditingController();
     _controller = RemoteFileManagerController(
       client: widget.client,
       initialRootId: widget.initialRootId,
@@ -45,11 +46,25 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       saveFile: widget.saveFile,
       pickFiles: widget.pickFiles,
     );
+    _controller.addListener(_syncSearchController);
     unawaited(_controller.initialize());
+  }
+
+  void _syncSearchController() {
+    if (_searchController.text != _controller.searchQuery) {
+      _searchController.value = TextEditingValue(
+        text: _controller.searchQuery,
+        selection: TextSelection.collapsed(
+          offset: _controller.searchQuery.length,
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_syncSearchController);
+    _searchController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -142,9 +157,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   }
 
   Future<void> _promptCreateFolder() async {
-    if (!_controller.canUpload) return;
+    if (!_controller.canUpload || _controller.isCreatingFolder) return;
     final createdName = await showCreateFolderDialog(context);
-    if (createdName == null || !mounted) return;
+    if (createdName == null || !mounted || _controller.isCreatingFolder) return;
 
     final outcome = await _controller.createFolder(createdName);
     if (!mounted) return;
@@ -157,9 +172,10 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   }
 
   Future<void> _promptRenameItem(DirectoryBrowseItem item) async {
-    if (!_controller.canUpload) return;
+    final key = _controller.fileKey(item);
+    if (!_controller.canUpload || _controller.isItemBusy(key)) return;
     final newName = await showRenameItemDialog(context, item.name);
-    if (newName == null || !mounted) return;
+    if (newName == null || !mounted || _controller.isItemBusy(key)) return;
 
     final outcome = await _controller.renameItem(item, newName);
     if (!mounted) return;
@@ -172,9 +188,10 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   }
 
   Future<void> _confirmDeleteItem(DirectoryBrowseItem item) async {
-    if (!_controller.canUpload) return;
+    final key = _controller.fileKey(item);
+    if (!_controller.canUpload || _controller.isItemBusy(key)) return;
     final confirmed = await showDeleteItemDialog(context, item.name);
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || _controller.isItemBusy(key)) return;
 
     final outcome = await _controller.deleteItem(item);
     if (!mounted) return;
@@ -282,7 +299,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       onSelected: (choice) {
         switch (choice) {
           case 'upload':
-            if (!_controller.isUploading) unawaited(_uploadFiles());
+            if (!_controller.isUploading && !_controller.isPickingFiles) {
+              unawaited(_uploadFiles());
+            }
             break;
           case 'create_folder':
             if (!_controller.isCreatingFolder) {
@@ -298,7 +317,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         if (_controller.canUpload) ...[
           PopupMenuItem<String>(
             value: 'upload',
-            enabled: !_controller.isUploading,
+            enabled: !(_controller.isUploading || _controller.isPickingFiles),
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -312,7 +331,15 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.create_new_folder_outlined),
+              leading: _controller.isCreatingFolder
+                  ? const ExcludeSemantics(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : const Icon(Icons.create_new_folder_outlined),
               title: Text(tr('Nova pasta')),
             ),
           ),
@@ -380,16 +407,29 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                     if (_controller.canUpload) ...[
                       IconButton(
                         key: const ValueKey('create_folder_button'),
-                        icon: const Icon(Icons.create_new_folder_outlined),
+                        icon: _controller.isCreatingFolder
+                            ? const ExcludeSemantics(
+                                child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : const Icon(Icons.create_new_folder_outlined),
                         tooltip: tr('Nova pasta'),
                         onPressed: _controller.isCreatingFolder
                             ? null
                             : _promptCreateFolder,
                       ),
                       IconButton(
+                        key: const ValueKey('upload_files_button'),
                         icon: const Icon(Icons.upload_file_outlined),
                         tooltip: tr('Enviar arquivos'),
-                        onPressed: _controller.isUploading
+                        onPressed:
+                            (_controller.isUploading ||
+                                _controller.isPickingFiles)
                             ? null
                             : _uploadFiles,
                       ),
@@ -410,6 +450,15 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                 onNavigateUp: () => unawaited(_controller.navigateUp()),
                 onNavigateToCrumbIndex: (i) =>
                     unawaited(_controller.navigateToCrumbIndex(i)),
+              ),
+              RemoteFileSearchSortBar(
+                searchController: _searchController,
+                searchQuery: _controller.searchQuery,
+                onSearchChanged: _controller.setSearchQuery,
+                onClearSearch: _controller.clearSearch,
+                sortField: _controller.sortField,
+                sortAscending: _controller.sortAscending,
+                onSelectSortField: _controller.selectSortField,
               ),
               if (_controller.isUploading)
                 RemoteFileUploadBanner(
@@ -460,12 +509,26 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         ),
       );
     }
+    if (_controller.visibleItems.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          child: SectionStateView(
+            kind: SectionStateKind.empty,
+            icon: Icons.search_off,
+            title: tr('Nenhum arquivo encontrado'),
+            actionLabel: tr('Limpar filtro'),
+            actionIcon: Icons.clear,
+            onAction: _controller.clearSearch,
+          ),
+        ),
+      );
+    }
 
     return ListView.separated(
-      itemCount: _controller.items.length,
+      itemCount: _controller.visibleItems.length,
       separatorBuilder: (_, __) => const Divider(height: 1, indent: 64),
       itemBuilder: (context, index) {
-        final item = _controller.items[index];
+        final item = _controller.visibleItems[index];
         final fileKey = _controller.fileKey(item);
         return RemoteFileRowTile(
           item: item,

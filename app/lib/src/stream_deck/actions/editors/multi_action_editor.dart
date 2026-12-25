@@ -257,10 +257,12 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
               key: const Key('multi_test_button'),
               onPressed: _testing || !_hasExecutableSteps ? null : _testRun,
               icon: _testing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const ExcludeSemantics(
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     )
                   : const Icon(Icons.play_arrow),
               label: Text(tr('Testar')),
@@ -386,14 +388,32 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
     ('media_playing', tr('Mídia está tocando')),
     ('mic_muted', tr('Microfone está mutado')),
     ('app_muted', tr('App está mutado')),
+    ('var_equals', tr('Variável é igual a...')),
+    ('var_not_equals', tr('Variável é diferente de...')),
+    ('var_gt', tr('Variável é maior que...')),
+    ('var_gte', tr('Variável é maior ou igual a...')),
+    ('var_lt', tr('Variável é menor que...')),
+    ('var_lte', tr('Variável é menor ou igual a...')),
+    ('var_truthy', tr('Variável é verdadeira')),
   ];
+
+  static bool _isVariableCondition(String type) => type.startsWith('var_');
+
+  static bool _isNumericVariableCondition(String type) =>
+      type == 'var_gt' ||
+      type == 'var_gte' ||
+      type == 'var_lt' ||
+      type == 'var_lte';
 
   static bool _needsTarget(String type) =>
       type == 'app_running' ||
       type == 'foreground_app_is' ||
-      type == 'app_muted';
+      type == 'app_muted' ||
+      _isVariableCondition(type);
 
-  static bool _needsValue(String type) => type == 'obs_scene_is';
+  static bool _needsValue(String type) =>
+      type == 'obs_scene_is' ||
+      (_isVariableCondition(type) && type != 'var_truthy');
 
   Widget _buildConditionEditor(int k, _MultiStepEntry step) {
     final options = _conditionOptions();
@@ -440,8 +460,12 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
               ),
               initialValue: step.condition!.target,
               decoration: InputDecoration(
-                labelText: tr('Nome do processo'),
-                hintText: 'spotify.exe',
+                labelText: _isVariableCondition(step.condition!.type)
+                    ? tr('Nome da variável')
+                    : tr('Nome do processo'),
+                hintText: _isVariableCondition(step.condition!.type)
+                    ? 'deaths'
+                    : 'spotify.exe',
                 isDense: true,
                 border: const OutlineInputBorder(),
               ),
@@ -458,8 +482,18 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                 'multi_step_cond_value_${k}_${step.condition!.type}',
               ),
               initialValue: step.condition!.value,
+              keyboardType: _isNumericVariableCondition(step.condition!.type)
+                  ? const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    )
+                  : TextInputType.text,
               decoration: InputDecoration(
-                labelText: tr('Nome da cena'),
+                labelText: _isVariableCondition(step.condition!.type)
+                    ? (_isNumericVariableCondition(step.condition!.type)
+                          ? tr('Valor numérico')
+                          : tr('Valor esperado'))
+                    : tr('Nome da cena'),
                 isDense: true,
                 border: const OutlineInputBorder(),
               ),

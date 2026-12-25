@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Hubs;
 using Command.Models;
@@ -20,6 +21,26 @@ namespace Command.Services
     public sealed class DisplayControlService : IDisplayControlService, IDisposable
     {
         public const string StateEvent = "ReceiveDisplayState";
+        private static readonly TimeSpan DefaultTopologyCacheTtl = TimeSpan.FromSeconds(10);
+
+        private sealed record CachedTopologySnapshot(
+            IReadOnlyList<DisplayMonitorStateDto> Displays,
+            string ProjectionMode,
+            long Timestamp);
+
+        private sealed class PendingBrightnessWrite
+        {
+            public int Brightness;
+            public DateTime TimestampUtc;
+            public TaskCompletionSource<DisplayControlResultDto> Completion { get; } =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        private sealed class CoalescedBrightnessChannel
+        {
+            public PendingBrightnessWrite? Pending;
+            public bool IsRunning;
+        }
 
         private readonly IDisplayControlAdapter? _adapter;
         private WindowsDisplayControlAdapter? _ownedNativeAdapter;
@@ -27,7 +48,16 @@ namespace Command.Services
         private readonly IDesktopCaptureProvider? _captureProvider;
         private readonly IHubContext<DeckHub>? _hubContext;
         private readonly ILogger<DisplayControlService>? _logger;
+        private readonly TimeProvider _timeProvider;
+        private readonly TimeSpan _topologyCacheTtl;
         private readonly object _syncLock = new();
+        private readonly SemaphoreSlim _hardwareLock = new(1, 1);
+        private readonly Dictionary<string, CoalescedBrightnessChannel> _brightnessChannels =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private CachedTopologySnapshot? _topologyCache;
+        private long _topologyCacheVersion;
+        private int _disposed;
 
         private readonly List<DisplayMonitorStateDto> _simulatedDisplays = new()
         {
@@ -65,21 +95,41 @@ namespace Command.Services
             IJobHistoryService? jobHistory = null,
             IDesktopCaptureProvider? captureProvider = null,
             IHubContext<DeckHub>? hubContext = null,
-            ILogger<DisplayControlService>? logger = null)
+            ILogger<DisplayControlService>? logger = null,
+            TimeProvider? timeProvider = null,
+            TimeSpan? topologyCacheTtl = null)
         {
             _adapter = adapter;
             _jobHistory = jobHistory;
             _captureProvider = captureProvider;
             _hubContext = hubContext;
             _logger = logger;
+            _timeProvider = timeProvider ?? TimeProvider.System;
+            _topologyCacheTtl = topologyCacheTtl.HasValue && topologyCacheTtl.Value > TimeSpan.Zero
+                ? topologyCacheTtl.Value
+                : DefaultTopologyCacheTtl;
         }
 
         public DisplayStateDto GetState(bool canModify = true)
         {
-            lock (_syncLock)
+            var now = DateTime.UtcNow;
+            var adapter = ResolveAdapter();
+            if (adapter == null)
             {
-                return BuildStateLocked(canModify);
+                lock (_syncLock)
+                {
+                    return BuildSimulatedStateLocked(canModify, now);
+                }
             }
+
+            if (!adapter.HasValidInteractiveSession())
+            {
+                InvalidateTopologyCache();
+                return BuildNoInteractiveSessionState(now);
+            }
+
+            var snapshot = GetOrRefreshTopologySnapshotSync(adapter);
+            return BuildStateFromSnapshot(snapshot, canModify, now);
         }
 
         public async Task<DisplayControlResultDto> SetBrightnessAsync(SetDisplayBrightnessRequest? request, string? deviceId = null)
@@ -125,26 +175,63 @@ namespace Command.Services
                 };
             }
 
-            DisplayControlResultDto result;
+            var adapter = ResolveAdapter();
+            if (adapter == null)
+            {
+                DisplayControlResultDto simulatedResult;
+                lock (_syncLock)
+                {
+                    simulatedResult = ExecuteSimulatedBrightnessLocked(targetId, request.Brightness, now);
+                }
+
+                if (simulatedResult.Success && simulatedResult.DisplayState != null)
+                {
+                    await BroadcastStateAsync(simulatedResult.DisplayState).ConfigureAwait(false);
+                }
+
+                return simulatedResult;
+            }
+
+            Task<DisplayControlResultDto> completionTask;
+            CoalescedBrightnessChannel channel;
+            bool startRunner = false;
+
             lock (_syncLock)
             {
-                var adapter = ResolveAdapter();
-                if (adapter != null)
+                if (!_brightnessChannels.TryGetValue(targetId, out channel!))
                 {
-                    result = ExecuteNativeBrightnessLocked(adapter, targetId, request.Brightness, now);
+                    channel = new CoalescedBrightnessChannel();
+                    _brightnessChannels[targetId] = channel;
+                }
+
+                if (channel.Pending == null)
+                {
+                    channel.Pending = new PendingBrightnessWrite
+                    {
+                        Brightness = request.Brightness,
+                        TimestampUtc = now
+                    };
                 }
                 else
                 {
-                    result = ExecuteSimulatedBrightnessLocked(targetId, request.Brightness, now);
+                    channel.Pending.Brightness = request.Brightness;
+                    channel.Pending.TimestampUtc = now;
+                }
+
+                completionTask = channel.Pending.Completion.Task;
+                if (!channel.IsRunning)
+                {
+                    channel.IsRunning = true;
+                    startRunner = true;
                 }
             }
 
-            if (result.Success && result.DisplayState != null)
+            if (startRunner)
             {
-                await BroadcastStateAsync(result.DisplayState).ConfigureAwait(false);
+                _ = DrainBrightnessChannelAsync(targetId, channel, adapter);
             }
 
-            return result;
+            return await completionTask.ConfigureAwait(false);
         }
 
         public async Task<DisplayControlResultDto> SetDisplayModeAsync(SetDisplayModeRequest? request, string? deviceId = null)
@@ -182,13 +269,16 @@ namespace Command.Services
             }
 
             DisplayControlResultDto result;
-            lock (_syncLock)
+            var adapter = ResolveAdapter();
+            if (adapter != null)
             {
-                var adapter = ResolveAdapter();
-                if (adapter != null)
+                await _hardwareLock.WaitAsync().ConfigureAwait(false);
+                try
                 {
-                    if (!adapter.HasValidInteractiveSession())
+                    bool hasSession = await HasValidInteractiveSessionAsync(adapter).ConfigureAwait(false);
+                    if (!hasSession)
                     {
+                        InvalidateTopologyCache();
                         result = new DisplayControlResultDto
                         {
                             Success = false,
@@ -199,32 +289,57 @@ namespace Command.Services
                             TimestampUtc = DateTime.UtcNow
                         };
                     }
-                    else if (!adapter.TrySetProjectionMode(normalizedMode, out var err))
-                    {
-                        result = new DisplayControlResultDto
-                        {
-                            Success = false,
-                            Status = "failed",
-                            JobId = job?.Id,
-                            ErrorCode = "DISPLAY_MODE_FAILED",
-                            ErrorMessage = err ?? "Falha ao alterar o modo de projeção.",
-                            TimestampUtc = DateTime.UtcNow
-                        };
-                    }
                     else
                     {
-                        _captureProvider?.InvalidateDisplayCache();
-                        result = new DisplayControlResultDto
+                        var (modeOk, err) = await TrySetProjectionModeAsync(adapter, normalizedMode).ConfigureAwait(false);
+                        if (!modeOk)
                         {
-                            Success = true,
-                            Status = "executed",
-                            JobId = job?.Id,
-                            DisplayState = BuildStateLocked(canModify: true),
-                            TimestampUtc = DateTime.UtcNow
-                        };
+                            result = new DisplayControlResultDto
+                            {
+                                Success = false,
+                                Status = "failed",
+                                JobId = job?.Id,
+                                ErrorCode = "DISPLAY_MODE_FAILED",
+                                ErrorMessage = err ?? "Falha ao alterar o modo de projeção.",
+                                TimestampUtc = DateTime.UtcNow
+                            };
+                        }
+                        else
+                        {
+                            InvalidateTopologyCache();
+                            _captureProvider?.InvalidateDisplayCache();
+
+                            var freshDisplays = CloneDisplays(await GetDisplaysAsync(adapter).ConfigureAwait(false));
+                            var freshMode = NormalizeProjectionMode(await GetProjectionModeAsync(adapter).ConfigureAwait(false));
+                            var stateNow = DateTime.UtcNow;
+
+                            result = new DisplayControlResultDto
+                            {
+                                Success = true,
+                                Status = "executed",
+                                JobId = job?.Id,
+                                DisplayState = new DisplayStateDto
+                                {
+                                    Displays = freshDisplays,
+                                    ProjectionMode = freshMode,
+                                    SupportedModes = DisplayProjectionModes.AllowedModes,
+                                    CanModify = true,
+                                    State = "ready",
+                                    TimestampUtc = stateNow
+                                },
+                                TimestampUtc = stateNow
+                            };
+                        }
                     }
                 }
-                else
+                finally
+                {
+                    _hardwareLock.Release();
+                }
+            }
+            else
+            {
+                lock (_syncLock)
                 {
                     _simulatedMode = normalizedMode;
                     _captureProvider?.InvalidateDisplayCache();
@@ -233,7 +348,7 @@ namespace Command.Services
                         Success = true,
                         Status = "simulated",
                         JobId = job?.Id,
-                        DisplayState = BuildStateLocked(canModify: true),
+                        DisplayState = BuildSimulatedStateLocked(canModify: true, DateTime.UtcNow),
                         TimestampUtc = DateTime.UtcNow
                     };
                 }
@@ -261,7 +376,10 @@ namespace Command.Services
 
             if (AllowNativeExecution && OperatingSystem.IsWindows())
             {
-                return _ownedNativeAdapter ??= new WindowsDisplayControlAdapter();
+                lock (_syncLock)
+                {
+                    return _ownedNativeAdapter ??= new WindowsDisplayControlAdapter();
+                }
             }
 
             return null;
@@ -269,64 +387,206 @@ namespace Command.Services
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
             _ownedNativeAdapter?.Dispose();
             _ownedNativeAdapter = null;
+            _hardwareLock.Dispose();
         }
 
-        private DisplayStateDto BuildStateLocked(bool canModify)
+        private void InvalidateTopologyCache()
         {
-            var now = DateTime.UtcNow;
-            var adapter = ResolveAdapter();
-            if (adapter == null)
+            lock (_syncLock)
             {
-                return new DisplayStateDto
-                {
-                    Displays = _simulatedDisplays.Select(CloneDisplay).ToList(),
-                    ProjectionMode = _simulatedMode,
-                    SupportedModes = DisplayProjectionModes.AllowedModes,
-                    CanModify = canModify,
-                    State = "ready",
-                    TimestampUtc = now
-                };
+                _topologyCacheVersion++;
+                Volatile.Write(ref _topologyCache, null);
             }
-
-            if (!adapter.HasValidInteractiveSession())
-            {
-                return new DisplayStateDto
-                {
-                    Displays = Array.Empty<DisplayMonitorStateDto>(),
-                    ProjectionMode = DisplayProjectionModes.Unknown,
-                    SupportedModes = DisplayProjectionModes.AllowedModes,
-                    CanModify = false,
-                    State = "no_interactive_session",
-                    ErrorCode = "NO_INTERACTIVE_SESSION",
-                    ErrorMessage = "Nenhuma sessão interativa ativa disponível no PC.",
-                    TimestampUtc = now
-                };
-            }
-
-            var displays = adapter.GetDisplays();
-            var mode = adapter.GetProjectionMode();
-
-            return new DisplayStateDto
-            {
-                Displays = displays,
-                ProjectionMode = string.IsNullOrWhiteSpace(mode) ? DisplayProjectionModes.Unknown : mode,
-                SupportedModes = DisplayProjectionModes.AllowedModes,
-                CanModify = canModify,
-                State = "ready",
-                TimestampUtc = now
-            };
         }
 
-        private DisplayControlResultDto ExecuteNativeBrightnessLocked(
+        private bool IsSnapshotFresh(CachedTopologySnapshot? snapshot) =>
+            snapshot != null &&
+            snapshot.Displays.Count > 0 &&
+            _timeProvider.GetElapsedTime(snapshot.Timestamp) < _topologyCacheTtl;
+
+        private CachedTopologySnapshot GetOrRefreshTopologySnapshotSync(IDisplayControlAdapter adapter)
+        {
+            var cached = Volatile.Read(ref _topologyCache);
+            if (IsSnapshotFresh(cached))
+            {
+                return cached!;
+            }
+
+            long versionBefore;
+            lock (_syncLock)
+            {
+                if (IsSnapshotFresh(_topologyCache))
+                {
+                    return _topologyCache!;
+                }
+
+                versionBefore = _topologyCacheVersion;
+            }
+
+            var displays = CloneDisplays(adapter.GetDisplays());
+            var mode = NormalizeProjectionMode(adapter.GetProjectionMode());
+            var snapshot = new CachedTopologySnapshot(displays, mode, _timeProvider.GetTimestamp());
+
+            if (displays.Length > 0)
+            {
+                lock (_syncLock)
+                {
+                    if (_topologyCacheVersion == versionBefore)
+                    {
+                        Volatile.Write(ref _topologyCache, snapshot);
+                    }
+                }
+            }
+
+            return snapshot;
+        }
+
+        private async Task<(CachedTopologySnapshot Snapshot, bool FromCache, long Version)> GetOrRefreshTopologySnapshotAsync(
+            IDisplayControlAdapter adapter,
+            bool forceRefresh)
+        {
+            long versionBefore;
+            lock (_syncLock)
+            {
+                if (!forceRefresh && IsSnapshotFresh(_topologyCache))
+                {
+                    return (_topologyCache!, true, _topologyCacheVersion);
+                }
+
+                if (forceRefresh)
+                {
+                    _topologyCacheVersion++;
+                    Volatile.Write(ref _topologyCache, null);
+                }
+
+                versionBefore = _topologyCacheVersion;
+            }
+
+            var displays = CloneDisplays(await GetDisplaysAsync(adapter).ConfigureAwait(false));
+            var mode = NormalizeProjectionMode(await GetProjectionModeAsync(adapter).ConfigureAwait(false));
+            var snapshot = new CachedTopologySnapshot(displays, mode, _timeProvider.GetTimestamp());
+
+            if (displays.Length > 0)
+            {
+                lock (_syncLock)
+                {
+                    if (_topologyCacheVersion == versionBefore)
+                    {
+                        Volatile.Write(ref _topologyCache, snapshot);
+                    }
+                }
+            }
+
+            return (snapshot, false, versionBefore);
+        }
+
+        private DisplayStateDto UpdateCachedBrightnessAndBuildState(
+            CachedTopologySnapshot baseSnapshot,
+            long snapshotVersion,
+            Dictionary<string, int> appliedByMonitorId)
+        {
+            var updatedDisplays = new List<DisplayMonitorStateDto>(baseSnapshot.Displays.Count);
+            foreach (var display in baseSnapshot.Displays)
+            {
+                var cloned = CloneDisplay(display);
+                if (appliedByMonitorId.TryGetValue(cloned.MonitorId, out var applied))
+                {
+                    cloned.Brightness = applied;
+                }
+
+                updatedDisplays.Add(cloned);
+            }
+
+            var updatedSnapshot = new CachedTopologySnapshot(
+                updatedDisplays,
+                baseSnapshot.ProjectionMode,
+                baseSnapshot.Timestamp);
+
+            if (updatedDisplays.Count > 0)
+            {
+                lock (_syncLock)
+                {
+                    if (_topologyCacheVersion == snapshotVersion)
+                    {
+                        Volatile.Write(ref _topologyCache, updatedSnapshot);
+                    }
+                }
+            }
+
+            return BuildStateFromSnapshot(updatedSnapshot, canModify: true, DateTime.UtcNow);
+        }
+
+        private async Task DrainBrightnessChannelAsync(
+            string targetId,
+            CoalescedBrightnessChannel channel,
+            IDisplayControlAdapter adapter)
+        {
+            while (true)
+            {
+                PendingBrightnessWrite current;
+                lock (_syncLock)
+                {
+                    if (channel.Pending == null)
+                    {
+                        channel.IsRunning = false;
+                        _brightnessChannels.Remove(targetId);
+                        return;
+                    }
+
+                    current = channel.Pending;
+                    channel.Pending = null;
+                }
+
+                try
+                {
+                    DisplayControlResultDto result;
+                    await _hardwareLock.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        result = await ExecuteNativeBrightnessAsync(
+                            adapter,
+                            targetId,
+                            current.Brightness,
+                            current.TimestampUtc).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _hardwareLock.Release();
+                    }
+
+                    if (result.Success && result.DisplayState != null)
+                    {
+                        await BroadcastStateAsync(result.DisplayState).ConfigureAwait(false);
+                    }
+
+                    current.Completion.TrySetResult(result);
+                }
+#pragma warning disable CA1031 // Propagate operation failure to awaiting callers without crashing drain loop
+                catch (Exception ex)
+                {
+                    current.Completion.TrySetException(ex);
+                }
+#pragma warning restore CA1031
+            }
+        }
+
+        private async Task<DisplayControlResultDto> ExecuteNativeBrightnessAsync(
             IDisplayControlAdapter adapter,
             string targetId,
             int brightness,
             DateTime now)
         {
-            if (!adapter.HasValidInteractiveSession())
+            bool hasSession = await HasValidInteractiveSessionAsync(adapter).ConfigureAwait(false);
+            if (!hasSession)
             {
+                InvalidateTopologyCache();
                 return new DisplayControlResultDto
                 {
                     Success = false,
@@ -337,10 +597,21 @@ namespace Command.Services
                 };
             }
 
-            var currentDisplays = adapter.GetDisplays();
+            var (snapshot, fromCache, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                adapter,
+                forceRefresh: false).ConfigureAwait(false);
+
             if (string.Equals(targetId, "all", StringComparison.OrdinalIgnoreCase))
             {
-                var controllable = currentDisplays.Where(d => d.SupportsBrightness).ToList();
+                var controllable = snapshot.Displays.Where(d => d.SupportsBrightness).ToList();
+                if (controllable.Count == 0 && fromCache)
+                {
+                    (snapshot, fromCache, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                        adapter,
+                        forceRefresh: true).ConfigureAwait(false);
+                    controllable = snapshot.Displays.Where(d => d.SupportsBrightness).ToList();
+                }
+
                 if (controllable.Count == 0)
                 {
                     return new DisplayControlResultDto
@@ -353,21 +624,36 @@ namespace Command.Services
                     };
                 }
 
-                string? lastError = null;
-                int updatedCount = 0;
-                foreach (var display in controllable)
+                var (appliedByMonitorId, lastError) = await TrySetAllBrightnessAsync(
+                    adapter,
+                    controllable,
+                    brightness).ConfigureAwait(false);
+
+                if (appliedByMonitorId.Count == 0 && fromCache)
                 {
-                    if (adapter.TrySetBrightness(display.MonitorId, brightness, out _, out var err))
+                    (snapshot, _, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                        adapter,
+                        forceRefresh: true).ConfigureAwait(false);
+                    controllable = snapshot.Displays.Where(d => d.SupportsBrightness).ToList();
+                    if (controllable.Count == 0)
                     {
-                        updatedCount++;
+                        return new DisplayControlResultDto
+                        {
+                            Success = false,
+                            Status = "failed",
+                            ErrorCode = "BRIGHTNESS_UNSUPPORTED",
+                            ErrorMessage = "Nenhum monitor conectado suporta ajuste de brilho por WMI ou DDC/CI.",
+                            TimestampUtc = now
+                        };
                     }
-                    else
-                    {
-                        lastError = err;
-                    }
+
+                    (appliedByMonitorId, lastError) = await TrySetAllBrightnessAsync(
+                        adapter,
+                        controllable,
+                        brightness).ConfigureAwait(false);
                 }
 
-                if (updatedCount == 0)
+                if (appliedByMonitorId.Count == 0)
                 {
                     return new DisplayControlResultDto
                     {
@@ -379,17 +665,24 @@ namespace Command.Services
                     };
                 }
 
+                var updatedState = UpdateCachedBrightnessAndBuildState(snapshot, snapshotVersion, appliedByMonitorId);
                 return new DisplayControlResultDto
                 {
                     Success = true,
                     Status = "executed",
-                    DisplayState = BuildStateLocked(canModify: true),
-                    TimestampUtc = DateTime.UtcNow
+                    DisplayState = updatedState,
+                    TimestampUtc = updatedState.TimestampUtc
                 };
             }
 
-            var matched = currentDisplays.FirstOrDefault(
-                d => string.Equals(d.MonitorId, targetId, StringComparison.OrdinalIgnoreCase));
+            var matched = FindMonitor(snapshot.Displays, targetId);
+            if (matched == null && fromCache)
+            {
+                (snapshot, fromCache, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                    adapter,
+                    forceRefresh: true).ConfigureAwait(false);
+                matched = FindMonitor(snapshot.Displays, targetId);
+            }
 
             if (matched == null)
             {
@@ -415,7 +708,49 @@ namespace Command.Services
                 };
             }
 
-            if (!adapter.TrySetBrightness(matched.MonitorId, brightness, out _, out var setError))
+            var (writeOk, appliedBrightness, setError) = await TrySetBrightnessAsync(
+                adapter,
+                matched.MonitorId,
+                brightness).ConfigureAwait(false);
+
+            if (!writeOk && fromCache)
+            {
+                (snapshot, _, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                    adapter,
+                    forceRefresh: true).ConfigureAwait(false);
+                matched = FindMonitor(snapshot.Displays, targetId);
+
+                if (matched == null)
+                {
+                    return new DisplayControlResultDto
+                    {
+                        Success = false,
+                        Status = "failed",
+                        ErrorCode = "UNKNOWN_MONITOR",
+                        ErrorMessage = $"Monitor '{targetId}' não encontrado.",
+                        TimestampUtc = now
+                    };
+                }
+
+                if (!matched.SupportsBrightness)
+                {
+                    return new DisplayControlResultDto
+                    {
+                        Success = false,
+                        Status = "failed",
+                        ErrorCode = "BRIGHTNESS_UNSUPPORTED",
+                        ErrorMessage = matched.UnsupportedReason ?? "Este monitor não suporta ajuste de brilho.",
+                        TimestampUtc = now
+                    };
+                }
+
+                (writeOk, appliedBrightness, setError) = await TrySetBrightnessAsync(
+                    adapter,
+                    matched.MonitorId,
+                    brightness).ConfigureAwait(false);
+            }
+
+            if (!writeOk)
             {
                 return new DisplayControlResultDto
                 {
@@ -427,14 +762,119 @@ namespace Command.Services
                 };
             }
 
+            var singleApplied = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                [matched.MonitorId] = appliedBrightness
+            };
+            var singleUpdatedState = UpdateCachedBrightnessAndBuildState(snapshot, snapshotVersion, singleApplied);
             return new DisplayControlResultDto
             {
                 Success = true,
                 Status = "executed",
-                DisplayState = BuildStateLocked(canModify: true),
-                TimestampUtc = DateTime.UtcNow
+                DisplayState = singleUpdatedState,
+                TimestampUtc = singleUpdatedState.TimestampUtc
             };
         }
+
+        private static async Task<(Dictionary<string, int> AppliedByMonitorId, string? LastError)> TrySetAllBrightnessAsync(
+            IDisplayControlAdapter adapter,
+            List<DisplayMonitorStateDto> controllable,
+            int brightness)
+        {
+            var appliedByMonitorId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            string? lastError = null;
+            foreach (var display in controllable)
+            {
+                var (ok, applied, err) = await TrySetBrightnessAsync(adapter, display.MonitorId, brightness).ConfigureAwait(false);
+                if (ok)
+                {
+                    appliedByMonitorId[display.MonitorId] = applied;
+                }
+                else
+                {
+                    lastError = err;
+                }
+            }
+
+            return (appliedByMonitorId, lastError);
+        }
+
+        private static Task<bool> HasValidInteractiveSessionAsync(IDisplayControlAdapter adapter) =>
+            Task.Run(adapter.HasValidInteractiveSession);
+
+        private static Task<IReadOnlyList<DisplayMonitorStateDto>> GetDisplaysAsync(IDisplayControlAdapter adapter) =>
+            adapter is IAsyncDisplayControlAdapter asyncAdapter
+                ? asyncAdapter.GetDisplaysAsync()
+                : Task.Run(adapter.GetDisplays);
+
+        private static Task<string> GetProjectionModeAsync(IDisplayControlAdapter adapter) =>
+            adapter is IAsyncDisplayControlAdapter asyncAdapter
+                ? asyncAdapter.GetProjectionModeAsync()
+                : Task.Run(adapter.GetProjectionMode);
+
+        private static Task<(bool Success, int AppliedBrightness, string? ErrorMessage)> TrySetBrightnessAsync(
+            IDisplayControlAdapter adapter,
+            string monitorId,
+            int brightness) =>
+            adapter is IAsyncDisplayControlAdapter asyncAdapter
+                ? asyncAdapter.TrySetBrightnessAsync(monitorId, brightness)
+                : Task.Run(() =>
+                {
+                    bool ok = adapter.TrySetBrightness(monitorId, brightness, out var applied, out var err);
+                    return (ok, applied, err);
+                });
+
+        private static Task<(bool Success, string? ErrorMessage)> TrySetProjectionModeAsync(
+            IDisplayControlAdapter adapter,
+            string mode) =>
+            adapter is IAsyncDisplayControlAdapter asyncAdapter
+                ? asyncAdapter.TrySetProjectionModeAsync(mode)
+                : Task.Run(() =>
+                {
+                    bool ok = adapter.TrySetProjectionMode(mode, out var err);
+                    return (ok, err);
+                });
+
+        private static DisplayMonitorStateDto? FindMonitor(IReadOnlyList<DisplayMonitorStateDto> displays, string targetId) =>
+            displays.FirstOrDefault(d => string.Equals(d.MonitorId, targetId, StringComparison.OrdinalIgnoreCase));
+
+        private static string NormalizeProjectionMode(string? mode) =>
+            string.IsNullOrWhiteSpace(mode) ? DisplayProjectionModes.Unknown : mode;
+
+        private static DisplayStateDto BuildNoInteractiveSessionState(DateTime now) => new()
+        {
+            Displays = Array.Empty<DisplayMonitorStateDto>(),
+            ProjectionMode = DisplayProjectionModes.Unknown,
+            SupportedModes = DisplayProjectionModes.AllowedModes,
+            CanModify = false,
+            State = "no_interactive_session",
+            ErrorCode = "NO_INTERACTIVE_SESSION",
+            ErrorMessage = "Nenhuma sessão interativa ativa disponível no PC.",
+            TimestampUtc = now
+        };
+
+        private static DisplayStateDto BuildStateFromSnapshot(
+            CachedTopologySnapshot snapshot,
+            bool canModify,
+            DateTime now) => new()
+            {
+                Displays = CloneDisplays(snapshot.Displays),
+                ProjectionMode = snapshot.ProjectionMode,
+                SupportedModes = DisplayProjectionModes.AllowedModes,
+                CanModify = canModify,
+                State = "ready",
+                TimestampUtc = now
+            };
+
+        private DisplayStateDto BuildSimulatedStateLocked(bool canModify, DateTime now) => new()
+        {
+            Displays = _simulatedDisplays.Select(CloneDisplay).ToList(),
+            ProjectionMode = _simulatedMode,
+            SupportedModes = DisplayProjectionModes.AllowedModes,
+            CanModify = canModify,
+            State = "ready",
+            TimestampUtc = now
+        };
 
         private DisplayControlResultDto ExecuteSimulatedBrightnessLocked(string targetId, int brightness, DateTime now)
         {
@@ -462,7 +902,7 @@ namespace Command.Services
                 {
                     Success = true,
                     Status = "simulated",
-                    DisplayState = BuildStateLocked(canModify: true),
+                    DisplayState = BuildSimulatedStateLocked(canModify: true, DateTime.UtcNow),
                     TimestampUtc = DateTime.UtcNow
                 };
             }
@@ -499,7 +939,7 @@ namespace Command.Services
             {
                 Success = true,
                 Status = "simulated",
-                DisplayState = BuildStateLocked(canModify: true),
+                DisplayState = BuildSimulatedStateLocked(canModify: true, DateTime.UtcNow),
                 TimestampUtc = DateTime.UtcNow
             };
         }
@@ -535,6 +975,22 @@ namespace Command.Services
                 _logger?.LogWarning(ex, "DisplayControl: falha ao atualizar job {JobId} para {Status}", jobId, status);
             }
 #pragma warning restore CA1031
+        }
+
+        private static DisplayMonitorStateDto[] CloneDisplays(IReadOnlyList<DisplayMonitorStateDto> source)
+        {
+            if (source.Count == 0)
+            {
+                return Array.Empty<DisplayMonitorStateDto>();
+            }
+
+            var result = new DisplayMonitorStateDto[source.Count];
+            for (int i = 0; i < source.Count; i++)
+            {
+                result[i] = CloneDisplay(source[i]);
+            }
+
+            return result;
         }
 
         private static DisplayMonitorStateDto CloneDisplay(DisplayMonitorStateDto source) => new()

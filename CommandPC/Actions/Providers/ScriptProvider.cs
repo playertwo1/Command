@@ -50,7 +50,7 @@ namespace Command.Actions.Providers
             Title = "Executar script",
             Icon = "code",
             Category = "Sistema",
-            Description = "Executa um script (.ps1, .py, .bat, .cmd) no PC quando habilitado nas configurações do host.",
+            Description = "Executa um script (.ps1, .py, .bat, .cmd) no PC quando permitido na bandeja do Windows.",
             Fields = new()
             {
                 new ActionField
@@ -93,7 +93,7 @@ namespace Command.Actions.Providers
                 _securityPolicy.RecordAudit(context.ButtonId ?? "local", "script", allowed: false, "SCRIPTS_DISABLED");
                 context.ReportFailure(ActionExecutionResult.Fail(
                     "SCRIPTS_DISABLED",
-                    L.T("A execução de scripts está desativada nas configurações de segurança do PC.")));
+                    L.T("A execução de scripts está desativada neste PC. Clique com o botão direito no Command na bandeja do Windows e ative \"Permitir execução de scripts\".")));
                 return;
             }
 

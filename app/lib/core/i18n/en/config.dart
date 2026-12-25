@@ -233,6 +233,10 @@ const Map<String, String> enConfig = {
       'Camera permission denied. You can pair without a camera using the 6-digit PIN shown on the PC.',
   'Não foi possível acessar a câmera deste dispositivo. Use o PIN de 6 dígitos exibido no PC para parear.':
       'Could not access this device\'s camera. Use the 6-digit PIN shown on the PC to pair.',
+  'Permissão da câmera negada. Volte e cole o código de compartilhamento manualmente.':
+      'Camera permission denied. Go back and paste the share code manually.',
+  'Não foi possível acessar a câmera deste dispositivo. Volte e cole o código de compartilhamento manualmente.':
+      'Could not access this device\'s camera. Go back and paste the share code manually.',
   'Parear com PIN': 'Pair with PIN',
   'PIN': 'PIN',
   'Parear com PIN ou código': 'Pair with PIN or code',
@@ -567,4 +571,9 @@ const Map<String, String> enConfig = {
       'Turn on the option above to edit these rules.',
   'Atualize o Command no PC para editar estas regras.':
       'Update Command on your PC to edit these rules.',
+  'Executar botões salvos automaticamente em eventos e horários':
+      'Run saved buttons automatically on events and schedules',
+  'Execução de scripts': 'Script execution',
+  'Ativada no PC': 'Enabled on PC',
+  'Desativada no PC': 'Disabled on PC',
 };

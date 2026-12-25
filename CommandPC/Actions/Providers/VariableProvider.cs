@@ -6,7 +6,7 @@ using Command.Services;
 namespace Command.Actions.Providers
 {
     /// <summary>
-    /// Ação com estado para manipular variáveis do deck (`set`, `increment`, `toggle`).
+    /// Ação com estado para manipular variáveis do deck (`set`, `increment`, `decrement`, `toggle`, `reset`).
     /// Publica `ReceiveVariablesUpdate` sempre que o valor muda para atualizar rótulos `{{ vars.name }}`.
     /// </summary>
     public sealed class VariableProvider : IStatefulActionProvider
@@ -36,7 +36,9 @@ namespace Command.Actions.Providers
                 ActionField.Select("operation", "Operação",
                     ("set", "Definir valor"),
                     ("increment", "Incrementar número"),
-                    ("toggle", "Alternar booleano")),
+                    ("decrement", "Decrementar número"),
+                    ("toggle", "Alternar booleano"),
+                    ("reset", "Restaurar valor inicial")),
                 ActionField.Select("type", "Tipo",
                     (VariableService.TypeString, "Texto (string)"),
                     (VariableService.TypeNumber, "Número (number)"),
@@ -45,7 +47,7 @@ namespace Command.Actions.Providers
                 ActionField.Text("value", "Valor", hint: "ex.: 1, true ou Ao vivo")
                     .When("operation", "set"),
                 ActionField.Number("delta", "Incremento", 1, min: -1000000, max: 1000000)
-                    .When("operation", "increment"),
+                    .When("operation", "increment", "decrement"),
             },
         };
 
@@ -66,13 +68,23 @@ namespace Command.Actions.Providers
                 switch (operation)
                 {
                     case "set":
-                        _variables.Set(name, c.Get("type", VariableService.TypeString), c.Get("value"));
+                        var explicitType = c.Get("type");
+                        var resolvedType = !string.IsNullOrWhiteSpace(explicitType)
+                            ? explicitType
+                            : (_variables.TryGet(name, out var existing) ? existing.Type : VariableService.TypeString);
+                        _variables.Set(name, resolvedType, c.Get("value"));
                         break;
                     case "increment":
-                        _variables.Increment(name, c.Number("delta", 1));
+                        _variables.Increment(name, ResolveDelta(c));
+                        break;
+                    case "decrement":
+                        _variables.Decrement(name, ResolveDelta(c));
                         break;
                     case "toggle":
                         _variables.Toggle(name);
+                        break;
+                    case "reset":
+                        _variables.Reset(name);
                         break;
                     default:
                         c.ReportFailure(ActionExecutionResult.Fail(
@@ -89,6 +101,13 @@ namespace Command.Actions.Providers
             }
 
             return Task.CompletedTask;
+        }
+
+        private static double ResolveDelta(ActionContext c)
+        {
+            if (!string.IsNullOrWhiteSpace(c.Get("delta"))) return c.Number("delta", 1);
+            if (!string.IsNullOrWhiteSpace(c.Get("step"))) return c.Number("step", 1);
+            return 1;
         }
     }
 }

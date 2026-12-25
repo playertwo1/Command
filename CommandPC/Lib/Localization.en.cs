@@ -520,9 +520,12 @@ namespace Command.Lib
             ["cópia"] = "copy",
 
             // ---- Scripts & encadeamento ----
+            ["Permitir execução de scripts"] = "Allow script execution",
+            ["Permitir que dispositivos pareados executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nScripts executam comandos locais com as permissões da sua conta do Windows. Ative apenas se você confia nos dispositivos pareados."] =
+                "Allow paired devices to run scripts (.ps1, .py, .bat, .cmd) on this PC?\n\nScripts run local commands with your Windows account permissions. Only enable this if you trust your paired devices.",
             ["Executar script"] = "Run script",
-            ["Executa um script (.ps1, .py, .bat, .cmd) no PC quando habilitado nas configurações do host."] =
-                "Runs a script (.ps1, .py, .bat, .cmd) on the PC when enabled in the host settings.",
+            ["Executa um script (.ps1, .py, .bat, .cmd) no PC quando permitido na bandeja do Windows."] =
+                "Runs a script (.ps1, .py, .bat, .cmd) on the PC when allowed in the Windows system tray.",
             ["Arquivo local"] = "Local file",
             ["Script inline"] = "Inline script",
             ["Linguagem (inline)"] = "Language (inline)",
@@ -531,8 +534,8 @@ namespace Command.Lib
             ["Argumentos"] = "Arguments",
             ["--verbose \"meu arquivo\""] = "--verbose \"my file\"",
             ["Tempo limite (s)"] = "Timeout (s)",
-            ["A execução de scripts está desativada nas configurações de segurança do PC."] =
-                "Script execution is disabled in the PC security settings.",
+            ["A execução de scripts está desativada neste PC. Clique com o botão direito no Command na bandeja do Windows e ative \"Permitir execução de scripts\"."] =
+                "Script execution is disabled on this PC. Right-click Command in the Windows system tray and turn on \"Allow script execution\".",
             ["Conteúdo do script inline é obrigatório."] = "Inline script content is required.",
             ["Extensão de script não suportada."] = "Unsupported script extension.",
             ["Caminho do script é obrigatório."] = "Script path is required.",
@@ -545,21 +548,10 @@ namespace Command.Lib
             ["Script encerrou com código {code}."] = "Script exited with code {code}.",
             ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
             ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
-            ["Permitir execução de scripts"] = "Allow script execution",
             ["Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."] =
                 "Allow Command buttons to run scripts (.ps1, .py, .bat, .cmd) on this PC?\n\nEnable only if you trust your profiles and paired devices.",
             ["Execução de scripts ativada neste PC."] = "Script execution enabled on this PC.",
             ["Execução de scripts desativada neste PC."] = "Script execution disabled on this PC.",
-
-            // ---- Compartilhamento de perfis ----
-            ["Perfil inválido."] = "Invalid profile.",
-            ["Perfil não encontrado."] = "Profile not found.",
-            ["Código de compartilhamento inválido."] = "Invalid share code.",
-            ["Informe um código de perfil compartilhado."] = "Enter a shared profile code.",
-            ["O código do perfil é grande demais para importar."] = "The profile code is too large to import.",
-            ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Invalid format. The profile code must start with CMD1:.",
-            ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "The profile code is incomplete or corrupted. Copy or scan it again.",
-            ["O perfil compartilhado excede o limite máximo suportado."] = "The shared profile exceeds the maximum supported size.",
 
             // ---- Ponte USB e Enviar para ----
             ["Atalho \"Enviar para\" do Windows"] = "Windows \"Send to\" shortcut",
@@ -591,13 +583,42 @@ namespace Command.Lib
             ["Operação"] = "Operation",
             ["Definir valor"] = "Set value",
             ["Incrementar número"] = "Increment number",
+            ["Decrementar número"] = "Decrement number",
             ["Alternar booleano"] = "Toggle boolean",
+            ["Restaurar valor inicial"] = "Reset to initial value",
             ["Texto (string)"] = "Text (string)",
             ["Número (number)"] = "Number (number)",
             ["Booleano (bool)"] = "Boolean (bool)",
             ["Valor"] = "Value",
             ["ex.: 1, true ou Ao vivo"] = "e.g. 1, true or Live",
             ["Incremento"] = "Increment",
+            ["Limite máximo de {max} variáveis atingido."] = "Maximum limit of {max} variables reached.",
+            ["O passo deve ser um número válido."] = "Step must be a valid number.",
+            ["A variável \"{name}\" não é numérica."] = "Variable \"{name}\" is not numeric.",
+            ["O resultado numérico ultrapassou o limite suportado."] = "Numeric result exceeded supported bounds.",
+            ["A variável \"{name}\" não é booleana."] = "Variable \"{name}\" is not boolean.",
+            ["Variável \"{name}\" não encontrada."] = "Variable \"{name}\" not found.",
+            ["Operação de variável desconhecida: {operation}."] = "Unknown variable operation: {operation}.",
+            ["Nome de variável inválido. Use apenas letras, números, sublinhado (_) e ponto (.), até 64 caracteres."] =
+                "Invalid variable name. Use only letters, numbers, underscore (_), and dot (.), up to 64 characters.",
+            ["Tipo de variável inválido. Use string, number ou bool."] =
+                "Invalid variable type. Use string, number, or bool.",
+            ["Valor da variável excede o limite de {max} caracteres."] =
+                "Variable value exceeds the {max}-character limit.",
+            ["Valor numérico inválido."] = "Invalid numeric value.",
+            ["Valor booleano inválido. Use true ou false."] = "Invalid boolean value. Use true or false.",
+
+            // ---- Compartilhamento de perfis ----
+            ["Perfil inválido."] = "Invalid profile.",
+            ["Perfil não encontrado."] = "Profile not found.",
+            ["Código de compartilhamento inválido."] = "Invalid share code.",
+            ["Dispositivos de visualização não podem editar o Deck."] = "View-only devices cannot edit the Deck.",
+            ["Cole ou escaneie um código de compartilhamento para continuar."] = "Paste or scan a share code to continue.",
+            ["Este código de compartilhamento é grande demais para ser importado."] = "This share code is too large to import.",
+            ["Este código de compartilhamento não é válido. Peça a quem enviou para copiá-lo novamente."] = "This share code is not valid. Ask the sender to copy it again.",
+            ["Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."] = "This share code is incomplete or invalid. Ask the sender to copy it again.",
+            ["Este perfil compartilhado é grande demais para ser importado."] = "This shared profile is too large to import.",
+            ["Este código de compartilhamento não contém um perfil válido."] = "This share code does not contain a valid profile.",
 
             // ---- Ponte USB (ADB) ----
             ["Modo USB (ADB)"] = "USB Mode (ADB)",

@@ -6,30 +6,37 @@ class SliderClient {
 
   SliderClient(this._transport);
 
-  Future<List<SliderTarget>> listTargets() async {
-    final res = await _transport.dio.get('/api/v1/slider/targets');
-    final data = res.data;
-    final raw = data is Map ? data['targets'] : data;
-    if (raw is! List) return const [];
-    return raw
+  Future<List<SliderTargetCategory>> getTargets() async {
+    final response = await _transport.dio.get('/api/v1/slider/targets');
+    final data = response.data;
+    if (data is! List) return const [];
+    return data
         .whereType<Map>()
-        .map((e) => SliderTarget.fromJson(Map<String, dynamic>.from(e)))
+        .map((e) => SliderTargetCategory.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 
-  Future<SliderValue> getValue(String targetId) async {
-    final res = await _transport.dio.get(
+  Future<SliderValue> getValue(String target, String entityId) async {
+    final response = await _transport.dio.get(
       '/api/v1/slider/value',
-      queryParameters: {'targetId': targetId},
+      queryParameters: {'target': target, 'entityId': entityId},
     );
-    return SliderValue.fromJson(Map<String, dynamic>.from(res.data as Map));
+    return SliderValue.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
-  Future<SliderValue> setValue(String targetId, double value) async {
-    final res = await _transport.dio.post(
+  Future<SliderValue> setValue(
+    String target,
+    String entityId,
+    double value,
+  ) async {
+    final response = await _transport.dio.put(
       '/api/v1/slider/value',
-      data: {'targetId': targetId, 'value': value},
+      data: {'target': target, 'entityId': entityId, 'value': value},
     );
-    return SliderValue.fromJson(Map<String, dynamic>.from(res.data as Map));
+    return SliderValue.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 }

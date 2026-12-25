@@ -473,10 +473,12 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                 key: const ValueKey('pin_sheet_submit_button'),
                 onPressed: _submitting ? null : _submitPin,
                 icon: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                    ? const ExcludeSemantics(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
                       )
                     : const Icon(Icons.lock_open),
                 label: Text(tr('Parear com PIN')),
@@ -510,10 +512,12 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                 key: const ValueKey('pin_sheet_submit_uri_button'),
                 onPressed: _submitting ? null : _submitPastedUri,
                 icon: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                    ? const ExcludeSemantics(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
                       )
                     : const Icon(Icons.link),
                 label: Text(tr('Parear com código')),

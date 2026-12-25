@@ -18,6 +18,7 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback onOpenConnectionTroubleshooter;
   final VoidCallback? onToggleEditMode;
   final VoidCallback onManageProfiles;
+  final VoidCallback? onManageVariables;
   final VoidCallback onOpenProfileSettings;
   final VoidCallback onOpenStarterTemplates;
   final VoidCallback onImportProfile;
@@ -34,6 +35,7 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onOpenConnectionTroubleshooter,
     required this.onToggleEditMode,
     required this.onManageProfiles,
+    this.onManageVariables,
     required this.onOpenProfileSettings,
     required this.onOpenStarterTemplates,
     required this.onImportProfile,
@@ -151,6 +153,7 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
                 hasActiveProfile: hasActiveProfile,
                 canImportBackup: canImportBackup,
                 onManageProfiles: onManageProfiles,
+                onManageVariables: onManageVariables,
                 onOpenProfileSettings: onOpenProfileSettings,
                 onOpenStarterTemplates: onOpenStarterTemplates,
                 onImportProfile: onImportProfile,
@@ -174,6 +177,9 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
                     case 'settings':
                       onOpenProfileSettings();
                       break;
+                    case 'variables':
+                      onManageVariables?.call();
+                      break;
                     case 'templates':
                       onOpenStarterTemplates();
                       break;
@@ -191,6 +197,16 @@ class DeckAppBar extends StatelessWidget implements PreferredSizeWidget {
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.tune),
                         title: Text(tr('Configurar perfil')),
+                      ),
+                    ),
+                  if (onManageVariables != null)
+                    PopupMenuItem(
+                      value: 'variables',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.code),
+                        title: Text(tr('Variáveis')),
                       ),
                     ),
                   PopupMenuItem(
@@ -229,6 +245,7 @@ class _DeckOverflowMenuButton extends StatefulWidget {
     required this.hasActiveProfile,
     required this.canImportBackup,
     required this.onManageProfiles,
+    this.onManageVariables,
     required this.onOpenProfileSettings,
     required this.onOpenStarterTemplates,
     required this.onImportProfile,
@@ -238,6 +255,7 @@ class _DeckOverflowMenuButton extends StatefulWidget {
   final bool hasActiveProfile;
   final bool canImportBackup;
   final VoidCallback onManageProfiles;
+  final VoidCallback? onManageVariables;
   final VoidCallback onOpenProfileSettings;
   final VoidCallback onOpenStarterTemplates;
   final VoidCallback onImportProfile;
@@ -280,6 +298,9 @@ class _DeckOverflowMenuButtonState extends State<_DeckOverflowMenuButton> {
           case 'profile_settings':
             widget.onOpenProfileSettings();
             break;
+          case 'variables':
+            widget.onManageVariables?.call();
+            break;
           case 'templates':
             widget.onOpenStarterTemplates();
             break;
@@ -312,6 +333,16 @@ class _DeckOverflowMenuButtonState extends State<_DeckOverflowMenuButton> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.tune),
               title: Text(tr('Configurar perfil')),
+            ),
+          ),
+        if (widget.onManageVariables != null)
+          PopupMenuItem<String>(
+            value: 'variables',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.code),
+              title: Text(tr('Variáveis')),
             ),
           ),
         PopupMenuItem<String>(

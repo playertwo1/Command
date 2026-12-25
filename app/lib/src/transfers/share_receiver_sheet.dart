@@ -5,6 +5,7 @@ import 'package:command/core/core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../connection/pc_store.dart';
 import '../services/mobile_notification_service.dart';
+import 'transfer_device_id.dart';
 
 class ShareReceiverSheet extends StatefulWidget {
   final String fileName;
@@ -166,10 +167,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
     });
 
     try {
-      final preferences = await SharedPreferences.getInstance();
-      final device =
-          preferences.getString('transfer_device_id') ?? const Uuid().v4();
-      await preferences.setString('transfer_device_id', device);
+      final device = await getOrCreateTransferDeviceId();
       if (token.isCancelled || !mounted) return;
       _deviceId = device;
       await widget.client.uploadStream(
@@ -513,14 +511,16 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                 ),
               ),
               icon: _isUploading
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: _isSuccess
-                            ? colors.onSuccess
-                            : theme.colorScheme.onPrimary,
+                  ? ExcludeSemantics(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _isSuccess
+                              ? colors.onSuccess
+                              : theme.colorScheme.onPrimary,
+                        ),
                       ),
                     )
                   : Icon(_isSuccess ? Icons.check : Icons.upload_rounded),

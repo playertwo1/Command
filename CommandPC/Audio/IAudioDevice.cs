@@ -11,7 +11,7 @@ namespace Command.Audio
     {
         bool IsSystemSoundsSession { get; }
         uint GetProcessID();
-        float Volume { get; }
+        float Volume { get; set; }
         bool Mute { get; set; }
     }
 

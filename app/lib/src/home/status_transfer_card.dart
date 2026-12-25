@@ -106,13 +106,14 @@ class StatusTransferCard extends StatelessWidget {
 
         if (loading && outboundFiles.isEmpty)
           AccessibleStatusRegion(
-            announcement: tr('Carregando...'),
+            announcement: tr('Carregando arquivos...'),
+            assertiveness: Assertiveness.polite,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Center(
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  semanticsLabel: tr('Carregando...'),
+                  semanticsLabel: tr('Carregando arquivos...'),
                 ),
               ),
             ),
@@ -141,7 +142,49 @@ class StatusTransferCard extends StatelessWidget {
               final pct = progress?.percent;
               final speed = _formatSpeed(progress?.bytesPerSecond);
 
-              return ListTile(
+              final isLargeText =
+                  MediaQuery.textScalerOf(context).scale(1.0) >= 1.5;
+              final trailingControl = isDownloading && onCancelDownload != null
+                  ? IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      tooltip: tr('Cancelar download'),
+                      onPressed: () => onCancelDownload!(file.fileName),
+                    )
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        icon: isDownloading
+                            ? const ExcludeSemantics(
+                                child: SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : const Icon(Icons.download, size: 16),
+                        label: Text(
+                          isDownloading ? tr('Baixando...') : tr('Baixar'),
+                        ),
+                        onPressed: isDownloading
+                            ? null
+                            : () => onDownloadFile(file),
+                      ),
+                    );
+
+              final tile = ListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 leading: Container(
@@ -173,7 +216,13 @@ class StatusTransferCard extends StatelessWidget {
                             value: progress?.fraction,
                             minHeight: 4,
                             borderRadius: BorderRadius.circular(4),
-                            semanticsLabel: tr('Progresso do download'),
+                            semanticsLabel: tr(
+                              'Progresso do download de {name}',
+                              {'name': file.fileName},
+                            ),
+                            semanticsValue: pct != null
+                                ? '$pct%'
+                                : tr('Baixando...'),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -197,43 +246,21 @@ class StatusTransferCard extends StatelessWidget {
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                trailing: isDownloading && onCancelDownload != null
-                    ? IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        tooltip: tr('Cancelar download'),
-                        onPressed: () => onCancelDownload!(file.fileName),
-                      )
-                    : ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          icon: isDownloading
-                              ? SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    semanticsLabel: tr('Baixando...'),
-                                  ),
-                                )
-                              : const Icon(Icons.download, size: 16),
-                          label: Text(
-                            isDownloading ? tr('Baixando...') : tr('Baixar'),
-                          ),
-                          onPressed: isDownloading
-                              ? null
-                              : () => onDownloadFile(file),
-                        ),
-                      ),
+                trailing: isLargeText ? null : trailingControl,
+              );
+
+              if (!isLargeText) return tile;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  tile,
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: trailingControl,
+                  ),
+                ],
               );
             },
           ),
@@ -263,13 +290,14 @@ class StatusTransferCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: uploadingInbound
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: tintedPrimaryFg,
-                          semanticsLabel: tr('Enviando para o PC...'),
+                    ? ExcludeSemantics(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: tintedPrimaryFg,
+                          ),
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),

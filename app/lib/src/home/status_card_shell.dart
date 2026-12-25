@@ -36,31 +36,25 @@ class StatusCardShell extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(icon, size: 20, color: theme.colorScheme.primary),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          title,
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (headerTrailingSpacing > 0)
-                  SizedBox(width: headerTrailingSpacing),
-                ...actions,
-              ],
+            AccessibleSectionHeader.card(
+              title: title,
+              headingLevel: 3,
+              leading: Icon(icon, size: 20, color: theme.colorScheme.primary),
+              titleStyle: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+              trailing: actions.isEmpty
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (headerTrailingSpacing > 0)
+                          SizedBox(width: headerTrailingSpacing),
+                        ...actions,
+                      ],
+                    ),
             ),
             ...children,
           ],
@@ -91,29 +85,16 @@ class StatusCardErrorNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
-    return Container(
+    return StatusBanner(
+      tone: StatusBannerTone.error,
+      icon: icon,
+      iconSize: iconSize,
       padding: padding,
-      decoration: BoxDecoration(
-        color: colors.danger.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.danger.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: colors.danger, size: iconSize),
-          SizedBox(width: spacing),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: colors.danger,
-                fontSize: 12,
-                fontWeight: fontWeight,
-              ),
-            ),
-          ),
-        ],
+      liveRegion: true,
+      announcement: message,
+      child: Text(
+        message,
+        style: TextStyle(fontSize: 12, fontWeight: fontWeight),
       ),
     );
   }
