@@ -344,6 +344,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
   final bool wrapShortcuts;
   final VoidCallback? onSendClipboard;
   final VoidCallback? onPullClipboard;
+  final VoidCallback? onOpenClipboardHistory;
   final bool clipboardEnabled;
 
   const TrackpadKeyboardPanel({
@@ -352,6 +353,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
     this.wrapShortcuts = false,
     this.onSendClipboard,
     this.onPullClipboard,
+    this.onOpenClipboardHistory,
     this.clipboardEnabled = true,
   });
 
@@ -542,6 +544,15 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     onPressed: clipboardEnabled ? onPullClipboard : null,
                   ),
                 ),
+                if (onOpenClipboardHistory != null) ...[
+                  const SizedBox(width: 8),
+                  AccessibleIconButton(
+                    key: const Key('trackpad-clipboard-history-button'),
+                    tooltip: tr('Histórico da área de transferência'),
+                    icon: const Icon(Icons.history_rounded, size: 20),
+                    onPressed: clipboardEnabled ? onOpenClipboardHistory : null,
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 10),

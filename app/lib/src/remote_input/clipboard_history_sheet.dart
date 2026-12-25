@@ -1,23 +1,50 @@
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/services/signalr/signalr_clipboard_sync_bridge.dart';
+import 'package:command/src/services/signalr_service.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Folha de histórico volátil (até 20 itens em memória) e sincronização de
 /// imagens PNG da área de transferência do PC.
 class ClipboardHistorySheet extends StatefulWidget {
-  const ClipboardHistorySheet({super.key, required this.client});
+  static const int maxPngBytes = 8 * 1024 * 1024;
+  static const List<int> _pngMagic = [137, 80, 78, 71, 13, 10, 26, 10];
+
+  const ClipboardHistorySheet({
+    super.key,
+    required this.client,
+    this.pickPngBytes,
+    this.imageUpdateSignal,
+  });
 
   final CommandClient client;
+  final Future<Uint8List?> Function()? pickPngBytes;
+  final Signal<ClipboardImageUpdatePayload?>? imageUpdateSignal;
+
+  static bool isValidPng(Uint8List bytes) {
+    if (bytes.length < _pngMagic.length) return false;
+    for (var i = 0; i < _pngMagic.length; i++) {
+      if (bytes[i] != _pngMagic[i]) return false;
+    }
+    return true;
+  }
 
   static Future<void> show(
     BuildContext context, {
     required CommandClient client,
+    Future<Uint8List?> Function()? pickPngBytes,
+    Signal<ClipboardImageUpdatePayload?>? imageUpdateSignal,
   }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => ClipboardHistorySheet(client: client),
+      builder: (_) => ClipboardHistorySheet(
+        client: client,
+        pickPngBytes: pickPngBytes,
+        imageUpdateSignal: imageUpdateSignal,
+      ),
     );
   }
 
@@ -29,12 +56,43 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
   List<ClipboardHistoryEntry> _entries = const [];
   Uint8List? _previewPng;
   bool _loading = true;
+  bool _uploadingImage = false;
   String? _error;
+  EffectCleanup? _imageUpdateCleanup;
+  String? _seenImageHash;
+
+  Signal<ClipboardImageUpdatePayload?>? _resolveImageSignal() {
+    if (widget.imageUpdateSignal != null) return widget.imageUpdateSignal;
+    try {
+      return Injector.get<SignalRService>().lastClipboardImageUpdate;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _load();
+    final imageSignal = _resolveImageSignal();
+    if (imageSignal != null) {
+      _seenImageHash = imageSignal.value?.contentHash;
+      _imageUpdateCleanup = effect(() {
+        final update = imageSignal.value;
+        if (update == null || update.contentHash.isEmpty) return;
+        if (update.contentHash == _seenImageHash) return;
+        _seenImageHash = update.contentHash;
+        if (mounted) {
+          _load();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _imageUpdateCleanup?.call();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -57,6 +115,74 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
         );
         _loading = false;
       });
+    }
+  }
+
+  Future<Uint8List?> _defaultPickPng() async {
+    const group = XTypeGroup(label: 'PNG', extensions: ['png']);
+    final file = await openFile(acceptedTypeGroups: [group]);
+    if (file == null) return null;
+    return file.readAsBytes();
+  }
+
+  Future<void> _sendImage() async {
+    if (_uploadingImage) return;
+    final bytes = await (widget.pickPngBytes ?? _defaultPickPng)();
+    if (bytes == null || !mounted) return;
+
+    if (bytes.isEmpty || !ClipboardHistorySheet.isValidPng(bytes)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('Selecione um arquivo de imagem PNG válido.')),
+        ),
+      );
+      return;
+    }
+    if (bytes.length > ClipboardHistorySheet.maxPngBytes) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('A imagem PNG excede o limite de 8 MiB.'))),
+      );
+      return;
+    }
+
+    setState(() => _uploadingImage = true);
+    try {
+      await widget.client.clipboard.sendClipboardImage(bytes);
+      if (!mounted) return;
+      setState(() {
+        _uploadingImage = false;
+        _previewPng = bytes;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Imagem enviada para a área de transferência do PC.'),
+          ),
+        ),
+      );
+      await _load();
+    } on DioException catch (e) {
+      if (!mounted) return;
+      setState(() => _uploadingImage = false);
+      final code = e.response?.statusCode;
+      final message = switch (code) {
+        401 || 403 => tr('Permissão expirada. Confira o pareamento com o PC.'),
+        413 => tr('A imagem PNG excede o limite de 8 MiB.'),
+        _ => tr('Falha ao enviar imagem para a área de transferência do PC.'),
+      };
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _uploadingImage = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Falha ao enviar imagem para a área de transferência do PC.'),
+          ),
+        ),
+      );
     }
   }
 
@@ -125,6 +251,12 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
                     tr('Histórico da área de transferência'),
                     style: theme.textTheme.titleMedium,
                   ),
+                ),
+                AccessibleIconButton(
+                  key: const Key('clipboard-history-send-image-button'),
+                  tooltip: tr('Enviar imagem PNG para o PC'),
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  onPressed: _uploadingImage ? null : _sendImage,
                 ),
                 AccessibleIconButton(
                   tooltip: tr('Ler imagem do PC'),

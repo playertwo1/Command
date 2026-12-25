@@ -90,6 +90,8 @@ namespace Command.Services
                 {
                     if (ElgatoProfileImporter.IsElgatoArchive(zip))
                         return ElgatoProfileImporter.Read(zip);
+                    if (MacroDeckProfileImporter.IsMacroDeckArchive(zip))
+                        return MacroDeckProfileImporter.Read(zip);
                     throw new InvalidDataException("Não é um backup do Command (falta o manifest.json).");
                 }
 
@@ -101,6 +103,8 @@ namespace Command.Services
                 {
                     if (ElgatoProfileImporter.IsElgatoArchive(zip))
                         return ElgatoProfileImporter.Read(zip);
+                    if (MacroDeckProfileImporter.IsMacroDeckArchive(zip))
+                        return MacroDeckProfileImporter.Read(zip);
                     throw new InvalidDataException("Não é um backup do Command.");
                 }
                 if (manifest.Format > FormatVersion)

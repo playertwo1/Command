@@ -21,3 +21,4 @@ export 'triggers_client.dart';
 export 'icon_packs_client.dart';
 export 'windows_client.dart';
 export 'slider_client.dart';
+export 'sms_client.dart';

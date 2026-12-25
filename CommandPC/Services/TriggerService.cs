@@ -33,6 +33,7 @@ namespace Command.Services
                 "app_start",
                 "app_exit",
                 "schedule",
+                "hotkey",
             };
 
         private static readonly HashSet<string> DestructiveWindowsOps =
@@ -58,6 +59,7 @@ namespace Command.Services
         private readonly ActionExecutorService _executor;
         private readonly StepConditionEvaluator _conditions;
         private readonly ProtectedScheduleService _schedule;
+        private readonly IGlobalHotkeyRegistrar? _hotkeyRegistrar;
         private readonly ILogger<TriggerService>? _logger;
         private readonly string _storagePath;
         private readonly Func<DateTimeOffset> _utcNow;
@@ -76,6 +78,7 @@ namespace Command.Services
             ActionExecutorService executor,
             StepConditionEvaluator conditions,
             ProtectedScheduleService schedule,
+            IGlobalHotkeyRegistrar? hotkeyRegistrar = null,
             ILogger<TriggerService>? logger = null,
             string? storagePath = null,
             Func<DateTimeOffset>? utcNow = null,
@@ -87,6 +90,7 @@ namespace Command.Services
             _executor = executor;
             _conditions = conditions;
             _schedule = schedule;
+            _hotkeyRegistrar = hotkeyRegistrar;
             _logger = logger;
             _storagePath = string.IsNullOrWhiteSpace(storagePath)
                 ? Path.Combine(AppPaths.RoamingDir, "triggers.json")
@@ -123,6 +127,16 @@ namespace Command.Services
 
             lock (_lock)
             {
+                if (normalized.Enabled && string.Equals(normalized.EventType, "hotkey", StringComparison.OrdinalIgnoreCase))
+                {
+                    EnsureNoDuplicateHotkeyLocked(normalized.Id, normalized.Hotkey!);
+                    RegisterHotkeyOrThrow(normalized.Id, normalized.Hotkey!);
+                }
+                else
+                {
+                    _hotkeyRegistrar?.Unregister(normalized.Id);
+                }
+
                 var index = _triggers.FindIndex(t => string.Equals(t.Id, normalized.Id, StringComparison.OrdinalIgnoreCase));
                 if (index >= 0)
                 {
@@ -151,6 +165,22 @@ namespace Command.Services
                 var index = _triggers.FindIndex(t => string.Equals(t.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (index < 0) return null;
                 var updated = _triggers[index] with { Enabled = enabled };
+                if (string.Equals(updated.EventType, "hotkey", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (enabled)
+                    {
+                        if (string.IsNullOrWhiteSpace(updated.Hotkey))
+                        {
+                            throw new ArgumentException("Atalho global inválido para este gatilho.");
+                        }
+                        EnsureNoDuplicateHotkeyLocked(updated.Id, updated.Hotkey);
+                        RegisterHotkeyOrThrow(updated.Id, updated.Hotkey);
+                    }
+                    else
+                    {
+                        _hotkeyRegistrar?.Unregister(updated.Id);
+                    }
+                }
                 _triggers[index] = updated;
                 SaveLocked();
                 return updated with { };
@@ -162,10 +192,33 @@ namespace Command.Services
             if (string.IsNullOrWhiteSpace(id)) return false;
             lock (_lock)
             {
-                var removed = _triggers.RemoveAll(t => string.Equals(t.Id, id.Trim(), StringComparison.OrdinalIgnoreCase)) > 0;
-                if (removed) SaveLocked();
+                var trimmed = id.Trim();
+                var removed = _triggers.RemoveAll(t => string.Equals(t.Id, trimmed, StringComparison.OrdinalIgnoreCase)) > 0;
+                if (removed)
+                {
+                    _hotkeyRegistrar?.Unregister(trimmed);
+                    SaveLocked();
+                }
                 return removed;
             }
+        }
+
+        public async Task<TriggerExecutionResult> NotifyHotkeyAsync(string triggerId, CancellationToken ct = default)
+        {
+            var trigger = Get(triggerId);
+            if (trigger is null)
+                return new TriggerExecutionResult(false, "TRIGGER_NOT_FOUND", "Gatilho não encontrado.");
+            if (!trigger.Enabled || !string.Equals(trigger.EventType, "hotkey", StringComparison.OrdinalIgnoreCase))
+                return new TriggerExecutionResult(false, "TRIGGER_DISABLED", "Gatilho desativado.");
+
+            var now = _utcNow();
+            var cooldown = TimeSpan.FromSeconds(Math.Clamp(trigger.CooldownSeconds, 1, 86400));
+            if (trigger.LastFiredUtc.HasValue && (now - trigger.LastFiredUtc.Value) < cooldown)
+            {
+                return new TriggerExecutionResult(false, "COOLDOWN_ACTIVE", "Aguarde o intervalo de cooldown do gatilho.");
+            }
+
+            return await ExecuteTriggerAsync(trigger, isTest: false, ct);
         }
 
         public async Task<TriggerExecutionResult> TestFireAsync(string id, CancellationToken ct = default)
@@ -277,6 +330,12 @@ namespace Command.Services
                 HookPowerEvents();
             }
 
+            if (_hotkeyRegistrar is not null)
+            {
+                _hotkeyRegistrar.HotkeyPressed += OnHotkeyPressed;
+                SyncAllHotkeysBestEffort();
+            }
+
             try
             {
                 while (!stoppingToken.IsCancellationRequested)
@@ -296,10 +355,78 @@ namespace Command.Services
             }
             finally
             {
+                if (_hotkeyRegistrar is not null)
+                {
+                    _hotkeyRegistrar.HotkeyPressed -= OnHotkeyPressed;
+                    _hotkeyRegistrar.UnregisterAll();
+                }
+
                 if (OperatingSystem.IsWindows())
                 {
                     UnhookPowerEvents();
                 }
+            }
+        }
+
+        private void OnHotkeyPressed(string triggerId)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await NotifyHotkeyAsync(triggerId, CancellationToken.None);
+                }
+#pragma warning disable CA1031 // Background hotkey handler must not throw unobserved exceptions
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "TriggerService: erro ao executar gatilho de atalho {TriggerId}", triggerId);
+                }
+#pragma warning restore CA1031
+            });
+        }
+
+        private void SyncAllHotkeysBestEffort()
+        {
+            if (_hotkeyRegistrar is null) return;
+            foreach (var trigger in List())
+            {
+                if (!trigger.Enabled || !string.Equals(trigger.EventType, "hotkey", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!HotkeyChordParser.TryParse(trigger.Hotkey, out var chord, out var parseErr))
+                {
+                    _logger?.LogWarning("TriggerService: atalho inválido no gatilho {Id}: {Err}", trigger.Id, parseErr);
+                    continue;
+                }
+                if (!_hotkeyRegistrar.TryRegister(trigger.Id, chord, out var osErr))
+                {
+                    _logger?.LogWarning("TriggerService: falha ao registrar atalho {Hotkey} do gatilho {Id}: {Err}", chord.CanonicalString, trigger.Id, osErr);
+                }
+            }
+        }
+
+        private void EnsureNoDuplicateHotkeyLocked(string triggerId, string canonicalHotkey)
+        {
+            var conflict = _triggers.FirstOrDefault(t =>
+                t.Enabled &&
+                string.Equals(t.EventType, "hotkey", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(t.Id, triggerId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(t.Hotkey, canonicalHotkey, StringComparison.OrdinalIgnoreCase));
+            if (conflict is not null)
+            {
+                throw new ArgumentException($"O atalho '{canonicalHotkey}' já está vinculado ao gatilho '{conflict.Name}'.");
+            }
+        }
+
+        private void RegisterHotkeyOrThrow(string triggerId, string canonicalHotkey)
+        {
+            if (_hotkeyRegistrar is null) return;
+            if (!HotkeyChordParser.TryParse(canonicalHotkey, out var chord, out var parseErr))
+            {
+                throw new ArgumentException($"Atalho global inválido: {parseErr}.");
+            }
+            if (!_hotkeyRegistrar.TryRegister(triggerId, chord, out var osErr))
+            {
+                throw new ArgumentException($"Não foi possível registrar o atalho global '{chord.CanonicalString}' ({osErr ?? "CONFLICT"}).");
             }
         }
 
@@ -418,6 +545,20 @@ namespace Command.Services
                 throw new ArgumentException("scheduleTime inválido. Use formato HH:mm.", nameof(incoming));
             }
 
+            string? normalizedHotkey = null;
+            if (eventType == "hotkey")
+            {
+                if (!HotkeyChordParser.TryParse(incoming.Hotkey, out var chord, out var hotkeyError))
+                {
+                    throw new ArgumentException(
+                        hotkeyError == "MODIFIER_REQUIRED"
+                            ? "O atalho global deve incluir ao menos um modificador (Ctrl, Alt, Shift, Win) ou tecla de função (F1-F12)."
+                            : $"Atalho global inválido ({hotkeyError ?? "INVALID"}).",
+                        nameof(incoming));
+                }
+                normalizedHotkey = chord.CanonicalString;
+            }
+
             var id = string.IsNullOrWhiteSpace(incoming.Id) ? Guid.NewGuid().ToString("N") : incoming.Id.Trim();
             var name = string.IsNullOrWhiteSpace(incoming.Name)
                 ? $"{eventType} -> {(string.IsNullOrWhiteSpace(savedButton.Label) ? buttonId : savedButton.Label)}"
@@ -433,6 +574,7 @@ namespace Command.Services
                 ScheduleTime = string.IsNullOrWhiteSpace(incoming.ScheduleTime) ? null : incoming.ScheduleTime.Trim(),
                 Weekdays = string.IsNullOrWhiteSpace(incoming.Weekdays) ? null : incoming.Weekdays.Trim(),
                 CooldownSeconds = Math.Clamp(incoming.CooldownSeconds <= 0 ? 30 : incoming.CooldownSeconds, 5, 86400),
+                Hotkey = normalizedHotkey,
             };
         }
 
@@ -588,7 +730,8 @@ namespace Command.Services
         int CooldownSeconds = 30,
         StepCondition? Condition = null,
         DateTimeOffset? LastFiredUtc = null,
-        string? LastResult = null);
+        string? LastResult = null,
+        string? Hotkey = null);
 
     public sealed record TriggerExecutionResult(
         bool Success,

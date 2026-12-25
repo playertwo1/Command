@@ -66,10 +66,17 @@ namespace Command.Controllers
             if (body is null)
                 return BadRequest(new { error = "Corpo da requisição obrigatório." });
 
-            var updated = _triggers.SetEnabled(id, body.Enabled);
-            if (updated is null)
-                return NotFound(new { error = "Gatilho não encontrado." });
-            return Ok(updated);
+            try
+            {
+                var updated = _triggers.SetEnabled(id, body.Enabled);
+                if (updated is null)
+                    return NotFound(new { error = "Gatilho não encontrado." });
+                return Ok(updated);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
         }
 
         [HttpPost("{id}/test")]

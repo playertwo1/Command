@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Command.Auth;
 using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -19,17 +20,23 @@ namespace Command.Controllers
         private readonly IDesktopCaptureProvider? _captureProvider;
         private readonly IAudioStreamService? _audioStreamService;
         private readonly IH264StreamService? _h264StreamService;
+        private readonly IHostPrivacyModeService? _hostPrivacyModeService;
+        private readonly IMicUplinkService? _micUplinkService;
 
         public ScreenStreamController(
             IScreenStreamService screenStreamService,
             IDesktopCaptureProvider? captureProvider = null,
             IAudioStreamService? audioStreamService = null,
-            IH264StreamService? h264StreamService = null)
+            IH264StreamService? h264StreamService = null,
+            IHostPrivacyModeService? hostPrivacyModeService = null,
+            IMicUplinkService? micUplinkService = null)
         {
             _screenStreamService = screenStreamService;
             _captureProvider = captureProvider;
             _audioStreamService = audioStreamService;
             _h264StreamService = h264StreamService;
+            _hostPrivacyModeService = hostPrivacyModeService;
+            _micUplinkService = micUplinkService;
         }
 
         /// <summary>
@@ -166,6 +173,60 @@ namespace Command.Controllers
         }
 
         /// <summary>
+        /// Informa se o PC possui cabo virtual de áudio pronto para receber o microfone do celular.
+        /// </summary>
+        [HttpGet("mic/status")]
+        public ActionResult<MicUplinkStatus> GetMicUplinkStatus()
+        {
+            var status = _micUplinkService?.GetStatus()
+                ?? new MicUplinkStatus(false, false, null, null, "Serviço de microfone remoto indisponível.");
+            return Ok(status);
+        }
+
+        /// <summary>
+        /// Recebe PCM 48 kHz 16-bit mono (chunks de 20 ms) do celular via WebSocket autenticado
+        /// e encaminha para o cabo virtual de áudio do Windows (ex.: VB-Cable Input).
+        /// </summary>
+        [HttpGet("mic")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public async Task<IActionResult> StreamMicUplink([FromQuery] string? deviceId = null)
+        {
+            if (_micUplinkService == null)
+            {
+                return StatusCode(503, new { code = "MIC_UPLINK_UNAVAILABLE", message = "Serviço de microfone remoto indisponível." });
+            }
+
+            if (_micUplinkService.IsBusy)
+            {
+                return Conflict(new { code = "STREAM_BUSY", message = "Já existe um celular transmitindo microfone para o PC." });
+            }
+
+            if (!HttpContext.WebSockets.IsWebSocketRequest)
+            {
+                return BadRequest(new { code = "WEBSOCKET_REQUIRED", message = "Conexão WebSocket obrigatória para envio de microfone." });
+            }
+
+            using var webSocket = await HttpContext.WebSockets.AcceptWebSocketAsync();
+            try
+            {
+                await _micUplinkService.ReceiveFromWebSocketAsync(webSocket, HttpContext.RequestAborted, deviceId);
+                return new EmptyResult();
+            }
+            catch (ScreenStreamBusyException)
+            {
+                return new EmptyResult();
+            }
+            catch (InvalidOperationException)
+            {
+                return new EmptyResult();
+            }
+            catch (OperationCanceledException)
+            {
+                return new EmptyResult();
+            }
+        }
+
+        /// <summary>
         /// Informa se o host possui encoder H.264 disponível para streaming de baixa latência.
         /// </summary>
         [HttpGet("h264/capabilities")]
@@ -231,5 +292,76 @@ namespace Command.Controllers
                 return new EmptyResult();
             }
         }
+
+        /// <summary>
+        /// Retorna o estado atual do modo privacidade do host (curtain + bloqueio de entrada local).
+        /// </summary>
+        [HttpGet("privacy")]
+        public ActionResult<HostPrivacyModeState> GetPrivacyMode()
+        {
+            if (_hostPrivacyModeService == null)
+            {
+                return Ok(new HostPrivacyModeState(false, null, null, false, false));
+            }
+
+            return Ok(_hostPrivacyModeService.GetState());
+        }
+
+        /// <summary>
+        /// Ativa ou desativa o modo privacidade do host para a sessão ativa de controle remoto.
+        /// </summary>
+        [HttpPost("privacy")]
+        public IActionResult SetPrivacyMode([FromBody] HostPrivacyModeRequest? request)
+        {
+            if (request == null)
+            {
+                return BadRequest(new { error = "INVALID_REQUEST", message = "Corpo da requisição obrigatório." });
+            }
+
+            if (_hostPrivacyModeService == null)
+            {
+                return StatusCode(503, new { error = "PRIVACY_MODE_UNAVAILABLE", message = "Serviço de modo privacidade indisponível." });
+            }
+
+            var (deviceId, role) = GetCurrentDevice();
+            var result = _hostPrivacyModeService.TrySetEnabled(request.Enabled, deviceId, role);
+            if (result.Success)
+            {
+                return Ok(result.State);
+            }
+
+            return result.ErrorCode switch
+            {
+                "INSUFFICIENT_DEVICE_ROLE" or "SESSION_OWNED_BY_ANOTHER_DEVICE" =>
+                    StatusCode(403, new { error = result.ErrorCode, message = result.Message }),
+                "SESSION_LOCKED" =>
+                    StatusCode(423, new { error = result.ErrorCode, message = result.Message }),
+                "NO_ACTIVE_SESSION" =>
+                    StatusCode(409, new { error = result.ErrorCode, message = result.Message }),
+                "PRIVACY_MODE_UNAVAILABLE" =>
+                    StatusCode(503, new { error = result.ErrorCode, message = result.Message }),
+                _ => BadRequest(new { error = result.ErrorCode ?? "PRIVACY_MODE_ERROR", message = result.Message })
+            };
+        }
+
+        private (string DeviceId, string Role) GetCurrentDevice()
+        {
+            var deviceId = User.FindFirst("device_id")?.Value;
+            var role = User.FindFirst("device_role")?.Value;
+
+            if (!string.IsNullOrEmpty(deviceId))
+            {
+                return (deviceId, role ?? "ViewerOnly");
+            }
+
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                return ("local_admin", "FullControl");
+            }
+
+            return ("anonymous", "ViewerOnly");
+        }
     }
+
+    public sealed record HostPrivacyModeRequest(bool Enabled);
 }

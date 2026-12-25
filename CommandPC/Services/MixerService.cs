@@ -8,11 +8,33 @@ namespace Command.Services
     {
         private readonly ILogger<MixerService> _logger;
         private readonly Command.Audio.IAudioDeviceEnumerator _enumerator;
+        private readonly Command.Audio.IAudioPolicyConfigService? _audioPolicy;
 
-        public MixerService(ILogger<MixerService> logger, Command.Audio.IAudioDeviceEnumerator enumerator)
+        public MixerService(
+            ILogger<MixerService> logger,
+            Command.Audio.IAudioDeviceEnumerator enumerator,
+            Command.Audio.IAudioPolicyConfigService? audioPolicy = null)
         {
             _logger = logger;
             _enumerator = enumerator;
+            _audioPolicy = audioPolicy;
+        }
+
+        public virtual Command.Audio.AppAudioRouteResult SetAppOutputDevice(uint processId, string? deviceId)
+        {
+            if (processId == 0)
+            {
+                return new Command.Audio.AppAudioRouteResult(false, "INVALID_PID", "PID inválido.");
+            }
+
+            var normalizedId = string.IsNullOrWhiteSpace(deviceId) ? null : deviceId.Trim();
+            if (normalizedId != null && !DeviceExists(normalizedId))
+            {
+                return new Command.Audio.AppAudioRouteResult(false, "DEVICE_NOT_FOUND", "Dispositivo de saída não encontrado.");
+            }
+
+            var policy = _audioPolicy ?? new Command.Audio.AudioPolicyConfigService();
+            return policy.SetPersistedDefaultAudioEndpoint(processId, normalizedId);
         }
 
         public List<MixerEntity> FindAllOutputs()

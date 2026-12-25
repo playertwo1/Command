@@ -530,6 +530,64 @@ namespace Command.Controllers
             return Ok(new { deletedPath = result.DeletedPath });
         }
 
+        public sealed class TransferPathsRequest
+        {
+            public System.Collections.Generic.List<string>? Paths { get; set; }
+        }
+
+        /// <summary>
+        /// Compacta e transmite via streaming um arquivo ZIP com pastas e/ou arquivos selecionados.
+        /// </summary>
+        [HttpPost("{rootId}/download-archive")]
+        public async Task<IActionResult> DownloadArchive(
+            [FromRoute] string rootId,
+            [FromBody] TransferPathsRequest? request)
+        {
+            if (request?.Paths == null || request.Paths.Count == 0)
+            {
+                return BadRequest(new { code = "EMPTY_SELECTION", message = "Informe ao menos um caminho para compactar." });
+            }
+
+            var plan = _transferService.PrepareArchiveDownload(rootId, request.Paths, GetRequestingDeviceId());
+            if (!plan.Success)
+            {
+                return plan.ErrorCode switch
+                {
+                    "ITEM_NOT_FOUND" or "EMPTY_ARCHIVE" => NotFound(new { code = plan.ErrorCode, message = plan.ErrorMessage }),
+                    "ARCHIVE_LIMIT_EXCEEDED" => StatusCode(StatusCodes.Status413PayloadTooLarge, new { code = plan.ErrorCode, message = plan.ErrorMessage }),
+                    "ACCESS_DENIED" or "INVALID_ROOT" => StatusCode(StatusCodes.Status403Forbidden, new { code = plan.ErrorCode, message = plan.ErrorMessage }),
+                    _ => BadRequest(new { code = plan.ErrorCode, message = plan.ErrorMessage })
+                };
+            }
+
+            Response.ContentType = "application/zip";
+            Response.Headers["Content-Disposition"] = $"attachment; filename=\"{plan.ArchiveFileName}\"";
+            Response.Headers["X-Archive-File-Count"] = plan.Entries.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Response.Headers["X-Archive-Skipped-Symlinks"] = plan.SkippedSymlinks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Response.Headers["X-Archive-Skipped-Blocked"] = plan.SkippedBlocked.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            await _transferService.WriteArchiveAsync(plan, Response.Body, HttpContext.RequestAborted);
+            return new EmptyResult();
+        }
+
+        /// <summary>
+        /// Move múltiplos arquivos ou subpastas de uma raiz gravável para a Lixeira do Windows.
+        /// </summary>
+        [HttpPost("{rootId}/delete-batch")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult DeleteBatch(
+            [FromRoute] string rootId,
+            [FromBody] TransferPathsRequest? request)
+        {
+            if (request?.Paths == null || request.Paths.Count == 0)
+            {
+                return BadRequest(new { code = "EMPTY_SELECTION", message = "Informe ao menos um caminho para excluir." });
+            }
+
+            var result = _transferService.DeleteBatch(rootId, request.Paths, GetRequestingDeviceId());
+            return Ok(result);
+        }
+
         private IActionResult MapFileManagementError(FileManagementResult result) =>
             result.ErrorCode switch
             {

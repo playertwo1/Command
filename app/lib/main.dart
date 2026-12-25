@@ -12,6 +12,7 @@ import 'src/config/config_page.dart';
 import 'src/welcome/welcome_page.dart';
 import 'src/remote_input/presenter_page.dart';
 import 'src/remote_input/trackpad_page.dart';
+import 'src/messages/sms_inbox_page.dart';
 
 export 'src/services/android_background_bridge.dart'
     show commandBackgroundEntryPoint;
@@ -57,6 +58,10 @@ class MyApp extends StatelessWidget {
         FlutterGetItPageBuilder(
           page: (_) => const PresenterPage(),
           path: '/presenter',
+        ),
+        FlutterGetItPageBuilder(
+          page: (_) => const SmsInboxPage(),
+          path: '/messages',
         ),
       ],
     );

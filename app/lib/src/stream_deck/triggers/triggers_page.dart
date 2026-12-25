@@ -74,6 +74,7 @@ class _TriggersPageState extends State<TriggersPage> {
     'app_start' => tr('Ao abrir aplicativo'),
     'app_exit' => tr('Ao fechar aplicativo'),
     'schedule' => tr('Horário agendado'),
+    'hotkey' => tr('Atalho global do teclado'),
     _ => eventType,
   };
 
@@ -191,6 +192,9 @@ class _TriggersPageState extends State<TriggersPage> {
       text: existing?.scheduleTime ?? '09:00',
     );
     final weekdaysCtrl = TextEditingController(text: existing?.weekdays ?? '');
+    final hotkeyCtrl = TextEditingController(
+      text: existing?.hotkey ?? 'Ctrl+Alt+F8',
+    );
     String eventType = existing?.eventType ?? 'startup';
     String buttonId = existing?.buttonId ?? allButtons.first.button.id;
     bool enabled = existing?.enabled ?? true;
@@ -240,6 +244,10 @@ class _TriggersPageState extends State<TriggersPage> {
                     DropdownMenuItem(
                       value: 'schedule',
                       child: Text(tr('Horário agendado')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'hotkey',
+                      child: Text(tr('Atalho global do teclado')),
                     ),
                   ],
                   onChanged: (v) {
@@ -298,6 +306,19 @@ class _TriggersPageState extends State<TriggersPage> {
                     ),
                   ),
                 ],
+                if (eventType == 'hotkey') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: hotkeyCtrl,
+                    decoration: InputDecoration(
+                      labelText: tr('Atalho (ex.: Ctrl+Alt+F8)'),
+                      helperText: tr(
+                        'Use modificador (Ctrl, Alt, Shift, Win) ou F1-F12',
+                      ),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -339,6 +360,9 @@ class _TriggersPageState extends State<TriggersPage> {
                             weekdaysCtrl.text.trim().isNotEmpty
                         ? weekdaysCtrl.text.trim()
                         : null,
+                    hotkey: eventType == 'hotkey'
+                        ? hotkeyCtrl.text.trim()
+                        : null,
                   ),
                 );
               },
@@ -353,6 +377,7 @@ class _TriggersPageState extends State<TriggersPage> {
     appCtrl.dispose();
     timeCtrl.dispose();
     weekdaysCtrl.dispose();
+    hotkeyCtrl.dispose();
 
     if (saved == null || !mounted) return;
     try {
@@ -424,6 +449,7 @@ class _TriggersPageState extends State<TriggersPage> {
                     t.targetApp!,
                   if (t.scheduleTime != null && t.scheduleTime!.isNotEmpty)
                     t.scheduleTime!,
+                  if (t.hotkey != null && t.hotkey!.isNotEmpty) t.hotkey!,
                   _buttonLabel(t.buttonId),
                 ];
                 return Card(
