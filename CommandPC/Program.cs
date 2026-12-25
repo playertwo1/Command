@@ -100,6 +100,7 @@ namespace Command
             Application.SetCompatibleTextRenderingDefault(false);
 
             FrmPrincipal = new frmPrincipal();
+            Controllers.TransfersController.BatchPushNotifier = FrmPrincipal.NotifyExternalSharePushBatch;
 
             Application.Run(FrmPrincipal);
 

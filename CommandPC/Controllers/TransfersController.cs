@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Command.Auth;
 using Command.Models;
@@ -21,6 +20,12 @@ namespace Command.Controllers
         private readonly ITransferService _transferService;
         private readonly IDestinationFolderStore _destinations;
         private readonly ISharePushService? _sharePushService;
+
+        /// <summary>
+        /// Aviso na bandeja após envio em lote. Ligado pelo app de bandeja no Program.Main; nulo em headless e
+        /// testes, para o controller não acionar o inicializador estático de Program (AppUpdater/Velopack).
+        /// </summary>
+        internal static Action<SharePushBatchResult>? BatchPushNotifier { get; set; }
 
         public TransfersController(
             ITransferService transferService,
@@ -165,17 +170,8 @@ namespace Command.Controllers
                 };
             }
 
-            if (OperatingSystem.IsWindows())
-            {
-                NotifyTrayOfBatchPush(result);
-            }
+            BatchPushNotifier?.Invoke(result);
             return Ok(result);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void NotifyTrayOfBatchPush(SharePushBatchResult result)
-        {
-            Program.FrmPrincipal?.NotifyExternalSharePushBatch(result);
         }
 
         /// <summary>
