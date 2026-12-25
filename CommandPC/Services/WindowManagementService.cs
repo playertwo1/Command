@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using Command.Interop;
 using Command.Models;
 using Microsoft.Extensions.Logging;
@@ -27,7 +26,7 @@ namespace Command.Services
         uint GetCurrentProcessId();
     }
 
-    public sealed class Win32WindowBackend : IWin32WindowBackend
+    public sealed partial class Win32WindowBackend : IWin32WindowBackend
     {
         private const uint WmClose = 0x0010;
 
@@ -58,9 +57,9 @@ namespace Command.Services
                 return string.Empty;
             }
 
-            var sb = new StringBuilder(length + 1);
-            NativeGetWindowText(hWnd, sb, sb.Capacity);
-            return sb.ToString();
+            var buffer = new char[length + 1];
+            var copied = NativeGetWindowText(hWnd, buffer, buffer.Length);
+            return copied > 0 ? new string(buffer, 0, copied) : string.Empty;
         }
 
         public uint GetWindowProcessId(IntPtr hWnd)
@@ -98,29 +97,35 @@ namespace Command.Services
 
         public uint GetCurrentProcessId() => (uint)Environment.ProcessId;
 
-        [DllImport("user32.dll", EntryPoint = "IsWindow")]
-        private static extern bool NativeIsWindow(IntPtr hWnd);
+        [LibraryImport("user32.dll", EntryPoint = "IsWindow")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool NativeIsWindow(IntPtr hWnd);
 
-        [DllImport("user32.dll", EntryPoint = "IsWindowVisible")]
-        private static extern bool NativeIsWindowVisible(IntPtr hWnd);
+        [LibraryImport("user32.dll", EntryPoint = "IsWindowVisible")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool NativeIsWindowVisible(IntPtr hWnd);
 
-        [DllImport("user32.dll", EntryPoint = "IsIconic")]
-        private static extern bool NativeIsIconic(IntPtr hWnd);
+        [LibraryImport("user32.dll", EntryPoint = "IsIconic")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool NativeIsIconic(IntPtr hWnd);
 
-        [DllImport("user32.dll", EntryPoint = "GetWindowText", CharSet = CharSet.Unicode)]
-        private static extern int NativeGetWindowText(IntPtr hWnd, StringBuilder text, int count);
+        [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial int NativeGetWindowText(IntPtr hWnd, Span<char> text, int count);
 
-        [DllImport("user32.dll", EntryPoint = "GetWindowTextLength", CharSet = CharSet.Unicode)]
-        private static extern int NativeGetWindowTextLength(IntPtr hWnd);
+        [LibraryImport("user32.dll", EntryPoint = "GetWindowTextLengthW")]
+        private static partial int NativeGetWindowTextLength(IntPtr hWnd);
 
-        [DllImport("user32.dll", EntryPoint = "ShowWindow")]
-        private static extern bool NativeShowWindow(IntPtr hWnd, int nCmdShow);
+        [LibraryImport("user32.dll", EntryPoint = "ShowWindow")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool NativeShowWindow(IntPtr hWnd, int nCmdShow);
 
-        [DllImport("user32.dll", EntryPoint = "SetForegroundWindow")]
-        private static extern bool NativeSetForegroundWindow(IntPtr hWnd);
+        [LibraryImport("user32.dll", EntryPoint = "SetForegroundWindow")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool NativeSetForegroundWindow(IntPtr hWnd);
 
-        [DllImport("user32.dll", EntryPoint = "PostMessage", CharSet = CharSet.Unicode)]
-        private static extern bool NativePostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool NativePostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     }
 
     public sealed class WindowManagementService : IWindowManagementService

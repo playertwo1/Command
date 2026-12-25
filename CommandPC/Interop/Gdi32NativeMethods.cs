@@ -3,10 +3,10 @@ using System.Runtime.InteropServices;
 
 namespace Command.Interop
 {
-    internal static class Gdi32NativeMethods
+    internal static partial class Gdi32NativeMethods
     {
-        [DllImport("gdi32.dll", SetLastError = true)]
+        [LibraryImport("gdi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool DeleteObject(IntPtr hObject);
+        internal static partial bool DeleteObject(IntPtr hObject);
     }
 }

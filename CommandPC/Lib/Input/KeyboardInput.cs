@@ -14,7 +14,7 @@ namespace Command.Lib.Input
     /// segurada por alguns ms, porque quem le o teclado uma vez por frame perde um
     /// aperta-solta instantaneo.
     /// </summary>
-    public static class KeyboardInput
+    public static partial class KeyboardInput
     {
         /// <summary>Quanto cada tecla fica apertada.</summary>
         public static int HoldMs { get; set; } = 20;
@@ -152,8 +152,9 @@ namespace Command.Lib.Input
         private const uint SPI_GETKEYBOARDSPEED = 0x000A;
         private const uint SPI_GETKEYBOARDDELAY = 0x0016;
 
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, ref uint pvParam, uint fWinIni);
+        [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SystemParametersInfo(uint uiAction, uint uiParam, ref uint pvParam, uint fWinIni);
 
         private static void Dispatch(List<Win32SendInput.INPUT> inputs)
         {
@@ -191,13 +192,13 @@ namespace Command.Lib.Input
         private const uint KEYEVENTF_EXTENDEDKEY = 0x1, KEYEVENTF_KEYUP = 0x2, KEYEVENTF_UNICODE = 0x4, KEYEVENTF_SCANCODE = 0x8;
         private const uint MAPVK_VK_TO_VSC_EX = 4;
 
-        [DllImport("user32.dll")]
-        private static extern uint MapVirtualKeyEx(uint uCode, uint uMapType, IntPtr dwhkl);
+        [LibraryImport("user32.dll", EntryPoint = "MapVirtualKeyExW")]
+        private static partial uint MapVirtualKeyEx(uint uCode, uint uMapType, IntPtr dwhkl);
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern short VkKeyScanEx(char ch, IntPtr dwhkl);
+        [LibraryImport("user32.dll", EntryPoint = "VkKeyScanExW", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial short VkKeyScanEx(char ch, IntPtr dwhkl);
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetKeyboardLayout(uint idThread);
+        [LibraryImport("user32.dll")]
+        private static partial IntPtr GetKeyboardLayout(uint idThread);
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Command.Hubs;
@@ -24,7 +23,7 @@ namespace Command.Services
     /// laco de mensagens so para isso, e meio segundo de atraso nao se nota numa troca de
     /// perfil. Sem celular conectado, nao faz nada.
     /// </summary>
-    public class ForegroundWatcher : BackgroundService
+    public partial class ForegroundWatcher : BackgroundService
     {
         public const string Event = "ReceiveAutoProfile";
 
@@ -130,10 +129,10 @@ namespace Command.Services
                 if (!IsWindowVisible(hwnd)) return true;
                 var length = GetWindowTextLength(hwnd);
                 if (length == 0) return true;
-                var sb = new StringBuilder(length + 1);
-                GetWindowText(hwnd, sb, sb.Capacity);
+                var buffer = new char[length + 1];
+                var copied = GetWindowText(hwnd, buffer, buffer.Length);
                 User32NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
-                titles.TryAdd(pid, sb.ToString());
+                titles.TryAdd(pid, copied > 0 ? new string(buffer, 0, copied) : string.Empty);
                 return true;
             }, IntPtr.Zero);
 
@@ -148,13 +147,14 @@ namespace Command.Services
                 .ToList();
         }
 
-        [DllImport("user32.dll")]
-        private static extern bool IsWindowVisible(IntPtr hWnd);
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool IsWindowVisible(IntPtr hWnd);
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+        [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial int GetWindowText(IntPtr hWnd, Span<char> text, int count);
 
-        [DllImport("user32.dll")]
-        private static extern int GetWindowTextLength(IntPtr hWnd);
+        [LibraryImport("user32.dll", EntryPoint = "GetWindowTextLengthW")]
+        private static partial int GetWindowTextLength(IntPtr hWnd);
     }
 }

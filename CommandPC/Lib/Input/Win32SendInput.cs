@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Command.Lib.Input
 {
-    internal static class Win32SendInput
+    internal static partial class Win32SendInput
     {
         internal const uint INPUT_MOUSE = 0;
         internal const uint INPUT_KEYBOARD = 1;
@@ -45,7 +45,7 @@ namespace Command.Lib.Input
             public IntPtr dwExtraInfo;
         }
 
-        [DllImport("user32.dll", SetLastError = true)]
-        internal static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+        [LibraryImport("user32.dll", SetLastError = true)]
+        internal static partial uint SendInput(uint nInputs, [In] INPUT[] pInputs, int cbSize);
     }
 }

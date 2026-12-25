@@ -18,7 +18,7 @@ namespace Command.Lib.Input
     /// Le o teclado inteiro enquanto grava, entao so pode ser ligado pelo configurador no
     /// proprio PC, e desliga sozinho depois de <see cref="MaxDuration"/>.
     /// </summary>
-    public sealed class MacroRecorder : IDisposable
+    public sealed partial class MacroRecorder : IDisposable
     {
         public static readonly TimeSpan MaxDuration = TimeSpan.FromSeconds(60);
         public const int PauseMs = 600;
@@ -73,7 +73,7 @@ namespace Command.Lib.Input
         {
             _threadId = Kernel32NativeMethods.GetCurrentThreadId();
             _proc = HookCallback;
-            var hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
+            var hook = SetWindowsHookEx(WH_KEYBOARD_LL, Marshal.GetFunctionPointerForDelegate(_proc), GetModuleHandle(null), 0);
             ready.Set();
             if (hook == IntPtr.Zero) return;
             using var timeout = new System.Threading.Timer(_ => User32NativeMethods.PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero),
@@ -89,6 +89,7 @@ namespace Command.Lib.Input
             finally
             {
                 UnhookWindowsHookEx(hook);
+                GC.KeepAlive(_proc);
                 _thread = null;
             }
         }
@@ -245,6 +246,7 @@ namespace Command.Lib.Input
         private const uint WM_QUIT = 0x0012;
         private const uint MAPVK_VK_TO_CHAR = 2;
 
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -264,28 +266,30 @@ namespace Command.Lib.Input
             public int x, y;
         }
 
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+        [LibraryImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true)]
+        private static partial IntPtr SetWindowsHookEx(int idHook, IntPtr lpfn, IntPtr hMod, uint dwThreadId);
 
-        [DllImport("user32.dll")]
-        private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool UnhookWindowsHookEx(IntPtr hhk);
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+        [LibraryImport("user32.dll")]
+        private static partial IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr GetModuleHandle(string? lpModuleName);
+        [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+        private static partial IntPtr GetModuleHandle(string? lpModuleName);
 
-        [DllImport("user32.dll")]
-        private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max);
+        [LibraryImport("user32.dll", EntryPoint = "GetMessageW")]
+        private static partial int GetMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max);
 
-        [DllImport("user32.dll")]
-        private static extern bool TranslateMessage(ref MSG lpMsg);
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool TranslateMessage(ref MSG lpMsg);
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr DispatchMessage(ref MSG lpMsg);
+        [LibraryImport("user32.dll", EntryPoint = "DispatchMessageW")]
+        private static partial IntPtr DispatchMessage(ref MSG lpMsg);
 
-        [DllImport("user32.dll")]
-        private static extern uint MapVirtualKey(uint uCode, uint uMapType);
+        [LibraryImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+        private static partial uint MapVirtualKey(uint uCode, uint uMapType);
     }
 }

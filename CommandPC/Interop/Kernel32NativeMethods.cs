@@ -2,12 +2,12 @@ using System.Runtime.InteropServices;
 
 namespace Command.Interop
 {
-    internal static class Kernel32NativeMethods
+    internal static partial class Kernel32NativeMethods
     {
-        [DllImport("kernel32.dll", SetLastError = false)]
-        internal static extern uint GetCurrentThreadId();
+        [LibraryImport("kernel32.dll", SetLastError = false)]
+        internal static partial uint GetCurrentThreadId();
 
-        [DllImport("kernel32.dll", SetLastError = false)]
-        internal static extern uint WTSGetActiveConsoleSessionId();
+        [LibraryImport("kernel32.dll", SetLastError = false)]
+        internal static partial uint WTSGetActiveConsoleSessionId();
     }
 }

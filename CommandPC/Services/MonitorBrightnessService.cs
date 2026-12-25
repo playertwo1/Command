@@ -25,7 +25,7 @@ namespace Command.Services
     /// Controle de brilho de monitores via WMI (painéis internos/laptops) e DDC/CI (monitores externos).
     /// Falha de forma graciosa quando o monitor ou driver não expõe brilho por hardware.
     /// </summary>
-    public sealed class MonitorBrightnessService : IMonitorBrightnessService
+    public sealed partial class MonitorBrightnessService : IMonitorBrightnessService
     {
         private readonly ILogger<MonitorBrightnessService> _logger;
         private readonly object _lock = new();
@@ -224,9 +224,10 @@ namespace Command.Services
                             if (GetMonitorBrightness(physical[i].hPhysicalMonitor, out var min, out var current, out var max) && max > min)
                             {
                                 var pct = (int)Math.Round((current - min) * 100.0 / (max - min));
-                                var desc = string.IsNullOrWhiteSpace(physical[i].szPhysicalMonitorDescription)
+                                var rawDesc = physical[i].GetDescription();
+                                var desc = string.IsNullOrWhiteSpace(rawDesc)
                                     ? $"Monitor {idx + 1}"
-                                    : physical[i].szPhysicalMonitorDescription.Trim();
+                                    : rawDesc.Trim();
                                 list.Add(new MonitorBrightnessInfo(
                                     Id: $"ddc:{idx}",
                                     Label: $"{desc} (DDC/CI)",
@@ -365,28 +366,42 @@ namespace Command.Services
             return handles;
         }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
-        private struct PHYSICAL_MONITOR
+        [StructLayout(LayoutKind.Sequential)]
+        private unsafe struct PHYSICAL_MONITOR
         {
             public IntPtr hPhysicalMonitor;
 
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
-            public string szPhysicalMonitorDescription;
+            public fixed char szPhysicalMonitorDescription[128];
+
+            public string GetDescription()
+            {
+                fixed (char* ptr = szPhysicalMonitorDescription)
+                {
+                    var span = new ReadOnlySpan<char>(ptr, 128);
+                    int nullIdx = span.IndexOf('\0');
+                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
+                }
+            }
         }
 
-        [DllImport("dxva2.dll", SetLastError = true)]
-        private static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, out uint pdwNumberOfPhysicalMonitors);
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, out uint pdwNumberOfPhysicalMonitors);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
-        private static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, uint dwPhysicalMonitorArraySize, [Out] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, uint dwPhysicalMonitorArraySize, [Out] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
-        private static extern bool DestroyPhysicalMonitors(uint dwPhysicalMonitorArraySize, [In] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool DestroyPhysicalMonitors(uint dwPhysicalMonitorArraySize, [In] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
-        private static extern bool GetMonitorBrightness(IntPtr hMonitor, out uint pdwMinimumBrightness, out uint pdwCurrentBrightness, out uint pdwMaximumBrightness);
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool GetMonitorBrightness(IntPtr hMonitor, out uint pdwMinimumBrightness, out uint pdwCurrentBrightness, out uint pdwMaximumBrightness);
 
-        [DllImport("dxva2.dll", SetLastError = true)]
-        private static extern bool SetMonitorBrightness(IntPtr hMonitor, uint dwNewBrightness);
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool SetMonitorBrightness(IntPtr hMonitor, uint dwNewBrightness);
     }
 }
