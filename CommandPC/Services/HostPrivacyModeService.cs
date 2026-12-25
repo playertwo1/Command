@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Command.Interop;
 
 namespace Command.Services
 {
@@ -300,7 +301,7 @@ namespace Command.Services
 
                 _hookThread = new Thread(() =>
                 {
-                    _hookThreadId = GetCurrentThreadId();
+                    _hookThreadId = Kernel32NativeMethods.GetCurrentThreadId();
                     bool magInitialized = false;
                     try
                     {
@@ -461,7 +462,7 @@ namespace Command.Services
         {
             if (_hookThreadId != 0 && OperatingSystem.IsWindows())
             {
-                PostThreadMessageW(_hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                User32NativeMethods.PostThreadMessage(_hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
             }
 
             if (_hookThread != null && _hookThread.IsAlive)
@@ -604,13 +605,6 @@ namespace Command.Services
 
         [LibraryImport("user32.dll")]
         private static partial IntPtr DispatchMessageW(ref MSG lpMsg);
-
-        [LibraryImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool PostThreadMessageW(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
-
-        [LibraryImport("kernel32.dll")]
-        private static partial uint GetCurrentThreadId();
 
         [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
         private static partial IntPtr GetModuleHandleW(string? lpModuleName);

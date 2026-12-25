@@ -1039,9 +1039,21 @@ void main() {
         expect(history.entries.first.isImage, isTrue);
         expect(history.entries.last.isImage, isFalse);
 
-        final thumb = await client.getClipboardHistoryImage('img-1');
+        final fullImage = await client.getClipboardHistoryImage('img-1');
+        expect(fullImage, isNotNull);
+        expect(fullImage, samplePng);
+        expect(
+          adapter.requests.last.queryParameters.containsKey('maxDimension'),
+          isFalse,
+        );
+
+        final thumb = await client.getClipboardHistoryImage(
+          'img-1',
+          maxDimension: 168,
+        );
         expect(thumb, isNotNull);
         expect(thumb, samplePng);
+        expect(adapter.requests.last.queryParameters['maxDimension'], 168);
 
         final restored = await client.restoreClipboardHistoryEntry('txt-1');
         expect(restored.success, isTrue);
@@ -1208,7 +1220,10 @@ void main() {
           ),
         );
         when(
-          () => client.getClipboardHistoryImage('h-img-1'),
+          () => client.getClipboardHistoryImage(
+            'h-img-1',
+            maxDimension: any(named: 'maxDimension'),
+          ),
         ).thenAnswer((_) async => valid1x1Png);
         when(() => client.restoreClipboardHistoryEntry('h-txt-1')).thenAnswer(
           (_) async => const ClipboardHistoryRestoreResult(
@@ -1245,6 +1260,151 @@ void main() {
         await tester.pumpAndSettle();
 
         verify(() => client.restoreClipboardHistoryEntry('h-txt-1')).called(1);
+      },
+    );
+
+    testWidgets(
+      'ClipboardHistorySheet lazily loads bounded thumbnails with decode sizing and copies full-resolution bytes',
+      (tester) async {
+        tester.view.physicalSize = const Size(1800, 2400);
+        tester.view.devicePixelRatio = 3.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        // Valid 1x1 PNG for thumbnails and distinct full-res payload for copy
+        final thumbPng = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+        );
+        final fullResBytes = Uint8List.fromList([
+          ...thumbPng,
+          ...List<int>.filled(1024, 0xAB),
+        ]);
+
+        final entries = List.generate(
+          20,
+          (i) => ClipboardHistoryEntry(
+            id: 'img-$i',
+            kind: 'image',
+            byteLength: fullResBytes.length,
+            contentHash: 'hash-$i',
+            timestampUtc: DateTime.utc(2026, 12, 24, 12, 0, i),
+            mimeType: 'image/png',
+            width: 1920,
+            height: 1080,
+          ),
+        );
+
+        when(() => client.getClipboardHistory()).thenAnswer(
+          (_) async => ClipboardHistorySnapshot(
+            entries: entries,
+            maxEntries: 20,
+            totalImageBytes: entries.length * fullResBytes.length,
+            maxImageBytes: 50 * 1024 * 1024,
+          ),
+        );
+
+        final requestedThumbIds = <String>[];
+        final requestedMaxDims = <int?>[];
+        final pendingCompleters = <String, Completer<Uint8List?>>{};
+        var currentInFlight = 0;
+        var peakInFlight = 0;
+        final fullResRequests = <String>[];
+
+        when(
+          () => client.getClipboardHistoryImage(
+            any(),
+            maxDimension: any(named: 'maxDimension'),
+          ),
+        ).thenAnswer((invocation) {
+          final id = invocation.positionalArguments.first as String;
+          final maxDim = invocation.namedArguments[#maxDimension] as int?;
+          if (maxDim == null) {
+            fullResRequests.add(id);
+            return Future<Uint8List?>.value(fullResBytes);
+          }
+
+          requestedThumbIds.add(id);
+          requestedMaxDims.add(maxDim);
+          currentInFlight++;
+          if (currentInFlight > peakInFlight) {
+            peakInFlight = currentInFlight;
+          }
+          final completer = Completer<Uint8List?>();
+          pendingCompleters[id] = completer;
+          return completer.future.whenComplete(() {
+            currentInFlight--;
+          });
+        });
+
+        Uint8List? copiedImageBytes;
+        String? copiedMimeType;
+        ClipboardMediaChannel.instance.writeOverride = (bytes, mimeType) async {
+          copiedImageBytes = bytes;
+          copiedMimeType = mimeType;
+          return true;
+        };
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: ClipboardHistorySheet(client: client)),
+          ),
+        );
+        // Pump to complete getClipboardHistory and build initial viewport
+        await tester.pump();
+        await tester.pump();
+
+        // Peak concurrent thumbnail downloads must be capped at <= 3
+        expect(peakInFlight, greaterThan(0));
+        expect(peakInFlight, lessThanOrEqualTo(3));
+
+        // Drain all queued initial viewport requests one wave at a time
+        while (pendingCompleters.isNotEmpty) {
+          final batch = pendingCompleters.entries.toList();
+          pendingCompleters.clear();
+          for (final entry in batch) {
+            entry.value.complete(thumbPng);
+          }
+          await tester.pump();
+          await tester.pump();
+        }
+
+        // Viewport-lazy: fewer than all 20 entries should be downloaded on open
+        expect(requestedThumbIds.length, lessThan(20));
+        expect(requestedThumbIds.length, greaterThan(0));
+        expect(peakInFlight, lessThanOrEqualTo(3));
+        // 56 * 3.0 dpr = 168
+        expect(requestedMaxDims, everyElement(168));
+
+        // Verify AccessibleImage.memory receives matching cacheWidth & cacheHeight
+        final accessibleImages = tester
+            .widgetList<AccessibleImage>(find.byType(AccessibleImage))
+            .toList();
+        expect(accessibleImages, isNotEmpty);
+        for (final img in accessibleImages) {
+          expect(img.cacheWidth, 168);
+          expect(img.cacheHeight, 168);
+        }
+
+        // Verify underlying Image widget forwards ResizeImage dimensions
+        final images = tester.widgetList<Image>(find.byType(Image)).toList();
+        expect(images, isNotEmpty);
+        for (final img in images) {
+          final provider = img.image;
+          expect(provider, isA<ResizeImage>());
+          final resized = provider as ResizeImage;
+          expect(resized.width, 168);
+          expect(resized.height, 168);
+        }
+
+        // Tapping Copy fetches full-resolution bytes without maxDimension
+        await tester.tap(find.byKey(const Key('clipboard-history-copy-img-0')));
+        await tester.pumpAndSettle();
+
+        expect(fullResRequests, ['img-0']);
+        expect(copiedImageBytes, fullResBytes);
+        expect(copiedMimeType, 'image/png');
       },
     );
   });
@@ -1288,7 +1448,10 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       client = _MockCommandClient();
       when(
-        () => client.getClipboardHistoryImage(any()),
+        () => client.getClipboardHistoryImage(
+          any(),
+          maxDimension: any(named: 'maxDimension'),
+        ),
       ).thenAnswer((_) async => samplePng);
     });
 

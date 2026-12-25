@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Command.Interop;
 
 namespace Command.Lib.Input
 {
@@ -41,8 +42,8 @@ namespace Command.Lib.Input
             if (strokes.Count == 0) return;
 
             // O layout do app em foco, nao o do Command: e nele que o caractere precisa existir.
-            var hwnd = GetForegroundWindow();
-            var hkl = GetKeyboardLayout(hwnd == IntPtr.Zero ? 0 : GetWindowThreadProcessId(hwnd, out _));
+            var hwnd = User32NativeMethods.GetForegroundWindow();
+            var hkl = GetKeyboardLayout(hwnd == IntPtr.Zero ? 0 : User32NativeMethods.GetWindowThreadProcessId(hwnd, out _));
 
             for (int i = 0; i < strokes.Count; i++)
             {
@@ -53,16 +54,16 @@ namespace Command.Lib.Input
 
         public static void KeyDown(KeyStroke stroke)
         {
-            var hwnd = GetForegroundWindow();
-            var hkl = GetKeyboardLayout(hwnd == IntPtr.Zero ? 0 : GetWindowThreadProcessId(hwnd, out _));
+            var hwnd = User32NativeMethods.GetForegroundWindow();
+            var hkl = GetKeyboardLayout(hwnd == IntPtr.Zero ? 0 : User32NativeMethods.GetWindowThreadProcessId(hwnd, out _));
             BuildStrokeInputs(stroke, hkl, out var down, out _);
             Dispatch(down);
         }
 
         public static void KeyUp(KeyStroke stroke)
         {
-            var hwnd = GetForegroundWindow();
-            var hkl = GetKeyboardLayout(hwnd == IntPtr.Zero ? 0 : GetWindowThreadProcessId(hwnd, out _));
+            var hwnd = User32NativeMethods.GetForegroundWindow();
+            var hkl = GetKeyboardLayout(hwnd == IntPtr.Zero ? 0 : User32NativeMethods.GetWindowThreadProcessId(hwnd, out _));
             BuildStrokeInputs(stroke, hkl, out _, out var up);
             Dispatch(up);
         }
@@ -196,12 +197,6 @@ namespace Command.Lib.Input
 
         [LibraryImport("user32.dll", EntryPoint = "VkKeyScanExW", StringMarshalling = StringMarshalling.Utf16)]
         private static partial short VkKeyScanEx(char ch, IntPtr dwhkl);
-
-        [LibraryImport("user32.dll")]
-        private static partial IntPtr GetForegroundWindow();
-
-        [LibraryImport("user32.dll")]
-        private static partial uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
         [LibraryImport("user32.dll")]
         private static partial IntPtr GetKeyboardLayout(uint idThread);
