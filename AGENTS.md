@@ -14,6 +14,8 @@ Contrato curto para Codex, Claude, Gemini e outros agentes. Comece por `STATE.md
 - `docs/AUDIT.md` — auditoria final independente antes de declarar `DONE`.
 
 ## Comandos e Ferramentas Locais
+- **Hooks locais (pre-commit + pre-push):** instalar com `pre-commit install --hook-type pre-commit --hook-type pre-push`; validar tudo com `pre-commit run --all-files` e `pre-commit run --hook-stage pre-push --all-files`.
+- **SDKs fora do `PATH` (opcional):** defina `DOTNET_ROOT`/`COMMAND_DOTNET_BIN` e `FLUTTER_ROOT`/`COMMAND_FLUTTER_BIN`/`COMMAND_DART_BIN` sem editar `.pre-commit-config.yaml`.
 - **.NET 8 SDK:** `c:\Users\notefael\projetos\Command\research\upstream\.tools\dotnet-8.0.426\dotnet.exe`
 - **Flutter SDK:** `c:\Users\notefael\projetos\Command\research\upstream\.tools\flutter\bin\flutter.bat`
 - **Backend (testes CI):** `dotnet format Command.sln --verify-no-changes` e `dotnet test Command.sln -c Release -warnaserror:IDE0051,IDE0052,CA1031 --filter "Category!=RequiresDesktop"`

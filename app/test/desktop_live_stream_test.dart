@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:command/core/core.dart';
+import 'package:command/src/desktop_stream/desktop_fullscreen_overlays.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/desktop_live_stream_viewer.dart';
 import 'package:command/src/desktop_stream/live_screen_zoom_reset_chip.dart';
@@ -2662,6 +2663,289 @@ void main() {
         await tester.tap(chipFinder);
         await tester.pump();
         expect(resetCount, 1);
+      },
+    );
+  });
+
+  group('Fullscreen Audio Toggle & Stream Diagnostics HUD', () {
+    test(
+      'DesktopStreamStats computes resolution, rolling bitrate, frame interval, rendered FPS, and resets on stop',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController();
+        final emittedStats = <DesktopStreamStats>[];
+        void listener() => emittedStats.add(controller.stats);
+        controller.statsListenable.addListener(listener);
+
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
+
+        expect(controller.stats, equals(const DesktopStreamStats()));
+
+        source.add(dummyJpeg);
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+
+        expect(controller.stats.fps, equals(1));
+        expect(controller.stats.receivedFps, equals(1));
+        expect(controller.stats.width, equals(1));
+        expect(controller.stats.height, equals(1));
+        expect(controller.stats.hasResolution, isTrue);
+        expect(controller.stats.resolutionLabel, equals('1x1'));
+        expect(
+          controller.stats.bitrateKbps,
+          equals((dummyJpeg.length * 8) ~/ 1000),
+        );
+        expect(controller.stats.frameIntervalMs, equals(0));
+        expect(controller.stats.transport, equals('MJPEG'));
+
+        source.add(dummyJpeg);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(controller.stats.fps, equals(2));
+        expect(
+          controller.stats.bitrateKbps,
+          equals((dummyJpeg.length * 2 * 8) ~/ 1000),
+        );
+        expect(controller.stats.frameIntervalMs, greaterThanOrEqualTo(15));
+        expect(emittedStats, isNotEmpty);
+
+        await controller.stop();
+        expect(controller.stats, equals(const DesktopStreamStats()));
+        expect(controller.stats.hasResolution, isFalse);
+
+        controller.statsListenable.removeListener(listener);
+        await source.close();
+        controller.dispose();
+      },
+    );
+
+    test(
+      'DesktopStreamStats records decoded preview dimensions and updates renderedFps via markRendered',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController(decodePreview: true);
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
+
+        source.add(dummyJpeg);
+        for (var i = 0; i < 20 && controller.previewImage == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        final decoded = controller.previewImage;
+        expect(decoded, isNotNull);
+        expect(controller.stats.width, equals(decoded!.width));
+        expect(controller.stats.height, equals(decoded.height));
+        expect(controller.stats.renderedFps, equals(0));
+
+        controller.markRendered(decoded);
+        expect(controller.stats.renderedFps, equals(1));
+
+        await controller.stop();
+        expect(controller.stats, equals(const DesktopStreamStats()));
+        await source.close();
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Fullscreen audio button toggles PC audio while playing and hides when stopped',
+      (tester) async {
+        const audioChannel = MethodChannel('command/pc_audio_stream');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(audioChannel, (_) async => null);
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(audioChannel, null);
+        });
+
+        final controller = DesktopStreamController(
+          audioSupportedForTesting: true,
+        );
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              apiKey: 'secret-key',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final audioButton = find.byKey(
+          const ValueKey('desktop_fullscreen_audio_toggle_button'),
+        );
+        expect(audioButton, findsOneWidget);
+        expect(find.byIcon(Icons.volume_off), findsOneWidget);
+        expect(controller.audioEnabled, isFalse);
+
+        await tester.tap(audioButton);
+        await tester.pump();
+
+        expect(controller.audioEnabled, isTrue);
+
+        await controller.handleAudioMethodCall(
+          const MethodCall('onAudioConnected'),
+        );
+        await tester.pump();
+        expect(find.byIcon(Icons.volume_up), findsOneWidget);
+
+        await tester.tap(audioButton);
+        await tester.pump();
+
+        expect(controller.audioEnabled, isFalse);
+        expect(find.byIcon(Icons.volume_off), findsOneWidget);
+
+        await controller.stop();
+        await tester.pump();
+
+        expect(audioButton, findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Tapping FPS badge toggles diagnostics HUD with live metrics and placeholder dash when unknown',
+      (tester) async {
+        final controller = DesktopStreamController(
+          initialPreset: StreamQualityPreset.high,
+        );
+        controller.setStreamStateForTesting(isPlaying: true, fps: 0);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final statsToggle = find.byKey(
+          const ValueKey('desktop_stats_toggle_button'),
+        );
+        final statsOverlay = find.byKey(
+          const ValueKey('desktop_stream_diagnostics_hud'),
+        );
+
+        expect(statsToggle, findsOneWidget);
+        expect(statsOverlay, findsNothing);
+
+        // Open diagnostics HUD before any frame arrives -> shows unknown resolution dash.
+        await tester.tap(statsToggle);
+        await tester.pump();
+
+        expect(statsOverlay, findsOneWidget);
+        expect(find.text('MJPEG · —'), findsOneWidget);
+        expect(find.text('FPS: 0 rx / 0 ren'), findsOneWidget);
+
+        // Publish live metrics.
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+          renderedFps: 14,
+          bitrateKbps: 1500,
+          frameIntervalMs: 66,
+        );
+        await tester.pump();
+
+        expect(find.text('MJPEG · 1x1'), findsOneWidget);
+        expect(find.text('FPS: 15 rx / 14 ren'), findsOneWidget);
+        expect(find.textContaining('1.5 Mbps · 66 ms'), findsOneWidget);
+
+        // Close diagnostics HUD by tapping FPS pill again.
+        await tester.tap(statsToggle);
+        await tester.pump();
+
+        expect(statsOverlay, findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Diagnostics HUD uses IgnorePointer for gesture passthrough and shifts below status banner when visible',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 12,
+          bitrateKbps: 640,
+          frameIntervalMs: 83,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Open diagnostics HUD via FPS badge.
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_stats_toggle_button')),
+        );
+        await tester.pump();
+
+        final overlayFinder = find.byKey(
+          const ValueKey('desktop_stream_diagnostics_hud'),
+        );
+        expect(overlayFinder, findsOneWidget);
+
+        // Tapping directly over the HUD passes through to the video canvas.
+        final overlayRect = tester.getRect(overlayFinder);
+        await tester.tapAt(overlayRect.center);
+        await tester.pump();
+
+        expect(mockClient.clickCalls, isNotEmpty);
+
+        // Trigger a status banner (remote input locked) and verify HUD shifts below it.
+        mockClient.throwOnClick = true;
+        mockClient.clickException = const RemoteInputLockedException(
+          'Controle remoto bloqueado no PC.',
+        );
+        await tester.tapAt(overlayRect.center);
+        await tester.pump();
+
+        final bannerFinder = find.byType(DesktopFullScreenStatusBanner);
+        expect(bannerFinder, findsOneWidget);
+
+        final bannerRect = tester.getRect(bannerFinder);
+        final shiftedOverlayRect = tester.getRect(overlayFinder);
+        expect(shiftedOverlayRect.top, greaterThanOrEqualTo(bannerRect.bottom));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
       },
     );
   });

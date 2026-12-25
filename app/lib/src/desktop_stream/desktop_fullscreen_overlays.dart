@@ -148,16 +148,24 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                               if (!state.isPlaying) {
                                 return const SizedBox.shrink();
                               }
-                              return Container(
+                              final pill = Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: colors.scrim,
+                                  color: showDiagnosticsHud
+                                      ? Color.alphaBlend(
+                                          colors.onScrimSuccess.withValues(
+                                            alpha: 0.2,
+                                          ),
+                                          colors.scrim,
+                                        )
+                                      : colors.scrim,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: colors.onScrimSuccess,
+                                    width: showDiagnosticsHud ? 1.5 : 1,
                                   ),
                                 ),
                                 child: ValueListenableBuilder<int>(
@@ -171,6 +179,24 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                                     ),
                                   ),
                                 ),
+                              );
+                              if (onToggleDiagnosticsHud == null) {
+                                return pill;
+                              }
+                              final statsTooltip = showDiagnosticsHud
+                                  ? tr('Ocultar estatísticas do stream')
+                                  : tr('Mostrar estatísticas do stream');
+                              return AccessibleSurface(
+                                key: const ValueKey(
+                                  'desktop_stats_toggle_button',
+                                ),
+                                onTap: onToggleDiagnosticsHud,
+                                toggled: showDiagnosticsHud,
+                                tooltip: statsTooltip,
+                                semanticLabel: statsTooltip,
+                                borderRadius: BorderRadius.circular(16),
+                                focusBackgroundColor: colors.scrim,
+                                child: pill,
                               );
                             },
                           ),
