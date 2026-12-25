@@ -1,3 +1,44 @@
+# [1.19.0](https://github.com/playertwo1/Command/compare/command-v1.18.0...command-v1.19.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **audio:** add height-aware unified scroll audio layout and scrollable navigation rail ([#235](https://github.com/playertwo1/Command/issues/235)) ([5d2871f](https://github.com/playertwo1/Command/commit/5d2871fb0b6b6e12ae47cfd92c1cb271b5229630))
+* **clipboard:** decode WebP via WinRT BitmapDecoder and preserve STA ArgumentException ([#250](https://github.com/playertwo1/Command/issues/250)) ([a8a8a40](https://github.com/playertwo1/Command/commit/a8a8a407a7cb9c16883af1cb7716cbf91d2203eb))
+* **desktop:** replace floating toolbar overlay with docked responsive top bar ([#227](https://github.com/playertwo1/Command/issues/227)) ([6ed5f85](https://github.com/playertwo1/Command/commit/6ed5f850b62b8d5cdf4809cf5483e447aa9600cc))
+* **theme:** add dark-scrim semantic tokens and migrate tinted primary controls ([#223](https://github.com/playertwo1/Command/issues/223)) ([097de73](https://github.com/playertwo1/Command/commit/097de7378fd024474d23f8cadc0a129e28d9e80b))
+* **transfers:** defer upload banner, add mutation busy guards, danger styling, and 48dp mobile density ([#240](https://github.com/playertwo1/Command/issues/240)) ([11720fb](https://github.com/playertwo1/Command/commit/11720fbd24ba69adf250efee8ff5bc6e7f39c8b0))
+* **transfers:** enable disk streaming and enforce UUID v4 upload session headers ([#245](https://github.com/playertwo1/Command/issues/245)) ([6510c31](https://github.com/playertwo1/Command/commit/6510c314dbca881104bacc98b6fabd70b516232b))
+
+
+### Features
+
+* **a11y:** add accessible profile reorder controls and section headings ([#221](https://github.com/playertwo1/Command/issues/221)) ([778b0a9](https://github.com/playertwo1/Command/commit/778b0a91c80884ba2c9629be51b6f02b0f3c2f2c))
+* **a11y:** add shared viewport zoom controls and keyboard shortcut scope ([#259](https://github.com/playertwo1/Command/issues/259)) ([bc46157](https://github.com/playertwo1/Command/commit/bc46157d69467aa07048429c268b1c73b310ee3f))
+* **a11y:** extend AccessibleSurface with press-and-hold pointer and keyboard lifecycle ([#231](https://github.com/playertwo1/Command/issues/231)) ([ed440ed](https://github.com/playertwo1/Command/commit/ed440ed8b5b0e67ffe505a36c0c8d4466ce3fe33))
+* **a11y:** retrofit workflow primitives and tighten progress indicator contract tests ([#238](https://github.com/playertwo1/Command/issues/238)) ([fed0380](https://github.com/playertwo1/Command/commit/fed038027bce6c1881a408f21ce0f3a855db9aed))
+* add dedicated deck trigger service for saved buttons ([#234](https://github.com/playertwo1/Command/issues/234)) ([85cf926](https://github.com/playertwo1/Command/commit/85cf92673cb3c1247271e866088888194068795a))
+* add opt-in ADB reverse HTTPS USB bridge on dedicated port 4789 ([#228](https://github.com/playertwo1/Command/issues/228)) ([5b376bd](https://github.com/playertwo1/Command/commit/5b376bd636fc4895731cb68d913695ed62b88302))
+* add remote window switcher, system menu, and Windows shortcut chips ([#222](https://github.com/playertwo1/Command/issues/222)) ([7406fee](https://github.com/playertwo1/Command/commit/7406fee4d43254d1a83b9725f86dcf7536b012be))
+* add typed variable store, variable actions, conditions, and client-side label interpolation ([#230](https://github.com/playertwo1/Command/issues/230)) ([f9ba176](https://github.com/playertwo1/Command/commit/f9ba17629196d2a4ac69479cc139d01507018384))
+* add unified multi-target slider API and deck widget ([#239](https://github.com/playertwo1/Command/issues/239)) ([dde0a81](https://github.com/playertwo1/Command/commit/dde0a81fb900a43006d2bc60ce01150181335e14))
+* **app:** fold secondary AppBar actions into overflow menus on compact widths and highlight active file root ([#226](https://github.com/playertwo1/Command/issues/226)) ([91736d9](https://github.com/playertwo1/Command/commit/91736d9115f724792f23ddbd9d9d8cb52438172f))
+* **app:** wire PC audio callbacks, platform gating, and fullscreen controls ([#224](https://github.com/playertwo1/Command/issues/224)) ([66c42d8](https://github.com/playertwo1/Command/commit/66c42d80e16d82cbd47277aa98e1e4cc9f634e2a))
+* **clipboard:** two-phase image clipboard sync and volatile history ([#236](https://github.com/playertwo1/Command/issues/236)) ([957c993](https://github.com/playertwo1/Command/commit/957c993c7a2a9ad430dc7d1ef207056d2ecb3e52))
+* consolidate Waves 1, 2, and 3 (42/42 CI, perf, UX/a11y, and competitor parity) ([#237](https://github.com/playertwo1/Command/issues/237)) ([84649a3](https://github.com/playertwo1/Command/commit/84649a319b1c78b9363ac2848646654c6f2c6c48))
+* **deck:** add controller undo/redo history, button clipboard, and desktop shortcuts ([#225](https://github.com/playertwo1/Command/issues/225)) ([9c5b313](https://github.com/playertwo1/Command/commit/9c5b31375cfd9b4962504f42c4bfbacaff463480))
+* **desktop-stream:** add fullscreen PC audio toggle and diagnostics HUD ([#242](https://github.com/playertwo1/Command/issues/242)) ([f6e10d4](https://github.com/playertwo1/Command/commit/f6e10d41181856b8d04db0ab5f3e7196d0059a80))
+* persist host script toggle and show status in mobile editor ([#232](https://github.com/playertwo1/Command/issues/232)) ([e0668d9](https://github.com/playertwo1/Command/commit/e0668d9f720b1a1f79e544823e8e2cb8f6e8d51b))
+* **transfers:** add client-side search and sorting to RemoteFileManager ([#255](https://github.com/playertwo1/Command/issues/255)) ([1fb8aa0](https://github.com/playertwo1/Command/commit/1fb8aa01862e339c2d1f40a9c870946a9d796bd8))
+
+
+### Performance Improvements
+
+* **clipboard:** serve cached host thumbnails with lazy bounded mobile loading ([#260](https://github.com/playertwo1/Command/issues/260)) ([0a55dba](https://github.com/playertwo1/Command/commit/0a55dba53b9466a7f768ef841b4f58fb992abbf6))
+* **display:** cache display topology and serialize brightness writes asynchronously ([#258](https://github.com/playertwo1/Command/issues/258)) ([2e167fb](https://github.com/playertwo1/Command/commit/2e167fbbda1771ddda2cc60dd9ca00879a22dc86))
+* **sliders:** run target adapters concurrently with Task.WhenAll ([#253](https://github.com/playertwo1/Command/issues/253)) ([67c2425](https://github.com/playertwo1/Command/commit/67c2425feaf0a64006bd067b3f1f33b833629d07))
+* **usb-bridge:** cache adb path, skip redundant reverse spawns, and narrow sync lock ([#257](https://github.com/playertwo1/Command/issues/257)) ([bfbf6eb](https://github.com/playertwo1/Command/commit/bfbf6eb3af922ad8baa7005ff087e2ef102edea6))
+
 # [1.16.0](https://github.com/playertwo1/Command/compare/command-v1.15.1...command-v1.16.0) (2026-12-18)
 
 
