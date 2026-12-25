@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 const int kMaxClipboardUtf8Bytes = 64 * 1024;
 const int kMaxClipboardImageBytes = 10 * 1024 * 1024;
+const int kMinClipboardThumbnailDimension = 64;
+const int kMaxClipboardThumbnailDimension = 512;
 const Set<String> kAllowedClipboardImageMimeTypes = {
   'image/png',
   'image/jpeg',
