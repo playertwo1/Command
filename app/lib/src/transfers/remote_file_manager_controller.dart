@@ -6,6 +6,7 @@ import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
 import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../home/friendly_pc_error.dart';
@@ -123,10 +124,25 @@ class CrudOutcome {
   final String? errorMessage;
 }
 
+/// Supported client-side sort modes for [RemoteFileManagerController].
+enum RemoteFileSortField { name, type, modified, size }
+
+/// SharedPreferences key for the active [RemoteFileSortField] name.
+const String remoteFileSortFieldPrefsKey = 'remote_file_manager_sort_field';
+
+/// SharedPreferences key for the active sort direction (`true` = ascending).
+const String remoteFileSortAscendingPrefsKey =
+    'remote_file_manager_sort_ascending';
+
 /// Coordinates remote directory browsing, bidirectional file transfers,
 /// cancellation, and CRUD operations independently of [BuildContext].
 class RemoteFileManagerController extends ChangeNotifier {
   static const int resumableThresholdBytes = 4 * 1024 * 1024;
+
+  static bool defaultAscendingFor(RemoteFileSortField field) => switch (field) {
+    RemoteFileSortField.name || RemoteFileSortField.type => true,
+    RemoteFileSortField.modified || RemoteFileSortField.size => false,
+  };
 
   final CommandClient client;
   final String? deviceId;
@@ -137,6 +153,11 @@ class RemoteFileManagerController extends ChangeNotifier {
   String _rootId;
   String _currentPath = '';
   List<DirectoryBrowseItem> _items = [];
+  List<DirectoryBrowseItem> _visibleItems = const [];
+  String _searchQuery = '';
+  RemoteFileSortField _sortField = RemoteFileSortField.name;
+  bool _sortAscending = true;
+  bool _userChangedSort = false;
   List<DestinationFolder> _destinations = [];
   bool _isLoading = false;
   bool _isPickingFiles = false;
@@ -173,6 +194,11 @@ class RemoteFileManagerController extends ChangeNotifier {
   String get rootId => _rootId;
   String get currentPath => _currentPath;
   List<DirectoryBrowseItem> get items => _items;
+  List<DirectoryBrowseItem> get visibleItems => _visibleItems;
+  String get searchQuery => _searchQuery;
+  RemoteFileSortField get sortField => _sortField;
+  bool get sortAscending => _sortAscending;
+  bool get hasActiveSearch => _searchQuery.trim().isNotEmpty;
   List<DestinationFolder> get destinations => _destinations;
   bool get isLoading => _isLoading;
   bool get isPickingFiles => _isPickingFiles;
@@ -272,8 +298,117 @@ class RemoteFileManagerController extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
+    await _restoreSortPreference();
     unawaited(loadDestinations());
     await fetchDirectory();
+  }
+
+  Future<void> _restoreSortPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed || _userChangedSort) return;
+      final savedFieldName = prefs.getString(remoteFileSortFieldPrefsKey);
+      RemoteFileSortField? parsedField;
+      if (savedFieldName != null) {
+        for (final field in RemoteFileSortField.values) {
+          if (field.name == savedFieldName) {
+            parsedField = field;
+            break;
+          }
+        }
+      }
+      if (parsedField != null) {
+        _sortField = parsedField;
+        _sortAscending =
+            prefs.getBool(remoteFileSortAscendingPrefsKey) ??
+            defaultAscendingFor(parsedField);
+      } else {
+        _sortField = RemoteFileSortField.name;
+        _sortAscending = true;
+      }
+      _rebuildVisibleItems();
+      _notify();
+    } catch (_) {
+      // Missing plugin or storage errors fall back to default ascending name sort.
+    }
+  }
+
+  Future<void> _persistSortPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(remoteFileSortFieldPrefsKey, _sortField.name);
+      await prefs.setBool(remoteFileSortAscendingPrefsKey, _sortAscending);
+    } catch (_) {
+      // Best-effort persistence; never block sorting on storage errors.
+    }
+  }
+
+  void setSearchQuery(String query) {
+    if (_searchQuery == query) return;
+    _searchQuery = query;
+    _rebuildVisibleItems();
+    _notify();
+  }
+
+  void clearSearch() {
+    if (_searchQuery.isEmpty) return;
+    _searchQuery = '';
+    _rebuildVisibleItems();
+    _notify();
+  }
+
+  void selectSortField(RemoteFileSortField field) {
+    _userChangedSort = true;
+    if (_sortField == field) {
+      _sortAscending = !_sortAscending;
+    } else {
+      _sortField = field;
+      _sortAscending = defaultAscendingFor(field);
+    }
+    _rebuildVisibleItems();
+    _notify();
+    unawaited(_persistSortPreference());
+  }
+
+  void _rebuildVisibleItems() {
+    final normalizedQuery = _searchQuery.trim().toLowerCase();
+    final filtered = normalizedQuery.isEmpty
+        ? List<DirectoryBrowseItem>.of(_items)
+        : _items
+              .where(
+                (item) => item.name.toLowerCase().contains(normalizedQuery),
+              )
+              .toList();
+
+    filtered.sort(_compareItems);
+    _visibleItems = List.unmodifiable(filtered);
+  }
+
+  int _compareItems(DirectoryBrowseItem a, DirectoryBrowseItem b) {
+    if (a.isDirectory != b.isDirectory) {
+      return a.isDirectory ? -1 : 1;
+    }
+
+    final int primaryCompare = switch (_sortField) {
+      RemoteFileSortField.name => a.name.toLowerCase().compareTo(
+        b.name.toLowerCase(),
+      ),
+      RemoteFileSortField.type => a.extension.toLowerCase().compareTo(
+        b.extension.toLowerCase(),
+      ),
+      RemoteFileSortField.modified => a.modifiedAtUtc.compareTo(
+        b.modifiedAtUtc,
+      ),
+      RemoteFileSortField.size => a.sizeBytes.compareTo(b.sizeBytes),
+    };
+
+    if (primaryCompare != 0) {
+      return _sortAscending ? primaryCompare : -primaryCompare;
+    }
+
+    final tieBreaker = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    if (tieBreaker != 0) return tieBreaker;
+    return a.name.compareTo(b.name);
   }
 
   Future<void> loadDestinations() async {
@@ -301,6 +436,7 @@ class RemoteFileManagerController extends ChangeNotifier {
 
       if (_disposed) return;
       _items = result.items;
+      _rebuildVisibleItems();
       _isLoading = false;
       _notify();
     } catch (e) {
@@ -318,6 +454,8 @@ class RemoteFileManagerController extends ChangeNotifier {
     _rootId = newRoot;
     _currentPath = '';
     _selectedPaths.clear();
+    _searchQuery = '';
+    _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
   }
@@ -325,6 +463,8 @@ class RemoteFileManagerController extends ChangeNotifier {
   Future<void> navigateToSubfolder(String relativePath) async {
     _currentPath = relativePath;
     _selectedPaths.clear();
+    _searchQuery = '';
+    _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
   }
@@ -339,6 +479,8 @@ class RemoteFileManagerController extends ChangeNotifier {
       _currentPath = parts.join('/');
     }
     _selectedPaths.clear();
+    _searchQuery = '';
+    _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
   }
@@ -351,6 +493,8 @@ class RemoteFileManagerController extends ChangeNotifier {
       _currentPath = parts.take(index + 1).join('/');
     }
     _selectedPaths.clear();
+    _searchQuery = '';
+    _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
   }
