@@ -75,6 +75,96 @@ void main() {
     );
 
     test(
+      'uploadStream throws ArgumentError before network call on invalid sessionId',
+      () async {
+        final dio = Dio();
+        final adapter = _ScriptedUploadAdapter(
+          (options) async => _jsonResponse(200, {}),
+        );
+        dio.httpClientAdapter = adapter;
+
+        final coordinator = TransferUploadCoordinator(
+          CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
+        );
+        final phases = <UploadPhase>[];
+
+        await expectLater(
+          coordinator.uploadStream(
+            sessionId: 'rfm_1700000000_123',
+            deviceId: 'bd15ad2b-59fd-4450-a279-b412e76cbf48',
+            fileName: 'a.bin',
+            length: 10,
+            openRead: (s, e) => const Stream.empty(),
+            rootId: 'inbound',
+            cancelToken: CancelToken(),
+            onPhase: phases.add,
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(adapter.requests, isEmpty);
+        expect(phases, isEmpty);
+      },
+    );
+
+    test(
+      'uploadStream throws ArgumentError before network call on invalid deviceId',
+      () async {
+        final dio = Dio();
+        final adapter = _ScriptedUploadAdapter(
+          (options) async => _jsonResponse(200, {}),
+        );
+        dio.httpClientAdapter = adapter;
+
+        final coordinator = TransferUploadCoordinator(
+          CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
+        );
+
+        await expectLater(
+          coordinator.uploadStream(
+            sessionId: 'c6675c64-269d-403a-91fd-06adb0968129',
+            deviceId: 'mobile',
+            fileName: 'a.bin',
+            length: 10,
+            openRead: (s, e) => const Stream.empty(),
+            rootId: 'inbound',
+            cancelToken: CancelToken(),
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(adapter.requests, isEmpty);
+      },
+    );
+
+    test(
+      'uploadStream throws ArgumentError before network call on all-zero GUID',
+      () async {
+        final dio = Dio();
+        final adapter = _ScriptedUploadAdapter(
+          (options) async => _jsonResponse(200, {}),
+        );
+        dio.httpClientAdapter = adapter;
+
+        final coordinator = TransferUploadCoordinator(
+          CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
+        );
+
+        await expectLater(
+          coordinator.uploadStream(
+            sessionId: '00000000-0000-0000-0000-000000000000',
+            deviceId: 'bd15ad2b-59fd-4450-a279-b412e76cbf48',
+            fileName: 'a.bin',
+            length: 10,
+            openRead: (s, e) => const Stream.empty(),
+            rootId: 'inbound',
+            cancelToken: CancelToken(),
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(adapter.requests, isEmpty);
+      },
+    );
+
+    test(
       'uploadStream throws FormatException when PC returns invalid progress',
       () async {
         final dio = Dio();
@@ -93,8 +183,8 @@ void main() {
 
         await expectLater(
           coordinator.uploadStream(
-            sessionId: '11111111-1111-4111-8111-111111111111',
-            deviceId: '22222222-2222-4222-8222-222222222222',
+            sessionId: 'c6675c64-269d-403a-91fd-06adb0968129',
+            deviceId: 'bd15ad2b-59fd-4450-a279-b412e76cbf48',
             fileName: 'a.bin',
             length: 10,
             openRead: (s, e) => const Stream.empty(),
@@ -109,12 +199,12 @@ void main() {
     test(
       'uploadStream falls back to legacy flow on 400 INVALID_METADATA',
       () async {
+        const legacySessionId = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+        const legacyDeviceId = '11223344-5566-4777-8888-99aabbccddee';
         final data = Uint8List.fromList(utf8.encode('legacy-payload'));
         final expectedDigest = sha256.convert(data).toString();
         var prepareCalls = 0;
 
-        const legacySessionId = '33333333-3333-4333-8333-333333333333';
-        const legacyDeviceId = '44444444-4444-4444-8444-444444444444';
         final dio = Dio();
         final adapter = _ScriptedUploadAdapter((options) async {
           expect(options.headers['X-Device-Id'], legacyDeviceId);

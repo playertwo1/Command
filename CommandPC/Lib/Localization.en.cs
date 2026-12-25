@@ -521,9 +521,12 @@ namespace Command.Lib
             ["cópia"] = "copy",
 
             // ---- Scripts & encadeamento ----
+            ["Permitir execução de scripts"] = "Allow script execution",
+            ["Permitir que dispositivos pareados executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nScripts executam comandos locais com as permissões da sua conta do Windows. Ative apenas se você confia nos dispositivos pareados."] =
+                "Allow paired devices to run scripts (.ps1, .py, .bat, .cmd) on this PC?\n\nScripts run local commands with your Windows account permissions. Only enable this if you trust your paired devices.",
             ["Executar script"] = "Run script",
-            ["Executa um script (.ps1, .py, .bat, .cmd) no PC quando habilitado nas configurações do host."] =
-                "Runs a script (.ps1, .py, .bat, .cmd) on the PC when enabled in the host settings.",
+            ["Executa um script (.ps1, .py, .bat, .cmd) no PC quando permitido na bandeja do Windows."] =
+                "Runs a script (.ps1, .py, .bat, .cmd) on the PC when allowed in the Windows system tray.",
             ["Arquivo local"] = "Local file",
             ["Script inline"] = "Inline script",
             ["Linguagem (inline)"] = "Language (inline)",
@@ -532,8 +535,8 @@ namespace Command.Lib
             ["Argumentos"] = "Arguments",
             ["--verbose \"meu arquivo\""] = "--verbose \"my file\"",
             ["Tempo limite (s)"] = "Timeout (s)",
-            ["A execução de scripts está desativada nas configurações de segurança do PC."] =
-                "Script execution is disabled in the PC security settings.",
+            ["A execução de scripts está desativada neste PC. Clique com o botão direito no Command na bandeja do Windows e ative \"Permitir execução de scripts\"."] =
+                "Script execution is disabled on this PC. Right-click Command in the Windows system tray and turn on \"Allow script execution\".",
             ["Conteúdo do script inline é obrigatório."] = "Inline script content is required.",
             ["Extensão de script não suportada."] = "Unsupported script extension.",
             ["Caminho do script é obrigatório."] = "Script path is required.",
@@ -546,7 +549,6 @@ namespace Command.Lib
             ["Script encerrou com código {code}."] = "Script exited with code {code}.",
             ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
             ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
-            ["Permitir execução de scripts"] = "Allow script execution",
             ["Permitir que botões do Command executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nAtive apenas se você confia nos perfis e dispositivos pareados."] =
                 "Allow Command buttons to run scripts (.ps1, .py, .bat, .cmd) on this PC?\n\nEnable only if you trust your profiles and paired devices.",
             ["Execução de scripts ativada neste PC."] = "Script execution enabled on this PC.",

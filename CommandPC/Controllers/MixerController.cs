@@ -78,6 +78,19 @@ namespace Command.Controllers
                 type = "output",
                 data = result
             });
+            await _hubContext.Clients.All.SendAsync(DeckHub.SliderValueEvent, new
+            {
+                target = "audio_output",
+                entityId = id,
+                value = (double)result.Volume,
+                min = 0.0,
+                max = 100.0,
+                step = 1.0,
+                unit = "%",
+                muted = result.Mute,
+                available = true,
+                updatedAtUtc = System.DateTime.UtcNow,
+            });
 
             if (_callAudioPolicy != null)
             {
@@ -133,6 +146,19 @@ namespace Command.Controllers
                 deviceId = id,
                 type = "input",
                 data = result
+            });
+            await _hubContext.Clients.All.SendAsync(DeckHub.SliderValueEvent, new
+            {
+                target = "audio_input",
+                entityId = id,
+                value = (double)result.Volume,
+                min = 0.0,
+                max = 100.0,
+                step = 1.0,
+                unit = "%",
+                muted = result.Mute,
+                available = true,
+                updatedAtUtc = System.DateTime.UtcNow,
             });
 
             return Ok(result);

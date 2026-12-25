@@ -31,6 +31,8 @@
     <string name="qs_tile_send_clipboard_label">Send Clipboard</string>
     <string name="qs_tile_send_clipboard_subtitle">Send to PC</string>
     <string name="qs_tile_clipboard_empty">Device clipboard is empty.</string>
+    <string name="qs_tile_clipboard_image_too_large">Clipboard image exceeds the 10 MiB limit.</string>
+    <string name="qs_tile_clipboard_image_unsupported">Unsupported clipboard image format.</string>
     <string name="bg_engine_unavailable">Background engine unavailable.</string>
     <string name="bg_action_timeout">Timed out while running action.</string>
     <string name="bg_action_completed">Action completed.</string>

@@ -175,6 +175,7 @@ class RemoteFileManagerController extends ChangeNotifier {
   List<DirectoryBrowseItem> get items => _items;
   List<DestinationFolder> get destinations => _destinations;
   bool get isLoading => _isLoading;
+  bool get isPickingFiles => _isPickingFiles;
   bool get isUploading => _isUploading;
   bool get isCreatingFolder => _isCreatingFolder;
   String? get uploadingFileName => _uploadingFileName;
@@ -433,8 +434,10 @@ class RemoteFileManagerController extends ChangeNotifier {
       token.cancel('user_cancelled');
     }
     final sessionId = _activeStreamSessionId;
+    final cancelDeviceId = _resolveCancelDeviceId();
+    _activeStreamSessionId = null;
+    _activeStreamDeviceId = null;
     if (sessionId != null) {
-      final cancelDeviceId = _resolveCancelDeviceId();
       unawaited(
         client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
       );
@@ -517,6 +520,7 @@ class RemoteFileManagerController extends ChangeNotifier {
     if (!canUpload || _isUploading || _isPickingFiles) return null;
 
     _isPickingFiles = true;
+    _notify();
     List<PlatformFile> pickedFiles;
     try {
       final pickFn = pickFiles ?? _defaultPickFiles;
@@ -525,6 +529,7 @@ class RemoteFileManagerController extends ChangeNotifier {
       return UploadOutcome(errorMessage: friendlyPcError(e));
     } finally {
       _isPickingFiles = false;
+      _notify();
     }
 
     if (_disposed || pickedFiles.isEmpty) {
@@ -555,8 +560,8 @@ class RemoteFileManagerController extends ChangeNotifier {
         final filePath = picked.path;
         final canStreamFromDisk =
             !kIsWeb &&
-            bytes == null &&
             filePath != null &&
+            filePath.isNotEmpty &&
             await File(filePath).exists();
 
         if (canStreamFromDisk) {
@@ -927,8 +932,10 @@ class RemoteFileManagerController extends ChangeNotifier {
       _uploadCancelToken!.cancel('disposed');
     }
     final sessionId = _activeStreamSessionId;
+    final cancelDeviceId = _resolveCancelDeviceId();
+    _activeStreamSessionId = null;
+    _activeStreamDeviceId = null;
     if (sessionId != null) {
-      final cancelDeviceId = _resolveCancelDeviceId();
       unawaited(
         client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
       );

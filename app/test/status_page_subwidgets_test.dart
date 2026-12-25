@@ -603,6 +603,92 @@ void main() {
     });
 
     testWidgets(
+      'StatusTransferCard download button meets 48dp minimum height without clipping at 1.5x and 2.0x text scales',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final item = TransferItem(
+          name: 'relatorio_mensal.pdf',
+          sizeBytes: 4096,
+          sha256: 'abcdef1234567890',
+          modifiedAtUtc: DateTime.utc(2026, 12, 23),
+        );
+
+        for (final scale in [1.5, 2.0]) {
+          for (final isDownloading in [false, true]) {
+            await tester.pumpWidget(
+              MaterialApp(
+                home: MediaQuery(
+                  data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                  child: Scaffold(
+                    body: SingleChildScrollView(
+                      child: StatusTransferCard(
+                        targetPcName: 'Workstation',
+                        outboundFiles: [item],
+                        loading: false,
+                        error: null,
+                        pendingDownloads: isDownloading
+                            ? {item.fileName}
+                            : const {},
+                        uploadingInbound: false,
+                        onOpenRemoteFileManager: () {},
+                        onRefresh: () {},
+                        onDownloadFile: (_) {},
+                        onPickAndSendFile: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pump();
+
+            expect(
+              tester.takeException(),
+              isNull,
+              reason:
+                  'Unexpected overflow at scale $scale (isDownloading=$isDownloading)',
+            );
+
+            final buttonFinder = find.byWidgetPredicate(
+              (w) => w is OutlinedButton,
+            );
+            expect(buttonFinder, findsOneWidget);
+            final buttonRect = tester.getRect(buttonFinder);
+            expect(
+              buttonRect.height,
+              greaterThanOrEqualTo(48.0),
+              reason:
+                  'Download button height must be >= 48dp at scale $scale (isDownloading=$isDownloading)',
+            );
+
+            final labelFinder = find.descendant(
+              of: buttonFinder,
+              matching: find.text(isDownloading ? 'Baixando...' : 'Baixar'),
+            );
+            expect(labelFinder, findsOneWidget);
+            final labelRect = tester.getRect(labelFinder);
+            expect(
+              labelRect.top,
+              greaterThanOrEqualTo(buttonRect.top),
+              reason: 'Button label top clipped at scale $scale',
+            );
+            expect(
+              labelRect.bottom,
+              lessThanOrEqualTo(buttonRect.bottom),
+              reason: 'Button label bottom clipped at scale $scale',
+            );
+          }
+        }
+      },
+    );
+
+    testWidgets(
       'StatusDisconnectedBanner fires troubleshoot, settings, and reconnect',
       (tester) async {
         var troubleshoot = false;

@@ -33,6 +33,26 @@ enum UploadPhase {
 class TransferUploadCoordinator {
   static const int defaultBlockSize = 4 * 1024 * 1024;
   static const String _sessionRoute = '/api/transfers/upload/session';
+  static const String _emptyGuid = '00000000-0000-0000-0000-000000000000';
+  static final RegExp _hyphenatedGuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  /// Valida se [value] é um GUID hifenizado não-nulo (formato "D" do .NET / RFC 4122).
+  static bool isValidStreamGuid(String value) {
+    final trimmed = value.trim();
+    return _hyphenatedGuidPattern.hasMatch(trimmed) && trimmed != _emptyGuid;
+  }
+
+  static void _requireStreamGuid(String value, String name) {
+    if (!isValidStreamGuid(value)) {
+      throw ArgumentError.value(
+        value,
+        name,
+        'Deve ser um GUID hifenizado válido (formato RFC 4122 / .NET "D").',
+      );
+    }
+  }
 
   final CommandHttpTransport _transport;
 
@@ -157,24 +177,6 @@ class TransferUploadCoordinator {
     return ChunkUploadResponse.fromJson(response.data as Map<String, dynamic>);
   }
 
-  static final RegExp _guidPattern = RegExp(
-    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-  );
-  static const String _zeroGuid = '00000000-0000-0000-0000-000000000000';
-
-  static void _validateGuidHeader(String value, String name) {
-    final trimmed = value.trim();
-    if (trimmed.isEmpty ||
-        trimmed == _zeroGuid ||
-        !_guidPattern.hasMatch(trimmed)) {
-      throw ArgumentError.value(
-        value,
-        name,
-        'Must be a valid non-zero hyphenated GUID.',
-      );
-    }
-  }
-
   /// Envia o arquivo por blocos com início imediato: a sessão é aberta só com metadados e o SHA-256 é
   /// calculado conforme os bytes são lidos para enviar, entregue na finalização. Nada é lido antes
   /// da preparação. Contra um PC anterior (rejeita a preparação sem hash com `INVALID_METADATA`) usa o
@@ -193,8 +195,8 @@ class TransferUploadCoordinator {
     void Function(int confirmed)? onProgress,
     void Function(UploadPhase phase)? onPhase,
   }) async {
-    _validateGuidHeader(sessionId, 'sessionId');
-    _validateGuidHeader(deviceId, 'deviceId');
+    _requireStreamGuid(sessionId, 'sessionId');
+    _requireStreamGuid(deviceId, 'deviceId');
     final headers = _sessionHeaders(deviceId.trim(), sessionId.trim());
     onPhase?.call(UploadPhase.connecting);
     Response<Map<String, dynamic>> prepared;
@@ -377,8 +379,8 @@ class TransferUploadCoordinator {
   }
 
   Future<void> cancelStreamUpload(String sessionId, String deviceId) async {
-    _validateGuidHeader(sessionId, 'sessionId');
-    _validateGuidHeader(deviceId, 'deviceId');
+    _requireStreamGuid(sessionId, 'sessionId');
+    _requireStreamGuid(deviceId, 'deviceId');
     await _transport.dio.delete<void>(
       _sessionRoute,
       options: Options(

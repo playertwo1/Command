@@ -31,6 +31,8 @@
     <string name="qs_tile_send_clipboard_label">Enviar Clipboard</string>
     <string name="qs_tile_send_clipboard_subtitle">Enviar para o PC</string>
     <string name="qs_tile_clipboard_empty">A área de transferência deste dispositivo está vazia.</string>
+    <string name="qs_tile_clipboard_image_too_large">A imagem da área de transferência excede o limite de 10 MiB.</string>
+    <string name="qs_tile_clipboard_image_unsupported">Formato de imagem da área de transferência não suportado.</string>
     <string name="bg_engine_unavailable">Motor em segundo plano indisponível.</string>
     <string name="bg_action_timeout">Tempo limite excedido ao executar ação.</string>
     <string name="bg_action_completed">Ação concluída.</string>

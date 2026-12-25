@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
 import 'package:command/src/stream_deck/widgets/editor/info_section.dart';
@@ -11,18 +9,13 @@ import 'package:mocktail/mocktail.dart';
 
 class _MockCommandClient extends Mock implements CommandClient {}
 
-class _MockSliderClient extends Mock implements SliderClient {}
-
 void main() {
   late _MockCommandClient client;
-  late _MockSliderClient sliderClient;
 
   setUp(() async {
     await GetIt.I.reset();
     client = _MockCommandClient();
-    sliderClient = _MockSliderClient();
-    when(() => client.sliders).thenReturn(sliderClient);
-    when(() => sliderClient.listTargets()).thenAnswer((_) async => const []);
+    when(() => client.getSliderTargets()).thenAnswer((_) async => const []);
     GetIt.I.registerSingleton<CommandClient>(client);
   });
 
@@ -96,13 +89,18 @@ void main() {
   testWidgets(
     'InfoSection renders at 290px width with long labels and zero overflow',
     (tester) async {
-      when(() => sliderClient.listTargets()).thenAnswer(
+      when(() => client.getSliderTargets()).thenAnswer(
         (_) async => const [
-          SliderTarget(
-            category: 'pc_audio',
-            targetId: 't1',
-            label:
-                'Alto-falantes Realtek High Definition Audio USB Dispositivo Muito Longo',
+          SliderTargetCategory(
+            target: 'audio',
+            label: 'Áudio do PC',
+            items: [
+              SliderTargetItem(
+                id: 't1',
+                label:
+                    'Alto-falantes Realtek High Definition Audio USB Dispositivo Muito Longo',
+              ),
+            ],
           ),
         ],
       );
@@ -116,7 +114,7 @@ void main() {
               child: SingleChildScrollView(
                 child: InfoSection(
                   type: 'slider',
-                  params: const {'targetKind': 'pc_audio', 'targetId': 't1'},
+                  params: const {'target': 'audio', 'entityId': 't1'},
                   savedType: 'slider',
                   remote: false,
                   onChanged: (_, __) {},
@@ -138,62 +136,55 @@ void main() {
     },
   );
 
-  testWidgets(
-    'UnifiedSliderSettings ignores stale responses and shows empty state',
-    (tester) async {
-      final firstCompleter = Completer<List<SliderTarget>>();
-      final secondCompleter = Completer<List<SliderTarget>>();
-      var call = 0;
-      when(() => sliderClient.listTargets()).thenAnswer((_) {
-        call++;
-        return call == 1 ? firstCompleter.future : secondCompleter.future;
-      });
+  testWidgets('SliderSettings shows empty state for category without items', (
+    tester,
+  ) async {
+    when(() => client.getSliderTargets()).thenAnswer(
+      (_) async => const [
+        SliderTargetCategory(
+          target: 'audio',
+          label: 'Áudio do PC',
+          items: [SliderTargetItem(id: 'master', label: 'Master')],
+        ),
+        SliderTargetCategory(
+          target: 'obs_audio',
+          label: 'Áudio do OBS',
+          items: [],
+        ),
+      ],
+    );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(),
-          home: Scaffold(
-            body: SizedBox(
-              width: 300,
-              child: UnifiedSliderSettings(
-                parameters: const {'targetKind': 'pc_audio'},
-                onChanged: (_) {},
-              ),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: SizedBox(
+            width: 300,
+            child: SliderSettings(
+              dynamicType: 'slider',
+              parameters: const {'target': 'audio'},
+              onChanged: (_) {},
             ),
           ),
         ),
-      );
-      await tester.pump();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      // Trigger category change while first request is still pending
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Áudio do OBS').last);
-      await tester.pump();
+    expect(
+      find.byKey(const ValueKey('unified_slider_empty_state')),
+      findsNothing,
+    );
 
-      // Complete second request (OBS -> empty) first
-      secondCompleter.complete(const []);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('unified_slider_empty_state')),
-        findsOneWidget,
-      );
+    // Switch to category with no items -> shows empty state
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Áudio do OBS').last);
+    await tester.pumpAndSettle();
 
-      // Complete stale first request afterwards — must be ignored
-      firstCompleter.complete(const [
-        SliderTarget(
-          category: 'obs_audio',
-          targetId: 'stale',
-          label: 'Stale OBS',
-        ),
-      ]);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('unified_slider_empty_state')),
-        findsOneWidget,
-      );
-      expect(find.text('Stale OBS'), findsNothing);
-    },
-  );
+    expect(
+      find.byKey(const ValueKey('unified_slider_empty_state')),
+      findsOneWidget,
+    );
+  });
 }
