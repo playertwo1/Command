@@ -341,6 +341,203 @@ class RemoteFileBreadcrumbsBar extends StatelessWidget {
   }
 }
 
+/// Compact search input and sort picker bar for the remote file manager.
+class RemoteFileSearchSortBar extends StatelessWidget {
+  const RemoteFileSearchSortBar({
+    super.key,
+    required this.searchController,
+    required this.searchQuery,
+    required this.onSearchChanged,
+    required this.onClearSearch,
+    required this.sortField,
+    required this.sortAscending,
+    required this.onSelectSortField,
+  });
+
+  final TextEditingController searchController;
+  final String searchQuery;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
+  final RemoteFileSortField sortField;
+  final bool sortAscending;
+  final ValueChanged<RemoteFileSortField> onSelectSortField;
+
+  static String _shortLabelFor(RemoteFileSortField field) => switch (field) {
+    RemoteFileSortField.name => tr('Nome'),
+    RemoteFileSortField.type => tr('Tipo'),
+    RemoteFileSortField.modified => tr('Modificado'),
+    RemoteFileSortField.size => tr('Tamanho'),
+  };
+
+  static String _menuLabelFor(RemoteFileSortField field) => switch (field) {
+    RemoteFileSortField.name => tr('Nome'),
+    RemoteFileSortField.type => tr('Tipo'),
+    RemoteFileSortField.modified => tr('Data de modificação'),
+    RemoteFileSortField.size => tr('Tamanho'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = CommandColors.of(context);
+    final directionIcon = sortAscending
+        ? Icons.arrow_upward_rounded
+        : Icons.arrow_downward_rounded;
+    final directionLabel = sortAscending ? tr('Crescente') : tr('Decrescente');
+
+    return Container(
+      key: const ValueKey('remote_file_search_sort_bar'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.35),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: LabeledTextField(
+              fieldKey: const ValueKey('remote_file_search_field'),
+              controller: searchController,
+              labelText: tr('Buscar arquivos'),
+              hintText: tr('Filtrar por nome...'),
+              textInputAction: TextInputAction.search,
+              onChanged: onSearchChanged,
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: searchQuery.isNotEmpty
+                    ? IconButton(
+                        key: const ValueKey('remote_file_search_clear'),
+                        icon: const Icon(Icons.close, size: 18),
+                        tooltip: tr('Limpar filtro'),
+                        onPressed: onClearSearch,
+                      )
+                    : null,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          PopupMenuButton<RemoteFileSortField>(
+            key: const ValueKey('remote_file_sort_button'),
+            tooltip: tr('Ordenar arquivos'),
+            onSelected: onSelectSortField,
+            itemBuilder: (_) => [
+              for (final field in RemoteFileSortField.values)
+                PopupMenuItem<RemoteFileSortField>(
+                  key: ValueKey('remote_file_sort_option_${field.name}'),
+                  value: field,
+                  child: Semantics(
+                    selected: field == sortField,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      decoration: field == sortField
+                          ? BoxDecoration(
+                              color: scheme.primary.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(8),
+                            )
+                          : null,
+                      child: Row(
+                        children: [
+                          Icon(
+                            field == sortField ? directionIcon : Icons.sort,
+                            size: 18,
+                            color: field == sortField
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _menuLabelFor(field),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: field == sortField
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: field == sortField
+                                    ? scheme.onSurface
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          if (field == sortField) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              directionLabel,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.primary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: 44,
+                minWidth: 48,
+                maxWidth: 148,
+              ),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(directionIcon, size: 16, color: scheme.primary),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        _shortLabelFor(sortField),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: colors.foreground,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Directory or file row tile with download progress, share/download controls,
 /// and optional rename/delete actions.
 class RemoteFileRowTile extends StatelessWidget {

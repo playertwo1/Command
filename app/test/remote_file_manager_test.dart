@@ -1123,7 +1123,13 @@ void main() {
       await tester.tap(createButtonFinder);
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), 'Projetos');
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Projetos',
+      );
       await tester.tap(find.text('Criar'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -1170,7 +1176,13 @@ void main() {
       // Second attempt fails -> error snackbar shown and busy state still clears.
       await tester.tap(createButtonFinder);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Falha');
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Falha',
+      );
       await tester.tap(find.text('Criar'));
       await tester.pump();
 
@@ -1268,7 +1280,13 @@ void main() {
       // Start Rename -> row enters busy state with Executando... and spinner.
       await tester.tap(find.text('Renomear'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'notas_v2.md');
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'notas_v2.md',
+      );
       await tester.tap(find.text('Salvar'));
       await tester.pump();
 
@@ -1770,6 +1788,250 @@ void main() {
       );
       await tester.pumpAndSettle();
       await expectActiveRootInMenu('Documentos');
+    },
+  );
+
+  testWidgets(
+    'Search bar filters items case-insensitively, shows no-matches clear action, and resets on navigation',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      when(
+        () => mockClient.browseDirectory(
+          'outbound',
+          subPath: null,
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer(
+        (_) async => DirectoryBrowseResult(
+          rootId: 'outbound',
+          currentPath: '',
+          items: testItemsRoot,
+        ),
+      );
+      when(
+        () => mockClient.browseDirectory(
+          'outbound',
+          subPath: 'relatorios',
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer(
+        (_) async => DirectoryBrowseResult(
+          rootId: 'outbound',
+          currentPath: 'relatorios',
+          items: testItemsSubfolder,
+        ),
+      );
+      when(() => mockClient.listDestinations()).thenAnswer((_) async => []);
+
+      await tester.pumpWidget(
+        MaterialApp(home: RemoteFileManagerPage(client: mockClient)),
+      );
+      await tester.pumpAndSettle();
+
+      final searchField = find.byKey(
+        const ValueKey('remote_file_search_field'),
+      );
+      expect(searchField, findsOneWidget);
+      expect(find.text('relatorios'), findsOneWidget);
+      expect(find.text('manual.pdf'), findsOneWidget);
+
+      // Case-insensitive search filters list.
+      await tester.enterText(searchField, 'MANUAL');
+      await tester.pumpAndSettle();
+
+      expect(find.text('manual.pdf'), findsOneWidget);
+      expect(find.text('relatorios'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('remote_file_search_clear')),
+        findsOneWidget,
+      );
+
+      // No matches shows empty-search SectionStateView with Limpar filtro action.
+      await tester.enterText(searchField, 'nao_existe_xyz');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nenhum arquivo encontrado'), findsOneWidget);
+      expect(find.text('Limpar filtro'), findsOneWidget);
+
+      await tester.tap(find.text('Limpar filtro'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('relatorios'), findsOneWidget);
+      expect(find.text('manual.pdf'), findsOneWidget);
+      expect(tester.widget<TextField>(searchField).controller?.text, isEmpty);
+
+      // Filtering then navigating into a folder clears the search field.
+      await tester.enterText(searchField, 'relat');
+      await tester.pumpAndSettle();
+      expect(find.text('relatorios'), findsOneWidget);
+      expect(find.text('manual.pdf'), findsNothing);
+
+      await tester.tap(find.text('relatorios'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(searchField).controller?.text, isEmpty);
+      expect(find.text('dados.csv'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Sort menu reorders files by size and flips direction while keeping folders first',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final sortItems = [
+        DirectoryBrowseItem(
+          name: 'pasta_b',
+          relativePath: 'pasta_b',
+          sizeBytes: 0,
+          modifiedAtUtc: DateTime.utc(2026, 1, 1),
+          extension: '',
+          isDirectory: true,
+        ),
+        DirectoryBrowseItem(
+          name: 'pasta_a',
+          relativePath: 'pasta_a',
+          sizeBytes: 0,
+          modifiedAtUtc: DateTime.utc(2026, 2, 1),
+          extension: '',
+          isDirectory: true,
+        ),
+        DirectoryBrowseItem(
+          name: 'pequeno.txt',
+          relativePath: 'pequeno.txt',
+          sizeBytes: 100,
+          modifiedAtUtc: DateTime.utc(2026, 3, 1),
+          extension: '.txt',
+          isDirectory: false,
+        ),
+        DirectoryBrowseItem(
+          name: 'grande.pdf',
+          relativePath: 'grande.pdf',
+          sizeBytes: 9000,
+          modifiedAtUtc: DateTime.utc(2026, 1, 15),
+          extension: '.pdf',
+          isDirectory: false,
+        ),
+      ];
+
+      when(
+        () => mockClient.browseDirectory(
+          'outbound',
+          subPath: null,
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer(
+        (_) async => DirectoryBrowseResult(
+          rootId: 'outbound',
+          currentPath: '',
+          items: sortItems,
+        ),
+      );
+      when(() => mockClient.listDestinations()).thenAnswer((_) async => []);
+
+      await tester.pumpWidget(
+        MaterialApp(home: RemoteFileManagerPage(client: mockClient)),
+      );
+      await tester.pumpAndSettle();
+
+      List<String> renderedOrder() => tester
+          .widgetList<RemoteFileRowTile>(find.byType(RemoteFileRowTile))
+          .map((t) => t.item.name)
+          .toList();
+
+      // Default: name ascending, directories first.
+      expect(renderedOrder(), [
+        'pasta_a',
+        'pasta_b',
+        'grande.pdf',
+        'pequeno.txt',
+      ]);
+
+      // Select Tamanho -> defaults to descending (largest file first, folders stay A->Z).
+      await tester.tap(find.byKey(const ValueKey('remote_file_sort_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('remote_file_sort_option_size')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(renderedOrder(), [
+        'pasta_a',
+        'pasta_b',
+        'grande.pdf',
+        'pequeno.txt',
+      ]);
+
+      // Re-select Tamanho -> flips to ascending (smallest file first, folders stay A->Z).
+      await tester.tap(find.byKey(const ValueKey('remote_file_sort_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('remote_file_sort_option_size')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(renderedOrder(), [
+        'pasta_a',
+        'pasta_b',
+        'pequeno.txt',
+        'grande.pdf',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Search and sort bar renders without overflow on 320dp phone at 1.5x text scale while keeping compact AppBar actions',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      when(
+        () => mockClient.browseDirectory(
+          'inbound',
+          subPath: null,
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer(
+        (_) async => DirectoryBrowseResult(
+          rootId: 'inbound',
+          currentPath: '',
+          items: testItemsRoot,
+        ),
+      );
+      when(() => mockClient.listDestinations()).thenAnswer((_) async => []);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 640),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: RemoteFileManagerPage(
+              client: mockClient,
+              initialRootId: 'inbound',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('remote_file_search_sort_bar')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('remote_file_sort_button')),
+        findsOneWidget,
+      );
+
+      final appBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(appBar.actions!.length, lessThanOrEqualTo(2));
     },
   );
 }
