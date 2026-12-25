@@ -15,6 +15,8 @@ class SchemaActionForm extends StatefulWidget {
   final ValueChanged<String>? suggestLabel;
   final ValueChanged<String>? suggestIcon;
   final CommandClient? client;
+  final bool? initialScriptsEnabled;
+  final ValueChanged<bool>? onScriptsPolicyChanged;
 
   const SchemaActionForm({
     super.key,
@@ -24,6 +26,8 @@ class SchemaActionForm extends StatefulWidget {
     this.suggestLabel,
     this.suggestIcon,
     this.client,
+    this.initialScriptsEnabled,
+    this.onScriptsPolicyChanged,
   });
 
   @override
@@ -44,15 +48,60 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
 
   /// PC de onde vieram as listas em cache.
   String? _host;
+  bool? _scriptsEnabled;
+  bool _checkingScriptsPolicy = false;
 
   CommandClient get _client => widget.client ?? Injector.get<CommandClient>();
+
+  CommandClient? _tryClient() {
+    if (widget.client != null) return widget.client;
+    try {
+      return Injector.get<CommandClient>();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _values = {...widget.schema.defaults(), ...widget.initial};
+    _scriptsEnabled = widget.initialScriptsEnabled;
     // O painel precisa dos valores padrão mesmo que o usuário não toque em nada.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _emit());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _emit();
+      if (widget.schema.type == 'script' && _scriptsEnabled == null) {
+        _checkScriptsPolicy();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant SchemaActionForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialScriptsEnabled != oldWidget.initialScriptsEnabled &&
+        widget.initialScriptsEnabled != null) {
+      _scriptsEnabled = widget.initialScriptsEnabled;
+    }
+  }
+
+  Future<void> _checkScriptsPolicy() async {
+    final client = _tryClient();
+    if (client == null || _checkingScriptsPolicy) return;
+    setState(() => _checkingScriptsPolicy = true);
+    try {
+      final policy = await client.getScriptsPolicy();
+      if (mounted) {
+        setState(() => _scriptsEnabled = policy.enabled);
+        widget.onScriptsPolicyChanged?.call(policy.enabled);
+      }
+    } catch (_) {
+      // Mantém o estado atual se a consulta falhar.
+    } finally {
+      if (mounted) {
+        setState(() => _checkingScriptsPolicy = false);
+      }
+    }
   }
 
   void _emit() {
@@ -135,6 +184,8 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     );
 
     final children = <Widget>[
+      if (schema.type == 'script' && _scriptsEnabled == false)
+        _buildScriptDisabledBanner(context),
       if (schema.settings != null && schema.stateEvent != null)
         IntegrationWarning(schema: schema),
       if (schema.description != null) ...[
@@ -153,6 +204,59 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
+    );
+  }
+
+  Widget _buildScriptDisabledBanner(BuildContext context) {
+    final warningMessage = tr(
+      'A execução de scripts está desativada no seu PC. Clique com o botão direito no Command na bandeja do Windows e ative Permitir execução de scripts.',
+    );
+    final colors = StatusBanner.resolveColors(
+      context,
+      tone: StatusBannerTone.warning,
+    );
+    return StatusBanner(
+      key: const Key('script_policy_disabled_banner'),
+      tone: StatusBannerTone.warning,
+      icon: Icons.warning_amber_rounded,
+      iconSize: 20,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      borderRadius: 12,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      liveRegion: true,
+      announcement: warningMessage,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            warningMessage,
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              key: const Key('btn_recheck_script_policy'),
+              style: TextButton.styleFrom(
+                foregroundColor: colors.text,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                minimumSize: const Size(24, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: _checkingScriptsPolicy ? null : _checkScriptsPolicy,
+              child: Text(
+                _checkingScriptsPolicy
+                    ? tr('Verificando…')
+                    : tr('Verificar status novamente'),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -133,7 +133,8 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
       final stability = await widget.client!.getSystemStability();
       bool? scriptsEnabled;
       try {
-        scriptsEnabled = await widget.client!.getScriptsPolicy();
+        final policy = await widget.client!.getScriptsPolicy();
+        scriptsEnabled = policy.enabled;
         ActionCatalog.instance.scriptsEnabled.value = scriptsEnabled;
       } catch (_) {
         // Bridge antiga ou mock sem endpoint /api/v1/security/scripts.

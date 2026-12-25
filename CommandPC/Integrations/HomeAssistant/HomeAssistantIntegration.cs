@@ -246,6 +246,12 @@ namespace Command.Integrations
 
         public Entity? Find(string entityId) => _entities.TryGetValue(entityId, out var e) ? e : null;
 
+        public IReadOnlyList<Entity> GetEntitiesByDomain(string domain) =>
+            _entities.Values
+                .Where(e => string.Equals(e.Domain, domain, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.Name ?? e.Id, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+
         /// <summary>Chama um servico (ex.: light.turn_on) e espera a resposta.</summary>
         public async Task CallServiceAsync(string domain, string service, string? entityId, JsonObject? data = null)
         {

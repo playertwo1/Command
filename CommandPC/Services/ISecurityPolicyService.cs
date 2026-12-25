@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Command.Models;
 
@@ -6,6 +7,11 @@ namespace Command.Services
     public interface ISecurityPolicyService
     {
         bool ScriptsEnabled => false;
+        event Action<bool>? ScriptsEnabledChanged
+        {
+            add { }
+            remove { }
+        }
         void SetScriptsEnabled(bool enabled, string? actor = null) { }
         IReadOnlyList<DevicePermissionDto> GetDevicePermissions();
         DevicePermissionDto SetDeviceRole(string deviceId, string role);

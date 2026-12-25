@@ -4,34 +4,23 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Command.Auth;
-using Command.Hubs;
 using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 
 namespace Command.Controllers
 {
-    public sealed record ClipboardImageWriteRequest(string? PngBase64);
-
     [Authorize(Policy = AuthPolicies.FullControl, AuthenticationSchemes = "PairedDevice,ApiKey")]
     [ApiController]
     [Route("api/v1/clipboard")]
     public class ClipboardController : ControllerBase
     {
         private readonly IClipboardService _clipboardService;
-        private readonly ClipboardHistoryService? _history;
-        private readonly IHubContext<DeckHub>? _hubContext;
 
-        public ClipboardController(
-            IClipboardService clipboardService,
-            ClipboardHistoryService? history = null,
-            IHubContext<DeckHub>? hubContext = null)
+        public ClipboardController(IClipboardService clipboardService)
         {
             _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
-            _history = history;
-            _hubContext = hubContext;
         }
 
         [HttpGet]
@@ -54,7 +43,6 @@ namespace Command.Controllers
                 return Ok(new ClipboardReadResponse(false, null, 0));
             }
 
-            _history?.RecordText(result.Text);
             return Ok(new ClipboardReadResponse(true, result.Text, result.ByteLength));
         }
 
@@ -88,7 +76,6 @@ namespace Command.Controllers
 
             var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
             var writtenBytes = await _clipboardService.WriteTextAsync(request.Text, cancellationToken).ConfigureAwait(false);
-            _history?.RecordText(request.Text);
             if (validatedUrl != null)
             {
                 _clipboardService.OpenUrl(validatedUrl);
@@ -97,194 +84,177 @@ namespace Command.Controllers
             return Ok(new ClipboardWriteResponse(true, writtenBytes, validatedUrl != null));
         }
 
+        [HttpGet("image")]
+        public async Task<IActionResult> GetImage()
+        {
+            var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
+            var result = await _clipboardService.ReadImageAsync(cancellationToken).ConfigureAwait(false);
+            if (result.TooLarge)
+            {
+                return StatusCode(413, new
+                {
+                    error = "CLIPBOARD_IMAGE_TOO_LARGE",
+                    maxBytes = ClipboardLimits.MaxImageBytes,
+                    byteLength = result.ByteLength
+                });
+            }
+
+            if (!result.HasImage || result.ImageBytes is null || result.ImageBytes.Length == 0)
+            {
+                return NotFound(new { error = "CLIPBOARD_NO_IMAGE" });
+            }
+
+            if (Response is not null)
+            {
+                if (result.Width > 0)
+                {
+                    Response.Headers["X-Clipboard-Width"] = result.Width.ToString();
+                }
+
+                if (result.Height > 0)
+                {
+                    Response.Headers["X-Clipboard-Height"] = result.Height.ToString();
+                }
+
+                if (!string.IsNullOrWhiteSpace(result.ContentHash))
+                {
+                    Response.Headers["X-Clipboard-Hash"] = result.ContentHash;
+                }
+            }
+
+            return File(result.ImageBytes, result.MimeType ?? "image/png");
+        }
+
+        [HttpPost("image")]
+        public async Task<IActionResult> PostImage()
+        {
+            var mimeType = WindowsClipboardService.NormalizeAllowedImageMimeType(Request?.ContentType);
+            if (mimeType is null)
+            {
+                return StatusCode(415, new
+                {
+                    error = "UNSUPPORTED_IMAGE_MIME_TYPE",
+                    allowedMimeTypes = ClipboardLimits.AllowedImageMimeTypes
+                });
+            }
+
+            if (Request?.ContentLength is long contentLength && contentLength > ClipboardLimits.MaxImageBytes)
+            {
+                return StatusCode(413, new
+                {
+                    error = "CLIPBOARD_IMAGE_TOO_LARGE",
+                    maxBytes = ClipboardLimits.MaxImageBytes,
+                    byteLength = contentLength
+                });
+            }
+
+            var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
+            if (Request?.Body is null)
+            {
+                return BadRequest(new { error = "MISSING_IMAGE" });
+            }
+
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            var totalRead = 0;
+            while (true)
+            {
+                var read = await Request.Body.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
+                if (totalRead > ClipboardLimits.MaxImageBytes)
+                {
+                    return StatusCode(413, new
+                    {
+                        error = "CLIPBOARD_IMAGE_TOO_LARGE",
+                        maxBytes = ClipboardLimits.MaxImageBytes,
+                        byteLength = totalRead
+                    });
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            if (totalRead == 0)
+            {
+                return BadRequest(new { error = "MISSING_IMAGE" });
+            }
+
+            try
+            {
+                var writeResult = await _clipboardService
+                    .WriteImageAsync(buffer.ToArray(), mimeType, cancellationToken)
+                    .ConfigureAwait(false);
+
+                return Ok(new ClipboardImageWriteResponse(
+                    true,
+                    writeResult.EntryId,
+                    writeResult.MimeType,
+                    writeResult.Width,
+                    writeResult.Height,
+                    writeResult.ByteLength,
+                    writeResult.ContentHash));
+            }
+            catch (ClipboardPayloadTooLargeException ex)
+            {
+                return StatusCode(413, new
+                {
+                    error = "CLIPBOARD_IMAGE_TOO_LARGE",
+                    maxBytes = ex.MaxBytes,
+                    byteLength = ex.ByteLength
+                });
+            }
+            catch (ArgumentException)
+            {
+                return BadRequest(new { error = "INVALID_IMAGE" });
+            }
+        }
+
         [HttpGet("history")]
         public IActionResult GetHistory()
         {
-            var entries = _history?.GetEntries() ?? Array.Empty<ClipboardHistoryMetadata>();
-            return Ok(new { items = entries, maxEntries = ClipboardHistoryService.MaxEntries });
+            return Ok(_clipboardService.GetHistory());
+        }
+
+        [HttpGet("history/{id}/image")]
+        public IActionResult GetHistoryImage(string id)
+        {
+            var result = _clipboardService.GetHistoryImage(id);
+            if (!result.Found || result.ImageBytes is null || result.ImageBytes.Length == 0)
+            {
+                return NotFound(new { error = "HISTORY_IMAGE_NOT_FOUND" });
+            }
+
+            if (Response is not null && !string.IsNullOrWhiteSpace(result.ContentHash))
+            {
+                Response.Headers["X-Clipboard-Hash"] = result.ContentHash;
+            }
+
+            return File(result.ImageBytes, result.MimeType ?? "image/png");
+        }
+
+        [HttpPost("history/{id}/restore")]
+        public async Task<IActionResult> RestoreHistoryEntry(string id)
+        {
+            var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
+            var result = await _clipboardService.RestoreHistoryEntryAsync(id, cancellationToken).ConfigureAwait(false);
+            if (!result.Found || string.IsNullOrWhiteSpace(result.Id) || string.IsNullOrWhiteSpace(result.Kind))
+            {
+                return NotFound(new { error = "HISTORY_ENTRY_NOT_FOUND" });
+            }
+
+            return Ok(new ClipboardHistoryRestoreResponse(true, result.Id, result.Kind, result.ByteLength));
         }
 
         [HttpDelete("history")]
         public IActionResult ClearHistory()
         {
-            _history?.Clear();
-            return NoContent();
-        }
-
-        [HttpPost("history/{id}/restore")]
-        public async Task<IActionResult> RestoreHistory(string id)
-        {
-            if (_history == null || !_history.TryGetEntry(id, out var entry) || entry == null)
-            {
-                return NotFound(new { error = "HISTORY_ITEM_NOT_FOUND" });
-            }
-
-            var ct = HttpContext?.RequestAborted ?? CancellationToken.None;
-            if (entry.Kind == "text" && !string.IsNullOrEmpty(entry.Text))
-            {
-                await _clipboardService.WriteTextAsync(entry.Text, ct).ConfigureAwait(false);
-                return Ok(new { restored = true, kind = "text", id = entry.Id });
-            }
-
-            if (entry.Kind == "image" && entry.PngBytes != null)
-            {
-                TryWritePngToWindowsClipboard(entry.PngBytes);
-                return Ok(new { restored = true, kind = "image", id = entry.Id });
-            }
-
-            return BadRequest(new { error = "UNSUPPORTED_HISTORY_ITEM" });
-        }
-
-        [HttpGet("image")]
-        public IActionResult GetImage()
-        {
-            var png = TryReadPngFromWindowsClipboard();
-            ClipboardHistoryEntry? entry = null;
-            if (png != null && ClipboardHistoryService.IsValidPng(png))
-            {
-                entry = _history?.RecordImage(png);
-            }
-            else
-            {
-                entry = _history?.GetLatestImage();
-                png = entry?.PngBytes;
-            }
-
-            if (png == null || png.Length == 0)
-            {
-                return NoContent();
-            }
-
-            if (entry != null)
-            {
-                Response.Headers["X-Clipboard-Hash"] = entry.ContentHash;
-            }
-
-            return File(png, "image/png");
-        }
-
-        [HttpPost("image")]
-        [RequestSizeLimit(ClipboardHistoryService.MaxImageBytes + 2 * 1024 * 1024)]
-        public async Task<IActionResult> PostImage()
-        {
-            byte[]? pngBytes = null;
-            var contentType = Request.ContentType ?? string.Empty;
-            if (contentType.Contains("image/png", StringComparison.OrdinalIgnoreCase))
-            {
-                using var ms = new MemoryStream();
-                await Request.Body.CopyToAsync(ms, HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
-                pngBytes = ms.ToArray();
-            }
-            else
-            {
-                var req = await System.Text.Json.JsonSerializer.DeserializeAsync<ClipboardImageWriteRequest>(
-                    Request.Body,
-                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true },
-                    HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(req?.PngBase64))
-                {
-                    try
-                    {
-                        pngBytes = Convert.FromBase64String(req.PngBase64.Trim());
-                    }
-                    catch (FormatException)
-                    {
-                        return BadRequest(new { error = "INVALID_BASE64" });
-                    }
-                }
-            }
-
-            if (pngBytes == null || pngBytes.Length == 0)
-            {
-                return BadRequest(new { error = "MISSING_IMAGE" });
-            }
-
-            if (pngBytes.Length > ClipboardHistoryService.MaxImageBytes)
-            {
-                return StatusCode(413, new
-                {
-                    error = "CLIPBOARD_IMAGE_TOO_LARGE",
-                    maxBytes = ClipboardHistoryService.MaxImageBytes,
-                    byteLength = pngBytes.Length
-                });
-            }
-
-            if (!ClipboardHistoryService.IsValidPng(pngBytes))
-            {
-                return BadRequest(new { error = "INVALID_PNG" });
-            }
-
-            TryWritePngToWindowsClipboard(pngBytes);
-            var entry = _history?.RecordImage(pngBytes);
-            if (entry != null && _hubContext != null)
-            {
-                await _hubContext.Clients.All.SendAsync(
-                    "ReceiveClipboardImageUpdate",
-                    ClipboardHistoryService.BuildSignalRNotification(entry),
-                    HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
-            }
-
-            return Ok(new
-            {
-                ok = true,
-                id = entry?.Id,
-                contentHash = entry?.ContentHash,
-                byteLength = pngBytes.Length,
-                width = entry?.Width,
-                height = entry?.Height,
-            });
-        }
-
-        private static byte[]? TryReadPngFromWindowsClipboard()
-        {
-            if (!OperatingSystem.IsWindows()) return null;
-            byte[]? result = null;
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    if (!System.Windows.Forms.Clipboard.ContainsImage()) return;
-                    using var img = System.Windows.Forms.Clipboard.GetImage();
-                    if (img == null) return;
-                    using var ms = new MemoryStream();
-                    img.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
-                    if (ms.Length <= ClipboardHistoryService.MaxImageBytes)
-                    {
-                        result = ms.ToArray();
-                    }
-                }
-#pragma warning disable CA1031 // Best-effort WinForms STA clipboard image read.
-                catch (Exception)
-                {
-                }
-#pragma warning restore CA1031
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join(TimeSpan.FromSeconds(3));
-            return result;
-        }
-
-        private static void TryWritePngToWindowsClipboard(byte[] pngBytes)
-        {
-            if (!OperatingSystem.IsWindows()) return;
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    using var ms = new MemoryStream(pngBytes);
-                    using var img = System.Drawing.Image.FromStream(ms);
-                    System.Windows.Forms.Clipboard.SetImage(img);
-                }
-#pragma warning disable CA1031 // Best-effort WinForms STA clipboard image write.
-                catch (Exception)
-                {
-                }
-#pragma warning restore CA1031
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join(TimeSpan.FromSeconds(3));
+            var cleared = _clipboardService.ClearHistory();
+            return Ok(new { cleared });
         }
     }
 }

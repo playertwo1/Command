@@ -242,8 +242,45 @@ namespace Command.Services
         public Task ToggleReplayBufferAsync() => RequestVoid("ToggleReplayBuffer");
         public Task SaveReplayAsync() => RequestVoid("SaveReplayBuffer");
         public Task ToggleInputMuteAsync(string input) => RequestVoid("ToggleInputMute", new { inputName = input });
-        public Task SetInputVolumeAsync(string input, double volumeMul) =>
-            RequestVoid("SetInputVolume", new { inputName = input, inputVolumeMul = Math.Clamp(volumeMul, 0.0, 1.0) });
+        /// <summary>Reads OBS input volume multiplier (0.0-1.0) and dB via obs-websocket v5 GetInputVolume.</summary>
+        public async Task<(double VolumeMul, double VolumeDb)> GetInputVolumeAsync(string inputName)
+        {
+            if (string.IsNullOrWhiteSpace(inputName))
+                throw new ArgumentException("Nome da entrada OBS obrigatorio.", nameof(inputName));
+
+            var r = await RequestAsync("GetInputVolume", new { inputName });
+            var mul = r.TryGetProperty("inputVolumeMul", out var m) && m.ValueKind == JsonValueKind.Number
+                ? m.GetDouble()
+                : 0.0;
+            var db = r.TryGetProperty("inputVolumeDb", out var d) && d.ValueKind == JsonValueKind.Number
+                ? d.GetDouble()
+                : -100.0;
+            return (Math.Clamp(mul, 0.0, 1.0), db);
+        }
+
+        /// <summary>Sets OBS input volume multiplier (0.0-1.0) via obs-websocket v5 SetInputVolume.</summary>
+        public Task SetInputVolumeAsync(string inputName, double volumeMul)
+        {
+            if (string.IsNullOrWhiteSpace(inputName))
+                throw new ArgumentException("Nome da entrada OBS obrigatorio.", nameof(inputName));
+
+            var clamped = Math.Clamp(double.IsFinite(volumeMul) ? volumeMul : 0.0, 0.0, 1.0);
+            return RequestVoid("SetInputVolume", new { inputName, inputVolumeMul = clamped });
+        }
+
+        /// <summary>Returns cached OBS audio input names.</summary>
+        public IReadOnlyList<string> GetCachedAudioInputNames()
+        {
+            var result = new List<string>();
+            foreach (var item in _audioInputs)
+            {
+                var prop = item?.GetType().GetProperty("name");
+                var name = prop?.GetValue(item) as string;
+                if (!string.IsNullOrWhiteSpace(name))
+                    result.Add(name);
+            }
+            return result;
+        }
         /// <summary>
         /// Evento RecordStateChanged. Pausar chega com outputActive=false (visto no OBS 32), mas a
         /// gravacao continua: o que vale e o outputState.

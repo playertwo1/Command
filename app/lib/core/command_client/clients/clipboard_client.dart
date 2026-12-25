@@ -11,17 +11,36 @@ class ClipboardClient {
 
   ClipboardClient(this._transport);
 
-  Never _handleClipboardDioException(DioException e) {
+  Never _handleClipboardDioException(
+    DioException e, {
+    int defaultMaxBytes = kMaxClipboardUtf8Bytes,
+  }) {
     final statusCode = e.response?.statusCode;
-    final data = e.response?.data;
-    String? reason;
-    if (data is Map) {
-      reason = (data['error'] ?? data['message'])?.toString();
+    final rawData = e.response?.data;
+    Map<dynamic, dynamic>? dataMap;
+    if (rawData is Map) {
+      dataMap = rawData;
+    } else if (rawData is List<int> && rawData.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(utf8.decode(rawData));
+        if (decoded is Map) dataMap = decoded;
+      } catch (_) {}
     }
+
+    final reason = (dataMap?['error'] ?? dataMap?['message'])?.toString();
+    final maxBytes = (dataMap?['maxBytes'] as num?)?.toInt() ?? defaultMaxBytes;
 
     if (statusCode == 413) {
       throw ClipboardTooLargeException(
-        reason ?? 'O texto excede o limite máximo de 64 KiB.',
+        reason ??
+            (maxBytes >= kMaxClipboardImageBytes
+                ? 'A imagem excede o limite máximo de 10 MiB.'
+                : 'O texto excede o limite máximo de 64 KiB.'),
+        maxBytes: maxBytes,
+      );
+    } else if (statusCode == 415) {
+      throw ClipboardUnsupportedMediaTypeException(
+        reason ?? 'Formato de imagem não suportado.',
       );
     } else if (statusCode == 400) {
       throw ClipboardInvalidUrlException(
@@ -67,68 +86,132 @@ class ClipboardClient {
     }
   }
 
-  /// Lista o histórico volátil recente (até 20 itens) da área de transferência do PC.
-  Future<List<ClipboardHistoryEntry>> getClipboardHistory() async {
-    try {
-      final response = await _transport.dio.get('/api/v1/clipboard/history');
-      final data = response.data;
-      final list = data is Map
-          ? (data['items'] as List? ?? const [])
-          : const [];
-      return list
-          .whereType<Map>()
-          .map(
-            (e) => ClipboardHistoryEntry.fromJson(Map<String, dynamic>.from(e)),
-          )
-          .toList();
-    } on DioException catch (e) {
-      _handleClipboardDioException(e);
-    }
-  }
-
-  /// Limpa o histórico volátil em memória no PC.
-  Future<void> clearClipboardHistory() async {
-    try {
-      await _transport.dio.delete('/api/v1/clipboard/history');
-    } on DioException catch (e) {
-      _handleClipboardDioException(e);
-    }
-  }
-
-  /// Restaura um item do histórico volátil para a área de transferência ativa do PC.
-  Future<void> restoreClipboardHistory(String id) async {
-    try {
-      await _transport.dio.post('/api/v1/clipboard/history/$id/restore');
-    } on DioException catch (e) {
-      _handleClipboardDioException(e);
-    }
-  }
-
-  /// Lê a imagem PNG atual da área de transferência do PC (ou null se 204).
-  Future<Uint8List?> getClipboardImage() async {
+  /// Lê a imagem atual da área de transferência do PC (PNG até 10 MiB).
+  /// Retorna null quando não há imagem na área de transferência do PC.
+  Future<ClipboardImagePayload?> getClipboardImage() async {
     try {
       final response = await _transport.dio.get<List<int>>(
         '/api/v1/clipboard/image',
         options: Options(responseType: ResponseType.bytes),
       );
-      if (response.statusCode == 204 ||
-          response.data == null ||
-          response.data!.isEmpty) {
+      final data = response.data;
+      if (data == null || data.isEmpty) return null;
+      final bytes = Uint8List.fromList(data);
+      final contentType =
+          normalizeAllowedClipboardImageMimeType(
+            response.headers.value(Headers.contentTypeHeader),
+          ) ??
+          'image/png';
+      final width = int.tryParse(
+        response.headers.value('X-Clipboard-Width') ?? '',
+      );
+      final height = int.tryParse(
+        response.headers.value('X-Clipboard-Height') ?? '',
+      );
+      final hash = response.headers.value('X-Clipboard-Hash');
+      return ClipboardImagePayload(
+        bytes: bytes,
+        mimeType: contentType,
+        width: width,
+        height: height,
+        contentHash: hash,
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404 || e.response?.statusCode == 204) {
         return null;
       }
-      return Uint8List.fromList(response.data!);
+      _handleClipboardDioException(e, defaultMaxBytes: kMaxClipboardImageBytes);
+    }
+  }
+
+  /// Envia uma imagem (PNG, JPEG ou WebP até 10 MiB) para a área de transferência do PC.
+  Future<ClipboardImageWriteResult> setClipboardImage(
+    Uint8List bytes, {
+    String mimeType = 'image/png',
+  }) async {
+    final normalizedMime = normalizeAllowedClipboardImageMimeType(mimeType);
+    if (normalizedMime == null) {
+      throw const ClipboardUnsupportedMediaTypeException(
+        'Formato de imagem não suportado.',
+      );
+    }
+    if (bytes.length > kMaxClipboardImageBytes) {
+      throw const ClipboardTooLargeException(
+        'A imagem excede o limite máximo de 10 MiB.',
+        maxBytes: kMaxClipboardImageBytes,
+      );
+    }
+
+    try {
+      final response = await _transport.dio.post(
+        '/api/v1/clipboard/image',
+        data: Stream.fromIterable([bytes]),
+        options: Options(
+          contentType: normalizedMime,
+          headers: {Headers.contentLengthHeader: bytes.length},
+        ),
+      );
+      return ClipboardImageWriteResult.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (e) {
+      _handleClipboardDioException(e, defaultMaxBytes: kMaxClipboardImageBytes);
+    }
+  }
+
+  /// Lista o histórico volátil em memória da área de transferência do PC (até 20 itens).
+  Future<ClipboardHistorySnapshot> getClipboardHistory() async {
+    try {
+      final response = await _transport.dio.get('/api/v1/clipboard/history');
+      return ClipboardHistorySnapshot.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
     } on DioException catch (e) {
       _handleClipboardDioException(e);
     }
   }
 
-  /// Envia uma imagem PNG (até 8 MiB) para a área de transferência do PC.
-  Future<void> sendClipboardImage(Uint8List pngBytes) async {
+  /// Baixa os bytes de uma imagem armazenada no histórico em memória do PC.
+  Future<Uint8List?> getClipboardHistoryImage(String entryId) async {
     try {
-      await _transport.dio.post(
-        '/api/v1/clipboard/image',
-        data: {'pngBase64': base64Encode(pngBytes)},
+      final response = await _transport.dio.get<List<int>>(
+        '/api/v1/clipboard/history/$entryId/image',
+        options: Options(responseType: ResponseType.bytes),
       );
+      final data = response.data;
+      if (data == null || data.isEmpty) return null;
+      return Uint8List.fromList(data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      _handleClipboardDioException(e, defaultMaxBytes: kMaxClipboardImageBytes);
+    }
+  }
+
+  /// Restaura uma entrada do histórico para a área de transferência ativa do Windows.
+  Future<ClipboardHistoryRestoreResult> restoreClipboardHistoryEntry(
+    String entryId,
+  ) async {
+    try {
+      final response = await _transport.dio.post(
+        '/api/v1/clipboard/history/$entryId/restore',
+      );
+      return ClipboardHistoryRestoreResult.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (e) {
+      _handleClipboardDioException(e);
+    }
+  }
+
+  /// Limpa o histórico volátil em memória da área de transferência do PC.
+  Future<int> clearClipboardHistory() async {
+    try {
+      final response = await _transport.dio.delete('/api/v1/clipboard/history');
+      final data = response.data;
+      if (data is Map) {
+        return (data['cleared'] as num?)?.toInt() ?? 0;
+      }
+      return 0;
     } on DioException catch (e) {
       _handleClipboardDioException(e);
     }
