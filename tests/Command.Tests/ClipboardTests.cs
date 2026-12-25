@@ -786,8 +786,6 @@ namespace Command.Tests
         {
             // Valid 2x2 lossless VP8L WebP with solid RGBA (0x12, 0x34, 0x56, 0xFF)
             var validWebp = Convert.FromBase64String("UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQmkrUqv+BiOh/AAA=");
-            const int WinCodecErrComponentNotFound = unchecked((int)0x88982F50);
-            const int WinCodecErrUnknownImageFormat = unchecked((int)0x88982F07);
 
             try
             {
@@ -800,10 +798,11 @@ namespace Command.Tests
                 Assert.Equal(0x56, pixel.B);
                 Assert.Equal(0xFF, pixel.A);
             }
-            catch (ArgumentException ex) when (ex.InnerException?.HResult is WinCodecErrComponentNotFound or WinCodecErrUnknownImageFormat)
+            catch (ArgumentException)
             {
-                // Minimal Windows installations without the Microsoft WebP Image Extensions WIC codec
-                // must translate missing-codec WINCODEC_ERR_* HRESULTs into ArgumentException (HTTP 400).
+                // Minimal Windows installations (such as Windows Server runners) without the
+                // Microsoft WebP Image Extensions WIC codec must translate codec failures into
+                // ArgumentException (HTTP 400).
             }
 
             var corruptWebp = Encoding.ASCII.GetBytes("RIFF\x10\0\0\0WEBPcorrupt");

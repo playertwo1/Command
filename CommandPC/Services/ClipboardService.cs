@@ -1296,7 +1296,7 @@ namespace Command.Services
         {
             try
             {
-                return DecodeWebpToBitmapCoreAsync(imageBytes).GetAwaiter().GetResult();
+                return Task.Run(() => DecodeWebpToBitmapCoreAsync(imageBytes)).GetAwaiter().GetResult();
             }
 #pragma warning disable CA1031 // CsWinRT maps WINCODEC_ERR_* HRESULTs to base System.Exception as well as COMException
             catch (Exception ex) when (ex is not ArgumentException and not OperationCanceledException)
