@@ -111,10 +111,12 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
                 ),
               )
             : _error != null
-            ? AccessibleStatusRegion(
-                announcement: _error!,
-                assertiveness: Assertiveness.assertive,
-                child: Text(_error!, style: TextStyle(color: scheme.error)),
+            ? StatusBanner(
+                tone: StatusBannerTone.error,
+                icon: Icons.error_outline,
+                liveRegion: true,
+                announcement: _error,
+                child: Text(_error!),
               )
             : SingleChildScrollView(
                 child: Column(
@@ -439,13 +441,15 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: AccessibleStatusRegion(
-                    announcement: _error!,
-                    assertiveness: Assertiveness.assertive,
+                  child: StatusBanner(
+                    tone: StatusBannerTone.error,
+                    icon: Icons.error_outline,
+                    liveRegion: true,
+                    announcement: _error,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_error!, style: TextStyle(color: scheme.error)),
+                        Text(_error!),
                         const SizedBox(height: 4),
                         TextButton.icon(
                           key: const ValueKey('import_profile_retry_button'),

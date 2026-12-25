@@ -227,10 +227,12 @@ class _ConnectionTroubleshooterSheetState
       case TroubleshootStatus.fail:
         return Icon(Icons.error_outline, color: color, size: 22);
       case TroubleshootStatus.running:
-        return SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(strokeWidth: 2.2, color: color),
+        return ExcludeSemantics(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2.2, color: color),
+          ),
         );
       case TroubleshootStatus.pending:
         return Icon(Icons.radio_button_unchecked, color: color, size: 20);

@@ -287,10 +287,12 @@ class _ActionsClipboardCardState extends State<ActionsClipboardCard> {
                   ),
                 ),
                 if (_clipboardBusy)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                  const ExcludeSemantics(
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   ),
               ],
             ),

@@ -412,12 +412,14 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           actions: [
             AccessibleIconButton(
               icon: _isSaving
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: accent,
+                  ? ExcludeSemantics(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: accent,
+                        ),
                       ),
                     )
                   : Icon(Icons.check, color: accent),
@@ -595,12 +597,14 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                   ),
                 ),
                 child: _isSaving
-                    ? SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: onAccent,
+                    ? ExcludeSemantics(
+                        child: SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: onAccent,
+                          ),
                         ),
                       )
                     : Text(
@@ -1097,10 +1101,12 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
+              const ExcludeSemantics(
+                child: SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(

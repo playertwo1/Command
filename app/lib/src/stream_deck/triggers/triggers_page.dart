@@ -863,10 +863,13 @@ class _TriggerEditorSheetState extends State<TriggerEditorSheet> {
                   key: const ValueKey('trigger_editor_save_button'),
                   onPressed: _saving ? null : _submit,
                   child: _saving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: tr('Salvando…'),
+                          ),
                         )
                       : Text(tr('Salvar')),
                 ),

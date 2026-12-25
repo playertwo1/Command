@@ -175,6 +175,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                   value: (disk.usagePercent / 100.0).clamp(0.0, 1.0),
                   minHeight: 5,
                   semanticsLabel: '${tr('Disco')} ${disk.name}',
+                  semanticsValue: '${disk.usagePercent.toStringAsFixed(0)}%',
                   backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     disk.usagePercent >= 90

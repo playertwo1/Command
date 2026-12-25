@@ -87,10 +87,12 @@ class _BackupButtonsState extends State<BackupButtons> {
     return '';
   }
 
-  Widget _busySpinner({double size = 20}) => SizedBox(
-    width: size,
-    height: size,
-    child: const CircularProgressIndicator(strokeWidth: 2),
+  Widget _busySpinner({double size = 20}) => ExcludeSemantics(
+    child: SizedBox(
+      width: size,
+      height: size,
+      child: const CircularProgressIndicator(strokeWidth: 2),
+    ),
   );
 
   @override
