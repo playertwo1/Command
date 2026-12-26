@@ -1,12 +1,9 @@
-import 'dart:async';
-
 import 'package:command/core/core.dart';
-import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:command/src/stream_deck/buttons/colors.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+
+import 'slider_deck_tile.dart';
 
 /// Resolves a [DeckButton]'s slider target and entityId, preserving backward
 /// compatibility for legacy `mixer_slider` buttons (`deviceKind` / `deviceId`)
@@ -96,9 +93,8 @@ class MixerSliderDeckButton extends StatefulWidget {
 }
 
 class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
-  CommandClient? _client;
-  bool _ownsClient = false;
-  String? _ownerPcId;
+  final SliderDeckClientSession<double> _session =
+      SliderDeckClientSession<double>();
   double? _value;
   double _min = 0;
   double _max = 100;
@@ -108,11 +104,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   bool _muted = false;
   bool _loading = true;
   bool _failed = false;
-  bool _sending = false;
   bool _dragging = false;
-  double? _pendingValue;
-  Timer? _debounce;
-  String? _signature;
 
   SliderBinding get _binding => SliderBinding.fromButton(widget.button);
 
@@ -124,30 +116,18 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   @override
   void initState() {
     super.initState();
-    _signature = _makeSignature();
+    _session.signature = _makeSignature();
     _loadValue();
-  }
-
-  void _closeOwnedClient() {
-    final existing = _client;
-    final owns = _ownsClient;
-    _client = null;
-    _ownsClient = false;
-    if (owns && existing != null) {
-      existing.close();
-    }
   }
 
   @override
   void didUpdateWidget(covariant MixerSliderDeckButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     final next = _makeSignature();
-    if (next != _signature) {
-      _signature = next;
-      _debounce?.cancel();
-      _pendingValue = null;
+    if (next != _session.signature) {
+      _session.signature = next;
       _dragging = false;
-      _closeOwnedClient();
+      _session.reset();
       _value = null;
       _displayValue = null;
       _loading = true;
@@ -158,7 +138,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
 
   Future<void> _loadValue() async {
     final binding = _binding;
-    final requestSignature = _signature;
+    final requestSignature = _session.signature!;
     if (!binding.isValid) {
       if (mounted) {
         setState(() {
@@ -170,38 +150,17 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
     }
 
     try {
-      CommandClient client;
-      var ownsClient = false;
-      String? ownerPcId;
-      if (kIsWeb) {
-        client = Injector.get<CommandClient>();
-        ownerPcId = PcStore.currentId;
-      } else {
-        final pc = await PcStore.current();
-        if (pc == null) {
-          client = Injector.get<CommandClient>();
-          ownerPcId = PcStore.currentId;
-        } else {
-          client = (widget.clientFactory ?? createCommandClientForPc)(pc);
-          ownsClient = true;
-          ownerPcId = pc.id;
-        }
-      }
-      if (!mounted || requestSignature != _signature) {
-        if (ownsClient) {
-          client.close();
-        }
-        return;
-      }
-      _closeOwnedClient();
-      _client = client;
-      _ownsClient = ownsClient;
-      _ownerPcId = ownerPcId;
+      final client = await _session.resolveClient(
+        requestSignature: requestSignature,
+        isMounted: () => mounted,
+        clientFactory: widget.clientFactory,
+      );
+      if (client == null) return;
       final current = await client.getSliderValue(
         binding.target,
         binding.entityId,
       );
-      if (!mounted || requestSignature != _signature) return;
+      if (!mounted || requestSignature != _session.signature) return;
       setState(() {
         _applySliderValue(current);
         _loading = false;
@@ -228,7 +187,28 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
     _displayValue = current.displayValue;
   }
 
-  bool get _stillTargetsSelectedPc => kIsWeb || _ownerPcId == PcStore.currentId;
+  Future<void> _sendSliderValue(CommandClient client, double nextValue) async {
+    final binding = _binding;
+    if (!binding.isValid) {
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
+    final result = await client.setSliderValue(
+      binding.target,
+      binding.entityId,
+      nextValue,
+    );
+    if (mounted) {
+      setState(() {
+        _applySliderValue(result);
+        _failed = !result.available;
+      });
+    }
+  }
+
+  void _onWriteFailure() {
+    if (mounted) setState(() => _failed = true);
+  }
 
   void _queueValue(double rawValue) {
     final clamped = rawValue.clamp(_min, _max).toDouble();
@@ -243,46 +223,12 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       _displayValue = null;
       _failed = false;
     });
-    _pendingValue = snapped;
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 100), _drainQueue);
-  }
-
-  Future<void> _drainQueue() async {
-    if (_sending || _pendingValue == null) return;
-    _sending = true;
-    final binding = _binding;
-    try {
-      while (_pendingValue != null) {
-        final nextValue = _pendingValue!;
-        _pendingValue = null;
-        final client = _client;
-        if (client == null || !_stillTargetsSelectedPc || !binding.isValid) {
-          if (mounted) setState(() => _failed = true);
-          break;
-        }
-        try {
-          final result = await client.setSliderValue(
-            binding.target,
-            binding.entityId,
-            nextValue,
-          );
-          if (mounted) {
-            setState(() {
-              _applySliderValue(result);
-              _failed = !result.available;
-            });
-          }
-        } catch (_) {
-          _pendingValue = null;
-          if (mounted) setState(() => _failed = true);
-          break;
-        }
-      }
-    } finally {
-      _sending = false;
-      if (_pendingValue != null) unawaited(_drainQueue());
-    }
+    _session.queueWrite(
+      snapped,
+      send: _sendSliderValue,
+      onClientUnavailable: _onWriteFailure,
+      onError: _onWriteFailure,
+    );
   }
 
   String _formatValue(double val, String unit, String? displayValue) {
@@ -297,8 +243,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
-    _closeOwnedClient();
+    _session.dispose();
     super.dispose();
   }
 
@@ -317,8 +262,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       }
     }
 
-    final useLive =
-        liveUpdate != null && !_dragging && !_sending && _pendingValue == null;
+    final useLive = liveUpdate != null && !_dragging && !_session.isBusy;
     final min = useLive ? liveUpdate.min : _min;
     final rawMax = useLive ? liveUpdate.max : _max;
     final max = rawMax > min ? rawMax : min + 100;
@@ -341,7 +285,6 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
     final label = widget.button.label?.trim().isNotEmpty == true
         ? widget.button.label!.trim()
         : tr('Controle deslizante');
-    final foreground = DeckTile.foregroundOf(context);
     final formatted = _formatValue(value, unit, displayValue);
     final status = isFailed
         ? tr('Controle indisponível')
@@ -349,77 +292,35 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
         ? tr('Carregando controle…')
         : '$formatted${muted ? ' · ${tr('Mudo')}' : ''}';
 
-    return DeckTile(
-      color: parseHexColor(widget.button.backgroundColor),
+    return SliderDeckTile(
+      button: widget.button,
+      label: label,
+      status: status,
+      loading: _loading,
+      loadingSemanticsLabel: tr('Carregando controle…'),
+      value: value,
+      min: min,
+      max: max,
+      divisions: divisions,
+      valueLabel: formatted,
+      semanticFormatterCallback: (v) => _formatValue(v, unit, null),
+      disabled: isFailed,
+      isErrorStatus: isFailed,
       failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
       onDoubleTap: widget.onDoubleTap,
       onLongPressHint: widget.onLongPressHint,
       onDoubleTapHint: widget.onDoubleTapHint,
-      radius: widget.button.cornerRadius?.toDouble(),
-      borderWidth: widget.button.borderWidth?.toDouble(),
-      borderColor: parseHexColor(widget.button.borderColor),
-      haptic: widget.button.haptic,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: foreground.withValues(alpha: 0.8),
-              ),
-            ),
-            Expanded(
-              child: _loading
-                  ? Center(
-                      child: SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          semanticsLabel: tr('Carregando controle…'),
-                        ),
-                      ),
-                    )
-                  : LabeledSlider(
-                      label: label,
-                      value: value,
-                      min: min,
-                      max: max,
-                      divisions: divisions,
-                      valueLabel: formatted,
-                      semanticFormatterCallback: (v) =>
-                          _formatValue(v, unit, null),
-                      onChanged: isFailed ? null : _queueValue,
-                      onChangeEnd: isFailed
-                          ? null
-                          : (_) {
-                              _dragging = false;
-                              _debounce?.cancel();
-                              _drainQueue();
-                            },
-                    ),
-            ),
-            Text(
-              status,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: isFailed
-                    ? Theme.of(context).colorScheme.error
-                    : foreground,
-              ),
-            ),
-          ],
-        ),
-      ),
+      onChanged: _queueValue,
+      onChangeEnd: (_) {
+        _dragging = false;
+        _session.flushQueue(
+          send: _sendSliderValue,
+          onClientUnavailable: _onWriteFailure,
+          onError: _onWriteFailure,
+        );
+      },
     );
   }
 }

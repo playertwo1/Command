@@ -265,5 +265,76 @@ void main() {
         expect(find.byType(TriggersPage), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'TriggersPage card actions expose item-scoped semantic labels while keeping concise visible text',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final adapter = _FakeHttpAdapter(
+            profiles: _sampleProfiles(),
+            triggers: [
+              const DeckTrigger(
+                id: 'trig-named',
+                name: 'Morning Lights',
+                eventType: 'schedule',
+                scheduleTime: '08:00',
+                buttonId: 'btn-1',
+                enabled: true,
+              ),
+              const DeckTrigger(
+                id: 'trig-unnamed',
+                name: '',
+                eventType: 'startup',
+                buttonId: 'btn-1',
+                enabled: true,
+              ),
+            ],
+          );
+          final client = _createClient(adapter);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData.dark(),
+              home: TriggersPage(client: client),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Visible labels stay concise
+          expect(find.text(tr('Testar')), findsNWidgets(2));
+          expect(find.text(tr('Editar')), findsNWidgets(2));
+          expect(find.text(tr('Excluir')), findsNWidgets(2));
+
+          // Semantic labels include the trigger name (or event fallback)
+          expect(
+            find.bySemanticsLabel(
+              tr('Testar gatilho {name}', {'name': 'Morning Lights'}),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel(
+              tr('Editar gatilho {name}', {'name': 'Morning Lights'}),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel(
+              tr('Excluir gatilho {name}', {'name': 'Morning Lights'}),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel(
+              tr('Testar gatilho {name}', {'name': tr('Ao iniciar o PC')}),
+            ),
+            findsOneWidget,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 }

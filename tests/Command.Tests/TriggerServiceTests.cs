@@ -416,5 +416,146 @@ namespace Command.Tests
             Assert.IsType<NoContentResult>(deleteResult);
             Assert.Empty(service.List());
         }
+
+        [Fact]
+        public async Task EvaluateTickAsync_DoesNotEnumerateProcesses_WhenNoEnabledProcessTriggersExist()
+        {
+            var profile = CreateProfileWithButtons(CreateButton("btn-1"));
+            var processEnumCalls = 0;
+            var localTime = new DateTime(2026, 12, 21, 9, 0, 0);
+            var (service, _, _, provider, _) = CreateHarness(
+                runningProcesses: () =>
+                {
+                    Interlocked.Increment(ref processEnumCalls);
+                    return new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "obs64" };
+                },
+                localNow: () => localTime,
+                seedProfile: profile);
+
+            // 1. No triggers at all.
+            await service.EvaluateTickAsync();
+            Assert.Equal(0, processEnumCalls);
+
+            // 2. Disabled process trigger only.
+            service.Upsert(new DeckTrigger(
+                Id: string.Empty,
+                Name: "Disabled app_start",
+                Enabled: false,
+                EventType: "app_start",
+                ButtonId: "btn-1",
+                ProfileId: "prof-1",
+                TargetApp: "obs64"));
+            await service.EvaluateTickAsync();
+            Assert.Equal(0, processEnumCalls);
+
+            // 3. Enabled schedule trigger only -> schedule fires, processes still not enumerated.
+            service.Upsert(new DeckTrigger(
+                Id: string.Empty,
+                Name: "Morning schedule",
+                Enabled: true,
+                EventType: "schedule",
+                ButtonId: "btn-1",
+                ProfileId: "prof-1",
+                ScheduleTime: "09:00"));
+            await service.EvaluateTickAsync();
+            Assert.Equal(0, processEnumCalls);
+            Assert.Single(provider.Calls);
+        }
+
+        [Fact]
+        public async Task ProcessTriggers_ReseedBaselineAfterDisableAndReEnable()
+        {
+            var profile = CreateProfileWithButtons(CreateButton("btn-1"));
+            var processes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "notepad" };
+            var processEnumCalls = 0;
+            var (service, _, _, provider, _) = CreateHarness(
+                runningProcesses: () =>
+                {
+                    Interlocked.Increment(ref processEnumCalls);
+                    return new HashSet<string>(processes, StringComparer.OrdinalIgnoreCase);
+                },
+                seedProfile: profile);
+
+            var trigger = service.Upsert(new DeckTrigger(
+                Id: string.Empty,
+                Name: "OBS start",
+                Enabled: true,
+                EventType: "app_start",
+                ButtonId: "btn-1",
+                ProfileId: "prof-1",
+                TargetApp: "obs64"));
+
+            // Seed baseline with notepad only.
+            await service.EvaluateTickAsync();
+            Assert.Equal(1, processEnumCalls);
+            Assert.Empty(provider.Calls);
+
+            // Disable trigger and launch obs64 while disabled; tick should skip enumeration and reset baseline.
+            service.SetEnabled(trigger.Id, false);
+            processes.Add("obs64");
+            await service.EvaluateTickAsync();
+            Assert.Equal(1, processEnumCalls);
+            Assert.Empty(provider.Calls);
+
+            // Re-enable trigger: first tick re-seeds baseline with obs64 already running (no spurious fire).
+            service.SetEnabled(trigger.Id, true);
+            await service.EvaluateTickAsync();
+            Assert.Equal(2, processEnumCalls);
+            Assert.Empty(provider.Calls);
+
+            // Exit and re-launch obs64 -> fires normally.
+            processes.Remove("obs64");
+            await service.EvaluateTickAsync();
+            processes.Add("obs64");
+            await service.EvaluateTickAsync();
+            Assert.Single(provider.Calls);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_PausesWhenIdle_AndWakesOnUpsert()
+        {
+            var profile = CreateProfileWithButtons(CreateButton("btn-1"));
+            var processEnumCalls = 0;
+            var woken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var (service, _, _, _, _) = CreateHarness(
+                runningProcesses: () =>
+                {
+                    if (Interlocked.Increment(ref processEnumCalls) >= 1)
+                    {
+                        woken.TrySetResult();
+                    }
+
+                    return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                },
+                seedProfile: profile);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await service.StartAsync(cts.Token);
+            try
+            {
+                // Idle with zero pollable triggers: should not enumerate processes.
+                await Task.Delay(120, cts.Token);
+                Assert.Equal(0, Volatile.Read(ref processEnumCalls));
+
+                // Upsert an enabled pollable trigger: background loop should wake immediately.
+                service.Upsert(new DeckTrigger(
+                    Id: string.Empty,
+                    Name: "Wake test",
+                    Enabled: true,
+                    EventType: "app_start",
+                    ButtonId: "btn-1",
+                    ProfileId: "prof-1",
+                    TargetApp: "obs64"));
+
+                var completed = await Task.WhenAny(woken.Task, Task.Delay(TimeSpan.FromSeconds(3), cts.Token));
+                Assert.Same(woken.Task, completed);
+                Assert.True(Volatile.Read(ref processEnumCalls) >= 1);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+                service.Dispose();
+            }
+        }
     }
 }

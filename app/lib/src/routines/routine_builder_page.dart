@@ -564,24 +564,12 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
 
               if (_errorMessage != null) ...[
                 const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colors.dangerContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.error_outline, color: colors.danger, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _errorMessage!,
-                          style: TextStyle(color: colors.danger, fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
+                StatusBanner(
+                  tone: StatusBannerTone.error,
+                  icon: Icons.error_outline,
+                  liveRegion: true,
+                  announcement: _errorMessage,
+                  child: Text(_errorMessage!),
                 ),
               ],
 

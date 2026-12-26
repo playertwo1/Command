@@ -52,50 +52,54 @@ class LegacyRePairingBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Card(
-      key: const Key('legacy_repair_banner'),
-      color: colors.errorContainer,
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.security_update_warning,
-                  color: colors.onErrorContainer,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    tr('Re-pareamento seguro necessário'),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colors.onErrorContainer,
+    return AccessibleStatusRegion(
+      announcement: tr('Re-pareamento seguro necessário'),
+      assertiveness: Assertiveness.assertive,
+      child: Card(
+        key: const Key('legacy_repair_banner'),
+        color: colors.errorContainer,
+        margin: const EdgeInsets.only(bottom: 16),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.security_update_warning,
+                    color: colors.onErrorContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      tr('Re-pareamento seguro necessário'),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: colors.onErrorContainer,
+                      ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr(
+                  'Este perfil salvo usa uma conexão HTTP antiga sem certificado fixado. '
+                  'Para proteger seus comandos e credenciais na rede local, abra "Parear dispositivo (QR)" no PC e escaneie o QR novamente.',
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              tr(
-                'Este perfil salvo usa uma conexão HTTP antiga sem certificado fixado. '
-                'Para proteger seus comandos e credenciais na rede local, abra "Parear dispositivo (QR)" no PC e escaneie o QR novamente.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onErrorContainer,
+                ),
               ),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onErrorContainer,
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: onRepairWithQr,
+                icon: const Icon(Icons.qr_code_scanner),
+                label: Text(tr('Re-parear com QR')),
               ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: onRepairWithQr,
-              icon: const Icon(Icons.qr_code_scanner),
-              label: Text(tr('Re-parear com QR')),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

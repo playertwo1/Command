@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
@@ -6,6 +7,7 @@ import 'package:command/src/config/config_page.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/widgets/share_push_dialog.dart';
+import 'package:command/src/transfers/batch_transfer_sheet.dart';
 import 'package:command/src/transfers/share_push_handler.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,19 +108,38 @@ class _FakeShareCommandClient extends CommandClient {
     );
   }
 
+  final List<String> acknowledgedPushIds = <String>[];
+  Set<String> failingTokens = <String>{};
+
   @override
   Future<FileDownloadData> downloadPushedFile(
     String token, {
     String? fileName,
     String? deviceId,
+    CancelToken? cancelToken,
   }) async {
     lastDownloadedToken = token;
     downloadedTokens.add(token);
+    if (failingTokens.contains(token)) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/api/transfers/push/$token'),
+        message: 'Simulated network drop',
+      );
+    }
     if (downloadResultsByToken != null &&
         downloadResultsByToken!.containsKey(token)) {
       return downloadResultsByToken![token]!;
     }
     return downloadResult!;
+  }
+
+  @override
+  Future<void> acknowledgeSharePush(
+    String pushId, {
+    String? deviceId,
+    CancelToken? cancelToken,
+  }) async {
+    acknowledgedPushIds.add(pushId);
   }
 
   @override
@@ -949,6 +970,177 @@ void main() {
         final res = await handler.handleSharePush(batchPush);
         expect(res.success, isFalse);
         expect(shareCalled, isFalse);
+      },
+    );
+
+    test(
+      'BatchTransferSession preserves verified files on disk, retries only failed items, acknowledges on share, and cleans up temp dir',
+      () async {
+        final stagingRoot = await Directory.systemTemp.createTemp(
+          'cmd_batch_test_',
+        );
+        addTearDown(() async {
+          if (await stagingRoot.exists()) {
+            await stagingRoot.delete(recursive: true);
+          }
+        });
+
+        final files = List.generate(5, (i) {
+          final bytes = Uint8List.fromList(utf8.encode('file-content-$i'));
+          final hash = sha256.convert(bytes).toString();
+          return (
+            name: 'photo_${i + 1}.jpg',
+            token: 'tok-${i + 1}',
+            bytes: bytes,
+            sha: hash,
+          );
+        });
+
+        final client = _FakeShareCommandClient()
+          ..downloadResultsByToken = {
+            for (final f in files)
+              f.token: FileDownloadData(
+                fileName: f.name,
+                bytes: f.bytes,
+                checksumSha256: f.sha,
+              ),
+          }
+          ..failingTokens = {'tok-4', 'tok-5'};
+
+        List<({Uint8List bytes, String fileName})>? sharedFiles;
+        final handler = SharePushHandler(
+          clientProvider: () => client,
+          notificationService: MobileNotificationService(
+            adapter: _RecordingNotificationAdapter(),
+          ),
+          shareFilesFn: (list, subject) async {
+            sharedFiles = list;
+          },
+          stagingRootProvider: () => stagingRoot,
+          maxBatchWorkers: 3,
+        );
+
+        final batchPush = SharePushPayload(
+          pushId: 'batch-resume-1',
+          kind: 'file_batch',
+          files: [
+            for (final f in files)
+              SharePushFileItem(
+                fileName: f.name,
+                sizeBytes: f.bytes.length,
+                sha256: f.sha,
+                token: f.token,
+              ),
+          ],
+        );
+
+        final session = handler.createBatchSession(batchPush);
+        addTearDown(session.dispose);
+
+        // First attempt: files 1-3 succeed, 4-5 fail
+        await session.startOrRetryFailed();
+        expect(session.verifiedCount, 3);
+        expect(session.failedCount, 2);
+        expect(session.stagingDir, isNotNull);
+        expect(await session.stagingDir!.exists(), isTrue);
+        final stagingDirPath = session.stagingDir!.path;
+
+        // Retry after Wi-Fi returns: only tok-4 and tok-5 are downloaded
+        client.downloadedTokens.clear();
+        client.failingTokens = <String>{};
+        await session.startOrRetryFailed();
+
+        expect(client.downloadedTokens.toSet(), {'tok-4', 'tok-5'});
+        expect(session.allVerified, isTrue);
+
+        // Share preserves original input order, calls ACK, and cleans up staging dir
+        final result = await session.shareVerified();
+        expect(result.success, isTrue);
+        expect(sharedFiles, isNotNull);
+        expect(
+          sharedFiles!.map((e) => e.fileName).toList(),
+          files.map((e) => e.name).toList(),
+        );
+        expect(client.acknowledgedPushIds, ['batch-resume-1']);
+        expect(await Directory(stagingDirPath).exists(), isFalse);
+      },
+    );
+
+    testWidgets(
+      'BatchTransferSheet surfaces retry and partial-share actions when a file fails',
+      (tester) async {
+        final stagingRoot = Directory.systemTemp.createTempSync(
+          'cmd_batch_sheet_test_',
+        );
+        addTearDown(() {
+          if (stagingRoot.existsSync()) {
+            stagingRoot.deleteSync(recursive: true);
+          }
+        });
+
+        final bytes1 = Uint8List.fromList(utf8.encode('ok-1'));
+        final sha1 = sha256.convert(bytes1).toString();
+        final client = _FakeShareCommandClient()
+          ..downloadResultsByToken = {
+            'tok-1': FileDownloadData(
+              fileName: 'ok.jpg',
+              bytes: bytes1,
+              checksumSha256: sha1,
+            ),
+          }
+          ..failingTokens = {'tok-2'};
+
+        final handler = SharePushHandler(
+          clientProvider: () => client,
+          notificationService: MobileNotificationService(
+            adapter: _RecordingNotificationAdapter(),
+          ),
+          shareFilesFn: (_, _) async {},
+          stagingRootProvider: () => stagingRoot,
+        );
+
+        final push = SharePushPayload(
+          pushId: 'batch-sheet-1',
+          kind: 'file_batch',
+          files: [
+            SharePushFileItem(
+              fileName: 'ok.jpg',
+              sizeBytes: bytes1.length,
+              sha256: sha1,
+              token: 'tok-1',
+            ),
+            const SharePushFileItem(
+              fileName: 'dropped.jpg',
+              sizeBytes: 10,
+              sha256: 'abc',
+              token: 'tok-2',
+            ),
+          ],
+        );
+
+        final session = handler.createBatchSession(push);
+        addTearDown(session.dispose);
+
+        await tester.runAsync(() => session.startOrRetryFailed());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(body: BatchTransferSheet(session: session)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('batch_transfer_retry_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('batch_transfer_share_partial_button')),
+          findsOneWidget,
+        );
+        expect(find.text('ok.jpg'), findsOneWidget);
+        expect(find.text('dropped.jpg'), findsOneWidget);
       },
     );
   });

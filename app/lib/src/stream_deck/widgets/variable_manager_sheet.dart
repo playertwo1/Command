@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:command/src/stream_deck/buttons/label_template.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Bottom sheet para listar, criar, editar e excluir variáveis personalizadas do PC.
@@ -23,12 +24,12 @@ class VariableManagerSheet extends StatefulWidget {
 }
 
 class _VariableManagerSheetState extends State<VariableManagerSheet> {
-  static final RegExp _namePattern = RegExp(r'^[A-Za-z0-9_.]{1,64}$');
-
   CommandClient get _client => widget.client ?? Injector.get<CommandClient>();
 
   List<UserVariableModel> _variables = const [];
   bool _loading = true;
+  bool _isMutating = false;
+  String? _deletingName;
   String? _error;
 
   @override
@@ -38,6 +39,7 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
   }
 
   Future<void> _load() async {
+    if (_isMutating) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -59,47 +61,38 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
   }
 
   Future<void> _openEditor([UserVariableModel? existing]) async {
-    final result = await showDialog<_VariableFormResult>(
+    if (_isMutating) return;
+    final saved = await showDialog<_VariableFormResult>(
       context: context,
-      builder: (_) =>
-          _VariableEditorDialog(existing: existing, namePattern: _namePattern),
+      barrierDismissible: false,
+      builder: (_) => _VariableEditorDialog(
+        existing: existing,
+        existingNames: _variables.map((v) => v.name).toList(growable: false),
+        onSave: (result) => _client.upsertVariable(
+          name: result.name,
+          type: result.type,
+          value: result.value,
+          initialValue: result.initialValue,
+        ),
+      ),
     );
-    if (result == null || !mounted) return;
+    if (saved == null || !mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
-    try {
-      await _client.upsertVariable(
-        name: result.name,
-        type: result.type,
-        value: result.value,
-        initialValue: result.initialValue,
-      );
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            existing == null
-                ? tr('Variável criada.')
-                : tr('Variável atualizada.'),
-          ),
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          existing == null
+              ? tr('Variável criada.')
+              : tr('Variável atualizada.'),
         ),
-      );
-      await _load();
-    } catch (e) {
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            tr('Falha ao salvar variável: {error}', {
-              'error': friendlyPcError(e),
-            }),
-          ),
-        ),
-      );
-    }
+      ),
+    );
+    await _load();
   }
 
   Future<void> _confirmDelete(UserVariableModel variable) async {
+    if (_isMutating) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -128,11 +121,16 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
     if (confirmed != true || !mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _isMutating = true;
+      _deletingName = variable.name;
+    });
+    var deleted = false;
     try {
       await _client.deleteVariable(variable.name);
+      deleted = true;
       if (!mounted) return;
       messenger.showSnackBar(SnackBar(content: Text(tr('Variável excluída.'))));
-      await _load();
     } catch (e) {
       if (!mounted) return;
       messenger.showSnackBar(
@@ -144,6 +142,16 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
           ),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isMutating = false;
+          _deletingName = null;
+        });
+      }
+    }
+    if (deleted && mounted) {
+      await _load();
     }
   }
 
@@ -158,6 +166,7 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.8;
+    final controlsDisabled = _loading || _isMutating;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -167,77 +176,61 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    tr('Variáveis personalizadas'),
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
-                AccessibleIconButton(
-                  key: const Key('variable_manager_refresh'),
-                  icon: const Icon(Icons.refresh),
-                  tooltip: tr('Atualizar variáveis'),
-                  onPressed: _loading ? null : _load,
-                ),
-                FilledButton.icon(
-                  key: const Key('variable_manager_add'),
-                  onPressed: () => _openEditor(),
-                  icon: const Icon(Icons.add),
-                  label: Text(tr('Nova')),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              tr(
+            AccessibleSectionHeader.sheet(
+              title: tr('Variáveis personalizadas'),
+              titleStyle: theme.textTheme.titleLarge,
+              subtitle: tr(
                 'Use {{ vars.nome }} no rótulo de qualquer botão para exibir o valor ao vivo.',
               ),
-              style: theme.textTheme.bodySmall?.copyWith(
+              subtitleStyle: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
+              ),
+              subtitleSpacing: 6,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AccessibleIconButton(
+                    key: const Key('variable_manager_refresh'),
+                    icon: const Icon(Icons.refresh),
+                    tooltip: tr('Atualizar variáveis'),
+                    onPressed: controlsDisabled ? null : _load,
+                  ),
+                  FilledButton.icon(
+                    key: const Key('variable_manager_add'),
+                    onPressed: controlsDisabled ? null : () => _openEditor(),
+                    icon: const Icon(Icons.add),
+                    label: Text(tr('Nova')),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
             if (_loading)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Center(
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    semanticsLabel: tr('Carregando variáveis'),
-                  ),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: SectionStateView(
+                  kind: SectionStateKind.loading,
+                  title: tr('Carregando variáveis'),
                 ),
               )
             else if (_error != null)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _error!,
-                      style: TextStyle(color: colors.error),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: _load,
-                      child: Text(tr('Tentar novamente')),
-                    ),
-                  ],
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: SectionStateView(
+                  kind: SectionStateKind.error,
+                  title: _error!,
+                  actionLabel: tr('Tentar novamente'),
+                  onAction: _isMutating ? null : _load,
                 ),
               )
             else if (_variables.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Text(
-                  tr(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: SectionStateView(
+                  kind: SectionStateKind.empty,
+                  icon: Icons.data_object_outlined,
+                  title: tr(
                     'Nenhuma variável criada ainda. Toque em "Nova" para criar a primeira.',
-                  ),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
                   ),
                 ),
               )
@@ -249,6 +242,7 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final v = _variables[index];
+                    final isDeletingThis = _deletingName == v.name;
                     return Card(
                       key: ValueKey('variable_row_${v.name}'),
                       margin: EdgeInsets.zero,
@@ -289,26 +283,51 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AccessibleIconButton(
-                              key: ValueKey('variable_edit_${v.name}'),
-                              icon: const Icon(Icons.edit_outlined),
-                              tooltip: tr('Editar variável'),
-                              onPressed: () => _openEditor(v),
-                            ),
-                            AccessibleIconButton(
-                              key: ValueKey('variable_delete_${v.name}'),
-                              icon: Icon(
-                                Icons.delete_outline,
-                                color: CommandColors.of(context).danger,
+                        trailing: isDeletingThis
+                            ? SizedBox(
+                                width: 36,
+                                height: 36,
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      semanticsLabel: tr(
+                                        'Excluindo variável...',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AccessibleIconButton(
+                                    key: ValueKey('variable_edit_${v.name}'),
+                                    icon: const Icon(Icons.edit_outlined),
+                                    tooltip: tr('Editar variável {name}', {
+                                      'name': v.name,
+                                    }),
+                                    onPressed: _isMutating
+                                        ? null
+                                        : () => _openEditor(v),
+                                  ),
+                                  AccessibleIconButton(
+                                    key: ValueKey('variable_delete_${v.name}'),
+                                    icon: Icon(
+                                      Icons.delete_outline,
+                                      color: CommandColors.of(context).danger,
+                                    ),
+                                    tooltip: tr('Excluir variável {name}', {
+                                      'name': v.name,
+                                    }),
+                                    onPressed: _isMutating
+                                        ? null
+                                        : () => _confirmDelete(v),
+                                  ),
+                                ],
                               ),
-                              tooltip: tr('Excluir variável'),
-                              onPressed: () => _confirmDelete(v),
-                            ),
-                          ],
-                        ),
                       ),
                     );
                   },
@@ -337,11 +356,13 @@ class _VariableFormResult {
 
 class _VariableEditorDialog extends StatefulWidget {
   final UserVariableModel? existing;
-  final RegExp namePattern;
+  final List<String> existingNames;
+  final Future<void> Function(_VariableFormResult result) onSave;
 
   const _VariableEditorDialog({
     required this.existing,
-    required this.namePattern,
+    required this.existingNames,
+    required this.onSave,
   });
 
   @override
@@ -355,6 +376,7 @@ class _VariableEditorDialogState extends State<_VariableEditorDialog> {
   late String _type;
   bool _boolValue = false;
   bool _boolInitial = false;
+  bool _isSaving = false;
   String? _validationError;
 
   @override
@@ -381,15 +403,39 @@ class _VariableEditorDialogState extends State<_VariableEditorDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    final name = _nameController.text.trim();
-    if (!widget.namePattern.hasMatch(name) || name == '_receivedAt') {
-      setState(() {
-        _validationError = tr(
-          'Use apenas letras, números, _ e . (máx. 64 caracteres).',
-        );
-      });
-      return;
+  Future<void> _submit() async {
+    if (_isSaving) return;
+    final isEditing = widget.existing != null;
+    final name = isEditing
+        ? widget.existing!.name
+        : _nameController.text.trim();
+
+    if (!isEditing) {
+      if (!isValidVariableName(name)) {
+        setState(() {
+          _validationError = tr(
+            'Use letras, números, _, - ou . começando por letra ou _ (máx. 64 caracteres).',
+          );
+        });
+        return;
+      }
+
+      String? collidingName;
+      final lower = name.toLowerCase();
+      for (final existingName in widget.existingNames) {
+        if (existingName.toLowerCase() == lower) {
+          collidingName = existingName;
+          break;
+        }
+      }
+      if (collidingName != null) {
+        setState(() {
+          _validationError = tr('Já existe uma variável chamada "{name}".', {
+            'name': collidingName!,
+          });
+        });
+        return;
+      }
     }
 
     late final String value;
@@ -429,132 +475,173 @@ class _VariableEditorDialogState extends State<_VariableEditorDialog> {
           : _initialController.text;
     }
 
-    Navigator.of(context).pop(
-      _VariableFormResult(
-        name: name,
-        type: _type,
-        value: value,
-        initialValue: initial,
-      ),
+    final result = _VariableFormResult(
+      name: name,
+      type: _type,
+      value: value,
+      initialValue: initial,
     );
+
+    setState(() {
+      _isSaving = true;
+      _validationError = null;
+    });
+
+    try {
+      await widget.onSave(result);
+      if (!mounted) return;
+      Navigator.of(context).pop(result);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _validationError = friendlyPcError(e);
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existing != null;
-    final colors = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: Text(isEditing ? tr('Editar variável') : tr('Nova variável')),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextFormField(
-              key: const Key('variable_form_name'),
-              controller: _nameController,
-              enabled: !isEditing,
-              decoration: InputDecoration(
-                labelText: tr('Nome da variável'),
-                hintText: 'deaths',
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              key: const Key('variable_form_type'),
-              initialValue: _type,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: tr('Tipo'),
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-              items: [
-                DropdownMenuItem(value: 'string', child: Text(tr('Texto'))),
-                DropdownMenuItem(value: 'number', child: Text(tr('Número'))),
-                DropdownMenuItem(value: 'bool', child: Text(tr('Booleano'))),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                setState(() {
-                  _type = v;
-                  _validationError = null;
-                  if (v == 'number' && _valueController.text.trim().isEmpty) {
-                    _valueController.text = '0';
-                    _initialController.text = '0';
-                  }
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            if (_type == 'bool') ...[
-              SwitchListTile(
-                key: const Key('variable_form_bool_value'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(tr('Valor atual')),
-                value: _boolValue,
-                onChanged: (v) => setState(() => _boolValue = v),
-              ),
-              SwitchListTile(
-                key: const Key('variable_form_bool_initial'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(tr('Valor inicial (reset)')),
-                value: _boolInitial,
-                onChanged: (v) => setState(() => _boolInitial = v),
-              ),
-            ] else ...[
+    return PopScope(
+      canPop: !_isSaving,
+      child: AlertDialog(
+        title: Text(isEditing ? tr('Editar variável') : tr('Nova variável')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               TextFormField(
-                key: const Key('variable_form_value'),
-                controller: _valueController,
-                keyboardType: _type == 'number'
-                    ? const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      )
-                    : TextInputType.text,
+                key: const Key('variable_form_name'),
+                controller: _nameController,
+                enabled: !isEditing && !_isSaving,
                 decoration: InputDecoration(
-                  labelText: tr('Valor atual'),
+                  labelText: tr('Nome da variável'),
+                  hintText: 'deaths',
                   border: const OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('variable_form_initial'),
-                controller: _initialController,
-                keyboardType: _type == 'number'
-                    ? const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      )
-                    : TextInputType.text,
+              DropdownButtonFormField<String>(
+                key: const Key('variable_form_type'),
+                initialValue: _type,
+                isExpanded: true,
                 decoration: InputDecoration(
-                  labelText: tr('Valor inicial (reset)'),
+                  labelText: tr('Tipo'),
                   border: const OutlineInputBorder(),
                   isDense: true,
                 ),
+                items: [
+                  DropdownMenuItem(value: 'string', child: Text(tr('Texto'))),
+                  DropdownMenuItem(value: 'number', child: Text(tr('Número'))),
+                  DropdownMenuItem(value: 'bool', child: Text(tr('Booleano'))),
+                ],
+                onChanged: _isSaving
+                    ? null
+                    : (v) {
+                        if (v == null) return;
+                        setState(() {
+                          _type = v;
+                          _validationError = null;
+                          if (v == 'number' &&
+                              _valueController.text.trim().isEmpty) {
+                            _valueController.text = '0';
+                            _initialController.text = '0';
+                          }
+                        });
+                      },
               ),
+              const SizedBox(height: 12),
+              if (_type == 'bool') ...[
+                SwitchListTile(
+                  key: const Key('variable_form_bool_value'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr('Valor atual')),
+                  value: _boolValue,
+                  onChanged: _isSaving
+                      ? null
+                      : (v) => setState(() => _boolValue = v),
+                ),
+                SwitchListTile(
+                  key: const Key('variable_form_bool_initial'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr('Valor inicial (reset)')),
+                  value: _boolInitial,
+                  onChanged: _isSaving
+                      ? null
+                      : (v) => setState(() => _boolInitial = v),
+                ),
+              ] else ...[
+                TextFormField(
+                  key: const Key('variable_form_value'),
+                  controller: _valueController,
+                  enabled: !_isSaving,
+                  keyboardType: _type == 'number'
+                      ? const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        )
+                      : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: tr('Valor atual'),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const Key('variable_form_initial'),
+                  controller: _initialController,
+                  enabled: !_isSaving,
+                  keyboardType: _type == 'number'
+                      ? const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        )
+                      : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: tr('Valor inicial (reset)'),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+              if (_validationError != null) ...[
+                const SizedBox(height: 12),
+                StatusBanner(
+                  tone: StatusBannerTone.error,
+                  icon: Icons.error_outline,
+                  liveRegion: true,
+                  announcement: _validationError,
+                  child: Text(_validationError!),
+                ),
+              ],
             ],
-            if (_validationError != null) ...[
-              const SizedBox(height: 8),
-              Text(_validationError!, style: TextStyle(color: colors.error)),
-            ],
-          ],
+          ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            key: const Key('variable_form_save'),
+            onPressed: _isSaving ? null : _submit,
+            child: _isSaving
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: tr('Salvando variável...'),
+                    ),
+                  )
+                : Text(tr('Salvar')),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(tr('Cancelar')),
-        ),
-        FilledButton(
-          key: const Key('variable_form_save'),
-          onPressed: _submit,
-          child: Text(tr('Salvar')),
-        ),
-      ],
     );
   }
 }

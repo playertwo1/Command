@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:command/core/core.dart';
@@ -13,12 +14,19 @@ import 'package:material_ui/material_ui.dart';
 
 class _FakeVariablesClient extends CommandClient {
   final List<UserVariableModel> store;
+  Exception? getError;
+  Exception? upsertError;
+  Completer<void>? upsertCompleter;
+  Completer<void>? deleteCompleter;
+  int upsertCalls = 0;
 
   _FakeVariablesClient(this.store) : super(baseUrl: 'http://127.0.0.1:4787');
 
   @override
-  Future<List<UserVariableModel>> getVariables() async =>
-      List<UserVariableModel>.from(store);
+  Future<List<UserVariableModel>> getVariables() async {
+    if (getError != null) throw getError!;
+    return List<UserVariableModel>.from(store);
+  }
 
   @override
   Future<UserVariableModel> upsertVariable({
@@ -27,19 +35,27 @@ class _FakeVariablesClient extends CommandClient {
     required String value,
     String? initialValue,
   }) async {
+    upsertCalls += 1;
+    if (upsertCompleter != null) {
+      await upsertCompleter!.future;
+    }
+    if (upsertError != null) throw upsertError!;
     final model = UserVariableModel(
       name: name,
       type: type,
       value: value,
       initialValue: initialValue ?? value,
     );
-    store.removeWhere((v) => v.name == name);
+    store.removeWhere((v) => v.name.toLowerCase() == name.toLowerCase());
     store.add(model);
     return model;
   }
 
   @override
   Future<void> deleteVariable(String name) async {
+    if (deleteCompleter != null) {
+      await deleteCompleter!.future;
+    }
     store.removeWhere((v) => v.name == name);
   }
 }
@@ -343,5 +359,194 @@ void main() {
 
       expect(find.byKey(const ValueKey('variable_row_deaths')), findsNothing);
     });
+
+    testWidgets(
+      'edits hyphenated variable, rejects invalid/duplicate names, preserves form on save error, and guards concurrent mutations',
+      (tester) async {
+        final fakeClient = _FakeVariablesClient([
+          const UserVariableModel(
+            name: 'obs-scene',
+            type: 'string',
+            value: 'Intro',
+            initialValue: 'Intro',
+          ),
+          const UserVariableModel(
+            name: 'deaths',
+            type: 'number',
+            value: '3',
+            initialValue: '0',
+          ),
+        ]);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(body: VariableManagerSheet(client: fakeClient)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Edit hyphenated variable succeeds without validation dead-end
+        await tester.tap(find.byKey(const ValueKey('variable_edit_obs-scene')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('variable_form_value')),
+          'Gameplay',
+        );
+        await tester.tap(find.byKey(const Key('variable_form_save')));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Gameplay'), findsOneWidget);
+        expect(fakeClient.upsertCalls, 1);
+
+        // 2. Rejects leading-digit, case-insensitive _RECEIVEDAT, and case-insensitive duplicate before API call
+        await tester.tap(find.byKey(const Key('variable_manager_add')));
+        await tester.pumpAndSettle();
+
+        for (final invalid in ['1st_goal', '_RECEIVEDAT']) {
+          await tester.enterText(
+            find.byKey(const Key('variable_form_name')),
+            invalid,
+          );
+          await tester.tap(find.byKey(const Key('variable_form_save')));
+          await tester.pumpAndSettle();
+          expect(find.byType(StatusBanner), findsOneWidget);
+          expect(fakeClient.upsertCalls, 1);
+        }
+
+        // Case-insensitive duplicate naming existing 'deaths'
+        await tester.enterText(
+          find.byKey(const Key('variable_form_name')),
+          'Deaths',
+        );
+        await tester.tap(find.byKey(const Key('variable_form_save')));
+        await tester.pumpAndSettle();
+        expect(find.byType(StatusBanner), findsOneWidget);
+        expect(find.textContaining('deaths'), findsWidgets);
+        expect(fakeClient.upsertCalls, 1);
+
+        // 3. Save error keeps dialog open with entered values intact
+        fakeClient.upsertError = Exception('Limit reached');
+        await tester.enterText(
+          find.byKey(const Key('variable_form_name')),
+          'stream-mode',
+        );
+        await tester.enterText(
+          find.byKey(const Key('variable_form_value')),
+          'brb',
+        );
+        await tester.tap(find.byKey(const Key('variable_form_save')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.byType(StatusBanner), findsOneWidget);
+        expect(find.text('stream-mode'), findsOneWidget);
+        expect(find.text('brb'), findsOneWidget);
+
+        // Retry succeeds once error clears
+        fakeClient.upsertError = null;
+        await tester.tap(find.byKey(const Key('variable_form_save')));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(
+          find.byKey(const ValueKey('variable_row_stream-mode')),
+          findsOneWidget,
+        );
+
+        // 4. Busy guard during in-flight delete disables add/refresh/other row actions
+        final deleteGate = Completer<void>();
+        fakeClient.deleteCompleter = deleteGate;
+        await tester.tap(find.byKey(const ValueKey('variable_delete_deaths')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(tr('Excluir')));
+        await tester.pump();
+
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.byKey(const Key('variable_manager_add')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<AccessibleIconButton>(
+                find.byKey(const Key('variable_manager_refresh')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+        deleteGate.complete();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('variable_row_deaths')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'exposes level-2 heading, SectionStateView error live region, and item-scoped tooltips',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final fakeClient = _FakeVariablesClient([
+            const UserVariableModel(
+              name: 'deaths',
+              type: 'number',
+              value: '3',
+              initialValue: '0',
+            ),
+          ]);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData.dark(),
+              home: Scaffold(body: VariableManagerSheet(client: fakeClient)),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Heading semantics on sheet title
+          final headerSemantics = tester
+              .getSemantics(find.text(tr('Variáveis personalizadas')))
+              .getSemanticsData();
+          expect(headerSemantics.flagsCollection.isHeader, isTrue);
+          expect(headerSemantics.headingLevel, 2);
+
+          // Item-scoped tooltips on row actions
+          final editBtn = tester.widget<AccessibleIconButton>(
+            find.byKey(const ValueKey('variable_edit_deaths')),
+          );
+          final deleteBtn = tester.widget<AccessibleIconButton>(
+            find.byKey(const ValueKey('variable_delete_deaths')),
+          );
+          expect(editBtn.tooltip, contains('deaths'));
+          expect(deleteBtn.tooltip, contains('deaths'));
+
+          // Load failure uses SectionStateView with error kind and live region
+          fakeClient.getError = Exception('offline');
+          await tester.tap(find.byKey(const Key('variable_manager_refresh')));
+          await tester.pumpAndSettle();
+
+          final stateView = find.byType(SectionStateView);
+          expect(stateView, findsOneWidget);
+          expect(
+            tester.widget<SectionStateView>(stateView).kind,
+            SectionStateKind.error,
+          );
+          expect(
+            tester
+                .getSemantics(find.byType(AccessibleStatusRegion))
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 }

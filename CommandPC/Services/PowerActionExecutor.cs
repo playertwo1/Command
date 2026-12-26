@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using Command.Actions.Providers;
+using Command.Interop;
 using Command.Lib;
 using Command.Models;
 using Microsoft.Extensions.Logging;
@@ -198,7 +198,7 @@ namespace Command.Services
 
             if (_allowNativeExecution() && OperatingSystem.IsWindows())
             {
-                return LockWorkStationNative();
+                return User32NativeMethods.LockWorkStation();
             }
 
             // Simulação segura quando AllowNativeExecution for falso
@@ -215,7 +215,7 @@ namespace Command.Services
 
             if (_allowNativeExecution() && OperatingSystem.IsWindows())
             {
-                return SetSuspendStateNative(false, false, false);
+                return PowrprofNativeMethods.SetSuspendState(false, false, false);
             }
 
             // Simulação segura quando AllowNativeExecution for falso
@@ -288,16 +288,5 @@ namespace Command.Services
             successMessage = "Comando para desligar a tela enviado. Entrada do usuário pode reativar a tela; nem todos os monitores confirmam o estado físico.";
             return true;
         }
-
-        [LibraryImport("user32.dll", EntryPoint = "LockWorkStation", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool LockWorkStationNative();
-
-        [LibraryImport("Powrprof.dll", EntryPoint = "SetSuspendState", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool SetSuspendStateNative(
-            [MarshalAs(UnmanagedType.Bool)] bool hibernate,
-            [MarshalAs(UnmanagedType.Bool)] bool forceCritical,
-            [MarshalAs(UnmanagedType.Bool)] bool disableWakeEvent);
     }
 }

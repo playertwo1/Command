@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/desktop_stream/desktop_stream_video_surface.dart';
 import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:flutter/gestures.dart';
@@ -51,30 +52,58 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
   final FocusNode _trackpadFocusNode = FocusNode();
   bool _trackpadFocused = false;
   late Listenable _surfaceListenable;
+  Size? _lastContainerSize;
+  Orientation? _lastOrientation;
 
   @override
   void initState() {
     super.initState();
     _surfaceListenable = Listenable.merge([
-      widget.streamController,
+      widget.streamController.controlStateListenable,
       widget.viewportController,
     ]);
+    widget.streamController.aspectRatioListenable.addListener(
+      _handleAspectRatioChanged,
+    );
   }
 
   @override
   void didUpdateWidget(covariant TrackpadSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.streamController != widget.streamController) {
+      oldWidget.streamController.aspectRatioListenable.removeListener(
+        _handleAspectRatioChanged,
+      );
+      widget.streamController.aspectRatioListenable.addListener(
+        _handleAspectRatioChanged,
+      );
+    }
     if (oldWidget.streamController != widget.streamController ||
         oldWidget.viewportController != widget.viewportController) {
       _surfaceListenable = Listenable.merge([
-        widget.streamController,
+        widget.streamController.controlStateListenable,
         widget.viewportController,
       ]);
     }
   }
 
+  void _handleAspectRatioChanged() {
+    final size = _lastContainerSize;
+    if (size == null) return;
+    widget.viewportController.syncLayout(
+      viewportSize: size,
+      aspectRatio: widget.streamController.aspectRatio,
+      orientation: _lastOrientation,
+      targetId: widget.targetId,
+      notify: true,
+    );
+  }
+
   @override
   void dispose() {
+    widget.streamController.aspectRatioListenable.removeListener(
+      _handleAspectRatioChanged,
+    );
     _trackpadFocusNode.dispose();
     super.dispose();
   }
@@ -105,19 +134,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
       child: ListenableBuilder(
         listenable: _surfaceListenable,
         builder: (context, _) {
-          final preview = widget.streamController.previewImage;
-          final hasFrame =
-              widget.streamEnabled &&
-              (widget.streamController.decodePreview
-                  ? preview != null
-                  : widget.streamController.latestFrame != null);
-          if (hasFrame && preview != null) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (widget.canMarkRendered()) {
-                widget.streamController.markRendered(preview);
-              }
-            });
-          }
+          final controlState = widget.streamController.controlState;
+          final hasFrame = widget.streamEnabled && controlState.hasFrame;
 
           return LayoutBuilder(
             builder: (context, constraints) {
@@ -125,6 +143,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                 constraints.maxWidth,
                 constraints.maxHeight,
               );
+              _lastContainerSize = containerSize;
+              _lastOrientation = orientation;
               widget.viewportController.syncLayout(
                 viewportSize: containerSize,
                 aspectRatio: widget.streamController.aspectRatio,
@@ -284,21 +304,11 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                           transform: widget
                                               .viewportController
                                               .transform,
-                                          child: preview != null
-                                              ? RawImage(
-                                                  image: preview,
-                                                  fit: BoxFit.contain,
-                                                )
-                                              : AccessibleImage.memory(
-                                                  widget
-                                                      .streamController
-                                                      .latestFrame!,
-                                                  semanticLabel: tr(
-                                                    'Transmissão ao vivo da tela do PC',
-                                                  ),
-                                                  fit: BoxFit.contain,
-                                                  gaplessPlayback: true,
-                                                ),
+                                          child: DesktopStreamVideoSurface(
+                                            controller: widget.streamController,
+                                            canMarkRendered:
+                                                widget.canMarkRendered,
+                                          ),
                                         ),
                                       ),
                                       if (tapRipplePosition != null)
@@ -339,9 +349,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 if (widget.streamEnabled &&
-                                                    widget
-                                                        .streamController
-                                                        .isPlaying) ...[
+                                                    controlState.isPlaying) ...[
                                                   SizedBox(
                                                     width: 28,
                                                     height: 28,
@@ -508,42 +516,52 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                   onZoomOut: widget.viewportController.zoomOut,
                                   onReset: widget.viewportController.reset,
                                 ),
-                              if (hasFrame && widget.streamController.fps > 0)
-                                Container(
-                                  key: const Key('stream-fps-pill'),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: cmd.surface.withValues(alpha: 0.85),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: cmd.success.withValues(alpha: 0.4),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    widget.streamController.decodePreview
-                                        ? (constraints.maxWidth < 440
-                                              ? '${widget.streamController.renderedFps} FPS'
-                                              : tr(
-                                                  '{rendered} FPS exib. · {received} receb.',
-                                                  {
-                                                    'rendered': widget
-                                                        .streamController
-                                                        .renderedFps,
-                                                    'received': widget
-                                                        .streamController
-                                                        .fps,
-                                                  },
-                                                ))
-                                        : '${widget.streamController.fps} FPS',
-                                    style: cmd.telemetryStyle.copyWith(
-                                      color: cmd.success,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
+                              if (hasFrame)
+                                ValueListenableBuilder<DesktopStreamStats>(
+                                  valueListenable:
+                                      widget.streamController.statsListenable,
+                                  builder: (context, stats, _) {
+                                    if (stats.fps <= 0) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Container(
+                                      key: const Key('stream-fps-pill'),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: cmd.surface.withValues(
+                                          alpha: 0.85,
+                                        ),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: cmd.success.withValues(
+                                            alpha: 0.4,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        widget.streamController.decodePreview
+                                            ? (constraints.maxWidth < 440
+                                                  ? '${stats.renderedFps} FPS'
+                                                  : tr(
+                                                      '{rendered} FPS exib. · {received} receb.',
+                                                      {
+                                                        'rendered':
+                                                            stats.renderedFps,
+                                                        'received': stats.fps,
+                                                      },
+                                                    ))
+                                            : '${stats.fps} FPS',
+                                        style: cmd.telemetryStyle.copyWith(
+                                          color: cmd.success,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               AccessibleSurface(
                                 key: const Key('mode-pill-toggle'),

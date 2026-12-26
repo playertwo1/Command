@@ -180,9 +180,10 @@ namespace Command.Controllers
         [HttpGet("push/{token}")]
         public async Task<IActionResult> DownloadPushedFile([FromRoute] string token)
         {
+            var deviceId = User?.FindFirst("device_id")?.Value ?? GetRequestingDeviceId();
             var result = await _transferService.ConsumePushedFileAsync(
                 token,
-                GetRequestingDeviceId(),
+                deviceId,
                 HttpContext.RequestAborted);
 
             if (!result.Success)

@@ -107,19 +107,19 @@ namespace Command.Lib
             return new Uri($"http://127.0.0.1:{PairingInfo.Port}/");
         }
 
-        public static Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
+        public static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
         {
             using var httpClient = new HttpClient
             {
                 Timeout = TimeSpan.FromSeconds(15)
             };
 
-            return RunAsync(
+            return await RunAsync(
                 args,
                 httpClient,
                 ApiKeyProvider.GetKey,
                 (message, isError) => ShowDesktopMessage(message, isError),
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
         }
 
         internal static async Task<int> RunAsync(
