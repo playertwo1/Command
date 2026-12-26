@@ -2,6 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../connection/pc_store.dart';
+import '../services/biometric_guard_service.dart';
 import '../services/signalr_service.dart';
 import 'export_health_report_sheet.dart';
 import 'pc_overview_controller.dart';
@@ -21,12 +22,14 @@ class PcDetailPage extends StatefulWidget {
     this.signalRService,
     this.client,
     this.clientForPc,
+    this.guardService,
   });
 
   final PcOverviewController? controller;
   final SignalRService? signalRService;
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
+  final BiometricGuardService? guardService;
 
   @override
   State<PcDetailPage> createState() => _PcDetailPageState();
@@ -46,6 +49,48 @@ class _PcDetailPageState extends State<PcDetailPage>
   @override
   CommandClient Function(SavedPc pc)? get overviewClientForPc =>
       widget.clientForPc;
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
+
+  Future<void> _handleTerminateProcess(TopProcessItem process) async {
+    final mode = await confirmTerminateProcessAction(
+      context: context,
+      guard: _guard,
+      process: process,
+    );
+    if (mode == null || !mounted) return;
+
+    final result = await overviewController.terminateProcess(
+      process,
+      mode: mode,
+    );
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+
+    if (result.success) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Processo "{name}" (PID {pid}) encerrado.', {
+              'name': process.name,
+              'pid': '${process.pid}',
+            }),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final message =
+        result.errorMessage ??
+        tr('Não foi possível encerrar o processo "{name}".', {
+          'name': process.name,
+        });
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
 
   @override
   void onExternalOverviewControllerAttached(PcOverviewController controller) {
@@ -457,6 +502,8 @@ class _PcDetailPageState extends State<PcDetailPage>
                   onRefresh: overviewController.fetchTopProcesses,
                   sortIndex: overviewController.processSortIndex,
                   onSortChanged: overviewController.setProcessSortIndex,
+                  onTerminateProcess: _handleTerminateProcess,
+                  terminatingPids: overviewController.terminatingPids,
                 ),
                 const SizedBox(height: 12),
                 StatusDiagnosticsExportCard(

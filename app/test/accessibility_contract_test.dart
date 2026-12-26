@@ -1212,4 +1212,171 @@ class _AccessibleSurfaceState {
       expect(regressedViolations, hasLength(5));
     },
   );
+
+  List<String> findRawStatusColorContainers(String source, String filePath) {
+    final normalizedPath = filePath.replaceAll(r'\', '/');
+    if (normalizedPath.contains('lib/core/ui/') ||
+        normalizedPath.contains('lib/core/theme/')) {
+      return const [];
+    }
+    final wrappedRanges = <({int start, int end})>[
+      for (final call in findWidgetCalls(source, 'AccessibleStatusRegion'))
+        (start: call.start, end: call.end),
+      for (final call in findWidgetCalls(source, 'StatusBanner'))
+        (start: call.start, end: call.end),
+    ];
+    bool isWrapped(int start, int end) =>
+        wrappedRanges.any((r) => start >= r.start && end <= r.end);
+
+    final statusColorPattern = RegExp(
+      r'\b(?:dangerContainer|successContainer)\b',
+    );
+    final violations = <String>[];
+    for (final call in findWidgetCalls(source, 'Container')) {
+      if (!statusColorPattern.hasMatch(call.snippet)) continue;
+      if (isWrapped(call.start, call.end)) continue;
+      violations.add(
+        '$filePath:${call.line} raw Container using dangerContainer/successContainer without StatusBanner or AccessibleStatusRegion',
+      );
+    }
+    return violations;
+  }
+
+  test(
+    'No raw Container banners using dangerContainer or successContainer omit StatusBanner or AccessibleStatusRegion',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final source = file.readAsStringSync();
+        violations.addAll(findRawStatusColorContainers(source, file.path));
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+
+      const syntheticRawDanger = '''
+Widget build(BuildContext context) {
+  return Container(
+    decoration: BoxDecoration(color: colors.dangerContainer),
+    child: const Text('Falha'),
+  );
+}
+''';
+      const syntheticRawSuccess = '''
+Widget build(BuildContext context) {
+  return Container(
+    decoration: BoxDecoration(color: colors.successContainer),
+    child: const Text('Concluído'),
+  );
+}
+''';
+      const syntheticWrapped = '''
+Widget build(BuildContext context) {
+  return AccessibleStatusRegion(
+    announcement: 'Falha',
+    child: Container(
+      decoration: BoxDecoration(color: colors.dangerContainer),
+      child: const Text('Falha'),
+    ),
+  );
+}
+''';
+      expect(
+        findRawStatusColorContainers(syntheticRawDanger, 'lib/src/sample.dart'),
+        hasLength(1),
+      );
+      expect(
+        findRawStatusColorContainers(
+          syntheticRawSuccess,
+          'lib/src/sample.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findRawStatusColorContainers(syntheticWrapped, 'lib/src/sample.dart'),
+        isEmpty,
+      );
+    },
+  );
+
+  List<String> findModalSheetMissingHeadingOrLiveError(
+    String source,
+    String filePath,
+  ) {
+    final violations = <String>[];
+    if (source.contains('showModalBottomSheet') &&
+        !source.contains('AccessibleSectionHeader.sheet') &&
+        !RegExp(r'\bheader\s*:\s*true\b').hasMatch(source)) {
+      violations.add(
+        '$filePath modal bottom sheet missing AccessibleSectionHeader.sheet or Semantics(header: true)',
+      );
+    }
+    final liveRanges = <({int start, int end})>[
+      for (final call in findWidgetCalls(source, 'StatusBanner'))
+        (start: call.start, end: call.end),
+      for (final call in findWidgetCalls(source, 'AccessibleStatusRegion'))
+        (start: call.start, end: call.end),
+      for (final call in findWidgetCalls(source, 'SectionStateView'))
+        (start: call.start, end: call.end),
+    ];
+    bool inLive(int start, int end) =>
+        liveRanges.any((r) => start >= r.start && end <= r.end);
+    for (final call in findWidgetCalls(source, 'Text')) {
+      if (RegExp(
+            r'Text\s*\(\s*_(?:validation)?[Ee]rror!?\b',
+          ).hasMatch(call.snippet) &&
+          !inLive(call.start, call.end)) {
+        violations.add(
+          '$filePath:${call.line} bare error Text outside StatusBanner/AccessibleStatusRegion/SectionStateView',
+        );
+      }
+    }
+    return violations;
+  }
+
+  test(
+    'VariableManagerSheet enforces modal sheet heading semantics and live-region error wrappers',
+    () {
+      final source = File(
+        'lib/src/stream_deck/widgets/variable_manager_sheet.dart',
+      ).readAsStringSync();
+      final violations = findModalSheetMissingHeadingOrLiveError(
+        source,
+        'lib/src/stream_deck/widgets/variable_manager_sheet.dart',
+      );
+      expect(violations, isEmpty, reason: violations.join('\n'));
+
+      const syntheticViolatingSheet = '''
+class BadSheet {
+  static Future<void> show(BuildContext c) => showModalBottomSheet(context: c, builder: (_) => const SizedBox());
+  Widget build(BuildContext context) {
+    return Column(children: [Text('Title'), Text(_validationError!)]);
+  }
+}
+''';
+      const syntheticValidSheet = '''
+class GoodSheet {
+  static Future<void> show(BuildContext c) => showModalBottomSheet(context: c, builder: (_) => const SizedBox());
+  Widget build(BuildContext context) {
+    return Column(children: [
+      AccessibleSectionHeader.sheet(title: 'Title'),
+      StatusBanner(liveRegion: true, child: Text(_validationError!)),
+    ]);
+  }
+}
+''';
+      expect(
+        findModalSheetMissingHeadingOrLiveError(
+          syntheticViolatingSheet,
+          'lib/src/bad_sheet.dart',
+        ),
+        hasLength(2),
+      );
+      expect(
+        findModalSheetMissingHeadingOrLiveError(
+          syntheticValidSheet,
+          'lib/src/good_sheet.dart',
+        ),
+        isEmpty,
+      );
+    },
+  );
 }

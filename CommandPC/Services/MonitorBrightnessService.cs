@@ -205,13 +205,13 @@ namespace Command.Services
                 var hMonitors = EnumerateDisplayMonitors();
                 foreach (var hMonitor in hMonitors)
                 {
-                    if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
+                    if (!Dxva2NativeMethods.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
                     {
                         continue;
                     }
 
-                    var physical = new PHYSICAL_MONITOR[count];
-                    if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physical))
+                    var physical = new Dxva2NativeMethods.PHYSICAL_MONITOR[count];
+                    if (!Dxva2NativeMethods.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physical))
                     {
                         continue;
                     }
@@ -221,7 +221,7 @@ namespace Command.Services
                         for (int i = 0; i < count; i++)
                         {
                             var idx = monitorIndex++;
-                            if (GetMonitorBrightness(physical[i].hPhysicalMonitor, out var min, out var current, out var max) && max > min)
+                            if (Dxva2NativeMethods.GetMonitorBrightness(physical[i].hPhysicalMonitor, out var min, out var current, out var max) && max > min)
                             {
                                 var pct = (int)Math.Round((current - min) * 100.0 / (max - min));
                                 var rawDesc = physical[i].GetDescription();
@@ -239,7 +239,7 @@ namespace Command.Services
                     }
                     finally
                     {
-                        DestroyPhysicalMonitors(count, physical);
+                        Dxva2NativeMethods.DestroyPhysicalMonitors(count, physical);
                     }
                 }
             }
@@ -259,13 +259,13 @@ namespace Command.Services
                 var monitorIndex = 0;
                 foreach (var hMonitor in EnumerateDisplayMonitors())
                 {
-                    if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
+                    if (!Dxva2NativeMethods.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
                     {
                         continue;
                     }
 
-                    var physical = new PHYSICAL_MONITOR[count];
-                    if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physical))
+                    var physical = new Dxva2NativeMethods.PHYSICAL_MONITOR[count];
+                    if (!Dxva2NativeMethods.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physical))
                     {
                         continue;
                     }
@@ -277,7 +277,7 @@ namespace Command.Services
                             var idx = monitorIndex++;
                             if (idx == targetIndex)
                             {
-                                if (GetMonitorBrightness(physical[i].hPhysicalMonitor, out var min, out var current, out var max) && max > min)
+                                if (Dxva2NativeMethods.GetMonitorBrightness(physical[i].hPhysicalMonitor, out var min, out var current, out var max) && max > min)
                                 {
                                     return Math.Clamp((int)Math.Round((current - min) * 100.0 / (max - min)), 0, 100);
                                 }
@@ -287,7 +287,7 @@ namespace Command.Services
                     }
                     finally
                     {
-                        DestroyPhysicalMonitors(count, physical);
+                        Dxva2NativeMethods.DestroyPhysicalMonitors(count, physical);
                     }
                 }
             }
@@ -308,13 +308,13 @@ namespace Command.Services
                 var monitorIndex = 0;
                 foreach (var hMonitor in EnumerateDisplayMonitors())
                 {
-                    if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
+                    if (!Dxva2NativeMethods.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
                     {
                         continue;
                     }
 
-                    var physical = new PHYSICAL_MONITOR[count];
-                    if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physical))
+                    var physical = new Dxva2NativeMethods.PHYSICAL_MONITOR[count];
+                    if (!Dxva2NativeMethods.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physical))
                     {
                         continue;
                     }
@@ -326,19 +326,19 @@ namespace Command.Services
                             var idx = monitorIndex++;
                             if (idx == targetIndex)
                             {
-                                if (!GetMonitorBrightness(physical[i].hPhysicalMonitor, out var min, out _, out var max) || max <= min)
+                                if (!Dxva2NativeMethods.GetMonitorBrightness(physical[i].hPhysicalMonitor, out var min, out _, out var max) || max <= min)
                                 {
                                     return false;
                                 }
 
                                 var raw = (uint)Math.Clamp(Math.Round(min + (percent / 100.0) * (max - min)), min, max);
-                                return SetMonitorBrightness(physical[i].hPhysicalMonitor, raw);
+                                return Dxva2NativeMethods.SetMonitorBrightness(physical[i].hPhysicalMonitor, raw);
                             }
                         }
                     }
                     finally
                     {
-                        DestroyPhysicalMonitors(count, physical);
+                        Dxva2NativeMethods.DestroyPhysicalMonitors(count, physical);
                     }
                 }
             }
@@ -365,43 +365,5 @@ namespace Command.Services
                 IntPtr.Zero);
             return handles;
         }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private unsafe struct PHYSICAL_MONITOR
-        {
-            public IntPtr hPhysicalMonitor;
-
-            public fixed char szPhysicalMonitorDescription[128];
-
-            public string GetDescription()
-            {
-                fixed (char* ptr = szPhysicalMonitorDescription)
-                {
-                    var span = new ReadOnlySpan<char>(ptr, 128);
-                    int nullIdx = span.IndexOf('\0');
-                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
-                }
-            }
-        }
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, out uint pdwNumberOfPhysicalMonitors);
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, uint dwPhysicalMonitorArraySize, [Out] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool DestroyPhysicalMonitors(uint dwPhysicalMonitorArraySize, [In] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetMonitorBrightness(IntPtr hMonitor, out uint pdwMinimumBrightness, out uint pdwCurrentBrightness, out uint pdwMaximumBrightness);
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool SetMonitorBrightness(IntPtr hMonitor, uint dwNewBrightness);
     }
 }

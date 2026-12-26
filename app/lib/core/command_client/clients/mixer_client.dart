@@ -17,11 +17,6 @@ class MixerClient {
         .toList();
   }
 
-  Future<MixerEntity> getOutput(String id) async {
-    final response = await _transport.dio.get('/api/v1/Mixer/out/$id');
-    return MixerEntity.fromJson(response.data as Map<String, dynamic>);
-  }
-
   Future<MixerMaster> setOutput(String id, MixerData data) async {
     final response = await _transport.dio.put(
       '/api/v1/Mixer/out/$id',
@@ -35,11 +30,6 @@ class MixerClient {
     return (response.data as List)
         .map((e) => MixerEntity.fromJson(e as Map<String, dynamic>))
         .toList();
-  }
-
-  Future<MixerEntity> getInput(String id) async {
-    final response = await _transport.dio.get('/api/v1/Mixer/in/$id');
-    return MixerEntity.fromJson(response.data as Map<String, dynamic>);
   }
 
   Future<MixerMaster> setInput(String id, MixerData data) async {

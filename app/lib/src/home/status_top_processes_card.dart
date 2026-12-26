@@ -1,7 +1,99 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'status_card_shell.dart';
+
+/// Opens a confirmation dialog for terminating a process (graceful close or
+/// force kill) and authorizes via [guard] before returning the selected mode.
+/// Returns `'graceful'`, `'force'`, or `null` if cancelled/unauthorized.
+Future<String?> confirmTerminateProcessAction({
+  required BuildContext context,
+  required BiometricGuardService guard,
+  required TopProcessItem process,
+}) async {
+  final mode = await showDialog<String>(
+    context: context,
+    builder: (ctx) {
+      final cmd = CommandTheme.of(ctx);
+      final scheme = Theme.of(ctx).colorScheme;
+      return AlertDialog(
+        backgroundColor: cmd.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: cmd.border),
+        ),
+        title: Text(
+          tr('Encerrar processo'),
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${process.name} (PID ${process.pid})',
+              style: TextStyle(
+                color: scheme.primary,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              tr(
+                'Escolha "Fechar normalmente" para solicitar o fechamento seguro da janela ou "Forçar encerramento" para interromper o processo imediatamente.',
+              ),
+              style: TextStyle(color: cmd.muted, fontSize: 13, height: 1.3),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr('Alterações não salvas neste aplicativo podem ser perdidas.'),
+              style: TextStyle(color: cmd.warning, fontSize: 12, height: 1.3),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop('graceful'),
+            child: Text(tr('Fechar normalmente')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: scheme.error,
+              foregroundColor: scheme.onError,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: () => Navigator.of(ctx).pop('force'),
+            child: Text(
+              tr('Forçar encerramento'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  if (mode == null || !context.mounted) return null;
+
+  final authorized = await guard.confirmCriticalAction(
+    context,
+    actionTitle: tr('Encerrar processo'),
+  );
+  if (!authorized || !context.mounted) return null;
+  return mode;
+}
 
 /// Card listing top PC processes sortable by Memory (RAM) or CPU usage.
 class StatusTopProcessesCard extends StatefulWidget {
@@ -11,6 +103,8 @@ class StatusTopProcessesCard extends StatefulWidget {
   final VoidCallback onRefresh;
   final int? sortIndex;
   final ValueChanged<int>? onSortChanged;
+  final Future<void> Function(TopProcessItem process)? onTerminateProcess;
+  final Set<int> terminatingPids;
 
   const StatusTopProcessesCard({
     super.key,
@@ -20,6 +114,8 @@ class StatusTopProcessesCard extends StatefulWidget {
     required this.onRefresh,
     this.sortIndex,
     this.onSortChanged,
+    this.onTerminateProcess,
+    this.terminatingPids = const <int>{},
   });
 
   @override
@@ -49,6 +145,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
         : (proc.cpuPercent != null
               ? '${proc.cpuPercent!.toStringAsFixed(1)}%'
               : 'N/D');
+    final isTerminating = widget.terminatingPids.contains(proc.pid);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -102,6 +199,50 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
               color: isMemory ? colors.info : theme.colorScheme.primary,
             ),
           ),
+          if (widget.onTerminateProcess != null) ...[
+            const SizedBox(width: 4),
+            if (proc.isProtected)
+              IconButton(
+                key: ValueKey('process_stop_${proc.pid}'),
+                icon: Icon(
+                  Icons.lock_outline,
+                  size: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                tooltip: tr('Processo protegido do sistema'),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                onPressed: null,
+              )
+            else if (isTerminating)
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: Center(
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: tr('Carregando...'),
+                    ),
+                  ),
+                ),
+              )
+            else
+              IconButton(
+                key: ValueKey('process_stop_${proc.pid}'),
+                icon: Icon(
+                  Icons.stop_circle_outlined,
+                  size: 18,
+                  color: theme.colorScheme.error,
+                ),
+                tooltip: tr('Encerrar {name}', {'name': proc.name}),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                onPressed: () => widget.onTerminateProcess!(proc),
+              ),
+          ],
         ],
       ),
     );

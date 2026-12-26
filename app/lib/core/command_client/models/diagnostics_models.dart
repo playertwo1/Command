@@ -30,15 +30,20 @@ class TopProcessItem {
   final String name;
   final double memoryMb;
   final double? cpuPercent;
+  final DateTime? startTimeUtc;
+  final bool isProtected;
 
   const TopProcessItem({
     required this.pid,
     required this.name,
     required this.memoryMb,
     this.cpuPercent,
+    this.startTimeUtc,
+    this.isProtected = false,
   });
 
   factory TopProcessItem.fromJson(Map<String, dynamic> json) {
+    final rawStart = json['startTimeUtc'] ?? json['StartTimeUtc'];
     return TopProcessItem(
       pid: parseJsonInt(json['pid'] ?? json['Pid']),
       name: (json['name'] ?? json['Name'] ?? '').toString(),
@@ -48,8 +53,28 @@ class TopProcessItem {
       cpuPercent: parseJsonNullableDouble(
         json['cpuPercent'] ?? json['CpuPercent'],
       ),
+      startTimeUtc: rawStart is String && rawStart.isNotEmpty
+          ? DateTime.tryParse(rawStart)?.toUtc()
+          : null,
+      isProtected: json['isProtected'] == true || json['IsProtected'] == true,
     );
   }
+}
+
+class ProcessTerminateResult {
+  final bool success;
+  final String? status;
+  final String? errorCode;
+  final String? errorMessage;
+  final int? statusCode;
+
+  const ProcessTerminateResult({
+    required this.success,
+    this.status,
+    this.errorCode,
+    this.errorMessage,
+    this.statusCode,
+  });
 }
 
 class TopProcessesData {

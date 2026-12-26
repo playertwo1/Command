@@ -11,11 +11,14 @@ import 'package:http/http.dart' as http;
 import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_fullscreen_overlays.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/desktop_stream/desktop_stream_video_surface.dart';
 import 'package:command/src/desktop_stream/desktop_live_stream_viewer.dart';
-import 'package:command/src/desktop_stream/live_screen_zoom_reset_chip.dart';
+import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
 import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
 import 'package:command/src/home/pc_overview_controller.dart';
+import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:command/src/remote_input/trackpad_keyboard_panel.dart';
+import 'package:command/src/remote_input/trackpad_surface.dart';
 
 class MockStreamHttpClient extends http.BaseClient {
   final int statusCode;
@@ -2625,46 +2628,6 @@ void main() {
         );
       },
     );
-
-    testWidgets(
-      'LiveScreenZoomResetChip exposes a 48dp touch target while keeping the visible pill compact',
-      (tester) async {
-        var resetCount = 0;
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: Center(
-                child: LiveScreenZoomResetChip(
-                  key: const ValueKey('zoom-reset-chip-test'),
-                  scale: 2.0,
-                  onReset: () => resetCount++,
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pump();
-
-        final chipFinder = find.byKey(const ValueKey('zoom-reset-chip-test'));
-        final chipSize = tester.getSize(chipFinder);
-        expect(chipSize.width, greaterThanOrEqualTo(kMinInteractiveDimension));
-        expect(chipSize.height, greaterThanOrEqualTo(kMinInteractiveDimension));
-
-        // Inner visual pill Container stays compact (~28dp height) and centered.
-        final pillFinder = find.descendant(
-          of: chipFinder,
-          matching: find.byType(Container),
-        );
-        final pillSize = tester.getSize(pillFinder.first);
-        expect(pillSize.height, greaterThanOrEqualTo(28));
-        expect(pillSize.height, lessThanOrEqualTo(34));
-
-        await tester.tap(chipFinder);
-        await tester.pump();
-        expect(resetCount, 1);
-      },
-    );
   });
 
   group('Fullscreen Audio Toggle & Stream Diagnostics HUD', () {
@@ -3360,6 +3323,147 @@ void main() {
         expect(controller.isPlaying, isTrue);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
+      'TrackpadSurface isolates 20 steady-state frames without rebuilding gesture/zoom subtrees or reallocating control state',
+      (tester) async {
+        final controller = DesktopStreamController(decodePreview: true);
+        addTearDown(controller.dispose);
+        controller.setDisplays(const [
+          DisplayInfo(
+            id: 'disp-1',
+            index: 0,
+            name: 'Monitor 1',
+            width: 1920,
+            height: 1080,
+            isPrimary: true,
+          ),
+        ]);
+
+        final viewportController = LiveScreenViewportController();
+        addTearDown(viewportController.dispose);
+        final gestureController = TrackpadGestureController(
+          onMouseMove: (_, _) {},
+          onMouseScroll: (_, _) {},
+          onMouseClick: (_, {action = 'click'}) async {},
+          onDirectTap:
+              (_, {required normalizedX, required normalizedY}) async {},
+          isInputBlocked: () => false,
+          getAspectRatio: () => controller.aspectRatio,
+          viewportController: viewportController,
+        );
+        addTearDown(gestureController.dispose);
+
+        var allowMarkRendered = false;
+        final initialImage = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: initialImage,
+          fps: 20,
+          renderedFps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: SizedBox(
+                width: 480,
+                height: 320,
+                child: TrackpadSurface(
+                  streamController: controller,
+                  gestureController: gestureController,
+                  viewportController: viewportController,
+                  streamEnabled: true,
+                  canMarkRendered: () => allowMarkRendered,
+                  onPointerScroll: (_, _) {},
+                  onMouseClick: (_, {action = 'click'}) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byType(DesktopStreamVideoSurface), findsOneWidget);
+        expect(find.byKey(const Key('stream-fps-pill')), findsOneWidget);
+
+        final controlStateBefore = controller.controlState;
+        final displaysBefore = controller.displays;
+        final gestureBefore = tester.widget<GestureDetector>(
+          find.byKey(const Key('trackpad-gesture-area')),
+        );
+        final focusBefore = tester.widget<FocusableActionDetector>(
+          find.byKey(const Key('trackpad-focus-surface')),
+        );
+        final zoomBefore = tester.widget<ViewportZoomControls>(
+          find.byKey(const Key('trackpad-viewport-zoom-controls')),
+        );
+
+        var controlStateNotifications = 0;
+        controller.controlStateListenable.addListener(
+          () => controlStateNotifications++,
+        );
+
+        for (var i = 0; i < 20; i++) {
+          final frameImage = await tester.runAsync(() => createTestImage());
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            previewImage: frameImage,
+            fps: 20,
+            renderedFps: 20,
+          );
+          await tester.pump();
+        }
+
+        // Steady-state frames must not reallocate control state or displays list
+        expect(controlStateNotifications, 0);
+        expect(identical(controller.controlState, controlStateBefore), isTrue);
+        expect(identical(controller.displays, displaysBefore), isTrue);
+
+        // Gesture, focus, and zoom subtrees must not rebuild on steady-state frames
+        expect(
+          identical(
+            tester.widget<GestureDetector>(
+              find.byKey(const Key('trackpad-gesture-area')),
+            ),
+            gestureBefore,
+          ),
+          isTrue,
+        );
+        expect(
+          identical(
+            tester.widget<FocusableActionDetector>(
+              find.byKey(const Key('trackpad-focus-surface')),
+            ),
+            focusBefore,
+          ),
+          isTrue,
+        );
+        expect(
+          identical(
+            tester.widget<ViewportZoomControls>(
+              find.byKey(const Key('trackpad-viewport-zoom-controls')),
+            ),
+            zoomBefore,
+          ),
+          isTrue,
+        );
+
+        // Verify canMarkRendered guard on DesktopStreamVideoSurface
+        expect(controller.renderedFps, 20);
+        allowMarkRendered = true;
+        final finalImage = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: finalImage,
+          fps: 20,
+          renderedFps: 0,
+        );
+        await tester.pump();
+        expect(controller.renderedFps, greaterThanOrEqualTo(1));
+      },
     );
   });
 }

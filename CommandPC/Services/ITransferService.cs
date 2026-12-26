@@ -78,5 +78,7 @@ namespace Command.Services
             string token,
             string requestingDeviceId,
             CancellationToken cancellationToken = default);
+
+        int RevokePushedTokens(IEnumerable<string> tokens);
     }
 }

@@ -10,10 +10,12 @@ class DesktopStreamVideoSurface extends StatelessWidget {
     super.key,
     required this.controller,
     this.expand = false,
+    this.canMarkRendered,
   });
 
   final DesktopStreamController controller;
   final bool expand;
+  final bool Function()? canMarkRendered;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +41,9 @@ class DesktopStreamVideoSurface extends StatelessWidget {
           final preview = frame.previewImage;
           if (preview != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              controller.markRendered(preview);
+              if (canMarkRendered == null || canMarkRendered!()) {
+                controller.markRendered(preview);
+              }
             });
             return Semantics(
               image: true,

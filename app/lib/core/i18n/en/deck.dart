@@ -591,4 +591,22 @@ const Map<String, String> enDeck = {
   'Estender': 'Extend',
   'Segunda tela': 'Second screen only',
   'Projeção': 'Projection',
+
+  // Variable Manager hardening & item-scoped accessibility labels
+  'Use letras, números, _, - ou . começando por letra ou _ (máx. 64 caracteres).':
+      'Use letters, numbers, _, - or . starting with a letter or _ (max 64 characters).',
+  'Já existe uma variável chamada "{name}".':
+      'A variable named "{name}" already exists.',
+  'Editar variável {name}': 'Edit variable {name}',
+  'Excluir variável {name}': 'Delete variable {name}',
+  'Excluindo variável...': 'Deleting variable...',
+  'Salvando variável...': 'Saving variable...',
+  'Testar gatilho {name}': 'Test trigger {name}',
+  'Editar gatilho {name}': 'Edit trigger {name}',
+  'Excluir gatilho {name}': 'Delete trigger {name}',
+
+  // Desktop editor inline error & 409 conflict banner
+  'O perfil foi alterado em outro dispositivo. Os perfis foram recarregados e o histórico de desfazer foi reiniciado.':
+      'The profile was changed on another device. Profiles were reloaded and undo history was reset.',
+  'Dispensar aviso': 'Dismiss notice',
 };

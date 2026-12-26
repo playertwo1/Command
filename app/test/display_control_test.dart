@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
@@ -33,11 +34,18 @@ class _FakeDisplayCommandClient extends CommandClient {
   Completer<DisplayControlState>? pendingDisplayState;
   final List<_BrightnessWrite> brightnessWrites = [];
   final List<String> modeWrites = [];
+  int closeCount = 0;
 
   _FakeDisplayCommandClient({
     required this.displayState,
     this.pendingDisplayState,
   }) : super(baseUrl: 'http://localhost:4787');
+
+  @override
+  void close({bool force = false}) {
+    closeCount += 1;
+    super.close(force: force);
+  }
 
   @override
   Future<LidPowerPolicyStatus> getLidPolicyStatus() async =>
@@ -410,6 +418,90 @@ void main() {
       expect(find.byIcon(Icons.tv), findsOneWidget);
       final tile = tester.widget<DeckTile>(find.byType(DeckTile));
       expect(tile.active, isTrue);
+    },
+  );
+
+  testWidgets(
+    'DisplayBrightnessSliderDeckButton closes owned client on signature change and dispose',
+    (tester) async {
+      const savedPc = SavedPc(
+        id: 'pc-owned',
+        name: 'Mesa',
+        ip: '192.168.1.50',
+        port: '4787',
+      );
+      SharedPreferences.setMockInitialValues({
+        'pcs': jsonEncode([savedPc.toJson()]),
+        'pc_current': 'pc-owned',
+      });
+      PcStore.currentId = 'pc-owned';
+
+      final createdClients = <_FakeDisplayCommandClient>[];
+      CommandClient factory(SavedPc pc) {
+        final client = _FakeDisplayCommandClient(
+          displayState: const DisplayControlState(
+            displays: [
+              DisplayMonitorState(
+                monitorId: 'ddcci:DISPLAY1',
+                friendlyName: 'Monitor 1',
+                controlMethod: 'ddcci',
+                supportsBrightness: true,
+                brightness: 45,
+              ),
+              DisplayMonitorState(
+                monitorId: 'ddcci:DISPLAY2',
+                friendlyName: 'Monitor 2',
+                controlMethod: 'ddcci',
+                supportsBrightness: true,
+                brightness: 70,
+              ),
+            ],
+          ),
+        );
+        createdClients.add(client);
+        return client;
+      }
+
+      Widget buildTile(String monitorId) => MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 240,
+            height: 120,
+            child: DisplayBrightnessSliderDeckButton(
+              button: DeckButton(
+                id: 'btn-bright-owned',
+                row: 0,
+                column: 0,
+                label: 'Brilho',
+                dynamicType: 'display_brightness_slider',
+                dynamicParameters: {'monitorId': monitorId},
+              ),
+              onTap: () {},
+              onLongPress: () {},
+              clientFactory: factory,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildTile('ddcci:DISPLAY1'));
+      await tester.pumpAndSettle();
+      expect(createdClients, hasLength(1));
+      expect(createdClients.first.closeCount, 0);
+      expect(find.text('45%'), findsOneWidget);
+
+      // Changing signature disposes the previous owned client and creates a new one
+      await tester.pumpWidget(buildTile('ddcci:DISPLAY2'));
+      await tester.pumpAndSettle();
+      expect(createdClients, hasLength(2));
+      expect(createdClients[0].closeCount, 1);
+      expect(createdClients[1].closeCount, 0);
+      expect(find.text('70%'), findsOneWidget);
+
+      // Unmounting closes the active owned client
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(createdClients[1].closeCount, 1);
     },
   );
 }

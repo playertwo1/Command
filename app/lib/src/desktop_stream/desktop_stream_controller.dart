@@ -213,10 +213,14 @@ class DesktopStreamController extends ChangeNotifier {
   final ValueNotifier<DesktopStreamStats> _statsNotifier =
       ValueNotifier<DesktopStreamStats>(const DesktopStreamStats());
   final ValueNotifier<DesktopStreamControlState> _controlStateNotifier;
+  final ValueNotifier<double> _aspectRatioNotifier = ValueNotifier<double>(
+    16.0 / 9.0,
+  );
 
   ui.Image? get previewImage => _previewImage;
   int get renderedFps => _renderedFps;
   DesktopStreamStats get stats => _statsNotifier.value;
+  DesktopStreamControlState get controlState => _controlStateNotifier.value;
   bool get hasFrame => _frameNotifier.value.hasFrame;
 
   ValueListenable<ui.Image?> get previewImageListenable =>
@@ -226,6 +230,7 @@ class DesktopStreamController extends ChangeNotifier {
   ValueListenable<DesktopStreamStats> get statsListenable => _statsNotifier;
   ValueListenable<DesktopStreamControlState> get controlStateListenable =>
       _controlStateNotifier;
+  ValueListenable<double> get aspectRatioListenable => _aspectRatioNotifier;
 
   static const _h264Channel = MethodChannel('command/h264_stream');
   static DesktopStreamController? _activeH264Controller;
@@ -462,7 +467,7 @@ class DesktopStreamController extends ChangeNotifier {
   StreamQualityPreset get preset => _preset;
   double get aspectRatio => _aspectRatio;
   String? get displayId => _displayId;
-  List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
+  List<DisplayInfo> get displays => _displays;
 
   void clearAudioError() {
     if (_isDisposed) return;
@@ -495,7 +500,7 @@ class DesktopStreamController extends ChangeNotifier {
   }
 
   void setDisplays(List<DisplayInfo> displays) {
-    _displays = List<DisplayInfo>.from(displays);
+    _displays = List<DisplayInfo>.unmodifiable(displays);
     if (_displayId != null && !_displays.any((d) => d.id == _displayId)) {
       _displayId = DisplayInfo.resolveActive(_displays, null)?.id;
     }
@@ -1027,13 +1032,30 @@ class DesktopStreamController extends ChangeNotifier {
 
   void _syncControlState() {
     if (_isDisposed) return;
+    if (_aspectRatioNotifier.value != _aspectRatio) {
+      _aspectRatioNotifier.value = _aspectRatio;
+    }
+    final current = _controlStateNotifier.value;
+    final playing = isPlaying;
+    final hasFrame = _frameNotifier.value.hasFrame;
+    if (current.isPlaying == playing &&
+        current.errorMessage == _errorMessage &&
+        current.preset == _preset &&
+        current.displayId == _displayId &&
+        identical(current.displays, _displays) &&
+        current.hasFrame == hasFrame &&
+        current.audioEnabled == _audioEnabled &&
+        current.audioState == _audioState &&
+        current.audioErrorMessage == _audioErrorMessage) {
+      return;
+    }
     _controlStateNotifier.value = DesktopStreamControlState(
-      isPlaying: isPlaying,
+      isPlaying: playing,
       errorMessage: _errorMessage,
       preset: _preset,
       displayId: _displayId,
-      displays: List<DisplayInfo>.unmodifiable(_displays),
-      hasFrame: _frameNotifier.value.hasFrame,
+      displays: _displays,
+      hasFrame: hasFrame,
       audioEnabled: _audioEnabled,
       audioState: _audioState,
       audioErrorMessage: _audioErrorMessage,
@@ -1120,6 +1142,7 @@ class DesktopStreamController extends ChangeNotifier {
     _fpsNotifier.dispose();
     _statsNotifier.dispose();
     _controlStateNotifier.dispose();
+    _aspectRatioNotifier.dispose();
     super.dispose();
   }
 }
