@@ -4,13 +4,18 @@ import 'package:command/src/config/call_audio_settings_page.dart';
 import 'package:command/src/config/discord_settings_page.dart';
 import 'package:command/src/config/integration_settings_widgets.dart';
 import 'package:command/src/config/obs_settings_page.dart';
+import 'package:command/src/config/saved_pcs_section.dart';
 import 'package:command/src/home/audio_page.dart';
 import 'package:command/src/home/home_controller.dart';
+import 'package:command/src/routines/routine_builder_page.dart';
+import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/call_audio_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:command/src/stream_deck/actions/schema_action_form.dart';
+import 'package:command/src/stream_deck/widgets/editor/info_section.dart';
+import 'package:command/src/transfers/share_receiver_sheet.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -953,6 +958,272 @@ void main() {
                   (a['message'] as String).contains(
                     'OBS Studio não está conectado',
                   ) &&
+                  a['assertiveness'] == null,
+            ),
+            isTrue,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'RoutineBuilderPage error banner exposes liveRegion and announces assertively',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final announcements = _captureAnnouncements(tester);
+          final client = _MockCommandClient();
+          when(() => client.getRoutines()).thenAnswer((_) async => const []);
+
+          await tester.pumpWidget(_wrap(RoutineBuilderPage(client: client)));
+          await tester.pumpAndSettle();
+
+          // Tap save with empty name to trigger validation error banner
+          final saveBtn = find.byType(ElevatedButton).last;
+          await tester.ensureVisible(saveBtn);
+          await tester.tap(saveBtn);
+          await tester.pumpAndSettle();
+
+          final banner = find.byType(StatusBanner);
+          expect(banner, findsOneWidget);
+          expect(
+            tester
+                .getSemantics(banner)
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          expect(announcements.any((a) => a['assertiveness'] == 1), isTrue);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'PairedDevicesSheet error banner exposes liveRegion and announces assertively',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final announcements = _captureAnnouncements(tester);
+          final client = _MockCommandClient();
+          when(() => client.getPairedDevices()).thenThrow(Exception('boom'));
+
+          await tester.pumpWidget(_wrap(PairedDevicesSheet(client: client)));
+          await tester.pumpAndSettle();
+
+          final banner = find.byKey(const Key('paired_devices_error_banner'));
+          expect(banner, findsOneWidget);
+          expect(
+            tester
+                .getSemantics(banner)
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          expect(announcements.any((a) => a['assertiveness'] == 1), isTrue);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'ShareReceiverSheet error and success banners expose liveRegion with assertive/polite urgency',
+      (tester) async {
+        registerFallbackValue(CancelToken());
+        final handle = tester.ensureSemantics();
+        try {
+          final announcements = _captureAnnouncements(tester);
+          final client = _MockCommandClient();
+          when(
+            () => client.listDestinations(),
+          ).thenAnswer((_) async => const []);
+          when(
+            () => client.uploadStream(
+              sessionId: any(named: 'sessionId'),
+              deviceId: any(named: 'deviceId'),
+              fileName: any(named: 'fileName'),
+              length: any(named: 'length'),
+              openRead: any(named: 'openRead'),
+              rootId: any(named: 'rootId'),
+              cancelToken: any(named: 'cancelToken'),
+              confirmedOffset: any(named: 'confirmedOffset'),
+              conflictPolicy: any(named: 'conflictPolicy'),
+              subPath: any(named: 'subPath'),
+              onProgress: any(named: 'onProgress'),
+              onPhase: any(named: 'onPhase'),
+            ),
+          ).thenThrow(Exception('upload failed'));
+
+          await tester.pumpWidget(
+            _wrap(
+              ShareReceiverSheet(
+                fileName: 'doc.txt',
+                fileSize: 4,
+                openRead: (_, _) => Stream.value([1, 2, 3, 4]),
+                client: client,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final sendBtn = find.byType(ElevatedButton).last;
+          await tester.ensureVisible(sendBtn);
+          await tester.tap(sendBtn);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(StatusBanner), findsOneWidget);
+          expect(
+            tester
+                .getSemantics(find.byType(StatusBanner))
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          expect(announcements.any((a) => a['assertiveness'] == 1), isTrue);
+
+          // Now succeed -> polite liveRegion announcement
+          announcements.clear();
+          when(
+            () => client.uploadStream(
+              sessionId: any(named: 'sessionId'),
+              deviceId: any(named: 'deviceId'),
+              fileName: any(named: 'fileName'),
+              length: any(named: 'length'),
+              openRead: any(named: 'openRead'),
+              rootId: any(named: 'rootId'),
+              cancelToken: any(named: 'cancelToken'),
+              confirmedOffset: any(named: 'confirmedOffset'),
+              conflictPolicy: any(named: 'conflictPolicy'),
+              subPath: any(named: 'subPath'),
+              onProgress: any(named: 'onProgress'),
+              onPhase: any(named: 'onPhase'),
+            ),
+          ).thenAnswer(
+            (_) async => const ChunkUploadResponse(
+              success: true,
+              uploadId: 's1',
+              fileName: 'doc.txt',
+              bytesReceived: 4,
+              isComplete: true,
+            ),
+          );
+
+          final retrySendBtn = find.byType(ElevatedButton).last;
+          await tester.ensureVisible(retrySendBtn);
+          await tester.tap(retrySendBtn);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(StatusBanner), findsOneWidget);
+          expect(
+            tester
+                .getSemantics(find.byType(StatusBanner))
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          expect(
+            announcements.any(
+              (a) =>
+                  (a['message'] as String).contains('Arquivo enviado') &&
+                  a['assertiveness'] == null,
+            ),
+            isTrue,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'LegacyRePairingBanner exposes liveRegion and announces assertively',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final announcements = _captureAnnouncements(tester);
+          await tester.pumpWidget(
+            _wrap(LegacyRePairingBanner(onRepairWithQr: () {})),
+          );
+          await tester.pump();
+
+          final banner = find.byKey(const Key('legacy_repair_banner'));
+          expect(banner, findsOneWidget);
+          final region = find.byType(AccessibleStatusRegion);
+          expect(region, findsOneWidget);
+          expect(
+            tester
+                .getSemantics(region)
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          expect(
+            announcements.any(
+              (a) =>
+                  (a['message'] as String).contains('Re-pareamento seguro') &&
+                  a['assertiveness'] == 1,
+            ),
+            isTrue,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'SliderSettings and DisplayBrightnessSliderSettings announce errors assertively and old-backend politely',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final announcements = _captureAnnouncements(tester);
+          final client = _MockCommandClient();
+          when(() => client.getSliderTargets()).thenThrow(Exception('fail'));
+          when(
+            () => client.getDisplayState(),
+          ).thenAnswer((_) async => DisplayControlState.unsupportedOldBackend);
+          if (GetIt.instance.isRegistered<CommandClient>()) {
+            await GetIt.instance.unregister<CommandClient>();
+          }
+          GetIt.instance.registerSingleton<CommandClient>(client);
+
+          await tester.pumpWidget(
+            _wrap(
+              Column(
+                children: [
+                  SliderSettings(parameters: const {}, onChanged: (_) {}),
+                  DisplayBrightnessSliderSettings(
+                    parameters: const {},
+                    onChanged: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(AccessibleStatusRegion), findsNWidgets(2));
+          expect(
+            announcements.any(
+              (a) =>
+                  (a['message'] as String).contains('controles deslizantes') &&
+                  a['assertiveness'] == 1,
+            ),
+            isTrue,
+          );
+          expect(
+            announcements.any(
+              (a) =>
+                  (a['message'] as String).contains('Atualize o Command') &&
                   a['assertiveness'] == null,
             ),
             isTrue,

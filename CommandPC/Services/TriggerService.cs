@@ -67,9 +67,11 @@ namespace Command.Services
 
         private readonly object _lock = new();
         private readonly List<DeckTrigger> _triggers = new();
+        private readonly SemaphoreSlim _wakeSignal = new(0, 1);
         private HashSet<string> _previousProcesses = new(StringComparer.OrdinalIgnoreCase);
         private bool _processesSeeded;
         private bool _startupFired;
+        private bool _disposed;
 
         public TriggerService(
             StreamDeckConfigService config,
@@ -139,6 +141,10 @@ namespace Command.Services
                 }
 
                 SaveLocked();
+                if (HasEnabledPollableTriggersLocked())
+                {
+                    SignalWakeLocked();
+                }
                 return normalized with { };
             }
         }
@@ -153,6 +159,10 @@ namespace Command.Services
                 var updated = _triggers[index] with { Enabled = enabled };
                 _triggers[index] = updated;
                 SaveLocked();
+                if (HasEnabledPollableTriggersLocked())
+                {
+                    SignalWakeLocked();
+                }
                 return updated with { };
             }
         }
@@ -163,7 +173,14 @@ namespace Command.Services
             lock (_lock)
             {
                 var removed = _triggers.RemoveAll(t => string.Equals(t.Id, id.Trim(), StringComparison.OrdinalIgnoreCase)) > 0;
-                if (removed) SaveLocked();
+                if (removed)
+                {
+                    SaveLocked();
+                    if (HasEnabledPollableTriggersLocked())
+                    {
+                        SignalWakeLocked();
+                    }
+                }
                 return removed;
             }
         }
@@ -190,10 +207,40 @@ namespace Command.Services
 
         public async Task EvaluateTickAsync(CancellationToken ct = default)
         {
-            if (!_startupFired)
+            var runStartup = !_startupFired;
+            if (runStartup)
             {
                 _startupFired = true;
-                var startupTriggers = List().Where(t => t.Enabled && string.Equals(t.EventType, "startup", StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
+            List<DeckTrigger>? startupTriggers = null;
+            List<DeckTrigger>? appTriggers = null;
+            List<DeckTrigger>? scheduleTriggers = null;
+
+            lock (_lock)
+            {
+                foreach (var trigger in _triggers)
+                {
+                    if (!trigger.Enabled) continue;
+
+                    if (runStartup && string.Equals(trigger.EventType, "startup", StringComparison.OrdinalIgnoreCase))
+                    {
+                        (startupTriggers ??= new List<DeckTrigger>()).Add(trigger);
+                    }
+                    else if (string.Equals(trigger.EventType, "app_start", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(trigger.EventType, "app_exit", StringComparison.OrdinalIgnoreCase))
+                    {
+                        (appTriggers ??= new List<DeckTrigger>()).Add(trigger);
+                    }
+                    else if (string.Equals(trigger.EventType, "schedule", StringComparison.OrdinalIgnoreCase))
+                    {
+                        (scheduleTriggers ??= new List<DeckTrigger>()).Add(trigger);
+                    }
+                }
+            }
+
+            if (startupTriggers is not null)
+            {
                 foreach (var trigger in startupTriggers)
                 {
                     if (ct.IsCancellationRequested) break;
@@ -202,34 +249,55 @@ namespace Command.Services
             }
 
             // Process lifecycle triggers (`app_start`, `app_exit`)
-            var currentProcesses = _runningProcesses();
-            if (!_processesSeeded)
+            if (appTriggers is null)
             {
-                _previousProcesses = new HashSet<string>(currentProcesses, StringComparer.OrdinalIgnoreCase);
-                _processesSeeded = true;
+                if (_processesSeeded || _previousProcesses.Count > 0)
+                {
+                    _previousProcesses.Clear();
+                    _processesSeeded = false;
+                }
             }
             else
             {
-                var started = currentProcesses.Where(p => !_previousProcesses.Contains(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var exited = _previousProcesses.Where(p => !currentProcesses.Contains(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                _previousProcesses = new HashSet<string>(currentProcesses, StringComparer.OrdinalIgnoreCase);
-
-                if (started.Count > 0 || exited.Count > 0)
+                var currentProcesses = _runningProcesses();
+                if (!_processesSeeded)
                 {
-                    var appTriggers = List().Where(t => t.Enabled &&
-                        (string.Equals(t.EventType, "app_start", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(t.EventType, "app_exit", StringComparison.OrdinalIgnoreCase))).ToList();
+                    _previousProcesses.Clear();
+                    foreach (var proc in currentProcesses)
+                    {
+                        _previousProcesses.Add(proc);
+                    }
+                    _processesSeeded = true;
+                }
+                else
+                {
+                    List<DeckTrigger>? matchedAppTriggers = null;
                     foreach (var trigger in appTriggers)
                     {
-                        if (ct.IsCancellationRequested) break;
                         var target = NormalizeProcessName(trigger.TargetApp);
                         if (string.IsNullOrEmpty(target)) continue;
 
-                        var matched = string.Equals(trigger.EventType, "app_start", StringComparison.OrdinalIgnoreCase)
-                            ? started.Contains(target)
-                            : exited.Contains(target);
+                        var isStart = string.Equals(trigger.EventType, "app_start", StringComparison.OrdinalIgnoreCase);
+                        var matched = isStart
+                            ? currentProcesses.Contains(target) && !_previousProcesses.Contains(target)
+                            : !currentProcesses.Contains(target) && _previousProcesses.Contains(target);
                         if (matched)
                         {
+                            (matchedAppTriggers ??= new List<DeckTrigger>()).Add(trigger);
+                        }
+                    }
+
+                    _previousProcesses.Clear();
+                    foreach (var proc in currentProcesses)
+                    {
+                        _previousProcesses.Add(proc);
+                    }
+
+                    if (matchedAppTriggers is not null)
+                    {
+                        foreach (var trigger in matchedAppTriggers)
+                        {
+                            if (ct.IsCancellationRequested) break;
                             await ExecuteTriggerAsync(trigger, isTest: false, ct);
                         }
                     }
@@ -237,37 +305,75 @@ namespace Command.Services
             }
 
             // Schedule triggers (`schedule`)
-            var localNow = _localNow();
-            var utcNow = _utcNow();
-            var scheduleTriggers = List().Where(t => t.Enabled && string.Equals(t.EventType, "schedule", StringComparison.OrdinalIgnoreCase)).ToList();
-            foreach (var trigger in scheduleTriggers)
+            if (scheduleTriggers is not null)
             {
-                if (ct.IsCancellationRequested) break;
-                if (!TryParseScheduleTime(trigger.ScheduleTime, out var scheduledTime)) continue;
-                if (!string.IsNullOrWhiteSpace(trigger.Weekdays))
+                var localNow = _localNow();
+                var utcNow = _utcNow();
+                foreach (var trigger in scheduleTriggers)
                 {
-                    var dayMatch = StepConditionEvaluator.TryEvaluateWeekday(trigger.Weekdays, localNow.DayOfWeek);
-                    if (dayMatch != true) continue;
-                }
+                    if (ct.IsCancellationRequested) break;
+                    if (!TryParseScheduleTime(trigger.ScheduleTime, out var scheduledTime)) continue;
+                    if (!string.IsNullOrWhiteSpace(trigger.Weekdays))
+                    {
+                        var dayMatch = StepConditionEvaluator.TryEvaluateWeekday(trigger.Weekdays, localNow.DayOfWeek);
+                        if (dayMatch != true) continue;
+                    }
 
-                var scheduledLocal = localNow.Date.Add(scheduledTime);
-                var delta = localNow - scheduledLocal;
-                if (delta < TimeSpan.Zero || delta > TimeSpan.FromMinutes(2)) continue;
+                    var scheduledLocal = localNow.Date.Add(scheduledTime);
+                    var delta = localNow - scheduledLocal;
+                    if (delta < TimeSpan.Zero || delta > TimeSpan.FromMinutes(2)) continue;
 
-                var scheduledUtc = utcNow - delta;
-                var cooldown = TimeSpan.FromSeconds(Math.Clamp(trigger.CooldownSeconds, 30, 86400));
-                var rule = new ProtectedScheduleRule(
-                    RuleId: $"trigger:{trigger.Id}",
-                    ActionId: trigger.ButtonId,
-                    Cooldown: cooldown,
-                    MaxLateWindow: TimeSpan.FromMinutes(2),
-                    DeferWhenUserActive: false);
-                var decision = _schedule.Evaluate(rule, scheduledUtc, isUserActive: false);
-                if (decision.Kind == ScheduleDecisionKind.Execute)
-                {
-                    await ExecuteTriggerAsync(trigger, isTest: false, ct);
+                    var scheduledUtc = utcNow - delta;
+                    var cooldown = TimeSpan.FromSeconds(Math.Clamp(trigger.CooldownSeconds, 30, 86400));
+                    var rule = new ProtectedScheduleRule(
+                        RuleId: $"trigger:{trigger.Id}",
+                        ActionId: trigger.ButtonId,
+                        Cooldown: cooldown,
+                        MaxLateWindow: TimeSpan.FromMinutes(2),
+                        DeferWhenUserActive: false);
+                    var decision = _schedule.Evaluate(rule, scheduledUtc, isUserActive: false);
+                    if (decision.Kind == ScheduleDecisionKind.Execute)
+                    {
+                        await ExecuteTriggerAsync(trigger, isTest: false, ct);
+                    }
                 }
             }
+        }
+
+        private static bool IsPollableEventType(string? eventType) =>
+            string.Equals(eventType, "app_start", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(eventType, "app_exit", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(eventType, "schedule", StringComparison.OrdinalIgnoreCase);
+
+        private bool HasEnabledPollableTriggersLocked()
+        {
+            foreach (var trigger in _triggers)
+            {
+                if (trigger.Enabled && IsPollableEventType(trigger.EventType))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool HasEnabledPollableTriggers()
+        {
+            lock (_lock)
+            {
+                return HasEnabledPollableTriggersLocked();
+            }
+        }
+
+        private void SignalWakeLocked()
+        {
+            if (_disposed || _wakeSignal.CurrentCount > 0) return;
+            try
+            {
+                _wakeSignal.Release();
+            }
+            catch (SemaphoreFullException) { }
+            catch (ObjectDisposedException) { }
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -281,13 +387,29 @@ namespace Command.Services
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
-                    try
+                    if (!_startupFired || HasEnabledPollableTriggers())
                     {
-                        await EvaluateTickAsync(stoppingToken);
+                        try
+                        {
+                            await EvaluateTickAsync(stoppingToken);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger?.LogWarning(ex, "TriggerService: erro ao avaliar gatilhos");
+                        }
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
+
+                    if (!HasEnabledPollableTriggers())
                     {
-                        _logger?.LogWarning(ex, "TriggerService: erro ao avaliar gatilhos");
+                        try
+                        {
+                            await _wakeSignal.WaitAsync(stoppingToken);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            break;
+                        }
+                        continue;
                     }
 
                     try { await Task.Delay(_pollInterval, stoppingToken); }
@@ -301,6 +423,16 @@ namespace Command.Services
                     UnhookPowerEvents();
                 }
             }
+        }
+
+        public override void Dispose()
+        {
+            lock (_lock)
+            {
+                _disposed = true;
+            }
+            base.Dispose();
+            _wakeSignal.Dispose();
         }
 
         [SupportedOSPlatform("windows")]

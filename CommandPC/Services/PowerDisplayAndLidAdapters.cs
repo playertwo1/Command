@@ -93,7 +93,7 @@ namespace Command.Services
                 return false;
             }
 
-            IntPtr result = SendMessageTimeoutNative(
+            IntPtr result = User32NativeMethods.SendMessageTimeout(
                 HwndBroadcast,
                 WmSysCommand,
                 ScMonitorPower,
@@ -113,16 +113,6 @@ namespace Command.Services
 
             return true;
         }
-
-        [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
-        private static partial IntPtr SendMessageTimeoutNative(
-            IntPtr hWnd,
-            uint msg,
-            UIntPtr wParam,
-            IntPtr lParam,
-            uint fuFlags,
-            uint uTimeout,
-            out UIntPtr lpdwResult);
     }
 
     public sealed partial class WindowsLidPowerAdapter : ILidPowerAdapter

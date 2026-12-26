@@ -441,58 +441,37 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
             ),
           ],
           if (_errorMessage != null) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.dangerContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.error_outline, color: colors.danger, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _errorMessage!,
-                      style: TextStyle(color: colors.danger, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
+            StatusBanner(
+              tone: StatusBannerTone.error,
+              icon: Icons.error_outline,
+              liveRegion: true,
+              announcement: _errorMessage,
+              child: Text(_errorMessage!),
             ),
             const SizedBox(height: 16),
           ],
 
           if (_isSuccess) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.successContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.check_circle, color: colors.success, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _selected == null
-                          ? tr(
-                              'Arquivo enviado com sucesso para a pasta inbound do PC!',
-                            )
-                          : tr(
-                              'Arquivo enviado com sucesso para "{name}" no PC!',
-                              {'name': _selected!.name},
-                            ),
-                      style: TextStyle(
-                        color: colors.success,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+            Builder(
+              builder: (context) {
+                final successMessage = _selected == null
+                    ? tr(
+                        'Arquivo enviado com sucesso para a pasta inbound do PC!',
+                      )
+                    : tr('Arquivo enviado com sucesso para "{name}" no PC!', {
+                        'name': _selected!.name,
+                      });
+                return StatusBanner(
+                  tone: StatusBannerTone.success,
+                  icon: Icons.check_circle,
+                  liveRegion: true,
+                  announcement: successMessage,
+                  child: Text(
+                    successMessage,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                ],
-              ),
+                );
+              },
             ),
             const SizedBox(height: 16),
           ],

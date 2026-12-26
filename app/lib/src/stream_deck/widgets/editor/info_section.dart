@@ -448,11 +448,17 @@ class _SliderSettingsState extends State<SliderSettings> {
         if (_loadFailed)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              tr('Não foi possível listar os controles deslizantes.'),
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.error,
+            child: AccessibleStatusRegion(
+              announcement: tr(
+                'Não foi possível listar os controles deslizantes.',
+              ),
+              assertiveness: Assertiveness.assertive,
+              child: Text(
+                tr('Não foi possível listar os controles deslizantes.'),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.error,
+                ),
               ),
             ),
           ),
@@ -573,22 +579,36 @@ class _DisplayBrightnessSliderSettingsState
         if (_oldBackend)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              tr('Atualize o Command no PC para listar monitores compatíveis.'),
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+            child: AccessibleStatusRegion(
+              announcement: tr(
+                'Atualize o Command no PC para listar monitores compatíveis.',
+              ),
+              assertiveness: Assertiveness.polite,
+              child: Text(
+                tr(
+                  'Atualize o Command no PC para listar monitores compatíveis.',
+                ),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
         if (_loadFailed)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              tr('Não foi possível listar os monitores conectados.'),
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.error,
+            child: AccessibleStatusRegion(
+              announcement: tr(
+                'Não foi possível listar os monitores conectados.',
+              ),
+              assertiveness: Assertiveness.assertive,
+              child: Text(
+                tr('Não foi possível listar os monitores conectados.'),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.error,
+                ),
               ),
             ),
           ),

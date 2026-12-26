@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Command.Audio;
 using Command.Hubs;
+using Command.Interop;
 using Command.Lib;
 using Command.Models;
 using Command.Services;
@@ -157,16 +158,16 @@ namespace Command.Actions.Providers
             switch (c.Operation("setdefaultaudio"))
             {
                 case "lock":
-                    LockWorkStation();
+                    User32NativeMethods.LockWorkStation();
                     break;
                 case "sleep":
                     // Suspende (nao hiberna). Assincrono: o Windows dorme depois de responder.
-                    _ = Task.Run(() => SetSuspendState(false, false, false));
+                    _ = Task.Run(() => PowrprofNativeMethods.SetSuspendState(false, false, false));
                     break;
                 case "displayoff":
                     // SC_MONITORPOWER 2 = desligar. SendMessageTimeout: um app travado no
                     // broadcast nao pode prender o deck.
-                    SendMessageTimeout(HwndBroadcast, WmSysCommand, ScMonitorPower, (IntPtr)2, 0x0002, 1000, out _);
+                    User32NativeMethods.SendMessageTimeout(HwndBroadcast, WmSysCommand, ScMonitorPower, (IntPtr)2, 0x0002, 1000, out _);
                     break;
                 case "shutdown":
                 case "restart":
@@ -345,22 +346,7 @@ namespace Command.Actions.Providers
 
         private static readonly IntPtr HwndBroadcast = new(0xffff);
         private const uint WmSysCommand = 0x0112;
-        private static readonly IntPtr ScMonitorPower = new(0xF170);
-
-        [LibraryImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool LockWorkStation();
-
-        [LibraryImport("powrprof.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool SetSuspendState(
-            [MarshalAs(UnmanagedType.Bool)] bool hibernate,
-            [MarshalAs(UnmanagedType.Bool)] bool forceCritical,
-            [MarshalAs(UnmanagedType.Bool)] bool disableWakeEvent);
-
-        [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
-        private static partial IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam,
-            uint flags, uint timeout, out IntPtr result);
+        private static readonly UIntPtr ScMonitorPower = new(0xF170);
 
         // ExitWindowsEx precisa do privilegio de desligar. Nao usa shutdown.exe.
         private const uint EwxShutdown = 0x00000001;
@@ -371,13 +357,6 @@ namespace Command.Actions.Providers
         private const uint TokenAdjustPrivileges = 0x0020;
         private const uint TokenQuery = 0x0008;
         private const uint SePrivilegeEnabled = 0x00000002;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Luid
-        {
-            public uint LowPart;
-            public int HighPart;
-        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct LuidAndAttributes

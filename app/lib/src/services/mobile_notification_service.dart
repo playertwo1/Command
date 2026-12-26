@@ -12,11 +12,13 @@ class NotificationActionItem {
     required this.id,
     required this.title,
     this.showsUserInterface = false,
+    this.cancelNotification = false,
   });
 
   final String id;
   final String title;
   final bool showsUserInterface;
+  final bool cancelNotification;
 }
 
 /// Adaptador de plataforma para notificações locais (permite testes isolados sem plugin nativo).
@@ -176,7 +178,7 @@ class FlutterLocalNotificationsAdapter implements NotificationPlatformAdapter {
               action.id,
               action.title,
               showsUserInterface: action.showsUserInterface,
-              cancelNotification: false,
+              cancelNotification: action.cancelNotification,
             ),
         ],
       );
@@ -490,6 +492,7 @@ class MobileNotificationService {
           id: sharePushActionDownload,
           title: tr('Baixar'),
           showsUserInterface: true,
+          cancelNotification: true,
         ),
       ];
     } else if (push.isFileBatch) {
@@ -515,6 +518,7 @@ class MobileNotificationService {
           id: sharePushActionDownload,
           title: tr('Baixar todos'),
           showsUserInterface: true,
+          cancelNotification: true,
         ),
       ];
     } else if (push.isUrl) {
@@ -526,11 +530,13 @@ class MobileNotificationService {
           id: sharePushActionOpenUrl,
           title: tr('Abrir'),
           showsUserInterface: true,
+          cancelNotification: true,
         ),
         NotificationActionItem(
           id: sharePushActionCopyUrl,
           title: tr('Copiar'),
           showsUserInterface: false,
+          cancelNotification: true,
         ),
       ];
     } else {

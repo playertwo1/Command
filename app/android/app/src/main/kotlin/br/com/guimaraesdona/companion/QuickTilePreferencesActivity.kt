@@ -4,9 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
+import androidx.core.content.IntentCompat
 
 /**
  * Tela leve de preferências do Quick Settings Tile (`ACTION_QS_TILE_PREFERENCES`),
@@ -26,11 +26,12 @@ class QuickTilePreferencesActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val tileComponent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent?.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent?.getParcelableExtra<ComponentName>(Intent.EXTRA_COMPONENT_NAME)
+        val tileComponent = intent?.let {
+            IntentCompat.getParcelableExtra(
+                it,
+                Intent.EXTRA_COMPONENT_NAME,
+                ComponentName::class.java,
+            )
         }
         if (tileComponent?.className == SendClipboardTileService::class.java.name) {
             finish()

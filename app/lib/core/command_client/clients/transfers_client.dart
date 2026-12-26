@@ -198,11 +198,12 @@ class TransfersClient {
     );
   }
 
-  /// Baixa um arquivo enviado via PC-to-phone share push usando token assinado de uso único.
+  /// Baixa um arquivo enviado via PC-to-phone share push usando token assinado.
   Future<FileDownloadData> downloadPushedFile(
     String token, {
     String? fileName,
     String? deviceId,
+    CancelToken? cancelToken,
   }) async {
     final encodedToken = Uri.encodeComponent(token);
     final response = await _transport.dio.get<List<int>>(
@@ -211,6 +212,7 @@ class TransfersClient {
         deviceId,
         responseType: ResponseType.bytes,
       ),
+      cancelToken: cancelToken,
     );
     final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
     final resolvedName = (fileName != null && fileName.trim().isNotEmpty)
@@ -220,6 +222,20 @@ class TransfersClient {
       fileName: resolvedName,
       bytes: Uint8List.fromList(response.data!),
       checksumSha256: sha256,
+    );
+  }
+
+  /// Confirma o recebimento de um share push para revogar os tokens no PC.
+  Future<void> acknowledgeSharePush(
+    String pushId, {
+    String? deviceId,
+    CancelToken? cancelToken,
+  }) async {
+    final encoded = Uri.encodeComponent(pushId);
+    await _transport.dio.post(
+      '/api/transfers/push/$encoded/ack',
+      options: _transport.deviceOptions(deviceId),
+      cancelToken: cancelToken,
     );
   }
 

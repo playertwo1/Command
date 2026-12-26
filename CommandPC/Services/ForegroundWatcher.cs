@@ -126,11 +126,11 @@ namespace Command.Services
             var titles = new Dictionary<uint, string>();
             User32NativeMethods.EnumWindows((hwnd, _) =>
             {
-                if (!IsWindowVisible(hwnd)) return true;
-                var length = GetWindowTextLength(hwnd);
-                if (length == 0) return true;
+                if (!User32NativeMethods.IsWindowVisible(hwnd)) return true;
+                var length = User32NativeMethods.GetWindowTextLength(hwnd);
+                if (length <= 0) return true;
                 var buffer = new char[length + 1];
-                var copied = GetWindowText(hwnd, buffer, buffer.Length);
+                var copied = User32NativeMethods.GetWindowText(hwnd, buffer, buffer.Length);
                 User32NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
                 titles.TryAdd(pid, copied > 0 ? new string(buffer, 0, copied) : string.Empty);
                 return true;
@@ -146,15 +146,5 @@ namespace Command.Services
                 .OrderBy(o => o.Value, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
-
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool IsWindowVisible(IntPtr hWnd);
-
-        [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int GetWindowText(IntPtr hWnd, Span<char> text, int count);
-
-        [LibraryImport("user32.dll", EntryPoint = "GetWindowTextLengthW")]
-        private static partial int GetWindowTextLength(IntPtr hWnd);
     }
 }

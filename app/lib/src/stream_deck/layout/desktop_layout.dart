@@ -109,8 +109,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   Future<void> _handleUndo() async {
     if (!widget.controller.canUndo.value) return;
     await _guardDirty(() async {
-      final ok = await widget.controller.undo();
-      if (ok && mounted) {
+      await widget.controller.undo();
+      if (mounted) {
         _reconcileSelection();
       }
     });
@@ -119,8 +119,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   Future<void> _handleRedo() async {
     if (!widget.controller.canRedo.value) return;
     await _guardDirty(() async {
-      final ok = await widget.controller.redo();
-      if (ok && mounted) {
+      await widget.controller.redo();
+      if (mounted) {
         _reconcileSelection();
       }
     });
@@ -215,6 +215,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     final isLoading = widget.controller.isLoading.watch(context);
     final canUndo = widget.controller.canUndo.watch(context);
     final canRedo = widget.controller.canRedo.watch(context);
+    final editFailure = widget.controller.editFailure.watch(context);
     final lay = Injector.get<SignalRService>().deckLayout.watch(context);
     final gridCols = ((lay['columns'] as num?)?.toInt() ?? 5).clamp(1, 10);
     final gridRows = ((lay['rows'] as num?)?.toInt() ?? 3).clamp(1, 10);
@@ -512,6 +513,58 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                           canUndo: canUndo,
                           canRedo: canRedo,
                         ),
+                        if (editFailure case final failure?)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                            child: StatusBanner(
+                              key: const Key('desktop_editor_failure_banner'),
+                              tone: failure.isConflict
+                                  ? StatusBannerTone.warning
+                                  : StatusBannerTone.error,
+                              icon: failure.isConflict
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.error_outline,
+                              liveRegion: true,
+                              announcement: failure.message,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (failure.isConflict)
+                                    TextButton.icon(
+                                      key: const Key(
+                                        'desktop_editor_conflict_reload',
+                                      ),
+                                      onPressed: () async {
+                                        await widget.controller.loadProfiles();
+                                        widget.controller.clearEditFailure();
+                                        if (mounted) {
+                                          _reconcileSelection();
+                                        }
+                                      },
+                                      icon: const Icon(Icons.refresh, size: 16),
+                                      label: Text(tr('Recarregar')),
+                                    ),
+                                  AccessibleIconButton(
+                                    key: const Key(
+                                      'desktop_editor_failure_dismiss',
+                                    ),
+                                    icon: const Icon(Icons.close, size: 18),
+                                    tooltip: tr('Dispensar aviso'),
+                                    onPressed:
+                                        widget.controller.clearEditFailure,
+                                  ),
+                                ],
+                              ),
+                              child: Text(
+                                failure.message,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
+                          ),
                         Expanded(
                           child: Center(
                             child: currentProfile == null
@@ -992,9 +1045,12 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     return DragTarget<DeckButton>(
       onWillAcceptWithDetails: (d) => d.data.row != row || d.data.column != col,
       onAcceptWithDetails: (d) {
-        _guardDirty(() {
-          widget.controller.moveButton(d.data, row, col);
-          setState(() => _selectedButton = null);
+        _guardDirty(() async {
+          await widget.controller.moveButton(d.data, row, col);
+          if (mounted) {
+            setState(() => _selectedButton = null);
+            _reconcileSelection();
+          }
         });
       },
       builder: (context, candidate, rejected) {
@@ -1078,9 +1134,12 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       name: result.name,
       isFolder: result.isFolder,
     );
-    if (created != null && mounted) {
+    if (!mounted) return;
+    if (created != null) {
       widget.controller.switchProfile(created.id);
       setState(() => _selectedButton = null);
+    } else {
+      _reconcileSelection();
     }
   }
 
@@ -1139,12 +1198,12 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     final canToggleFolder =
         profile.isFolder ||
         widget.controller.profiles.value.where((p) => !p.isFolder).length > 1;
-    ProfileSettingsDialog.show(
-      context,
-      profile,
-      widget.controller.updateProfileFull,
-      canToggleFolder: canToggleFolder,
-    );
+    ProfileSettingsDialog.show(context, profile, (updated) async {
+      await widget.controller.updateProfileFull(updated);
+      if (mounted) {
+        _reconcileSelection();
+      }
+    }, canToggleFolder: canToggleFolder);
   }
 
   void _openStarterTemplates() {
