@@ -478,6 +478,8 @@ class DesktopStreamController extends ChangeNotifier {
   String? _recordingFilePath;
   Timer? _recordingTimer;
   Stopwatch? _recordingStopwatch;
+  Timer? _h264ProbeTimer;
+  Completer<bool>? _h264ProbeCompleter;
   bool _preferH264;
   StreamTransport _activeTransport = StreamTransport.mjpeg;
   StreamProfileNegotiation? _lastNegotiation;
@@ -648,22 +650,61 @@ class DesktopStreamController extends ChangeNotifier {
     }
   }
 
+  void _cancelH264Probe() {
+    _h264ProbeTimer?.cancel();
+    _h264ProbeTimer = null;
+    final completer = _h264ProbeCompleter;
+    _h264ProbeCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(false);
+    }
+  }
+
   Future<bool> _isNativeH264Supported() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return false;
     }
-    try {
-      final supported = await _videoChannel
+    _cancelH264Probe();
+    final completer = Completer<bool>();
+    _h264ProbeCompleter = completer;
+    final timer = Timer(const Duration(milliseconds: 150), () {
+      if (identical(_h264ProbeCompleter, completer)) {
+        _h264ProbeTimer = null;
+        _h264ProbeCompleter = null;
+      }
+      if (!completer.isCompleted) {
+        completer.complete(false);
+      }
+    });
+    _h264ProbeTimer = timer;
+
+    unawaited(
+      _videoChannel
           .invokeMethod<bool>('isHardwareH264Supported')
-          .timeout(const Duration(milliseconds: 150));
-      return supported ?? false;
-    } on MissingPluginException {
-      return false;
-    } on TimeoutException {
-      return false;
-    } catch (_) {
-      return false;
-    }
+          .then<void>(
+            (supported) {
+              timer.cancel();
+              if (identical(_h264ProbeCompleter, completer)) {
+                _h264ProbeTimer = null;
+                _h264ProbeCompleter = null;
+              }
+              if (!completer.isCompleted) {
+                completer.complete(supported ?? false);
+              }
+            },
+            onError: (Object _, StackTrace _) {
+              timer.cancel();
+              if (identical(_h264ProbeCompleter, completer)) {
+                _h264ProbeTimer = null;
+                _h264ProbeCompleter = null;
+              }
+              if (!completer.isCompleted) {
+                completer.complete(false);
+              }
+            },
+          ),
+    );
+    return completer.future;
   }
 
   Future<StreamProfileNegotiation?> _negotiateProfiles({
@@ -1507,6 +1548,7 @@ class DesktopStreamController extends ChangeNotifier {
   Future<void> stop() async {
     _generation++;
     _isPlaying = false;
+    _cancelH264Probe();
     _clearRecordingStateOnly();
     final wasH264 =
         _activeTransport == StreamTransport.wsH264 || _textureId != null;

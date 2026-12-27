@@ -380,5 +380,42 @@ void main() {
         controller.dispose();
       },
     );
+
+    testWidgets(
+      'disposing DesktopStreamController while Android H.264 probe is pending leaves no pending timers',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        final pendingProbe = Completer<bool>();
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          videoChannel,
+          (call) {
+            if (call.method == 'isHardwareH264Supported') {
+              return pendingProbe.future;
+            }
+            return Future<dynamic>.value();
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            videoChannel,
+            null,
+          );
+        });
+
+        final controller = DesktopStreamController(decodePreview: false);
+        unawaited(
+          controller.start(
+            baseUrl: 'https://192.168.1.50:5000',
+            bearerToken: 'paired-token',
+          ),
+        );
+        await tester.pump();
+
+        // Dispose before the 150ms probe timeout expires; FakeAsync post-test
+        // invariant verification will fail if the probe timer was leaked.
+        controller.dispose();
+        await tester.pump();
+      },
+    );
   });
 }
