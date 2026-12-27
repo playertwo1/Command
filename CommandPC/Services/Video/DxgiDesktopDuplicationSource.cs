@@ -16,7 +16,7 @@ namespace Command.Services.Video
     /// com resolução de monitor (displayId), verificação de sessão bloqueada/UAC via IDesktopCaptureProvider
     /// e fallback seguro para GDI quando DXGI não está disponível (ex.: sessão RDP ou driver sem duplicação).
     /// </summary>
-    public sealed class DxgiDesktopDuplicationSource : IH264FrameCaptureSource
+    public sealed partial class DxgiDesktopDuplicationSource : IH264FrameCaptureSource
     {
         private readonly IDesktopCaptureProvider _captureProvider;
         private readonly ILogger _logger;
@@ -452,7 +452,7 @@ namespace Command.Services.Video
             ReleaseDxgiResources();
         }
 
-        private static class DxgiNative
+        private static partial class DxgiNative
         {
             public const int D3D_DRIVER_TYPE_HARDWARE = 1;
             public const uint D3D11_CREATE_DEVICE_BGRA_SUPPORT = 0x20;
@@ -529,8 +529,8 @@ namespace Command.Services.Video
                 public uint DepthPitch;
             }
 
-            [DllImport("d3d11.dll")]
-            public static extern int D3D11CreateDevice(
+            [LibraryImport("d3d11.dll")]
+            public static partial int D3D11CreateDevice(
                 IntPtr pAdapter,
                 int driverType,
                 IntPtr software,

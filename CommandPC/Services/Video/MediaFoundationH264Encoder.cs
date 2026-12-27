@@ -8,7 +8,7 @@ namespace Command.Services.Video
     /// Codificador H.264 Annex-B via Windows Media Foundation (IMFTransform),
     /// priorizando MFT de hardware (MFT_ENUM_FLAG_HARDWARE) com fallback automático para MFT de software.
     /// </summary>
-    public sealed class MediaFoundationH264Encoder : IH264VideoEncoder
+    public sealed partial class MediaFoundationH264Encoder : IH264VideoEncoder
     {
         private readonly ILogger _logger;
         private IntPtr _transform;
@@ -542,7 +542,7 @@ namespace Command.Services.Video
             }
         }
 
-        private static class MfNative
+        private static partial class MfNative
         {
             public const uint MF_VERSION = 0x00020070;
             public const uint MFSTARTUP_LITE = 1;
@@ -622,29 +622,29 @@ namespace Command.Services.Video
                 public static PROPVARIANT FromBool(bool value) => new() { vt = 11 /* VT_BOOL */, boolVal = value ? (short)-1 : (short)0 };
             }
 
-            [DllImport("mfplat.dll")]
-            public static extern int MFStartup(uint version, uint dwFlags);
+            [LibraryImport("mfplat.dll")]
+            public static partial int MFStartup(uint version, uint dwFlags);
 
-            [DllImport("mfplat.dll")]
-            public static extern int MFShutdown();
+            [LibraryImport("mfplat.dll")]
+            public static partial int MFShutdown();
 
-            [DllImport("mfplat.dll")]
-            public static extern int MFTEnumEx(
-                [In] Guid guidCategory,
+            [LibraryImport("mfplat.dll")]
+            public static partial int MFTEnumEx(
+                Guid guidCategory,
                 uint flags,
                 IntPtr pInputType,
-                [In] ref MFT_REGISTER_TYPE_INFO pOutputType,
+                ref MFT_REGISTER_TYPE_INFO pOutputType,
                 out IntPtr pppMFTActivate,
                 out uint pnumMFTActivate);
 
-            [DllImport("mfplat.dll")]
-            public static extern int MFCreateMediaType(out IntPtr ppMFType);
+            [LibraryImport("mfplat.dll")]
+            public static partial int MFCreateMediaType(out IntPtr ppMFType);
 
-            [DllImport("mfplat.dll")]
-            public static extern int MFCreateSample(out IntPtr ppIMFSample);
+            [LibraryImport("mfplat.dll")]
+            public static partial int MFCreateSample(out IntPtr ppIMFSample);
 
-            [DllImport("mfplat.dll")]
-            public static extern int MFCreateMemoryBuffer(uint cbMaxLength, out IntPtr ppBuffer);
+            [LibraryImport("mfplat.dll")]
+            public static partial int MFCreateMemoryBuffer(uint cbMaxLength, out IntPtr ppBuffer);
 
             [UnmanagedFunctionPointer(CallingConvention.StdCall)]
             private delegate int ActivateObjectDelegate(IntPtr activate, ref Guid riid, out IntPtr ppv);
