@@ -49,3 +49,11 @@ repos:
         pass_filenames: false
         files: ^scripts/
         stages: [pre-push]
+
+      - id: test-pre-commit-hooks
+        name: Pre-commit hook wrapper tests
+        entry: python scripts/test_pre_commit_hooks.py -v
+        language: python
+        pass_filenames: false
+        files: ^scripts/
+        stages: [pre-push]
