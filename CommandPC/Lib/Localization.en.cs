@@ -553,6 +553,39 @@ namespace Command.Lib
             ["Execução de scripts ativada neste PC."] = "Script execution enabled on this PC.",
             ["Execução de scripts desativada neste PC."] = "Script execution disabled on this PC.",
 
+            // ---- Pacotes de ícones ----
+            ["Dispositivos de visualização não podem gerenciar pacotes de ícones."] =
+                "Viewer devices cannot manage icon packs.",
+            ["Pacote de ícones não encontrado."] = "Icon pack not found.",
+            ["Ícone não encontrado."] = "Icon not found.",
+            ["Nenhum arquivo enviado."] = "No file uploaded.",
+            ["Arquivo vazio."] = "Empty file.",
+            ["O pacote excede o limite de 25 MB."] = "The pack exceeds the 25 MB limit.",
+            ["Arquivo ZIP inválido ou corrompido."] = "Invalid or corrupted ZIP archive.",
+            ["O arquivo ZIP está vazio."] = "The ZIP archive is empty.",
+            ["O pacote contém entradas demais."] = "The pack contains too many entries.",
+            ["O pacote contém caminhos inválidos."] = "The pack contains invalid paths.",
+            ["manifest.json do pacote está inválido."] = "The pack manifest.json is invalid.",
+            ["icons.json do pacote está inválido."] = "The pack icons.json is invalid.",
+            ["O pacote excede o limite de ícones permitidos."] = "The pack exceeds the allowed icon limit.",
+            ["Nenhum ícone válido encontrado no arquivo."] = "No valid icons were found in the archive.",
+            ["Imagem vazia."] = "Empty image.",
+            ["A imagem excede o limite de 512 KiB."] = "The image exceeds the 512 KiB limit.",
+            ["Imagens PNG, JPG ou WebP devem ter no máximo 256 KiB."] =
+                "PNG, JPG, or WebP images must be at most 256 KiB.",
+            ["O pacote pessoal atingiu o limite máximo de ícones."] =
+                "The personal pack has reached the maximum icon limit.",
+            ["Nome de arquivo inválido."] = "Invalid file name.",
+            ["Arquivo SVG contém conteúdo não permitido (scripts ou referências externas)."] =
+                "SVG file contains disallowed content (scripts or external references).",
+            ["Formato de imagem não suportado. Use PNG, JPG, GIF, WebP ou SVG."] =
+                "Unsupported image format. Use PNG, JPG, GIF, WebP, or SVG.",
+            ["Um ícone do pacote excede o limite de tamanho permitido."] =
+                "An icon in the pack exceeds the allowed size limit.",
+            ["O tamanho descompactado do pacote excede o limite permitido."] =
+                "The uncompressed pack size exceeds the allowed limit.",
+            ["Caminho de ícone inválido."] = "Invalid icon path.",
+
             // ---- Ponte USB e Enviar para ----
             ["Atalho \"Enviar para\" do Windows"] = "Windows \"Send to\" shortcut",
             ["Não foi possível atualizar o atalho Enviar para."] = "Could not update the Send to shortcut.",
