@@ -9,6 +9,13 @@ import 'package:command/src/stream_deck/deck_shortcut_sync.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class DeckEditFailure {
+  final String message;
+  final bool isConflict;
+
+  const DeckEditFailure({required this.message, this.isConflict = false});
+}
+
 class StreamDeckController {
   StreamDeckController({
     CommandClient? client,
@@ -30,6 +37,24 @@ class StreamDeckController {
   /// Mostrando o último deck salvo no aparelho porque o PC não respondeu.
   final offline = signal(false);
   final actionFailure = signal<String?>(null);
+  final editFailure = signal<DeckEditFailure?>(null);
+
+  void clearEditFailure() {
+    actionFailure.value = null;
+    editFailure.value = null;
+  }
+
+  void _setEditFailure(String message, {bool isConflict = false}) {
+    actionFailure.value = message;
+    editFailure.value = DeckEditFailure(
+      message: message,
+      isConflict: isConflict,
+    );
+  }
+
+  static String _conflictHistoryResetMessage() => tr(
+    'O perfil foi alterado em outro dispositivo. Os perfis foram recarregados e o histórico de desfazer foi reiniciado.',
+  );
 
   /// Botão que acabou de falhar na execução (para destaque breve de erro no bloco).
   final failedButtonId = signal<String?>(null);
@@ -134,14 +159,14 @@ class StreamDeckController {
 
     try {
       isLoading.value = true;
-      actionFailure.value = null;
+      clearEditFailure();
 
       if (target == null) {
         final existing = profiles.value
             .where((p) => p.id == entry.profileId)
             .firstOrNull;
         if (existing != null && !canDeleteProfile(existing)) {
-          actionFailure.value = tr('Mantenha pelo menos um perfil principal.');
+          _setEditFailure(tr('Mantenha pelo menos um perfil principal.'));
           return false;
         }
         await _client.deleteProfile(entry.profileId);
@@ -187,8 +212,10 @@ class StreamDeckController {
       if (e is DioException && e.response?.statusCode == 409) {
         clearHistory();
         await loadProfiles();
+        _setEditFailure(_conflictHistoryResetMessage(), isConflict: true);
+      } else {
+        _setEditFailure(deckEditError(e));
       }
-      actionFailure.value = deckEditError(e);
       return false;
     } finally {
       isLoading.value = false;
@@ -439,6 +466,7 @@ class StreamDeckController {
 
     try {
       isLoading.value = true;
+      clearEditFailure();
       final previous = _cloneProfile(profile);
 
       // Update local state first (optimistic)
@@ -485,7 +513,9 @@ class StreamDeckController {
       if (e is DioException && e.response?.statusCode == 409) {
         clearHistory();
         await loadProfiles();
-        return deckEditError(e);
+        final msg = _conflictHistoryResetMessage();
+        _setEditFailure(msg, isConflict: true);
+        return msg;
       }
       final forbidden = _forbiddenMessage(e);
       if (forbidden != null) return forbidden;
@@ -499,6 +529,7 @@ class StreamDeckController {
   Future<void> updateProfileFull(DeckProfile updatedProfile) async {
     try {
       isLoading.value = true;
+      clearEditFailure();
       final existing = profiles.value
           .where((p) => p.id == updatedProfile.id)
           .firstOrNull;
@@ -517,11 +548,15 @@ class StreamDeckController {
       _recordHistory(profileId: saved.id, before: previous, after: saved);
       unawaited(_saveCache(profiles.value));
     } catch (e) {
-      if (e is DioException && e.response?.statusCode == 409) {
+      final isConflict = e is DioException && e.response?.statusCode == 409;
+      if (isConflict) {
         clearHistory();
       }
       await loadProfiles();
-      actionFailure.value = deckEditError(e);
+      _setEditFailure(
+        isConflict ? _conflictHistoryResetMessage() : deckEditError(e),
+        isConflict: isConflict,
+      );
     } finally {
       isLoading.value = false;
     }
@@ -534,7 +569,7 @@ class StreamDeckController {
   }) async {
     try {
       isLoading.value = true;
-      actionFailure.value = null;
+      clearEditFailure();
       final profile = DeckProfile(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         name: name.trim(),
@@ -555,7 +590,7 @@ class StreamDeckController {
       return saved;
     } catch (e) {
       await loadProfiles();
-      actionFailure.value = deckEditError(e);
+      _setEditFailure(deckEditError(e));
       return null;
     } finally {
       isLoading.value = false;
@@ -636,6 +671,7 @@ class StreamDeckController {
     try {
       final profile = profiles.value.firstWhere((p) => p.id == profileId);
       currentProfile.value = profile;
+      clearEditFailure();
     } catch (e) {
       debugPrint('Profile not found: $profileId');
     }

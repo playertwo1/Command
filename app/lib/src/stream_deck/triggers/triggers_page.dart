@@ -298,6 +298,9 @@ class _TriggersPageState extends State<TriggersPage> {
               itemBuilder: (context, index) {
                 final t = _triggers[index];
                 final isTesting = _testingIds.contains(t.id);
+                final triggerTitle = t.name.trim().isNotEmpty
+                    ? t.name
+                    : _eventLabel(t.eventType);
                 final detailParts = <String>[
                   _eventLabel(t.eventType),
                   if (t.targetApp != null && t.targetApp!.isNotEmpty)
@@ -314,9 +317,7 @@ class _TriggersPageState extends State<TriggersPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         LabeledSwitchRow(
-                          label: t.name.trim().isNotEmpty
-                              ? t.name
-                              : _eventLabel(t.eventType),
+                          label: triggerTitle,
                           labelStyle: Theme.of(context).textTheme.titleMedium,
                           value: t.enabled,
                           onChanged: (v) => _toggleEnabled(t, v),
@@ -350,13 +351,23 @@ class _TriggersPageState extends State<TriggersPage> {
                                         ),
                                       )
                                     : const Icon(Icons.play_arrow, size: 18),
-                                label: Text(tr('Testar')),
+                                label: Text(
+                                  tr('Testar'),
+                                  semanticsLabel: tr('Testar gatilho {name}', {
+                                    'name': triggerTitle,
+                                  }),
+                                ),
                               ),
                               TextButton.icon(
                                 key: ValueKey('trigger_edit_${t.id}'),
                                 onPressed: () => _openEditor(t),
                                 icon: const Icon(Icons.edit, size: 18),
-                                label: Text(tr('Editar')),
+                                label: Text(
+                                  tr('Editar'),
+                                  semanticsLabel: tr('Editar gatilho {name}', {
+                                    'name': triggerTitle,
+                                  }),
+                                ),
                               ),
                               TextButton.icon(
                                 key: ValueKey('trigger_delete_${t.id}'),
@@ -368,6 +379,9 @@ class _TriggersPageState extends State<TriggersPage> {
                                 ),
                                 label: Text(
                                   tr('Excluir'),
+                                  semanticsLabel: tr('Excluir gatilho {name}', {
+                                    'name': triggerTitle,
+                                  }),
                                   style: TextStyle(
                                     color: CommandColors.of(context).danger,
                                   ),

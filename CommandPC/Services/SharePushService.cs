@@ -49,6 +49,7 @@ namespace Command.Services
         private readonly List<PendingPushEntry> _pending = new();
 
         internal Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.UtcNow;
+        internal int MaxRegistrationConcurrency { get; set; } = Math.Clamp(Environment.ProcessorCount, 2, 4);
 
         private sealed class PendingPushEntry
         {
@@ -154,15 +155,40 @@ namespace Command.Services
                 };
             }
 
+            var results = new PushTokenRegistrationResult[sanitizedPaths.Count];
+            int concurrency = Math.Clamp(MaxRegistrationConcurrency, 1, MaxBatchFiles);
+            using (var gate = new SemaphoreSlim(concurrency, concurrency))
+            {
+                var tasks = new Task[sanitizedPaths.Count];
+                for (int i = 0; i < sanitizedPaths.Count; i++)
+                {
+                    int index = i;
+                    string filePath = sanitizedPaths[index];
+                    tasks[index] = Task.Run(async () =>
+                    {
+                        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                        try
+                        {
+                            results[index] = await _transferService
+                                .RegisterPushedFileAsync(filePath, cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            gate.Release();
+                        }
+                    }, cancellationToken);
+                }
+
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+
             var registered = new List<PushTokenRegistrationResult>(sanitizedPaths.Count);
             var errors = new List<SharePushBatchItemError>();
 
-            foreach (var filePath in sanitizedPaths)
+            for (int i = 0; i < sanitizedPaths.Count; i++)
             {
-                var tokenResult = await _transferService
-                    .RegisterPushedFileAsync(filePath, cancellationToken)
-                    .ConfigureAwait(false);
-
+                var tokenResult = results[i];
                 if (tokenResult.Success)
                 {
                     registered.Add(tokenResult);
@@ -171,7 +197,7 @@ namespace Command.Services
                 {
                     errors.Add(new SharePushBatchItemError
                     {
-                        FilePath = filePath,
+                        FilePath = sanitizedPaths[i],
                         ErrorCode = tokenResult.ErrorCode,
                         ErrorMessage = tokenResult.ErrorMessage
                     });
@@ -336,6 +362,7 @@ namespace Command.Services
             if (string.IsNullOrWhiteSpace(pushId)) return false;
             var now = Clock();
             string deviceKey = NormalizeDeviceId(deviceId) ?? "*";
+            List<string>? tokensToRevoke = null;
 
             lock (_lock)
             {
@@ -346,16 +373,39 @@ namespace Command.Services
 
                 entry.AcknowledgedBy.Add(deviceKey);
 
-                // Se era direcionado a um dispositivo específico, pode ser removido da fila após ACK.
-                if (entry.TargetDeviceId is not null &&
-                    string.Equals(entry.TargetDeviceId, deviceKey, StringComparison.OrdinalIgnoreCase))
-                {
-                    entry.Consumed = true;
-                    _pending.Remove(entry);
-                }
-
-                return true;
+                tokensToRevoke = CollectTokens(entry.Payload);
+                entry.Consumed = true;
+                _pending.Remove(entry);
             }
+
+            if (tokensToRevoke is { Count: > 0 })
+            {
+                _transferService.RevokePushedTokens(tokensToRevoke);
+            }
+
+            return true;
+        }
+
+        private static List<string> CollectTokens(SharePushPayloadDto payload)
+        {
+            var tokens = new List<string>();
+            if (!string.IsNullOrWhiteSpace(payload.Token))
+            {
+                tokens.Add(payload.Token);
+            }
+
+            if (payload.Files is { Count: > 0 } files)
+            {
+                foreach (var file in files)
+                {
+                    if (!string.IsNullOrWhiteSpace(file.Token))
+                    {
+                        tokens.Add(file.Token);
+                    }
+                }
+            }
+
+            return tokens;
         }
 
         public void MarkTokenConsumed(string token)
@@ -368,8 +418,7 @@ namespace Command.Services
                     var entry = _pending[i];
                     if (string.Equals(entry.Payload.Token, token, StringComparison.Ordinal))
                     {
-                        entry.Consumed = true;
-                        _pending.RemoveAt(i);
+                        entry.ConsumedTokens.Add(token);
                         continue;
                     }
 
@@ -377,11 +426,6 @@ namespace Command.Services
                         files.Any(f => string.Equals(f.Token, token, StringComparison.Ordinal)))
                     {
                         entry.ConsumedTokens.Add(token);
-                        if (files.All(f => entry.ConsumedTokens.Contains(f.Token)))
-                        {
-                            entry.Consumed = true;
-                            _pending.RemoveAt(i);
-                        }
                     }
                 }
             }

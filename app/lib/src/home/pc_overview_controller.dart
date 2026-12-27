@@ -238,6 +238,13 @@ class PcOverviewController extends ChangeNotifier {
 
   Future<void> fetchTopProcesses() => _telemetry.fetchTopProcesses();
 
+  Set<int> get terminatingPids => _telemetry.terminatingPids;
+
+  Future<ProcessTerminateResult> terminateProcess(
+    TopProcessItem process, {
+    String mode = 'graceful',
+  }) => _telemetry.terminateProcess(process, mode: mode);
+
   Future<void> measureLatency() => _telemetry.measureLatency(
     onMissingWakeInfo: (pc) => unawaited(provisionWakeInfoIfMissing(pc)),
   );

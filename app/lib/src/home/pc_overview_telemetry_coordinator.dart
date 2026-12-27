@@ -15,6 +15,7 @@ class PcOverviewTelemetryCoordinator {
   final PcOverviewSessionCoordinator session;
   final VoidCallback notifyChanged;
 
+  final Set<int> _terminatingPids = <int>{};
   TopProcessesData? _topProcesses;
   bool _loadingProcesses = false;
   String? _processesError;
@@ -26,6 +27,7 @@ class PcOverviewTelemetryCoordinator {
   bool _measuringLatency = false;
   bool _disposed = false;
 
+  Set<int> get terminatingPids => Set.unmodifiable(_terminatingPids);
   TopProcessesData? get topProcesses => _topProcesses;
   bool get loadingProcesses => _loadingProcesses;
   String? get processesError => _processesError;
@@ -42,6 +44,52 @@ class PcOverviewTelemetryCoordinator {
     if (_processSortIndex == index) return;
     _processSortIndex = index;
     notifyChanged();
+  }
+
+  Future<ProcessTerminateResult> terminateProcess(
+    TopProcessItem process, {
+    String mode = 'graceful',
+  }) async {
+    final c = session.targetClient;
+    if (c == null) {
+      return ProcessTerminateResult(
+        success: false,
+        errorCode: 'disconnected',
+        errorMessage: tr('Conecte-se ao PC para encerrar processos.'),
+      );
+    }
+    if (_terminatingPids.contains(process.pid)) {
+      return const ProcessTerminateResult(
+        success: false,
+        errorCode: 'already_in_progress',
+      );
+    }
+    _terminatingPids.add(process.pid);
+    notifyChanged();
+    try {
+      final requestId =
+          'proc-term-${process.pid}-${DateTime.now().microsecondsSinceEpoch}';
+      final result = await c.terminateProcess(
+        pid: process.pid,
+        requestId: requestId,
+        mode: mode,
+        expectedStartTimeUtc: process.startTimeUtc,
+      );
+      if (result.success && !_disposed) {
+        await fetchTopProcesses();
+      }
+      return result;
+    } catch (e) {
+      return ProcessTerminateResult(
+        success: false,
+        errorMessage: friendlyPcError(e),
+      );
+    } finally {
+      _terminatingPids.remove(process.pid);
+      if (!_disposed) {
+        notifyChanged();
+      }
+    }
   }
 
   Future<void> fetchTopProcesses() async {

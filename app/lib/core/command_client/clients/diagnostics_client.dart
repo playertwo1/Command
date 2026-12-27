@@ -33,6 +33,61 @@ class DiagnosticsClient {
     return TopProcessesData.fromJson(response.data as Map<String, dynamic>);
   }
 
+  /// Solicita o encerramento protegido de um processo específico por PID.
+  Future<ProcessTerminateResult> terminateProcess({
+    required int pid,
+    required String requestId,
+    String mode = 'graceful',
+    DateTime? expectedStartTimeUtc,
+    bool confirmed = true,
+  }) async {
+    try {
+      final response = await _transport.dio.post(
+        '/api/v1/processes/$pid/terminate',
+        data: {
+          'confirmed': confirmed,
+          'requestId': requestId,
+          'mode': mode,
+          if (expectedStartTimeUtc != null)
+            'expectedStartTimeUtc': expectedStartTimeUtc
+                .toUtc()
+                .toIso8601String(),
+        },
+      );
+      final data = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      final status = (data['status'] ?? data['Status'] ?? 'succeeded')
+          .toString();
+      return ProcessTerminateResult(
+        success: status != 'failed',
+        status: status,
+        errorMessage: (data['errorMessage'] ?? data['ErrorMessage'])
+            ?.toString(),
+        statusCode: response.statusCode,
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      String? errorCode;
+      String? errorMessage;
+      if (data is Map<String, dynamic>) {
+        errorCode = (data['errorCode'] ?? data['ErrorCode'])?.toString();
+        errorMessage =
+            (data['error'] ??
+                    data['Error'] ??
+                    data['errorMessage'] ??
+                    data['ErrorMessage'])
+                ?.toString();
+      }
+      return ProcessTerminateResult(
+        success: false,
+        errorCode: errorCode,
+        errorMessage: errorMessage ?? e.message,
+        statusCode: e.response?.statusCode,
+      );
+    }
+  }
+
   /// Realiza um ping de diagnóstico no servidor medindo o RTT (Round-Trip Time) em milissegundos (S8).
   Future<PingResult> ping() async {
     final sw = Stopwatch()..start();

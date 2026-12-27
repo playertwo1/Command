@@ -337,28 +337,13 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
           ),
           const SizedBox(height: 14),
           if (_error != null) ...[
-            Container(
+            StatusBanner(
               key: const Key('paired_devices_error_banner'),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.dangerContainer,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: colors.danger.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.error_outline, color: colors.danger, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _error!,
-                      style: TextStyle(color: colors.danger, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
+              tone: StatusBannerTone.error,
+              icon: Icons.error_outline,
+              liveRegion: true,
+              announcement: _error,
+              child: Text(_error!),
             ),
             const SizedBox(height: 12),
           ],

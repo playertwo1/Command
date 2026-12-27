@@ -79,6 +79,8 @@ namespace Command.Services
             string requestingDeviceId,
             CancellationToken cancellationToken = default);
 
+        int RevokePushedTokens(IEnumerable<string> tokens);
+
         ArchiveDownloadPlanResult PrepareArchiveDownload(
             string rootId,
             IReadOnlyList<string> relativePaths,

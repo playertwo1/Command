@@ -152,9 +152,17 @@ namespace Command.Tests
             await fileResult.FileStream.DisposeAsync();
             Assert.Equal(content, ms.ToArray());
 
-            // Second download attempt fails because token is revoked on consumption
-            var secondAttempt = await controller.DownloadPushedFile(payload.Token!);
-            Assert.IsType<NotFoundObjectResult>(secondAttempt);
+            // Deferred revocation: same device can retry up to MaxPushTokenAttempts within TTL
+            var retryAttempt = await controller.DownloadPushedFile(payload.Token!);
+            var retryFileResult = Assert.IsType<FileStreamResult>(retryAttempt);
+            await retryFileResult.FileStream.DisposeAsync();
+
+            // Acknowledging the push immediately revokes the token
+            var ackResult = controller.AcknowledgeSharePush(payload.PushId);
+            Assert.IsType<NoContentResult>(ackResult);
+
+            var afterAckAttempt = await controller.DownloadPushedFile(payload.Token!);
+            Assert.IsType<NotFoundObjectResult>(afterAckAttempt);
         }
 
         [Fact]
@@ -434,13 +442,15 @@ namespace Command.Tests
                 var dl = await controller.DownloadPushedFile(item.Token);
                 var fileResult = Assert.IsType<FileStreamResult>(dl);
                 await fileResult.FileStream.DisposeAsync();
-
-                // Single-use token is revoked after first download
-                Assert.IsType<NotFoundObjectResult>(await controller.DownloadPushedFile(item.Token));
             }
 
-            // Once all tokens in the batch are consumed, pending entry is cleared
+            // Acknowledging the batch revokes all tokens and clears the pending entry
+            Assert.IsType<NoContentResult>(controller.AcknowledgeSharePush(batchResult.Payload.PushId));
             Assert.Empty(sharePush.GetPendingPushesForDevice("phone-1"));
+            foreach (var item in batchResult.Payload.Files)
+            {
+                Assert.IsType<NotFoundObjectResult>(await controller.DownloadPushedFile(item.Token));
+            }
         }
 
         [Fact]
@@ -711,6 +721,112 @@ namespace Command.Tests
             Assert.Single(notifications);
             Assert.True(notifications[0].IsError);
             Assert.Contains("Command", notifications[0].Message);
+        }
+
+        [Fact]
+        public async Task PushToken_BindsToDevice_AndEnforcesRetryCap()
+        {
+            var filePath = Path.Combine(_filesDir, "resumable.pdf");
+            await File.WriteAllBytesAsync(filePath, Encoding.UTF8.GetBytes("resumable-content"));
+
+            var (hubContext, _) = CreateMockHubContext();
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance, hubContext.Object);
+            var push = await sharePush.PushFileAsync(filePath, targetDeviceId: "phone-1");
+            Assert.True(push.Success);
+            var token = push.Payload!.Token!;
+
+            // First download binds token to phone-1
+            var attempt1 = await _transferService.ConsumePushedFileAsync(token, "phone-1");
+            Assert.True(attempt1.Success);
+            await attempt1.Stream!.DisposeAsync();
+
+            // Another device is rejected with ACCESS_DENIED
+            var wrongDevice = await _transferService.ConsumePushedFileAsync(token, "phone-2");
+            Assert.False(wrongDevice.Success);
+            Assert.Equal("ACCESS_DENIED", wrongDevice.ErrorCode);
+
+            // Same device can retry up to MaxPushTokenAttempts (3 total)
+            for (int i = 2; i <= TransferService.MaxPushTokenAttempts; i++)
+            {
+                var retry = await _transferService.ConsumePushedFileAsync(token, "phone-1");
+                Assert.True(retry.Success);
+                await retry.Stream!.DisposeAsync();
+            }
+
+            // Attempt 4 exceeds retry cap and revokes token
+            var exceeded = await _transferService.ConsumePushedFileAsync(token, "phone-1");
+            Assert.False(exceeded.Success);
+            Assert.Equal("TOKEN_EXPIRED", exceeded.ErrorCode);
+        }
+
+        [Fact]
+        public async Task PushFilesAsync_BoundedConcurrency_PreservesInputOrderForFilesAndErrors()
+        {
+            var valid1 = Path.Combine(_filesDir, "01_first.txt");
+            var missing = Path.Combine(_filesDir, "02_missing.txt");
+            var valid2 = Path.Combine(_filesDir, "03_second.txt");
+            var blocked = Path.Combine(_filesDir, "04_blocked.exe");
+            var valid3 = Path.Combine(_filesDir, "05_third.txt");
+
+            await File.WriteAllTextAsync(valid1, "one");
+            await File.WriteAllTextAsync(valid2, "two");
+            await File.WriteAllTextAsync(blocked, "exe");
+            await File.WriteAllTextAsync(valid3, "three");
+
+            var (hubContext, _) = CreateMockHubContext();
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance, hubContext.Object);
+            sharePush.MaxRegistrationConcurrency = 3;
+
+            var result = await sharePush.PushFilesAsync(new[] { valid1, missing, valid2, blocked, valid3 });
+            Assert.True(result.Success);
+            Assert.Equal("file_batch", result.Payload!.Kind);
+            Assert.Equal(new[] { "01_first.txt", "03_second.txt", "05_third.txt" },
+                result.Payload.Files!.Select(f => f.FileName).ToArray());
+            Assert.Equal(new[] { missing, blocked },
+                result.Errors.Select(e => e.FilePath).ToArray());
+        }
+
+        [Fact]
+        public async Task SendFilesCliHandler_PublicRunAsync_AwaitsLoopbackRequestBeforeDisposingClient()
+        {
+            using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            var serverTask = Task.Run(async () =>
+            {
+                using var tcpClient = await listener.AcceptTcpClientAsync();
+                using var stream = tcpClient.GetStream();
+                var buffer = new byte[4096];
+                _ = await stream.ReadAsync(buffer);
+
+                var json = JsonSerializer.Serialize(new SharePushBatchResult
+                {
+                    Success = true,
+                    Payload = new SharePushPayloadDto
+                    {
+                        PushId = "p-loopback-1",
+                        Kind = "file",
+                        FileName = "sample.txt"
+                    }
+                });
+                var bodyBytes = Encoding.UTF8.GetBytes(json);
+                var responseHeader =
+                    "HTTP/1.1 200 OK\r\n" +
+                    "Content-Type: application/json\r\n" +
+                    $"Content-Length: {bodyBytes.Length}\r\n" +
+                    "Connection: close\r\n\r\n";
+                var headerBytes = Encoding.ASCII.GetBytes(responseHeader);
+                await stream.WriteAsync(headerBytes);
+                await stream.WriteAsync(bodyBytes);
+                await stream.FlushAsync();
+            });
+
+            int exitCode = await SendFilesCliHandler.RunAsync(
+                new[] { "--send-files", "--server", $"http://127.0.0.1:{port}/", "sample.txt" });
+
+            await serverTask;
+            Assert.Equal(0, exitCode);
         }
     }
 }
