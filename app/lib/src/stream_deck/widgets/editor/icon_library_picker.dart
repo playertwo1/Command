@@ -352,13 +352,10 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
                     ),
                   ),
                 if (loading || _busy)
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      semanticsLabel: tr('Carregando...'),
-                    ),
+                  AccessibleProgressIndicator(
+                    size: 16,
+                    strokeWidth: 2,
+                    semanticsLabel: tr('Carregando...'),
                   ),
               ],
             ),
