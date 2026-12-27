@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:command/core/command_client/models/display_models.dart';
 import 'package:command/core/command_client/pinned_tls_client.dart';
@@ -10,23 +11,130 @@ import 'package:http/http.dart' as http;
 import '../home/friendly_pc_error.dart';
 import 'screen_coordinate_mapper.dart';
 
+enum StreamTransport { mjpeg, wsH264 }
+
 enum StreamQualityPreset {
-  low(fps: 5, quality: 50, scale: 0.5, label: 'Econômica (5 FPS)'),
-  medium(fps: 10, quality: 70, scale: 0.67, label: 'Balanceada (10 FPS)'),
-  high(fps: 15, quality: 85, scale: 1.0, label: 'Alta (15 FPS)'),
-  fluid(fps: 20, quality: 70, scale: 1.0, label: 'Fluido (20 FPS)');
+  low(
+    fps: 5,
+    quality: 50,
+    scale: 0.5,
+    bitrateKbps: 1200,
+    maxShortSide: 540,
+    label: 'Econômica (5 FPS)',
+  ),
+  medium(
+    fps: 10,
+    quality: 70,
+    scale: 0.67,
+    bitrateKbps: 2500,
+    maxShortSide: 720,
+    label: 'Balanceada (10 FPS)',
+  ),
+  high(
+    fps: 15,
+    quality: 85,
+    scale: 1.0,
+    bitrateKbps: 4000,
+    maxShortSide: 1080,
+    label: 'Alta (15 FPS)',
+  ),
+  fluid(
+    fps: 20,
+    quality: 70,
+    scale: 1.0,
+    bitrateKbps: 3500,
+    maxShortSide: 720,
+    label: 'Fluido (20 FPS)',
+  ),
+  smooth30(
+    fps: 30,
+    quality: 80,
+    scale: 1.0,
+    bitrateKbps: 4500,
+    maxShortSide: 720,
+    prefersH264: true,
+    label: 'Suave H.264 (30 FPS)',
+  ),
+  fluid60(
+    fps: 60,
+    quality: 80,
+    scale: 1.0,
+    bitrateKbps: 8000,
+    maxShortSide: 1080,
+    prefersH264: true,
+    label: 'Ultra H.264 (60 FPS)',
+  );
 
   final int fps;
   final int quality;
   final double scale;
+  final int bitrateKbps;
+  final int maxShortSide;
+  final bool prefersH264;
   final String label;
 
   const StreamQualityPreset({
     required this.fps,
     required this.quality,
     required this.scale,
+    required this.bitrateKbps,
+    required this.maxShortSide,
+    this.prefersH264 = false,
     required this.label,
   });
+
+  String get serverProfileName => switch (this) {
+    StreamQualityPreset.low => 'Economy',
+    StreamQualityPreset.medium => 'Balanced',
+    StreamQualityPreset.high => 'Crisp',
+    StreamQualityPreset.fluid => 'Crisp',
+    StreamQualityPreset.smooth30 => 'Smooth30',
+    StreamQualityPreset.fluid60 => 'Fluid60',
+  };
+}
+
+@immutable
+class StreamProfileNegotiation {
+  const StreamProfileNegotiation({
+    required this.selectedTransport,
+    required this.h264Enabled,
+    required this.supportedTransports,
+    this.h264Endpoint,
+    this.fallbackReason,
+  });
+
+  final StreamTransport selectedTransport;
+  final bool h264Enabled;
+  final List<String> supportedTransports;
+  final String? h264Endpoint;
+  final String? fallbackReason;
+
+  factory StreamProfileNegotiation.fromJson(Map<String, dynamic> json) {
+    final transportStr =
+        (json['selectedTransport'] ?? json['SelectedTransport'] ?? 'mjpeg')
+            .toString()
+            .toLowerCase();
+    final h264Enabled =
+        (json['h264Enabled'] ?? json['H264Enabled']) == true ||
+        transportStr == 'ws-h264';
+    final rawTransports =
+        json['supportedTransports'] ?? json['SupportedTransports'];
+    final transports = rawTransports is List
+        ? rawTransports.map((e) => e.toString()).toList(growable: false)
+        : <String>[if (h264Enabled) 'ws-h264', 'mjpeg'];
+    final endpoint = (json['h264Endpoint'] ?? json['H264Endpoint'])?.toString();
+    final reason = (json['fallbackReason'] ?? json['FallbackReason'])
+        ?.toString();
+    return StreamProfileNegotiation(
+      selectedTransport: transportStr == 'ws-h264'
+          ? StreamTransport.wsH264
+          : StreamTransport.mjpeg,
+      h264Enabled: h264Enabled,
+      supportedTransports: transports,
+      h264Endpoint: endpoint,
+      fallbackReason: reason,
+    );
+  }
 }
 
 /// Explicit lifecycle state for the low-latency PC audio stream.
@@ -44,6 +152,10 @@ class DesktopStreamControlState {
     this.audioEnabled = false,
     this.audioState = PcAudioStreamState.idle,
     this.audioErrorMessage,
+    this.activeTransport = StreamTransport.mjpeg,
+    this.preferH264 = true,
+    this.bitrateKbps = 2500,
+    this.sessionStateMessage,
   });
 
   final bool isPlaying;
@@ -55,6 +167,10 @@ class DesktopStreamControlState {
   final bool audioEnabled;
   final PcAudioStreamState audioState;
   final String? audioErrorMessage;
+  final StreamTransport activeTransport;
+  final bool preferH264;
+  final int bitrateKbps;
+  final String? sessionStateMessage;
 
   @override
   bool operator ==(Object other) {
@@ -68,6 +184,10 @@ class DesktopStreamControlState {
         other.audioEnabled == audioEnabled &&
         other.audioState == audioState &&
         other.audioErrorMessage == audioErrorMessage &&
+        other.activeTransport == activeTransport &&
+        other.preferH264 == preferH264 &&
+        other.bitrateKbps == bitrateKbps &&
+        other.sessionStateMessage == sessionStateMessage &&
         listEquals(other.displays, displays);
   }
 
@@ -81,6 +201,10 @@ class DesktopStreamControlState {
     audioEnabled,
     audioState,
     audioErrorMessage,
+    activeTransport,
+    preferH264,
+    bitrateKbps,
+    sessionStateMessage,
     Object.hashAll(displays),
   );
 }
@@ -139,14 +263,24 @@ class DesktopStreamStats {
 
 @immutable
 class DesktopStreamFrame {
-  const DesktopStreamFrame({this.previewImage, this.rawBytes, this.textureId});
+  const DesktopStreamFrame({
+    this.previewImage,
+    this.rawBytes,
+    this.textureId,
+    this.videoWidth,
+    this.videoHeight,
+    this.sessionStateMessage,
+  });
 
   final ui.Image? previewImage;
   final Uint8List? rawBytes;
   final int? textureId;
+  final int? videoWidth;
+  final int? videoHeight;
+  final String? sessionStateMessage;
 
   bool get hasFrame =>
-      previewImage != null || rawBytes != null || textureId != null;
+      textureId != null || previewImage != null || rawBytes != null;
 
   @override
   bool operator ==(Object other) {
@@ -154,25 +288,36 @@ class DesktopStreamFrame {
     return other is DesktopStreamFrame &&
         identical(other.previewImage, previewImage) &&
         identical(other.rawBytes, rawBytes) &&
-        other.textureId == textureId;
+        other.textureId == textureId &&
+        other.videoWidth == videoWidth &&
+        other.videoHeight == videoHeight &&
+        other.sessionStateMessage == sessionStateMessage;
   }
 
   @override
-  int get hashCode => Object.hash(previewImage, rawBytes, textureId);
+  int get hashCode => Object.hash(
+    previewImage,
+    rawBytes,
+    textureId,
+    videoWidth,
+    videoHeight,
+    sessionStateMessage,
+  );
 }
 
 class DesktopStreamController extends ChangeNotifier {
   DesktopStreamController({
     StreamQualityPreset initialPreset = StreamQualityPreset.medium,
     this.decodePreview = false,
+    bool preferH264 = true,
     @visibleForTesting
     Future<ui.Image> Function(Uint8List bytes)? frameDecoderForTesting,
     @visibleForTesting bool? audioSupportedForTesting,
-    @visibleForTesting bool? h264SupportedForTesting,
   }) : _preset = initialPreset,
+       _preferH264 = preferH264,
+       _targetBitrateKbps = initialPreset.bitrateKbps,
        _frameDecoderForTesting = frameDecoderForTesting,
        _audioSupportedForTesting = audioSupportedForTesting,
-       _h264SupportedForTesting = h264SupportedForTesting,
        _controlStateNotifier = ValueNotifier<DesktopStreamControlState>(
          DesktopStreamControlState(
            isPlaying: false,
@@ -181,13 +326,14 @@ class DesktopStreamController extends ChangeNotifier {
            displayId: null,
            displays: const [],
            hasFrame: false,
+           preferH264: preferH264,
+           bitrateKbps: initialPreset.bitrateKbps,
          ),
        );
 
   final bool decodePreview;
   final Future<ui.Image> Function(Uint8List bytes)? _frameDecoderForTesting;
   final bool? _audioSupportedForTesting;
-  final bool? _h264SupportedForTesting;
   static const _maxFrameBytes = 16 * 1024 * 1024;
   final _clock = Stopwatch()..start();
   final List<int> _receivedTimesMs = [];
@@ -200,8 +346,6 @@ class DesktopStreamController extends ChangeNotifier {
   int _renderedFps = 0;
   int _generation = 0;
   bool _decoding = false;
-  bool _h264Active = false;
-  int? _h264TextureId;
   ui.Image? _previewImage;
   ui.Image? _lastRenderedImage;
 
@@ -226,54 +370,6 @@ class DesktopStreamController extends ChangeNotifier {
   ValueListenable<DesktopStreamStats> get statsListenable => _statsNotifier;
   ValueListenable<DesktopStreamControlState> get controlStateListenable =>
       _controlStateNotifier;
-
-  static const _h264Channel = MethodChannel('command/h264_stream');
-  static DesktopStreamController? _activeH264Controller;
-  static bool _h264ChannelHandlerRegistered = false;
-
-  static void _ensureH264ChannelHandler(DesktopStreamController controller) {
-    _activeH264Controller = controller;
-    if (!_h264ChannelHandlerRegistered) {
-      _h264ChannelHandlerRegistered = true;
-      _h264Channel.setMethodCallHandler((call) async {
-        final active = _activeH264Controller;
-        if (active == null || active._isDisposed) return;
-        await active.handleH264MethodCall(call);
-      });
-    }
-  }
-
-  bool get isH264Supported {
-    final override = _h264SupportedForTesting;
-    if (override != null) return override;
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return false;
-    }
-    // Under flutter_test, unmocked MethodChannel.invokeMethod completes outside
-    // FakeAsync and stalls pumpAndSettle while the stream loading spinner runs.
-    // Tests that exercise the H.264 channel pass h264SupportedForTesting: true.
-    if (ServicesBinding.instance.runtimeType.toString().contains('Test')) {
-      return false;
-    }
-    return true;
-  }
-
-  static String buildH264WebSocketUrl(
-    String baseUrl, {
-    required int fps,
-    required int bitrateKbps,
-    int maxShortSide = 720,
-    String? displayId,
-  }) {
-    final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
-    final wsBase = cleanBase
-        .replaceFirst(RegExp(r'^https://', caseSensitive: false), 'wss://')
-        .replaceFirst(RegExp(r'^http://', caseSensitive: false), 'ws://');
-    final displayQuery = (displayId != null && displayId.isNotEmpty)
-        ? '&displayId=${Uri.encodeQueryComponent(displayId)}'
-        : '';
-    return '$wsBase/api/stream/h264?fps=$fps&bitrateKbps=$bitrateKbps&maxShortSide=$maxShortSide$displayQuery';
-  }
 
   int _recordBitrateKbps(int frameBytes) {
     final now = _clock.elapsedMilliseconds;
@@ -317,84 +413,6 @@ class DesktopStreamController extends ChangeNotifier {
     );
   }
 
-  @visibleForTesting
-  Future<void> handleH264MethodCall(MethodCall call) async {
-    if (_isDisposed || !_h264Active) return;
-    switch (call.method) {
-      case 'onVideoReady':
-        final args = call.arguments is Map ? call.arguments as Map : const {};
-        final textureId = (args['textureId'] as num?)?.toInt();
-        final width = (args['width'] as num?)?.toInt() ?? 0;
-        final height = (args['height'] as num?)?.toInt() ?? 0;
-        if (textureId != null) {
-          _h264TextureId = textureId;
-          if (width > 0 && height > 0) {
-            _frameWidth = width;
-            _frameHeight = height;
-            _aspectRatio = width / height;
-          }
-          _publishFrame(textureId: textureId);
-          _publishStats(
-            width: _frameWidth,
-            height: _frameHeight,
-            transport: 'H.264',
-          );
-          notifyListeners();
-        }
-      case 'onVideoStats':
-        final args = call.arguments is Map ? call.arguments as Map : const {};
-        final width = (args['width'] as num?)?.toInt() ?? _frameWidth;
-        final height = (args['height'] as num?)?.toInt() ?? _frameHeight;
-        final bitrateKbps = (args['bitrateKbps'] as num?)?.toInt() ?? 0;
-        final fps = (args['fps'] as num?)?.toInt() ?? 0;
-        final intervalMs = (args['frameIntervalMs'] as num?)?.toInt() ?? 0;
-        _fps = fps;
-        _renderedFps = fps;
-        _setFps(fps);
-        _publishStats(
-          width: width,
-          height: height,
-          bitrateKbps: bitrateKbps,
-          receivedFps: fps,
-          renderedFps: fps,
-          frameIntervalMs: intervalMs,
-          transport: 'H.264',
-        );
-      case 'onVideoFallback':
-        final baseUrl = _lastBaseUrl;
-        _h264Active = false;
-        _h264TextureId = null;
-        if (baseUrl != null && _isPlaying) {
-          final gen = _generation;
-          unawaited(
-            _startMjpeg(
-              generation: gen,
-              baseUrl: baseUrl,
-              apiKey: _lastApiKey,
-              bearerToken: _lastBearerToken,
-              certificatePin: _lastCertificatePin,
-            ),
-          );
-        }
-      case 'onVideoClosed':
-        if (_h264Active && _isPlaying) {
-          _h264Active = false;
-          _h264TextureId = null;
-          _isPlaying = false;
-          notifyListeners();
-        }
-    }
-  }
-
-  Future<void> _stopH264Native() async {
-    if (!isH264Supported) return;
-    try {
-      await _h264Channel.invokeMethod('stop');
-    } on MissingPluginException {
-      // Ignored in tests.
-    } catch (_) {}
-  }
-
   int _recordWindowSample(List<int> samples) {
     final now = _clock.elapsedMilliseconds;
     samples.add(now);
@@ -415,6 +433,8 @@ class DesktopStreamController extends ChangeNotifier {
   }
 
   static const _audioChannel = MethodChannel('command/pc_audio_stream');
+  static const _videoChannel = MethodChannel('command/pc_video_stream');
+  bool _videoChannelHandlerRegistered = false;
   static DesktopStreamController? _activeAudioController;
   static bool _audioChannelHandlerRegistered = false;
 
@@ -436,6 +456,14 @@ class DesktopStreamController extends ChangeNotifier {
   bool _audioEnabled = false;
   PcAudioStreamState _audioState = PcAudioStreamState.idle;
   String? _audioErrorMessage;
+  bool _preferH264;
+  StreamTransport _activeTransport = StreamTransport.mjpeg;
+  StreamProfileNegotiation? _lastNegotiation;
+  int _targetBitrateKbps;
+  int? _textureId;
+  int? _videoWidth;
+  int? _videoHeight;
+  String? _sessionStateMessage;
   String? _lastBaseUrl;
   String? _lastApiKey;
   String? _lastBearerToken;
@@ -456,6 +484,14 @@ class DesktopStreamController extends ChangeNotifier {
   bool get isAudioSupported =>
       _audioSupportedForTesting ??
       (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+  bool get preferH264 => _preferH264;
+  StreamTransport get activeTransport => _activeTransport;
+  bool get isH264Active =>
+      _isPlaying && _activeTransport == StreamTransport.wsH264;
+  StreamProfileNegotiation? get lastNegotiation => _lastNegotiation;
+  int get targetBitrateKbps => _targetBitrateKbps;
+  int? get textureId => _textureId;
+  String? get sessionStateMessage => _sessionStateMessage;
   Uint8List? get latestFrame => _latestFrame;
   String? get errorMessage => _errorMessage;
   int get fps => _fps;
@@ -479,9 +515,35 @@ class DesktopStreamController extends ChangeNotifier {
   DisplayInfo? get activeDisplay =>
       DisplayInfo.resolveActive(_displays, _displayId);
 
+  void setPreferH264(bool enabled) {
+    if (_preferH264 == enabled) return;
+    _preferH264 = enabled;
+    notifyListeners();
+  }
+
+  void setBitrateKbps(int bitrateKbps) {
+    final clamped = bitrateKbps.clamp(500, 25000);
+    if (_targetBitrateKbps == clamped) return;
+    _targetBitrateKbps = clamped;
+    if (isH264Active) {
+      unawaited(reconfigureActiveH264(bitrateKbps: clamped));
+    }
+    notifyListeners();
+  }
+
   void setPreset(StreamQualityPreset newPreset) {
     if (_preset == newPreset) return;
     _preset = newPreset;
+    _targetBitrateKbps = newPreset.bitrateKbps;
+    if (isH264Active) {
+      unawaited(
+        reconfigureActiveH264(
+          fps: newPreset.fps,
+          bitrateKbps: newPreset.bitrateKbps,
+          maxShortSide: newPreset.maxShortSide,
+        ),
+      );
+    }
     notifyListeners();
   }
 
@@ -491,6 +553,9 @@ class DesktopStreamController extends ChangeNotifier {
         : null;
     if (_displayId == normalized) return;
     _displayId = normalized;
+    if (isH264Active) {
+      unawaited(reconfigureActiveH264(displayId: normalized ?? ''));
+    }
     notifyListeners();
   }
 
@@ -508,6 +573,219 @@ class DesktopStreamController extends ChangeNotifier {
         .replaceFirst(RegExp(r'^https://', caseSensitive: false), 'wss://')
         .replaceFirst(RegExp(r'^http://', caseSensitive: false), 'ws://');
     return '$wsBase/api/stream/audio';
+  }
+
+  static String buildH264WebSocketUrl(
+    String baseUrl, {
+    required int fps,
+    required int bitrateKbps,
+    required int maxShortSide,
+    String? displayId,
+    String endpointPath = '/api/v1/stream/h264',
+  }) {
+    final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final wsBase = cleanBase
+        .replaceFirst(RegExp(r'^https://', caseSensitive: false), 'wss://')
+        .replaceFirst(RegExp(r'^http://', caseSensitive: false), 'ws://');
+    final normalizedPath = endpointPath.startsWith('/')
+        ? endpointPath
+        : '/$endpointPath';
+    final displayQuery = (displayId != null && displayId.isNotEmpty)
+        ? '&displayId=${Uri.encodeQueryComponent(displayId)}'
+        : '';
+    return '$wsBase$normalizedPath?fps=$fps&bitrateKbps=$bitrateKbps&maxShortSide=$maxShortSide$displayQuery';
+  }
+
+  Future<bool> reconfigureActiveH264({
+    int? fps,
+    int? bitrateKbps,
+    int? maxShortSide,
+    String? displayId,
+  }) async {
+    if (!isH264Active) return false;
+    try {
+      final result = await _videoChannel.invokeMethod<bool>('reconfigure', {
+        if (fps != null) 'fps': fps,
+        if (bitrateKbps != null) 'bitrateKbps': bitrateKbps,
+        if (maxShortSide != null) 'maxShortSide': maxShortSide,
+        if (displayId != null) 'displayId': displayId,
+      });
+      return result ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _isNativeH264Supported() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      final supported = await _videoChannel
+          .invokeMethod<bool>('isHardwareH264Supported')
+          .timeout(const Duration(milliseconds: 150));
+      return supported ?? false;
+    } on MissingPluginException {
+      return false;
+    } on TimeoutException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<StreamProfileNegotiation?> _negotiateProfiles({
+    required http.Client client,
+    required String cleanBase,
+    String? apiKey,
+    String? bearerToken,
+  }) async {
+    try {
+      final uri = Uri.parse(
+        '$cleanBase/api/v1/stream/profiles?profile=${_preset.serverProfileName}&preferH264=$_preferH264',
+      );
+      final headers = <String, String>{'Accept': 'application/json'};
+      if (bearerToken != null && bearerToken.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $bearerToken';
+      } else if (apiKey != null && apiKey.isNotEmpty) {
+        headers['X-API-KEY'] = apiKey;
+      }
+      final response = await client
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 3));
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          return StreamProfileNegotiation.fromJson(decoded);
+        }
+      }
+    } catch (_) {
+      // Fallback safely to MJPEG if profile negotiation fails or host is older.
+    }
+    return null;
+  }
+
+  Future<dynamic> _handleVideoChannelCallback(MethodCall call) async {
+    if (_isDisposed) return null;
+    switch (call.method) {
+      case 'onVideoConfig':
+        final args = call.arguments as Map?;
+        if (args != null) {
+          final width = (args['width'] as num?)?.toInt();
+          final height = (args['height'] as num?)?.toInt();
+          if (width != null && height != null && width > 0 && height > 0) {
+            _videoWidth = width;
+            _videoHeight = height;
+            _frameWidth = width;
+            _frameHeight = height;
+            _aspectRatio = width / height;
+            _publishFrame(
+              textureId: _textureId,
+              videoWidth: _videoWidth,
+              videoHeight: _videoHeight,
+              sessionStateMessage: _sessionStateMessage,
+            );
+            _publishStats(width: width, height: height, transport: 'H.264');
+            notifyListeners();
+          }
+        }
+        return null;
+      case 'onVideoStats':
+        final args = call.arguments as Map?;
+        final reportedFps = (args?['fps'] as num?)?.toInt();
+        final reportedBitrate = (args?['bitrateKbps'] as num?)?.toInt();
+        final reportedInterval = (args?['frameIntervalMs'] as num?)?.toInt();
+        if (reportedFps != null) {
+          _fps = reportedFps;
+          _renderedFps = reportedFps;
+          _setFps(reportedFps);
+          _publishStats(
+            receivedFps: reportedFps,
+            renderedFps: reportedFps,
+            bitrateKbps: reportedBitrate ?? _targetBitrateKbps,
+            frameIntervalMs: reportedInterval,
+            transport: 'H.264',
+          );
+        }
+        return null;
+      case 'onVideoState':
+        final args = call.arguments as Map?;
+        final state = args?['state']?.toString() ?? 'Ready';
+        final message = args?['message']?.toString() ?? '';
+        _sessionStateMessage = state == 'Ready'
+            ? null
+            : (message.isNotEmpty ? message : state);
+        _publishFrame(
+          textureId: _textureId,
+          videoWidth: _videoWidth,
+          videoHeight: _videoHeight,
+          sessionStateMessage: _sessionStateMessage,
+        );
+        notifyListeners();
+        return null;
+      case 'onVideoAdapt':
+        final args = call.arguments as Map?;
+        final adaptedBitrate = (args?['bitrateKbps'] as num?)?.toInt();
+        if (adaptedBitrate != null && adaptedBitrate > 0) {
+          _targetBitrateKbps = adaptedBitrate;
+          _publishStats(bitrateKbps: adaptedBitrate, transport: 'H.264');
+          notifyListeners();
+        }
+        return null;
+      case 'onVideoError':
+        final args = call.arguments as Map?;
+        final code = args?['code']?.toString();
+        final message = args?['message']?.toString();
+        if (code == 'STREAM_BUSY') {
+          _errorMessage =
+              'Ocupado: outro cliente já está conectado ao streaming.';
+          _isPlaying = false;
+          _textureId = null;
+          _activeTransport = StreamTransport.mjpeg;
+          _publishFrame();
+          notifyListeners();
+        } else if (code == 'H264_ENCODER_UNAVAILABLE' && _lastBaseUrl != null) {
+          // Seamless fallback to MJPEG when host reports encoder unavailable.
+          _preferH264 = false;
+          unawaited(
+            start(
+              baseUrl: _lastBaseUrl!,
+              apiKey: _lastApiKey,
+              bearerToken: _lastBearerToken,
+              certificatePin: _lastCertificatePin,
+              displayId: _displayId,
+            ),
+          );
+        } else if (_isPlaying) {
+          _errorMessage = friendlyPcError(message ?? 'Falha no stream H.264.');
+          _isPlaying = false;
+          _textureId = null;
+          _activeTransport = StreamTransport.mjpeg;
+          _publishFrame();
+          notifyListeners();
+        }
+        return null;
+      case 'onVideoClosed':
+        if (_isPlaying && _activeTransport == StreamTransport.wsH264) {
+          _isPlaying = false;
+          _textureId = null;
+          _publishFrame();
+          notifyListeners();
+        }
+        return null;
+    }
+    return null;
+  }
+
+  Future<void> _stopVideoNative() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _videoChannel.invokeMethod('stop');
+    } on MissingPluginException {
+      // Ignored in tests.
+    } catch (_) {}
   }
 
   static String _localizedAudioErrorForCode(
@@ -645,6 +923,11 @@ class DesktopStreamController extends ChangeNotifier {
     bool? isPlaying,
     Uint8List? frame,
     ui.Image? previewImage,
+    int? textureId,
+    int? videoWidth,
+    int? videoHeight,
+    StreamTransport? activeTransport,
+    String? sessionStateMessage,
     int? fps,
     int? renderedFps,
     int? bitrateKbps,
@@ -656,6 +939,15 @@ class DesktopStreamController extends ChangeNotifier {
     String? audioErrorMessage,
   }) {
     if (isPlaying != null) _isPlaying = isPlaying;
+    if (activeTransport != null) _activeTransport = activeTransport;
+    if (textureId != null) _textureId = textureId;
+    if (videoWidth != null) _videoWidth = videoWidth;
+    if (videoHeight != null) _videoHeight = videoHeight;
+    if (sessionStateMessage != null) {
+      _sessionStateMessage = sessionStateMessage.isEmpty
+          ? null
+          : sessionStateMessage;
+    }
     if (frame != null) {
       _latestFrame = frame;
       final dims = ScreenCoordinateMapper.extractJpegDimensions(frame);
@@ -673,6 +965,12 @@ class DesktopStreamController extends ChangeNotifier {
         _aspectRatio = previewImage.width / previewImage.height;
       }
     }
+    if (aspectRatio == null &&
+        _videoWidth != null &&
+        _videoHeight != null &&
+        _videoHeight! > 0) {
+      _aspectRatio = _videoWidth! / _videoHeight!;
+    }
     if (fps != null) _fps = fps;
     if (renderedFps != null) _renderedFps = renderedFps;
     if (error != null) _errorMessage = error;
@@ -686,7 +984,13 @@ class DesktopStreamController extends ChangeNotifier {
     if (audioErrorMessage != null) _audioErrorMessage = audioErrorMessage;
     _publishFrame(
       previewImage: _previewImage,
-      rawBytes: _previewImage == null ? _latestFrame : null,
+      rawBytes: _previewImage == null && _textureId == null
+          ? _latestFrame
+          : null,
+      textureId: _textureId,
+      videoWidth: _videoWidth,
+      videoHeight: _videoHeight,
+      sessionStateMessage: _sessionStateMessage,
     );
     _setFps(_fps);
     _publishStats(
@@ -736,23 +1040,7 @@ class DesktopStreamController extends ChangeNotifier {
     );
     notifyListeners();
 
-    // On Android (when no test HTTP clientOverride is supplied), attempt low-latency
-    // hardware H.264 over WebSocket first and automatically fall back to MJPEG on
-    // MissingPluginException, 503 H264_UNAVAILABLE, or decoder error.
-    if (clientOverride == null && isH264Supported) {
-      final startedH264 = await _tryStartH264(
-        generation: generation,
-        baseUrl: baseUrl,
-        apiKey: apiKey,
-        bearerToken: bearerToken,
-        certificatePin: certificatePin,
-      );
-      if (startedH264 || _isDisposed || generation != _generation) {
-        return;
-      }
-    }
-
-    await _startMjpeg(
+    await _startStream(
       generation: generation,
       baseUrl: baseUrl,
       apiKey: apiKey,
@@ -762,64 +1050,7 @@ class DesktopStreamController extends ChangeNotifier {
     );
   }
 
-  Future<bool> _tryStartH264({
-    required int generation,
-    required String baseUrl,
-    String? apiKey,
-    String? bearerToken,
-    String? certificatePin,
-  }) async {
-    _ensureH264ChannelHandler(this);
-    final targetFps = switch (_preset) {
-      StreamQualityPreset.low => 15,
-      StreamQualityPreset.medium => 30,
-      StreamQualityPreset.high => 30,
-      StreamQualityPreset.fluid => 60,
-    };
-    final bitrateKbps = switch (_preset) {
-      StreamQualityPreset.low => 1500,
-      StreamQualityPreset.medium => 3000,
-      StreamQualityPreset.high => 6000,
-      StreamQualityPreset.fluid => 8000,
-    };
-    final maxShortSide = _preset == StreamQualityPreset.high ? 1080 : 720;
-    final wsUrl = buildH264WebSocketUrl(
-      baseUrl,
-      fps: targetFps,
-      bitrateKbps: bitrateKbps,
-      maxShortSide: maxShortSide,
-      displayId: _displayId,
-    );
-    try {
-      _h264Active = true;
-      final textureId = await _h264Channel.invokeMethod<int>('start', {
-        'url': wsUrl,
-        'apiKey': apiKey,
-        'bearerToken': bearerToken,
-        'certificatePin': certificatePin,
-      });
-      if (_isDisposed || generation != _generation) {
-        _h264Active = false;
-        unawaited(_stopH264Native());
-        return true;
-      }
-      if (textureId == null) {
-        _h264Active = false;
-        return false;
-      }
-      _h264TextureId = textureId;
-      _publishStats(transport: 'H.264');
-      return true;
-    } on MissingPluginException {
-      _h264Active = false;
-      return false;
-    } catch (_) {
-      _h264Active = false;
-      return false;
-    }
-  }
-
-  Future<void> _startMjpeg({
+  Future<void> _startStream({
     required int generation,
     required String baseUrl,
     String? apiKey,
@@ -838,15 +1069,80 @@ class DesktopStreamController extends ChangeNotifier {
             : http.Client());
 
     final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
-    final sizeLimit = _preset == StreamQualityPreset.fluid
-        ? '&maxShortSide=720'
-        : '';
     final activeDisplayId = _displayId;
+
+    // Negotiate H.264 over WebSocket when client supports native decoding and H.264 is enabled.
+    if (_preferH264 && await _isNativeH264Supported()) {
+      if (_isDisposed || generation != _generation) return;
+      final negotiation = await _negotiateProfiles(
+        client: _httpClient!,
+        cleanBase: cleanBase,
+        apiKey: apiKey,
+        bearerToken: bearerToken,
+      );
+      if (_isDisposed || generation != _generation) return;
+      _lastNegotiation = negotiation;
+      if (negotiation != null &&
+          negotiation.selectedTransport == StreamTransport.wsH264) {
+        final wsUrl = buildH264WebSocketUrl(
+          cleanBase,
+          fps: _preset.fps,
+          bitrateKbps: _targetBitrateKbps,
+          maxShortSide: _preset.maxShortSide,
+          displayId: activeDisplayId,
+          endpointPath: negotiation.h264Endpoint ?? '/api/v1/stream/h264',
+        );
+        try {
+          if (!_videoChannelHandlerRegistered) {
+            _videoChannel.setMethodCallHandler(_handleVideoChannelCallback);
+            _videoChannelHandlerRegistered = true;
+          }
+          final textureId = await _videoChannel.invokeMethod<int>('start', {
+            'url': wsUrl,
+            'apiKey': apiKey,
+            'bearerToken': bearerToken,
+            'certificatePin': certificatePin,
+            'fps': _preset.fps,
+            'bitrateKbps': _targetBitrateKbps,
+            'maxShortSide': _preset.maxShortSide,
+            if (activeDisplayId != null) 'displayId': activeDisplayId,
+          });
+          if (_isDisposed || generation != _generation) {
+            unawaited(_stopVideoNative());
+            return;
+          }
+          if (textureId != null) {
+            _activeTransport = StreamTransport.wsH264;
+            _textureId = textureId;
+            _videoWidth = null;
+            _videoHeight = null;
+            _sessionStateMessage = null;
+            _httpClient?.close();
+            _httpClient = null;
+            _publishFrame(textureId: textureId);
+            _publishStats(bitrateKbps: _targetBitrateKbps, transport: 'H.264');
+            notifyListeners();
+            return;
+          }
+        } on MissingPluginException {
+          // Fall back cleanly to MJPEG below.
+        } catch (_) {
+          // Fall back cleanly to MJPEG if native decoder fails to initialize.
+        }
+      }
+    }
+
+    _activeTransport = StreamTransport.mjpeg;
+    final mjpegFps = _preset.fps.clamp(1, 20);
+    final sizeLimit =
+        (_preset == StreamQualityPreset.fluid || _preset.prefersH264)
+        ? '&maxShortSide=${_preset.maxShortSide}'
+        : '';
     final displayQuery = (activeDisplayId != null && activeDisplayId.isNotEmpty)
         ? '&displayId=${Uri.encodeQueryComponent(activeDisplayId)}'
         : '';
     final uri = Uri.parse(
-      '$cleanBase/api/stream/desktop?fps=${_preset.fps}&quality=${_preset.quality}&scale=${_preset.scale}$sizeLimit$displayQuery',
+      '$cleanBase/api/stream/desktop?fps=$mjpegFps&quality=${_preset.quality}&scale=${_preset.scale}$sizeLimit$displayQuery',
     );
 
     try {
@@ -1010,6 +1306,9 @@ class DesktopStreamController extends ChangeNotifier {
     ui.Image? previewImage,
     Uint8List? rawBytes,
     int? textureId,
+    int? videoWidth,
+    int? videoHeight,
+    String? sessionStateMessage,
   }) {
     if (_isDisposed) return;
     _previewImageNotifier.value = previewImage;
@@ -1017,6 +1316,9 @@ class DesktopStreamController extends ChangeNotifier {
       previewImage: previewImage,
       rawBytes: rawBytes,
       textureId: textureId,
+      videoWidth: videoWidth,
+      videoHeight: videoHeight,
+      sessionStateMessage: sessionStateMessage,
     );
   }
 
@@ -1037,6 +1339,10 @@ class DesktopStreamController extends ChangeNotifier {
       audioEnabled: _audioEnabled,
       audioState: _audioState,
       audioErrorMessage: _audioErrorMessage,
+      activeTransport: _activeTransport,
+      preferH264: _preferH264,
+      bitrateKbps: _targetBitrateKbps,
+      sessionStateMessage: _sessionStateMessage,
     );
   }
 
@@ -1053,11 +1359,15 @@ class DesktopStreamController extends ChangeNotifier {
   Future<void> stop() async {
     _generation++;
     _isPlaying = false;
+    final wasH264 =
+        _activeTransport == StreamTransport.wsH264 || _textureId != null;
+    _activeTransport = StreamTransport.mjpeg;
+    _textureId = null;
+    _videoWidth = null;
+    _videoHeight = null;
+    _sessionStateMessage = null;
     final wasAudioActive =
         _audioEnabled || _audioState != PcAudioStreamState.idle;
-    final wasH264Active = _h264Active || _h264TextureId != null;
-    _h264Active = false;
-    _h264TextureId = null;
     _audioEnabled = false;
     _audioState = PcAudioStreamState.idle;
     _audioErrorMessage = null;
@@ -1091,11 +1401,11 @@ class DesktopStreamController extends ChangeNotifier {
     _httpClient = null;
     final cancelling = subscription?.cancel();
     client?.close();
+    if (wasH264) {
+      unawaited(_stopVideoNative());
+    }
     if (wasAudioActive) {
       unawaited(_stopAudioNative());
-    }
-    if (wasH264Active) {
-      unawaited(_stopH264Native());
     }
     notifyListeners();
     await cancelling;
@@ -1104,15 +1414,16 @@ class DesktopStreamController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    if (_videoChannelHandlerRegistered) {
+      _videoChannel.setMethodCallHandler(null);
+      _videoChannelHandlerRegistered = false;
+    }
     if (identical(_activeAudioController, this)) {
       _activeAudioController = null;
       _audioChannelHandlerRegistered = false;
       try {
         _audioChannel.setMethodCallHandler(null);
       } catch (_) {}
-    }
-    if (identical(_activeH264Controller, this)) {
-      _activeH264Controller = null;
     }
     unawaited(stop());
     _previewImageNotifier.dispose();
