@@ -62,6 +62,7 @@ class SignalRService {
   final sliderValues = signal<Map<String, SliderValue>>({});
   final mediaStateUpdates = signal<Map<String, dynamic>?>(null);
   final deckUpdated = signal<int>(0);
+  final iconPacksUpdated = signal<int>(0);
   final muteStates = signal<Map<String, bool>>({});
   final discordState = signal<Map<String, dynamic>>({
     'connected': false,
@@ -147,6 +148,7 @@ class SignalRService {
     callAudioState: callAudioState,
     displayState: displayState,
     deckUpdated: deckUpdated,
+    iconPacksUpdated: iconPacksUpdated,
     muteStates: muteStates,
     discordState: discordState,
     deckLayout: deckLayout,

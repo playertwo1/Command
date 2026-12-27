@@ -23,8 +23,8 @@ class _FakeIconPacksClient extends IconPacksClient {
       iconCount: 2,
     ),
   ];
-  List<HostIconEntry> icons = [
-    const HostIconEntry(
+  List<IconPackIcon> icons = [
+    const IconPackIcon(
       packId: 'pack-1',
       packName: 'Stream Icons',
       iconId: 'cam',
@@ -39,20 +39,27 @@ class _FakeIconPacksClient extends IconPacksClient {
   Future<List<IconPackSummary>> listPacks() async => List.of(packs);
 
   @override
-  Future<List<HostIconEntry>> searchIcons({
+  Future<IconPackSearchResult> searchIcons({
     String? query,
     String? packId,
-    int limit = 200,
   }) async {
     final q = (query ?? '').trim().toLowerCase();
-    if (q.isEmpty) return List.of(icons);
-    return icons.where((e) => e.name.toLowerCase().contains(q)).toList();
+    final matched = q.isEmpty
+        ? List.of(icons)
+        : icons.where((e) => e.name.toLowerCase().contains(q)).toList();
+    return IconPackSearchResult(
+      query: query ?? '',
+      packId: packId,
+      total: matched.length,
+      items: matched,
+    );
   }
 
   @override
-  Future<IconPackSummary> importPackBytes(
+  Future<IconPackDetail> importPack(
     Uint8List bytes, {
     required String fileName,
+    String? name,
   }) async {
     if (importError != null) throw importError!;
     importedFileNames.add(fileName);
@@ -63,7 +70,12 @@ class _FakeIconPacksClient extends IconPacksClient {
       iconCount: 5,
     );
     packs = [...packs, summary];
-    return summary;
+    return IconPackDetail(
+      id: summary.id,
+      name: summary.name,
+      author: summary.author,
+      iconCount: summary.iconCount,
+    );
   }
 
   @override
@@ -99,7 +111,7 @@ void main() {
     when(() => iconPacks.listPacks()).thenAnswer((_) async => const []);
     when(
       () => iconPacks.searchIcons(query: any(named: 'query')),
-    ).thenAnswer((_) async => const []);
+    ).thenAnswer((_) async => const IconPackSearchResult());
   });
 
   testWidgets(
@@ -156,15 +168,15 @@ void main() {
   testWidgets(
     'debounces rapid search input and drops stale out-of-order responses',
     (tester) async {
-      final firstCompleter = Completer<List<HostIconEntry>>();
-      final secondCompleter = Completer<List<HostIconEntry>>();
+      final firstCompleter = Completer<IconPackSearchResult>();
+      final secondCompleter = Completer<IconPackSearchResult>();
       var searchCalls = 0;
 
       when(() => iconPacks.searchIcons(query: any(named: 'query'))).thenAnswer((
         invocation,
       ) {
         final q = invocation.namedArguments[#query] as String?;
-        if (q == null) return Future.value(const []);
+        if (q == null) return Future.value(const IconPackSearchResult());
         searchCalls++;
         return searchCalls == 1
             ? firstCompleter.future
@@ -187,25 +199,35 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       expect(searchCalls, 2);
 
-      secondCompleter.complete(const [
-        HostIconEntry(
-          packId: 'p1',
-          packName: 'Stream',
-          iconId: 'cam',
-          name: 'Camera',
+      secondCompleter.complete(
+        const IconPackSearchResult(
+          total: 1,
+          items: [
+            IconPackIcon(
+              packId: 'p1',
+              packName: 'Stream',
+              iconId: 'cam',
+              name: 'Camera',
+            ),
+          ],
         ),
-      ]);
+      );
       await tester.pumpAndSettle();
       expect(find.text('Camera (Stream)'), findsOneWidget);
 
-      firstCompleter.complete(const [
-        HostIconEntry(
-          packId: 'p1',
-          packName: 'Stream',
-          iconId: 'mic',
-          name: 'StaleMic',
+      firstCompleter.complete(
+        const IconPackSearchResult(
+          total: 1,
+          items: [
+            IconPackIcon(
+              packId: 'p1',
+              packName: 'Stream',
+              iconId: 'mic',
+              name: 'StaleMic',
+            ),
+          ],
         ),
-      ]);
+      );
       await tester.pumpAndSettle();
       expect(find.text('Camera (Stream)'), findsOneWidget);
       expect(find.text('StaleMic (Stream)'), findsNothing);
@@ -220,18 +242,21 @@ void main() {
         _,
       ) async {
         if (shouldFailSearch) throw Exception('offline');
-        return const [
-          HostIconEntry(
-            packId: 'p1',
-            packName: 'Pack',
-            iconId: 'i1',
-            name: 'Bell',
-          ),
-        ];
+        return const IconPackSearchResult(
+          total: 1,
+          items: [
+            IconPackIcon(
+              packId: 'p1',
+              packName: 'Pack',
+              iconId: 'i1',
+              name: 'Bell',
+            ),
+          ],
+        );
       });
       when(
-        () => iconPacks.getIconBase64('p1', 'i1'),
-      ).thenAnswer((_) async => '');
+        () => iconPacks.getIconBytes('p1', 'i1'),
+      ).thenAnswer((_) async => Uint8List(0));
 
       await tester.pumpWidget(_wrap(UnifiedIconPickerDialog(client: client)));
       await tester.pumpAndSettle();

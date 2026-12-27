@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -68,7 +69,7 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
   int _searchRequestId = 0;
 
   List<IconPackSummary> _packs = const [];
-  List<HostIconEntry> _hostIcons = const [];
+  List<IconPackIcon> _hostIcons = const [];
   bool _loadingHost = false;
   String? _hostLoadError;
   bool _importingPack = false;
@@ -76,7 +77,7 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
   bool _fetchingBase64 = false;
   String? _packError;
   String? _selectionError;
-  HostIconEntry? _failedEntry;
+  IconPackIcon? _failedEntry;
   String _query = '';
 
   CommandClient? _tryClient() {
@@ -128,13 +129,13 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
 
     try {
       final normalized = (query ?? _query).trim();
-      final icons = await client.iconPacks.searchIcons(
+      final result = await client.iconPacks.searchIcons(
         query: normalized.isEmpty ? null : normalized,
       );
       if (!mounted || requestId != _searchRequestId) return;
       setState(() {
         _packs = packs;
-        _hostIcons = icons;
+        _hostIcons = result.items;
         _loadingHost = false;
         _hostLoadError = null;
       });
@@ -159,12 +160,12 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
     });
     try {
       final normalized = query?.trim();
-      final icons = await client.iconPacks.searchIcons(
+      final result = await client.iconPacks.searchIcons(
         query: normalized == null || normalized.isEmpty ? null : normalized,
       );
       if (!mounted || requestId != _searchRequestId) return;
       setState(() {
-        _hostIcons = icons;
+        _hostIcons = result.items;
         _loadingHost = false;
         _hostLoadError = null;
       });
@@ -208,7 +209,7 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
 
     setState(() => _importingPack = true);
     try {
-      await client.iconPacks.importPackBytes(
+      await client.iconPacks.importPack(
         picked.bytes,
         fileName: picked.fileName,
       );
@@ -271,7 +272,7 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
     }
   }
 
-  Future<void> _selectHostIcon(HostIconEntry entry) async {
+  Future<void> _selectHostIcon(IconPackIcon entry) async {
     final client = _tryClient();
     if (client == null || _fetchingBase64) return;
     setState(() {
@@ -280,13 +281,15 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
       _failedEntry = null;
     });
     try {
-      final base64 = await client.iconPacks.getIconBase64(
+      final bytes = await client.iconPacks.getIconBytes(
         entry.packId,
         entry.iconId,
       );
       if (!mounted) return;
-      if (base64 != null && base64.isNotEmpty) {
-        Navigator.of(context).pop(IconPickerSelection(iconBase64: base64));
+      if (bytes.isNotEmpty) {
+        Navigator.of(
+          context,
+        ).pop(IconPickerSelection(iconBase64: base64Encode(bytes)));
       } else {
         setState(() {
           _fetchingBase64 = false;
