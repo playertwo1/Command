@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,7 +49,7 @@ class UnifiedIconPickerDialog extends StatefulWidget {
 
 class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
   final _searchCtrl = TextEditingController();
-  List<HostIconEntry> _hostIcons = const [];
+  List<IconPackIcon> _hostIcons = const [];
   bool _loadingHost = false;
   bool _fetchingBase64 = false;
   String _query = '';
@@ -78,10 +80,10 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
     if (client == null) return;
     setState(() => _loadingHost = true);
     try {
-      final icons = await client.iconPacks.searchIcons(query: query);
+      final result = await client.iconPacks.searchIcons(query: query);
       if (!mounted) return;
       setState(() {
-        _hostIcons = icons;
+        _hostIcons = result.items;
         _loadingHost = false;
       });
     } catch (_) {
@@ -93,18 +95,20 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
     }
   }
 
-  Future<void> _selectHostIcon(HostIconEntry entry) async {
+  Future<void> _selectHostIcon(IconPackIcon entry) async {
     final client = _tryClient();
     if (client == null || _fetchingBase64) return;
     setState(() => _fetchingBase64 = true);
     try {
-      final base64 = await client.iconPacks.getIconBase64(
+      final bytes = await client.iconPacks.getIconBytes(
         entry.packId,
         entry.iconId,
       );
       if (!mounted) return;
-      if (base64 != null && base64.isNotEmpty) {
-        Navigator.of(context).pop(IconPickerSelection(iconBase64: base64));
+      if (bytes.isNotEmpty) {
+        Navigator.of(
+          context,
+        ).pop(IconPickerSelection(iconBase64: base64Encode(bytes)));
       } else {
         setState(() => _fetchingBase64 = false);
       }

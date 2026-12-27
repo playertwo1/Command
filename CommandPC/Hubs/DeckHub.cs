@@ -11,6 +11,7 @@ namespace Command.Hubs
     public class DeckHub : Hub
     {
         public const string ClipboardUpdateEvent = "ReceiveClipboardUpdate";
+        public const string IconPacksUpdateEvent = "ReceiveIconPacksUpdate";
         public const string SliderValueEvent = "ReceiveSliderValue";
         public const string MobileClientsGroupName = "clients:mobile";
         public const string ClipboardAutoSyncGroupName = "clipboard:auto-sync";

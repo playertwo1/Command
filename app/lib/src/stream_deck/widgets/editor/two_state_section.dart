@@ -1,6 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'icon_library_picker.dart';
 import 'look_pickers.dart';
 
 /// O que a seção "Dois estados" edita.
@@ -189,17 +190,22 @@ class _TwoStateSectionState extends State<TwoStateSection> {
                     widget.onChanged(v.copyWith(activeIconBase64: () => null)),
               ),
             const SizedBox(height: 8),
-            IconGrid(
-              selected: v.activeIcon,
+            IconLibraryPicker(
+              selectedBuiltIn: v.activeIcon,
+              selectedBase64: v.activeIconBase64,
               spacing: 8,
-              onSelect: (name) => widget.onChanged(
+              compact: true,
+              onSelectBuiltIn: (name) => widget.onChanged(
                 v.copyWith(
                   activeIcon: () => name,
                   activeIconBase64: name != null ? () => null : null,
                 ),
               ),
-              onSelectBase64: (b64) => widget.onChanged(
-                v.copyWith(activeIcon: () => null, activeIconBase64: () => b64),
+              onSelectBase64: (base64) => widget.onChanged(
+                v.copyWith(
+                  activeIconBase64: () => base64,
+                  activeIcon: () => null,
+                ),
               ),
             ),
           ],
