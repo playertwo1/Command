@@ -249,7 +249,7 @@ class SliderDeckTile extends StatelessWidget {
                   ? Center(
                       child: SizedBox.square(
                         dimension: 18,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator(
                           strokeWidth: 2,
                           semanticsLabel: loadingSemanticsLabel,
                         ),

@@ -219,13 +219,10 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                 width: 36,
                 height: 36,
                 child: Center(
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      semanticsLabel: tr('Carregando...'),
-                    ),
+                  child: AccessibleProgressIndicator(
+                    size: 16,
+                    strokeWidth: 2,
+                    semanticsLabel: tr('Carregando...'),
                   ),
                 ),
               )

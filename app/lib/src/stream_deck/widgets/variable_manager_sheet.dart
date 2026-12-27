@@ -288,15 +288,10 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
                                 width: 36,
                                 height: 36,
                                 child: Center(
-                                  child: SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      semanticsLabel: tr(
-                                        'Excluindo variável...',
-                                      ),
-                                    ),
+                                  child: AccessibleProgressIndicator(
+                                    size: 18,
+                                    strokeWidth: 2,
+                                    semanticsLabel: tr('Excluindo variável...'),
                                   ),
                                 ),
                               )
@@ -630,13 +625,10 @@ class _VariableEditorDialogState extends State<_VariableEditorDialog> {
             key: const Key('variable_form_save'),
             onPressed: _isSaving ? null : _submit,
             child: _isSaving
-                ? SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      semanticsLabel: tr('Salvando variável...'),
-                    ),
+                ? AccessibleProgressIndicator(
+                    size: 16,
+                    strokeWidth: 2,
+                    semanticsLabel: tr('Salvando variável...'),
                   )
                 : Text(tr('Salvar')),
           ),
