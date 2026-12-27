@@ -368,9 +368,9 @@ namespace Command.Services
                         _keyboardProc = KeyboardHookCallback;
                         _mouseProc = MouseHookCallback;
 
-                        IntPtr hMod = GetModuleHandleW(null);
-                        _keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, Marshal.GetFunctionPointerForDelegate(_keyboardProc), hMod, 0);
-                        _mouseHook = SetWindowsHookExW(WH_MOUSE_LL, Marshal.GetFunctionPointerForDelegate(_mouseProc), hMod, 0);
+                        IntPtr hMod = Kernel32NativeMethods.GetModuleHandle(null);
+                        _keyboardHook = User32NativeMethods.SetWindowsHookEx(WH_KEYBOARD_LL, Marshal.GetFunctionPointerForDelegate(_keyboardProc), hMod, 0);
+                        _mouseHook = User32NativeMethods.SetWindowsHookEx(WH_MOUSE_LL, Marshal.GetFunctionPointerForDelegate(_mouseProc), hMod, 0);
 
                         if (_keyboardHook == IntPtr.Zero || _mouseHook == IntPtr.Zero)
                         {
@@ -382,10 +382,10 @@ namespace Command.Services
                         initSuccess = true;
                         ready.Set();
 
-                        while (GetMessageW(out var msg, IntPtr.Zero, 0, 0) > 0)
+                        while (User32NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
                         {
-                            TranslateMessage(ref msg);
-                            DispatchMessageW(ref msg);
+                            User32NativeMethods.TranslateMessage(ref msg);
+                            User32NativeMethods.DispatchMessage(ref msg);
                         }
                     }
 #pragma warning disable CA1031 // Guard Win32 message thread against unexpected exceptions
@@ -402,12 +402,12 @@ namespace Command.Services
                     {
                         if (_keyboardHook != IntPtr.Zero)
                         {
-                            UnhookWindowsHookEx(_keyboardHook);
+                            User32NativeMethods.UnhookWindowsHookEx(_keyboardHook);
                             _keyboardHook = IntPtr.Zero;
                         }
                         if (_mouseHook != IntPtr.Zero)
                         {
-                            UnhookWindowsHookEx(_mouseHook);
+                            User32NativeMethods.UnhookWindowsHookEx(_mouseHook);
                             _mouseHook = IntPtr.Zero;
                         }
                         if (_magHwnd != IntPtr.Zero)
@@ -487,7 +487,7 @@ namespace Command.Services
                 }
             }
 
-            return CallNextHookEx(_keyboardHook, nCode, wParam, lParam);
+            return User32NativeMethods.CallNextHookEx(_keyboardHook, nCode, wParam, lParam);
         }
 
         private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -501,7 +501,7 @@ namespace Command.Services
                 }
             }
 
-            return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+            return User32NativeMethods.CallNextHookEx(_mouseHook, nCode, wParam, lParam);
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -509,17 +509,6 @@ namespace Command.Services
         {
             public int x;
             public int y;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MSG
-        {
-            public IntPtr hwnd;
-            public uint message;
-            public IntPtr wParam;
-            public IntPtr lParam;
-            public uint time;
-            public POINT pt;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -585,28 +574,5 @@ namespace Command.Services
 
         [LibraryImport("user32.dll")]
         private static partial int GetSystemMetrics(int nIndex);
-
-        [LibraryImport("user32.dll", SetLastError = true)]
-        private static partial IntPtr SetWindowsHookExW(int idHook, IntPtr lpfn, IntPtr hMod, uint dwThreadId);
-
-        [LibraryImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool UnhookWindowsHookEx(IntPtr hhk);
-
-        [LibraryImport("user32.dll")]
-        private static partial IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-        [LibraryImport("user32.dll")]
-        private static partial int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
-
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool TranslateMessage(ref MSG lpMsg);
-
-        [LibraryImport("user32.dll")]
-        private static partial IntPtr DispatchMessageW(ref MSG lpMsg);
-
-        [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
-        private static partial IntPtr GetModuleHandleW(string? lpModuleName);
     }
 }

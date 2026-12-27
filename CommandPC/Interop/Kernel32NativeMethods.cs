@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 
 namespace Command.Interop
@@ -9,5 +10,8 @@ namespace Command.Interop
 
         [LibraryImport("kernel32.dll", SetLastError = false)]
         internal static partial uint WTSGetActiveConsoleSessionId();
+
+        [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+        internal static partial IntPtr GetModuleHandle(string? lpModuleName);
     }
 }

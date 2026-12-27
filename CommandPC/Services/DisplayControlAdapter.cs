@@ -1156,23 +1156,51 @@ namespace Command.Services
             }
         }
 
-        [LibraryImport("user32.dll", SetLastError = false)]
-        private static partial int QueryDisplayConfig(
+        private static unsafe int QueryDisplayConfig(
             uint flags,
             ref uint numPathArrayElements,
-            [Out] DisplayConfigPathInfo[] pathArray,
+            DisplayConfigPathInfo[] pathArray,
             ref uint numModeInfoArrayElements,
-            [Out] DisplayConfigModeInfo[] modeInfoArray,
-            out uint currentTopologyId);
+            DisplayConfigModeInfo[] modeInfoArray,
+            out uint currentTopologyId)
+        {
+            uint topologyId = 0;
+            int result = QueryDisplayConfigNative(
+                flags,
+                ref numPathArrayElements,
+                pathArray,
+                ref numModeInfoArrayElements,
+                modeInfoArray,
+                &topologyId);
+            currentTopologyId = topologyId;
+            return result;
+        }
+
+        private static unsafe int QueryDisplayConfigActivePaths(
+            uint flags,
+            ref uint numPathArrayElements,
+            DisplayConfigPathInfo[] pathArray,
+            ref uint numModeInfoArrayElements,
+            DisplayConfigModeInfo[] modeInfoArray,
+            IntPtr currentTopologyId)
+        {
+            return QueryDisplayConfigNative(
+                flags,
+                ref numPathArrayElements,
+                pathArray,
+                ref numModeInfoArrayElements,
+                modeInfoArray,
+                (uint*)currentTopologyId);
+        }
 
         [LibraryImport("user32.dll", EntryPoint = "QueryDisplayConfig", SetLastError = false)]
-        private static partial int QueryDisplayConfigActivePaths(
+        private static unsafe partial int QueryDisplayConfigNative(
             uint flags,
             ref uint numPathArrayElements,
             [Out] DisplayConfigPathInfo[] pathArray,
             ref uint numModeInfoArrayElements,
             [Out] DisplayConfigModeInfo[] modeInfoArray,
-            IntPtr currentTopologyId);
+            uint* currentTopologyId);
 
         [LibraryImport("user32.dll", SetLastError = false)]
         private static partial int DisplayConfigGetDeviceInfo(ref DisplayConfigSourceDeviceName requestPacket);

@@ -344,10 +344,10 @@ namespace Command.Services
         {
             _loopThreadId = Kernel32NativeMethods.GetCurrentThreadId();
             // Force message queue creation before signaling readiness.
-            _ = PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
+            _ = User32NativeMethods.PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
             _loopReady.Set();
 
-            while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+            while (User32NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
             {
                 if (msg.message == WmProcessQueue)
                 {
@@ -380,18 +380,6 @@ namespace Command.Services
             }
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct WinMsg
-        {
-            public IntPtr hwnd;
-            public uint message;
-            public UIntPtr wParam;
-            public IntPtr lParam;
-            public uint time;
-            public int ptX;
-            public int ptY;
-        }
-
         [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -399,12 +387,5 @@ namespace Command.Services
         [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool UnregisterHotKey(IntPtr hWnd, int id);
-
-        [LibraryImport("user32.dll", EntryPoint = "GetMessageW")]
-        private static partial int GetMessage(out WinMsg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
-
-        [LibraryImport("user32.dll", EntryPoint = "PeekMessageW")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool PeekMessage(out WinMsg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
     }
 }
