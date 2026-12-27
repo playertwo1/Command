@@ -1,3 +1,19 @@
+# [1.20.0](https://github.com/playertwo1/Command/compare/command-v1.19.0...command-v1.20.0) (2026-12-27)
+
+
+### Bug Fixes
+
+* decode WebP thumbnails, harden SliderWriteThrottler, and tighten release/CI checks ([#266](https://github.com/playertwo1/Command/issues/266)) ([105ee45](https://github.com/playertwo1/Command/commit/105ee45d7278edf93047febd7a0568baeb6e4409))
+
+
+### Features
+
+* **a11y:** introduce AccessibleProgressIndicator and enforce spinner contract ([#263](https://github.com/playertwo1/Command/issues/263)) ([ec778df](https://github.com/playertwo1/Command/commit/ec778dfbfd4862fb877fd0a20b3fcf190ee727a2))
+* competitor parity batch 2 (12 items) ([#248](https://github.com/playertwo1/Command/issues/248)) ([1db299e](https://github.com/playertwo1/Command/commit/1db299ec18cc02cc78a38d47881df9554ae57a1f))
+* consolidate Core Batch 1 + Competitor Parity Batch 2 (31/31 items; supersedes [#247](https://github.com/playertwo1/Command/issues/247) & [#248](https://github.com/playertwo1/Command/issues/248)) ([#249](https://github.com/playertwo1/Command/issues/249)) ([0655f17](https://github.com/playertwo1/Command/commit/0655f1729edb20ec9f129a17d6021f5bd2ef5cad))
+* host-managed icon pack library with unified search ([#241](https://github.com/playertwo1/Command/issues/241)) ([872a39c](https://github.com/playertwo1/Command/commit/872a39c0e4aa1dad33aeda7f177259ba4f89ba61))
+* **stream:** hardware-accelerated H.264 streaming over WebSocket ([#243](https://github.com/playertwo1/Command/issues/243)) ([8b25eb2](https://github.com/playertwo1/Command/commit/8b25eb2bfc3bbb00dcb180e9fbe10a9b48680005))
+
 # [1.19.0](https://github.com/playertwo1/Command/compare/command-v1.18.0...command-v1.19.0) (2026-12-25)
 
 
