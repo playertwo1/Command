@@ -356,9 +356,9 @@ class _DisplayBrightnessSliderDeckButtonState
                   ? Center(
                       child: SizedBox.square(
                         dimension: 18,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator(
                           strokeWidth: 2,
-                          semanticsLabel: tr('Carregando...'),
+                          semanticsLabel: tr('Carregando brilho…'),
                         ),
                       ),
                     )

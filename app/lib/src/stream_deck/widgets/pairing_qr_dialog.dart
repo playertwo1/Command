@@ -276,7 +276,7 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
         child: SizedBox(
           height: 260,
           child: Center(
-            child: CircularProgressIndicator(semanticsLabel: loadingLabel),
+            child: AccessibleProgressIndicator(semanticsLabel: loadingLabel),
           ),
         ),
       );

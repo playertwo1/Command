@@ -180,31 +180,37 @@ void main() {
     return violations;
   }
 
-  /// Flags bare [CircularProgressIndicator] calls outside shared UI primitives
-  /// that omit [semanticsLabel] and are not explicitly wrapped in
-  /// [ExcludeSemantics].
+  /// Flags any raw [CircularProgressIndicator] call outside
+  /// `lib/core/ui/atoms/accessible_progress_indicator.dart`, as well as any
+  /// non-decorative [AccessibleProgressIndicator] call that omits a non-empty
+  /// [semanticsLabel].
   List<String> findBareCircularProgressIndicators(
     String source,
     String filePath, {
     Set<String> decorativeAllowlistSuffixes = const {
-      'lib/core/ui/molecules/section_state_view.dart',
-      'lib/core/ui/atoms/accessible_status_region.dart',
-      'lib/core/ui/atoms/accessible_badge.dart',
-      'lib/core/ui/molecules/blocking_progress_dialog.dart',
+      'lib/core/ui/atoms/accessible_progress_indicator.dart',
     },
   }) {
     final normalizedPath = filePath.replaceAll(r'\', '/');
     if (decorativeAllowlistSuffixes.any(normalizedPath.endsWith)) {
       return const [];
     }
-    final excludedRanges = findActiveExcludeSemanticsRanges(source);
     final violations = <String>[];
     for (final call in findWidgetCalls(source, 'CircularProgressIndicator')) {
-      if (hasNonEmptySemanticsLabel.hasMatch(call.snippet)) continue;
-      if (isWithinAnyRange(call.start, call.end, excludedRanges)) continue;
       violations.add(
-        '$filePath:${call.line} bare CircularProgressIndicator missing semanticsLabel (use SectionStateView, AccessibleStatusRegion, semanticsLabel, or ExcludeSemantics for decorative spinners)',
+        '$filePath:${call.line} raw CircularProgressIndicator (use AccessibleProgressIndicator or AccessibleProgressIndicator.decorative)',
       );
+    }
+    for (final call in findWidgetCalls(
+      source,
+      'AccessibleProgressIndicator',
+      ignoredConstructors: const {'decorative'},
+    )) {
+      if (!hasNonEmptySemanticsLabel.hasMatch(call.snippet)) {
+        violations.add(
+          '$filePath:${call.line} AccessibleProgressIndicator missing non-empty semanticsLabel',
+        );
+      }
     }
     return violations;
   }
@@ -722,7 +728,7 @@ Widget build() {
   });
 
   test(
-    'no file in lib/ outside shared UI primitives uses a bare CircularProgressIndicator without semanticsLabel',
+    'no file in lib/ outside accessible_progress_indicator.dart uses raw CircularProgressIndicator or unlabeled AccessibleProgressIndicator',
     () {
       final violations = <String>[];
       for (final file in libDartFiles()) {
@@ -1019,7 +1025,7 @@ Widget build(BuildContext context) {
   );
 }
 ''';
-      const syntheticLabeledLoader = '''
+      const syntheticRawLabeledLoader = '''
 Widget build(BuildContext context) {
   return const Center(
     child: CircularProgressIndicator(semanticsLabel: 'Loading'),
@@ -1035,15 +1041,25 @@ Widget build(BuildContext context) {
   );
 }
 ''';
-      const syntheticExcludedInlineSpinner = '''
+      const syntheticAccessibleLabeledLoader = '''
 Widget build(BuildContext context) {
-  return const ExcludeSemantics(
-    child: SizedBox(
-      width: 16,
-      height: 16,
-      child: CircularProgressIndicator(strokeWidth: 2),
-    ),
+  return const Center(
+    child: AccessibleProgressIndicator(semanticsLabel: 'Loading'),
   );
+}
+''';
+      const syntheticAccessibleDecorativeSpinner = '''
+Widget build(BuildContext context) {
+  return const SizedBox(
+    width: 16,
+    height: 16,
+    child: AccessibleProgressIndicator.decorative(strokeWidth: 2),
+  );
+}
+''';
+      const syntheticAccessibleUnlabeledSpinner = '''
+Widget build(BuildContext context) {
+  return const AccessibleProgressIndicator(strokeWidth: 2);
 }
 ''';
       const syntheticUnlabeledLinearProgress = '''
@@ -1075,8 +1091,15 @@ Widget build(BuildContext context) {
       );
       expect(
         findBareCircularProgressIndicators(
-          syntheticLabeledLoader,
+          syntheticRawLabeledLoader,
           'lib/src/sample.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticRawLabeledLoader,
+          'lib/core/ui/atoms/accessible_progress_indicator.dart',
         ),
         isEmpty,
       );
@@ -1089,7 +1112,21 @@ Widget build(BuildContext context) {
       );
       expect(
         findBareCircularProgressIndicators(
-          syntheticExcludedInlineSpinner,
+          syntheticInlineButtonSpinner,
+          'lib/core/ui/molecules/section_state_view.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticInlineButtonSpinner,
+          'lib/core/ui/molecules/blocking_progress_dialog.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticAccessibleLabeledLoader,
           'lib/src/sample.dart',
         ),
         isEmpty,
@@ -1114,6 +1151,20 @@ Widget build(BuildContext context) {
           'lib/src/sample.dart',
         ),
         isEmpty,
+      );
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticAccessibleDecorativeSpinner,
+          'lib/src/sample.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticAccessibleUnlabeledSpinner,
+          'lib/src/sample.dart',
+        ),
+        hasLength(1),
       );
 
       const syntheticCenteredStrokeSpinner = '''

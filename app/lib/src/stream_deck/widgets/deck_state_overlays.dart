@@ -391,11 +391,11 @@ class _DeckOnboardingActionButtons extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: importing ? null : onImport,
             icon: importing
-                ? const ExcludeSemantics(
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: AccessibleProgressIndicator.decorative(
+                      strokeWidth: 2,
                     ),
                   )
                 : const Icon(Icons.upload_file, size: 18),

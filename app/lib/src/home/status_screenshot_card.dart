@@ -228,14 +228,12 @@ class StatusScreenshotCard extends StatelessWidget {
                 ),
               ),
               icon: capturing
-                  ? ExcludeSemantics(
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: theme.colorScheme.onPrimary,
-                        ),
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
+                        color: theme.colorScheme.onPrimary,
                       ),
                     )
                   : const Icon(Icons.camera_alt, size: 18),

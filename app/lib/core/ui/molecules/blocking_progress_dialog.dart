@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../atoms/accessible_progress_indicator.dart';
+
 /// Runs [action] while displaying a non-dismissible modal progress dialog and
 /// closes it safely when [action] completes or throws.
 ///
@@ -48,7 +50,7 @@ Future<T> runWithBlockingProgress<T>(
               SizedBox(
                 width: 24,
                 height: 24,
-                child: CircularProgressIndicator(
+                child: AccessibleProgressIndicator.decorative(
                   strokeWidth: 2.5,
                   color: accent,
                 ),
