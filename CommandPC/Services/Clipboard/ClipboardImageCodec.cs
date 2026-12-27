@@ -304,8 +304,7 @@ namespace Command.Services
 
             try
             {
-                using var input = new MemoryStream(sourceBytes, writable: false);
-                using var sourceImage = Image.FromStream(input);
+                using var sourceImage = DecodeWindowsClipboardBitmap(sourceBytes, sourceMimeType);
                 if (sourceImage.Width <= 0 || sourceImage.Height <= 0)
                 {
                     return (false, sourceBytes, sourceMimeType);
@@ -360,20 +359,24 @@ namespace Command.Services
 
                 return (true, thumbnailBytes, outputMimeType);
             }
-            catch (ArgumentException)
+            catch (ArgumentException ex)
             {
+                Lib.Log.Debug(ex, "Clipboard: falha ao gerar miniatura ({MimeType}, maxDimension={MaxDimension})", sourceMimeType, maxDimension);
                 return (false, sourceBytes, sourceMimeType);
             }
-            catch (ExternalException)
+            catch (ExternalException ex)
             {
+                Lib.Log.Debug(ex, "Clipboard: falha ao gerar miniatura ({MimeType}, maxDimension={MaxDimension})", sourceMimeType, maxDimension);
                 return (false, sourceBytes, sourceMimeType);
             }
-            catch (OutOfMemoryException)
+            catch (OutOfMemoryException ex)
             {
+                Lib.Log.Debug(ex, "Clipboard: falha ao gerar miniatura ({MimeType}, maxDimension={MaxDimension})", sourceMimeType, maxDimension);
                 return (false, sourceBytes, sourceMimeType);
             }
-            catch (NotSupportedException)
+            catch (NotSupportedException ex)
             {
+                Lib.Log.Debug(ex, "Clipboard: falha ao gerar miniatura ({MimeType}, maxDimension={MaxDimension})", sourceMimeType, maxDimension);
                 return (false, sourceBytes, sourceMimeType);
             }
         }

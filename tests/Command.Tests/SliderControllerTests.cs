@@ -328,6 +328,119 @@ namespace Command.Tests
         }
 
         [Fact]
+        public async Task SliderWriteThrottler_CoalescesWritesArrivingDuringSlowInFlightWrite_AndRespectsMinInterval()
+        {
+            using var throttler = new SliderWriteThrottler();
+            var applied = new List<double>();
+            var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstFinishedAt = DateTimeOffset.MinValue;
+            var latestStartedAt = DateTimeOffset.MinValue;
+            var minInterval = TimeSpan.FromMilliseconds(100);
+
+            var firstTask = throttler.ExecuteAsync("tuya_light:lamp-slow", minInterval, async _ =>
+            {
+                applied.Add(10);
+                firstStarted.TrySetResult();
+                await releaseFirst.Task;
+                firstFinishedAt = DateTimeOffset.UtcNow;
+                return 10.0;
+            });
+
+            await firstStarted.Task;
+
+            // Multiple writes arrive while the first slow write is still holding the gate.
+            var secondTask = throttler.ExecuteAsync("tuya_light:lamp-slow", minInterval, _ =>
+            {
+                applied.Add(30);
+                return Task.FromResult(30.0);
+            });
+            var thirdTask = throttler.ExecuteAsync("tuya_light:lamp-slow", minInterval, _ =>
+            {
+                applied.Add(60);
+                return Task.FromResult(60.0);
+            });
+            var fourthTask = throttler.ExecuteAsync("tuya_light:lamp-slow", minInterval, _ =>
+            {
+                latestStartedAt = DateTimeOffset.UtcNow;
+                applied.Add(90);
+                return Task.FromResult(90.0);
+            });
+
+            // Intermediate writes must be superseded immediately while waiting on the gate.
+            var second = await secondTask;
+            var third = await thirdTask;
+            Assert.False(second.Executed);
+            Assert.Equal(default, second.Result);
+            Assert.False(third.Executed);
+            Assert.Equal(default, third.Result);
+
+            // Allow the first slow write to finish; only the latest value (90) should run after minInterval.
+            releaseFirst.TrySetResult();
+
+            var first = await firstTask;
+            var fourth = await fourthTask;
+
+            Assert.True(first.Executed);
+            Assert.Equal(10.0, first.Result);
+            Assert.True(fourth.Executed);
+            Assert.Equal(90.0, fourth.Result);
+            Assert.Equal(new[] { 10.0, 90.0 }, applied);
+            Assert.True(latestStartedAt - firstFinishedAt >= TimeSpan.FromMilliseconds(80));
+        }
+
+        [Fact]
+        public async Task SliderWriteThrottler_CallerCancellationPropagates_AndDisposeCleansUpSafely()
+        {
+            var now = new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
+            var throttler = new SliderWriteThrottler(() => now);
+            var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            // Caller cancellation propagates OperationCanceledException.
+            using (var cts = new CancellationTokenSource())
+            {
+                cts.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    throttler.ExecuteAsync("monitor:0", TimeSpan.FromMilliseconds(50), _ => Task.FromResult(1.0), cts.Token));
+            }
+
+            // Idle key eviction removes keys whose cooldown has elapsed.
+            var ephemeral = await throttler.ExecuteAsync("app_volume:ephemeral", TimeSpan.FromMilliseconds(50), _ => Task.FromResult(42.0));
+            Assert.True(ephemeral.Executed);
+            Assert.Equal(1, throttler.TrackedKeyCount);
+
+            now = now.AddMilliseconds(100);
+            var activeFirstTask = throttler.ExecuteAsync("tuya_light:lamp-dispose", TimeSpan.FromMilliseconds(50), async _ =>
+            {
+                firstStarted.TrySetResult();
+                await releaseFirst.Task;
+                return 10.0;
+            });
+
+            await firstStarted.Task;
+            Assert.Equal(1, throttler.TrackedKeyCount);
+
+            var waitingTask = throttler.ExecuteAsync("tuya_light:lamp-dispose", TimeSpan.FromMilliseconds(50), _ => Task.FromResult(20.0));
+
+            // Disposing while an in-flight write and a waiter exist must not throw and must cancel the waiter cleanly.
+            throttler.Dispose();
+            Assert.Equal(0, throttler.TrackedKeyCount);
+
+            var waitingResult = await waitingTask;
+            Assert.False(waitingResult.Executed);
+
+            releaseFirst.TrySetResult();
+            var activeFirstResult = await activeFirstTask;
+            Assert.True(activeFirstResult.Executed);
+            Assert.Equal(10.0, activeFirstResult.Result);
+
+            // Calls after Dispose throw ObjectDisposedException.
+            await Assert.ThrowsAsync<ObjectDisposedException>(() =>
+                throttler.ExecuteAsync("tuya_light:lamp-dispose", TimeSpan.FromMilliseconds(50), _ => Task.FromResult(30.0)));
+        }
+
+        [Fact]
         public async Task AppVolumeSliderAdapter_ReadsAndClampsVolume()
         {
             double stored = 55.0;
