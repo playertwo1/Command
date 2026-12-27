@@ -19,8 +19,6 @@ jobs:
   version:
     name: Próxima versão
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     timeout-minutes: 10
     outputs:
       version: ${{ steps.next.outputs.version }}
@@ -37,10 +35,14 @@ jobs:
       - run: npm ci
 
       - id: next
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          npx semantic-release --dry-run | tee dry-run.log
+          set -euo pipefail
+          mirror_dir="${RUNNER_TEMP:-/tmp}/dry-run-origin.git"
+          rm -rf "$mirror_dir"
+          git clone --bare . "$mirror_dir"
+          npx semantic-release --dry-run \
+            --repository-url "file://$mirror_dir" \
+            --plugins "@semantic-release/commit-analyzer" | tee dry-run.log
           version=$(grep -oP 'The next release version is \K[0-9]+\.[0-9]+\.[0-9]+' dry-run.log || true)
           echo "Próxima versão: ${version:-nenhuma}"
           echo "version=$version" >> "$GITHUB_OUTPUT"

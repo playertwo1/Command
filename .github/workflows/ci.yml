@@ -111,6 +111,9 @@ jobs:
       - name: Testes de versionCode Android
         run: python3 scripts/test_android_version_code.py -v
 
+      - name: Testes dos hooks de pre-commit
+        run: python3 scripts/test_pre_commit_hooks.py -v
+
       - name: Checar governança (Ideias Standard)
         run: python3 scripts/check.py . --strict
 

@@ -812,6 +812,67 @@ namespace Command.Tests
         }
 
         [Fact]
+        public async Task GetHistoryImage_WithMaxDimension_Webp_ResizesToPng_AndCaches()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            await VerifyWebpThumbnailOnWindowsAsync();
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static async Task VerifyWebpThumbnailOnWindowsAsync()
+        {
+            // Valid 256x128 lossless VP8L WebP with solid RGBA (0x12, 0x34, 0x56, 0xFF)
+            var oversizedWebp = Convert.FromBase64String("UklGRiQAAABXRUJQVlA4TBcAAAAv/8AfAAdQmkrUqv8BAEX6/58i+p/6DwA=");
+            using var service = new WindowsClipboardService(
+                writeClipboardImage: (_, _) => { });
+            var controller = new ClipboardController(service);
+
+            var writeResult = await service.WriteImageAsync(oversizedWebp, "image/webp");
+            var entryId = writeResult.EntryId;
+
+            var webpCodecAvailable = true;
+            try
+            {
+                using var probe = WindowsClipboardService.DecodeWindowsClipboardBitmap(oversizedWebp, "image/webp");
+                Assert.Equal(256, probe.Width);
+                Assert.Equal(128, probe.Height);
+            }
+            catch (ArgumentException)
+            {
+                // Minimal Windows installations (such as Windows Server runners) without the
+                // Microsoft WebP Image Extensions WIC codec fall back to returning the original bytes.
+                webpCodecAvailable = false;
+            }
+
+            var thumbResult1 = Assert.IsType<FileContentResult>(controller.GetHistoryImage(entryId, maxDimension: 128));
+            if (!webpCodecAvailable)
+            {
+                Assert.Equal("image/webp", thumbResult1.ContentType);
+                Assert.Equal(oversizedWebp, thumbResult1.FileContents);
+                Assert.Equal(0, service.ThumbnailGenerationCount);
+                Assert.Equal(0, service.CachedThumbnailEntryCount);
+                return;
+            }
+
+            Assert.Equal("image/png", thumbResult1.ContentType);
+            Assert.True(WindowsClipboardService.TryReadImageDimensions(thumbResult1.FileContents, "image/png", out var thumbW, out var thumbH));
+            Assert.Equal(128, thumbW);
+            Assert.Equal(64, thumbH);
+            Assert.Equal(1, service.ThumbnailGenerationCount);
+            Assert.Equal(1, service.CachedThumbnailEntryCount);
+
+            // Repeated request hits _thumbnailCache without regenerating
+            var thumbResult2 = Assert.IsType<FileContentResult>(controller.GetHistoryImage(entryId, maxDimension: 128));
+            Assert.Equal("image/png", thumbResult2.ContentType);
+            Assert.Equal(thumbResult1.FileContents, thumbResult2.FileContents);
+            Assert.Equal(1, service.ThumbnailGenerationCount);
+        }
+
+        [Fact]
         public async Task RunOnStaDispatcherAsync_PreservesArgumentException_AndWrapsOtherExceptions()
         {
             using var service = new WindowsClipboardService();
