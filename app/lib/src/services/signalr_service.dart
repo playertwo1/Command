@@ -82,6 +82,7 @@ class SignalRService {
   final latestSharePush = signal<SharePushPayload?>(null);
   final autoClipboardSyncEnabled = signal<bool>(false);
   final lastClipboardUpdate = signal<ClipboardUpdatePayload?>(null);
+  final lastClipboardImageUpdate = signal<ClipboardImageUpdatePayload?>(null);
   final actionStates = signal<Map<String, Map<String, dynamic>>>({});
 
   // Connection & reconnect state
@@ -124,6 +125,7 @@ class SignalRService {
   late final _clipboardSyncBridge = SignalRClipboardSyncBridge(
     autoClipboardSyncEnabled: autoClipboardSyncEnabled,
     lastClipboardUpdate: lastClipboardUpdate,
+    lastClipboardImageUpdate: lastClipboardImageUpdate,
     isHubConnected: () => _isHubConnected,
     invokeHub: _invokeHub,
     logger: _logger,
@@ -158,6 +160,7 @@ class SignalRService {
     onRingDevice: handleRingDevice,
     onReceiveSharePush: handleReceiveSharePush,
     onReceiveClipboardUpdate: handleReceiveClipboardUpdate,
+    onReceiveClipboardImageUpdate: handleReceiveClipboardImageUpdate,
     onReceiveNotificationAction: handleReceiveNotificationAction,
     logger: _logger,
   );
@@ -264,6 +267,9 @@ class SignalRService {
   @visibleForTesting
   Future<bool> handleReceiveClipboardUpdate(List<Object?>? arguments) =>
       _clipboardSyncBridge.handleReceiveClipboardUpdate(arguments);
+  @visibleForTesting
+  Future<bool> handleReceiveClipboardImageUpdate(List<Object?>? arguments) =>
+      _clipboardSyncBridge.handleReceiveClipboardImageUpdate(arguments);
 
   static const MethodChannel _notificationMirrorChannel = MethodChannel(
     'command/notification_mirror',

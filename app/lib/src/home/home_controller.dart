@@ -202,6 +202,18 @@ class HomeController {
     }
   }
 
+  Future<bool> setAppOutputDevice(int pid, String? deviceId) async {
+    try {
+      await _client.setAppOutputDevice(pid, deviceId);
+      await fetchOutputs();
+      return true;
+    } catch (e) {
+      error.value = e.toString();
+      debugPrint('DEBUG ERROR (set app output device): $e');
+      return false;
+    }
+  }
+
   Future<void> fetchOutputs() async {
     // Don't show loading on periodic refresh
     final isInitialLoad = outputs.value.isEmpty;

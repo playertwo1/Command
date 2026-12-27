@@ -1,6 +1,7 @@
 using System.Reflection;
 using Command.Auth;
 using Command.Models;
+using Command.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,6 +18,16 @@ namespace Command.Controllers
     {
         public const string ProtocolVersion = "1.0.0";
         private const int DefaultTtlSeconds = 60;
+        private readonly IMicUplinkService? _micUplinkService;
+        private readonly ISmsBridgeService? _smsBridgeService;
+
+        public CapabilitiesController(
+            IMicUplinkService? micUplinkService = null,
+            ISmsBridgeService? smsBridgeService = null)
+        {
+            _micUplinkService = micUplinkService;
+            _smsBridgeService = smsBridgeService;
+        }
 
         [HttpGet]
         public ActionResult<CapabilitiesManifest> Get()
@@ -32,6 +43,9 @@ namespace Command.Controllers
                 ?.InformationalVersion ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0";
 
             var hostId = Environment.MachineName;
+            var micStatus = _micUplinkService?.GetStatus();
+            var micReady = micStatus?.Ready ?? false;
+            var smsConnected = _smsBridgeService?.IsPhoneConnected ?? false;
 
             var capabilities = new Dictionary<string, CapabilityEntry>(StringComparer.Ordinal)
             {
@@ -86,6 +100,24 @@ namespace Command.Controllers
                     "1.16.0",
                     "FullControl",
                     isFullControl ? null : CommandErrorCodes.PermissionDenied),
+                ["mic.uplink"] = new(
+                    "mic.uplink",
+                    true,
+                    isFullControl && micReady,
+                    "1.17.0",
+                    "FullControl",
+                    !isFullControl
+                        ? CommandErrorCodes.PermissionDenied
+                        : (micReady ? null : "VIRTUAL_AUDIO_CABLE_MISSING")),
+                ["sms.inbox"] = new(
+                    "sms.inbox",
+                    true,
+                    isFullControl && smsConnected,
+                    "1.17.0",
+                    "FullControl",
+                    !isFullControl
+                        ? CommandErrorCodes.PermissionDenied
+                        : (smsConnected ? null : "SMS_BRIDGE_OFFLINE")),
                 ["alerts.history"] = new("alerts.history", true, true, "1.16.0", "ViewerOnly"),
             };
 

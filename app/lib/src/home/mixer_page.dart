@@ -131,29 +131,113 @@ class MixerDeviceCard extends StatelessWidget {
             )
           else
             ...channels.map((channel) {
+              final appName = channel.description ?? 'App ${channel.id}';
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                child: VolumeControl(
-                  label: channel.description ?? 'App ${channel.id}',
-                  volume: channel.volume,
-                  isMuted: channel.mute,
-                  iconBase64: channel.icon,
-                  onVolumeChanged: (val) => controller.setChannelVolume(
-                    item.id!,
-                    channel.id,
-                    val,
-                    isInput: isInput,
-                  ),
-                  onMuteToggle: () => controller.toggleChannelMute(
-                    item.id!,
-                    channel.id,
-                    channel.mute,
-                    isInput: isInput,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: VolumeControl(
+                        label: appName,
+                        volume: channel.volume,
+                        isMuted: channel.mute,
+                        iconBase64: channel.icon,
+                        onVolumeChanged: (val) => controller.setChannelVolume(
+                          item.id!,
+                          channel.id,
+                          val,
+                          isInput: isInput,
+                        ),
+                        onMuteToggle: () => controller.toggleChannelMute(
+                          item.id!,
+                          channel.id,
+                          channel.mute,
+                          isInput: isInput,
+                        ),
+                      ),
+                    ),
+                    if (!isInput && channel.id > 0)
+                      AccessibleIconButton(
+                        icon: const Icon(Icons.alt_route_rounded, size: 20),
+                        tooltip: tr('Alterar saída de áudio de {name}', {
+                          'name': appName,
+                        }),
+                        onPressed: () => _showAppOutputPicker(
+                          context,
+                          pid: channel.id,
+                          appName: appName,
+                          currentDeviceId: item.id,
+                        ),
+                      ),
+                  ],
                 ),
               );
             }),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showAppOutputPicker(
+    BuildContext context, {
+    required int pid,
+    required String appName,
+    required String? currentDeviceId,
+  }) async {
+    final outputs = controller.outputs.value;
+    final messenger = ScaffoldMessenger.of(context);
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text(
+                tr('Saída de áudio para {name}', {'name': appName}),
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.settings_backup_restore_rounded),
+              title: Text(tr('Padrão do sistema')),
+              onTap: () => Navigator.of(ctx).pop(''),
+            ),
+            for (final out in outputs)
+              if (out.id != null)
+                ListTile(
+                  leading: Icon(
+                    out.id == currentDeviceId
+                        ? Icons.check_circle
+                        : Icons.speaker_rounded,
+                  ),
+                  title: Text(
+                    out.device.title ?? out.id!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  selected: out.id == currentDeviceId,
+                  onTap: () => Navigator.of(ctx).pop(out.id!),
+                ),
+          ],
+        ),
+      ),
+    );
+
+    if (selected == null) return;
+    final ok = await controller.setAppOutputDevice(
+      pid,
+      selected.isEmpty ? null : selected,
+    );
+    if (!context.mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? tr('Saída de áudio atualizada para {name}.', {'name': appName})
+              : tr('Não foi possível alterar a saída de áudio do aplicativo.'),
+        ),
       ),
     );
   }

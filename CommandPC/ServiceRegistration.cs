@@ -78,6 +78,7 @@ namespace Command
             services.AddSingleton<ISystemStabilityMonitor, SystemStabilityMonitor>();
             services.AddSingleton<Lib.Input.IRemoteInputInjector, Lib.Input.WindowsRemoteInputInjector>();
             services.AddSingleton<IRemoteControlSessionService, RemoteControlSessionService>();
+            services.AddSingleton<IHostPrivacyModeService, HostPrivacyModeService>();
             services.AddSingleton<ConnectedDeviceRegistry>(sp =>
             {
                 var registry = ConnectedDeviceRegistry.Shared;
@@ -108,6 +109,10 @@ namespace Command
             services.AddSingleton<DictationSessionService>();
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();
             services.AddHostedSingleton<TimerService>();
+            services.AddSingleton<ISmsBridgeService, SmsBridgeService>();
+            services.AddSingleton<IMicUplinkService, MicUplinkService>();
+            services.AddSingleton<Command.Audio.IAudioPolicyConfigService, Command.Audio.AudioPolicyConfigService>();
+            services.AddSingleton<IGlobalHotkeyRegistrar, WindowsGlobalHotkeyListener>();
             services.AddHostedSingleton<TriggerService>();
             services.AddHostedSingleton<InfoService>();
             services.AddHostedSingleton<ForegroundWatcher>();

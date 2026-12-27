@@ -73,22 +73,22 @@ namespace Command.Lib.Input
         {
             _threadId = Kernel32NativeMethods.GetCurrentThreadId();
             _proc = HookCallback;
-            var hook = SetWindowsHookEx(WH_KEYBOARD_LL, Marshal.GetFunctionPointerForDelegate(_proc), GetModuleHandle(null), 0);
+            var hook = User32NativeMethods.SetWindowsHookEx(WH_KEYBOARD_LL, Marshal.GetFunctionPointerForDelegate(_proc), Kernel32NativeMethods.GetModuleHandle(null), 0);
             ready.Set();
             if (hook == IntPtr.Zero) return;
             using var timeout = new System.Threading.Timer(_ => User32NativeMethods.PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero),
                 null, MaxDuration, Timeout.InfiniteTimeSpan);
             try
             {
-                while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+                while (User32NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
                 {
-                    TranslateMessage(ref msg);
-                    DispatchMessage(ref msg);
+                    User32NativeMethods.TranslateMessage(ref msg);
+                    User32NativeMethods.DispatchMessage(ref msg);
                 }
             }
             finally
             {
-                UnhookWindowsHookEx(hook);
+                User32NativeMethods.UnhookWindowsHookEx(hook);
                 GC.KeepAlive(_proc);
                 _thread = null;
             }
@@ -117,7 +117,7 @@ namespace Command.Lib.Input
                     }
                 }
             }
-            return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+            return User32NativeMethods.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
         }
 
         private static KeyModifiers ModifierOf(ushort vk) => vk switch
@@ -255,39 +255,6 @@ namespace Command.Lib.Input
             public uint vkCode, scanCode, flags, time;
             public IntPtr dwExtraInfo;
         }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MSG
-        {
-            public IntPtr hwnd;
-            public uint message;
-            public IntPtr wParam, lParam;
-            public uint time;
-            public int x, y;
-        }
-
-        [LibraryImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true)]
-        private static partial IntPtr SetWindowsHookEx(int idHook, IntPtr lpfn, IntPtr hMod, uint dwThreadId);
-
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool UnhookWindowsHookEx(IntPtr hhk);
-
-        [LibraryImport("user32.dll")]
-        private static partial IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-        [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial IntPtr GetModuleHandle(string? lpModuleName);
-
-        [LibraryImport("user32.dll", EntryPoint = "GetMessageW")]
-        private static partial int GetMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max);
-
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool TranslateMessage(ref MSG lpMsg);
-
-        [LibraryImport("user32.dll", EntryPoint = "DispatchMessageW")]
-        private static partial IntPtr DispatchMessage(ref MSG lpMsg);
 
         [LibraryImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
         private static partial uint MapVirtualKey(uint uCode, uint uMapType);

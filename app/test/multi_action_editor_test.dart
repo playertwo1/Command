@@ -19,7 +19,10 @@ class _FakeCommandClient extends CommandClient {
   Exception? executeError;
 
   @override
-  Future<void> executeAction(DeckAction action) async {
+  Future<void> executeAction(
+    DeckAction action, {
+    bool confirmed = false,
+  }) async {
     executed.add(action);
     if (executeError != null) throw executeError!;
   }

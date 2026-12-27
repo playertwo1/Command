@@ -380,5 +380,36 @@ void main() {
         controller.dispose();
       },
     );
+
+    testWidgets(
+      'cancels pending H.264 capability probe timer when disposed before native reply',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        const videoChannel = MethodChannel('command/pc_video_stream');
+        final neverCompletes = Completer<bool>();
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          videoChannel,
+          (call) {
+            if (call.method == 'isHardwareH264Supported') {
+              return neverCompletes.future;
+            }
+            return Future<Object?>.value(null);
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            videoChannel,
+            null,
+          );
+        });
+
+        final controller = DesktopStreamController();
+        unawaited(controller.start(baseUrl: 'http://127.0.0.1:5000'));
+        await tester.pump();
+
+        controller.dispose();
+        await tester.pump();
+      },
+    );
   });
 }

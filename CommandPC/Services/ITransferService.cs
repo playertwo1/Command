@@ -80,5 +80,44 @@ namespace Command.Services
             CancellationToken cancellationToken = default);
 
         int RevokePushedTokens(IEnumerable<string> tokens);
+
+        ArchiveDownloadPlanResult PrepareArchiveDownload(
+            string rootId,
+            IReadOnlyList<string> relativePaths,
+            string requestingDeviceId);
+
+        Task WriteArchiveAsync(
+            ArchiveDownloadPlanResult plan,
+            Stream outputStream,
+            CancellationToken cancellationToken = default);
+
+        BatchDeleteResult DeleteBatch(
+            string rootId,
+            IReadOnlyList<string> relativePaths,
+            string requestingDeviceId);
     }
+
+    public sealed record ArchivePlanEntry(string FullPath, string EntryName, long SizeBytes);
+
+    public sealed record ArchiveDownloadPlanResult(
+        bool Success,
+        string ArchiveFileName,
+        IReadOnlyList<ArchivePlanEntry> Entries,
+        int SkippedSymlinks = 0,
+        int SkippedBlocked = 0,
+        long TotalUncompressedBytes = 0,
+        string? ErrorCode = null,
+        string? ErrorMessage = null);
+
+    public sealed record BatchDeleteItemResult(
+        string Path,
+        bool Success,
+        string? ErrorCode = null,
+        string? ErrorMessage = null);
+
+    public sealed record BatchDeleteResult(
+        int Total,
+        int Deleted,
+        int Failed,
+        IReadOnlyList<BatchDeleteItemResult> Results);
 }

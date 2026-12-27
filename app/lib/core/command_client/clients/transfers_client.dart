@@ -170,6 +170,54 @@ class TransfersClient {
     );
   }
 
+  /// Baixa um conjunto de pastas e/ou arquivos compactados em ZIP pelo servidor.
+  Future<FileDownloadData> downloadArchive(
+    String rootId, {
+    required List<String> paths,
+    String? fallbackFileName,
+    String? deviceId,
+    void Function(int receivedBytes, int totalBytes)? onReceiveProgress,
+    CancelToken? cancelToken,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    final response = await _transport.dio.post<List<int>>(
+      '/api/transfers/$encodedRoot/download-archive',
+      data: {'paths': paths},
+      options: _transport.deviceOptions(
+        deviceId,
+        responseType: ResponseType.bytes,
+      ),
+      onReceiveProgress: onReceiveProgress,
+      cancelToken: cancelToken,
+    );
+    final disposition = response.headers.value('content-disposition') ?? '';
+    final match = RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+    final fileName =
+        match?.group(1)?.trim() ??
+        fallbackFileName ??
+        'command-archive-${DateTime.now().millisecondsSinceEpoch}.zip';
+    return FileDownloadData(
+      fileName: fileName,
+      bytes: Uint8List.fromList(response.data ?? const <int>[]),
+      checksumSha256: '',
+    );
+  }
+
+  /// Exclui múltiplos arquivos ou pastas em lote em uma raiz gravável.
+  Future<Map<String, dynamic>> deleteBatch(
+    String rootId, {
+    required List<String> paths,
+    String? deviceId,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    final response = await _transport.dio.post(
+      '/api/transfers/$encodedRoot/delete-batch',
+      data: {'paths': paths},
+      options: _transport.deviceOptions(deviceId),
+    );
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   /// Envia um arquivo local do PC ou uma URL http/https para o celular via SignalR (somente loopback).
   Future<SharePushPayload> pushShareToPhone({
     required String kind,
