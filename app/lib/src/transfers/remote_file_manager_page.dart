@@ -332,11 +332,11 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
               dense: true,
               contentPadding: EdgeInsets.zero,
               leading: _controller.isCreatingFolder
-                  ? const ExcludeSemantics(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
                       ),
                     )
                   : const Icon(Icons.create_new_folder_outlined),
@@ -408,13 +408,11 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                       IconButton(
                         key: const ValueKey('create_folder_button'),
                         icon: _controller.isCreatingFolder
-                            ? const ExcludeSemantics(
-                                child: SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: AccessibleProgressIndicator.decorative(
+                                  strokeWidth: 2,
                                 ),
                               )
                             : const Icon(Icons.create_new_folder_outlined),

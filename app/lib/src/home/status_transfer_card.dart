@@ -111,7 +111,7 @@ class StatusTransferCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Center(
-                child: CircularProgressIndicator(
+                child: AccessibleProgressIndicator(
                   strokeWidth: 2,
                   semanticsLabel: tr('Carregando arquivos...'),
                 ),
@@ -165,13 +165,11 @@ class StatusTransferCard extends StatelessWidget {
                           ),
                         ),
                         icon: isDownloading
-                            ? const ExcludeSemantics(
-                                child: SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: AccessibleProgressIndicator.decorative(
+                                  strokeWidth: 2,
                                 ),
                               )
                             : const Icon(Icons.download, size: 16),
@@ -290,14 +288,12 @@ class StatusTransferCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: uploadingInbound
-                    ? ExcludeSemantics(
-                        child: SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: tintedPrimaryFg,
-                          ),
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: AccessibleProgressIndicator.decorative(
+                          strokeWidth: 2,
+                          color: tintedPrimaryFg,
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),

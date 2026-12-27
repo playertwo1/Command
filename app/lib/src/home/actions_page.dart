@@ -447,11 +447,12 @@ class _ActionsPageState extends State<ActionsPage>
                   ),
                 ),
                 if (_clipboardBusy)
-                  const ExcludeSemantics(
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: AccessibleProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: tr('Processando...'),
                     ),
                   ),
               ],

@@ -132,7 +132,7 @@ class _AppUpdateSectionState extends State<AppUpdateSection> {
               ? SizedBox(
                   width: 22,
                   height: 22,
-                  child: CircularProgressIndicator(
+                  child: AccessibleProgressIndicator(
                     strokeWidth: 2,
                     semanticsLabel: tr('Verificando atualizações...'),
                   ),

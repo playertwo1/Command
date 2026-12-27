@@ -220,7 +220,7 @@ class _DesktopWindowSwitcherSheetState
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 28),
                   child: Center(
-                    child: CircularProgressIndicator(
+                    child: AccessibleProgressIndicator(
                       semanticsLabel: tr('Carregando janelas...'),
                     ),
                   ),

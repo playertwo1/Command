@@ -346,12 +346,9 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                     width: 28,
                                                     height: 28,
                                                     child:
-                                                        CircularProgressIndicator(
+                                                        AccessibleProgressIndicator.decorative(
                                                           strokeWidth: 2.5,
                                                           color: scheme.primary,
-                                                          semanticsLabel: tr(
-                                                            'Carregando...',
-                                                          ),
                                                         ),
                                                   ),
                                                   const SizedBox(height: 12),

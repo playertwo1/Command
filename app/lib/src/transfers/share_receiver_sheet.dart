@@ -511,16 +511,14 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                 ),
               ),
               icon: _isUploading
-                  ? ExcludeSemantics(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: _isSuccess
-                              ? colors.onSuccess
-                              : theme.colorScheme.onPrimary,
-                        ),
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
+                        color: _isSuccess
+                            ? colors.onSuccess
+                            : theme.colorScheme.onPrimary,
                       ),
                     )
                   : Icon(_isSuccess ? Icons.check : Icons.upload_rounded),

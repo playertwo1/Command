@@ -559,7 +559,7 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
             child: SizedBox(
               width: 18,
               height: 18,
-              child: CircularProgressIndicator(
+              child: AccessibleProgressIndicator(
                 strokeWidth: 2,
                 semanticsLabel: tr('Carregando...'),
               ),
