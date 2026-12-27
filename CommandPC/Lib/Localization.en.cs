@@ -310,6 +310,7 @@ namespace Command.Lib
             ["Command (sem instalador)"] = "Command (not installed)",
             ["Command v{version}"] = "Command v{version}",
             ["Abrir no navegador"] = "Open in browser",
+            ["Mensagens (SMS)"] = "Messages (SMS)",
             ["Parear dispositivo (QR)…"] = "Pair device (QR)…",
             ["Dispositivos pareados…"] = "Paired devices…",
             ["Command — Dispositivos pareados"] = "Command — Paired devices",

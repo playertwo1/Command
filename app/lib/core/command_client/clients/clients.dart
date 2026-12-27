@@ -22,3 +22,4 @@ export 'transfers_client.dart';
 export 'variables_client.dart';
 export 'triggers_client.dart';
 export 'windows_client.dart';
+export 'sms_client.dart';

@@ -7,8 +7,10 @@ Future<void> showPresenterOptionsSheet({
   required bool isAndroid,
   required bool motionPointerEnabled,
   required bool volumeKeysNavigateSlides,
+  bool slidePreviewEnabled = true,
   required ValueChanged<bool> onMotionPointerChanged,
   required ValueChanged<bool> onVolumeKeysChanged,
+  ValueChanged<bool>? onSlidePreviewChanged,
 }) {
   final colors = CommandColors.of(context);
   return showModalBottomSheet<void>(
@@ -22,22 +24,26 @@ Future<void> showPresenterOptionsSheet({
         isAndroid: isAndroid,
         motionPointerEnabled: motionPointerEnabled,
         volumeKeysNavigateSlides: volumeKeysNavigateSlides,
+        slidePreviewEnabled: slidePreviewEnabled,
         onMotionPointerChanged: onMotionPointerChanged,
         onVolumeKeysChanged: onVolumeKeysChanged,
+        onSlidePreviewChanged: onSlidePreviewChanged,
         onClose: () => Navigator.of(sheetContext).pop(),
       );
     },
   );
 }
 
-/// Modal options sheet controlling gyroscope motion pointer and Android
-/// volume-key slide navigation for Presenter mode.
+/// Modal options sheet controlling live slide preview, gyroscope motion pointer,
+/// and Android volume-key slide navigation for Presenter mode.
 class PresenterOptionsSheet extends StatefulWidget {
   final bool isAndroid;
   final bool motionPointerEnabled;
   final bool volumeKeysNavigateSlides;
+  final bool slidePreviewEnabled;
   final ValueChanged<bool> onMotionPointerChanged;
   final ValueChanged<bool> onVolumeKeysChanged;
+  final ValueChanged<bool>? onSlidePreviewChanged;
   final VoidCallback onClose;
 
   const PresenterOptionsSheet({
@@ -45,8 +51,10 @@ class PresenterOptionsSheet extends StatefulWidget {
     required this.isAndroid,
     required this.motionPointerEnabled,
     required this.volumeKeysNavigateSlides,
+    this.slidePreviewEnabled = true,
     required this.onMotionPointerChanged,
     required this.onVolumeKeysChanged,
+    this.onSlidePreviewChanged,
     required this.onClose,
   });
 
@@ -57,12 +65,14 @@ class PresenterOptionsSheet extends StatefulWidget {
 class _PresenterOptionsSheetState extends State<PresenterOptionsSheet> {
   late bool _motionPointerEnabled;
   late bool _volumeKeysNavigateSlides;
+  late bool _slidePreviewEnabled;
 
   @override
   void initState() {
     super.initState();
     _motionPointerEnabled = widget.motionPointerEnabled;
     _volumeKeysNavigateSlides = widget.volumeKeysNavigateSlides;
+    _slidePreviewEnabled = widget.slidePreviewEnabled;
   }
 
   @override
@@ -74,6 +84,9 @@ class _PresenterOptionsSheetState extends State<PresenterOptionsSheet> {
     if (oldWidget.volumeKeysNavigateSlides != widget.volumeKeysNavigateSlides) {
       _volumeKeysNavigateSlides = widget.volumeKeysNavigateSlides;
     }
+    if (oldWidget.slidePreviewEnabled != widget.slidePreviewEnabled) {
+      _slidePreviewEnabled = widget.slidePreviewEnabled;
+    }
   }
 
   @override
@@ -82,7 +95,7 @@ class _PresenterOptionsSheetState extends State<PresenterOptionsSheet> {
     final accent = Theme.of(context).colorScheme.primary;
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -109,6 +122,33 @@ class _PresenterOptionsSheetState extends State<PresenterOptionsSheet> {
               ],
             ),
             const SizedBox(height: 8),
+            if (widget.onSlidePreviewChanged != null) ...[
+              LabeledSwitchRow(
+                switchKey: const Key('presenter-option-slide-preview-switch'),
+                label: tr('Prévia ao vivo do slide'),
+                labelStyle: TextStyle(
+                  color: colors.foreground,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+                subtitle: Text(
+                  tr(
+                    'Mostra uma prévia de baixo consumo da tela do PC acima dos controles.',
+                  ),
+                  style: TextStyle(color: colors.muted, fontSize: 12),
+                ),
+                activeThumbColor: accent,
+                value: _slidePreviewEnabled,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                onChanged: (value) {
+                  setState(() {
+                    _slidePreviewEnabled = value;
+                  });
+                  widget.onSlidePreviewChanged?.call(value);
+                },
+              ),
+              Divider(color: colors.border, height: 16),
+            ],
             LabeledSwitchRow(
               switchKey: const Key('presenter-option-motion-switch'),
               label: tr('Ponteiro por movimento (giroscópio)'),

@@ -14,6 +14,8 @@ class _RecordingWindowSystemClient extends CommandClient {
   final List<({String action, bool confirmed})> powerCalls = [];
   final List<({int handle, String action, bool confirmed})> windowActionCalls =
       [];
+  final List<bool> privacyCalls = [];
+  bool privacyEnabled = false;
 
   List<DesktopWindow> windowsToReturn = const [
     DesktopWindow(
@@ -84,6 +86,16 @@ class _RecordingWindowSystemClient extends CommandClient {
       confirmed: confirmed,
     ));
     return WindowActionResult(success: true, handle: handle, action: action);
+  }
+
+  @override
+  Future<bool> getPrivacyMode({String? deviceId}) async => privacyEnabled;
+
+  @override
+  Future<bool> setPrivacyMode(bool enabled, {String? deviceId}) async {
+    privacyCalls.add(enabled);
+    privacyEnabled = enabled;
+    return enabled;
   }
 }
 
@@ -269,6 +281,82 @@ void main() {
         expect(
           mockClient.windowActionCalls,
           contains((handle: 1001, action: 'focus', confirmed: false)),
+        );
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'snapshot button captures MJPEG frame and system menu toggles host privacy mode',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = _RecordingWindowSystemClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        final sharedMimeTypes = <String?>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+              onShareFile: (file, _) async {
+                sharedMimeTypes.add(file.mimeType);
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Snapshot button is visible and captures frame
+        final snapshotBtn = find.byKey(
+          const ValueKey('desktop_snapshot_button'),
+        );
+        expect(snapshotBtn, findsOneWidget);
+        await tester.ensureVisible(snapshotBtn);
+        await tester.tap(snapshotBtn);
+        await tester.pumpAndSettle();
+        expect(sharedMimeTypes, ['image/jpeg']);
+        expect(
+          find.text(tr('Snapshot capturado com sucesso.')),
+          findsOneWidget,
+        );
+
+        // Toggle privacy mode ON via system menu
+        final systemMenuBtn = find.byKey(
+          const ValueKey('desktop_system_menu_button'),
+        );
+        await tester.tap(systemMenuBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_system_action_privacy_mode')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(mockClient.privacyCalls, [true]);
+        expect(
+          find.byKey(const ValueKey('desktop_privacy_mode_badge')),
+          findsOneWidget,
+        );
+
+        // Toggle privacy mode OFF
+        await tester.tap(systemMenuBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_system_action_privacy_mode')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(mockClient.privacyCalls, [true, false]);
+        expect(
+          find.byKey(const ValueKey('desktop_privacy_mode_badge')),
+          findsNothing,
         );
 
         await tester.pumpWidget(const SizedBox());

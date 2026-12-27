@@ -3,6 +3,7 @@ package br.com.guimaraesdona.companion
 import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -78,6 +79,15 @@ class PcVideoPlayerPlugin(
     @Volatile
     private var videoFps: Int = DEFAULT_FPS
 
+    private val recordingLock = Any()
+    private var muxer: MediaMuxer? = null
+    private var muxerTrackIndex = -1
+    private var muxerStarted = false
+    private var recordingActive = false
+    private var waitingForKeyframe = false
+    private var recordingOutputPath: String? = null
+    private var recordingStartUs = 0L
+
     init {
         channel.setMethodCallHandler(this)
     }
@@ -120,6 +130,27 @@ class PcVideoPlayerPlugin(
             "stop" -> {
                 stopStream()
                 result.success(null)
+            }
+            "startRecording" -> {
+                val path = call.argument<String>("path")?.trim().orEmpty()
+                if (path.isEmpty()) {
+                    result.error("INVALID_PATH", "Recording output path is required", null)
+                    return
+                }
+                if (!playing.get()) {
+                    result.error("NOT_STREAMING", "H.264 stream is not active", null)
+                    return
+                }
+                try {
+                    val startedPath = startRecordingInternal(path)
+                    result.success(startedPath)
+                } catch (e: Exception) {
+                    result.error("RECORDING_ERROR", e.message ?: "Failed to start recording", null)
+                }
+            }
+            "stopRecording" -> {
+                val savedPath = stopRecordingInternal()
+                result.success(savedPath)
             }
             "isPlaying" -> {
                 result.success(playing.get())
@@ -309,6 +340,16 @@ class PcVideoPlayerPlugin(
                 awaitingKeyFrame.set(true)
             }
         }
+
+        writeRecordingSampleIfActive(
+            packet = packet,
+            payloadLength = payloadLength.toInt(),
+            width = videoWidth,
+            height = videoHeight,
+            isKeyFrame = isKeyFrame,
+            isConfig = isConfig,
+            presentationTimeUs = timestampUs,
+        )
     }
 
     private fun handleControlText(text: String) {
@@ -473,7 +514,94 @@ class PcVideoPlayerPlugin(
         }
     }
 
+    private fun startRecordingInternal(path: String): String {
+        synchronized(recordingLock) {
+            if (recordingActive) {
+                return recordingOutputPath ?: path
+            }
+            val newMuxer = MediaMuxer(path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = newMuxer
+            muxerTrackIndex = -1
+            muxerStarted = false
+            waitingForKeyframe = true
+            recordingOutputPath = path
+            recordingStartUs = 0L
+            recordingActive = true
+            return path
+        }
+    }
+
+    private fun writeRecordingSampleIfActive(
+        packet: ByteArray,
+        payloadLength: Int,
+        width: Int,
+        height: Int,
+        isKeyFrame: Boolean,
+        isConfig: Boolean,
+        presentationTimeUs: Long,
+    ) {
+        synchronized(recordingLock) {
+            if (!recordingActive || isConfig && !isKeyFrame) return
+            val activeMuxer = muxer ?: return
+            if (waitingForKeyframe) {
+                if (!isKeyFrame) return
+                waitingForKeyframe = false
+            }
+            try {
+                if (!muxerStarted) {
+                    val format = MediaFormat.createVideoFormat(MIME_H264, width, height)
+                    muxerTrackIndex = activeMuxer.addTrack(format)
+                    activeMuxer.start()
+                    muxerStarted = true
+                    recordingStartUs = presentationTimeUs
+                }
+                val sampleBuffer = ByteBuffer.wrap(packet, PACKET_HEADER_BYTES, payloadLength)
+                val info = MediaCodec.BufferInfo().apply {
+                    offset = 0
+                    size = payloadLength
+                    this.presentationTimeUs = (presentationTimeUs - recordingStartUs).coerceAtLeast(0L)
+                    flags = if (isKeyFrame) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                }
+                activeMuxer.writeSampleData(muxerTrackIndex, sampleBuffer, info)
+            } catch (e: Exception) {
+                stopRecordingInternal()
+                mainHandler.post {
+                    channel.invokeMethod(
+                        "onRecordingError",
+                        mapOf("message" to (e.message ?: "MediaMuxer write failed")),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun stopRecordingInternal(): String? {
+        synchronized(recordingLock) {
+            val path = recordingOutputPath
+            val hadFrames = muxerStarted
+            recordingActive = false
+            waitingForKeyframe = false
+            muxerStarted = false
+            muxerTrackIndex = -1
+            recordingOutputPath = null
+            recordingStartUs = 0L
+            try {
+                if (hadFrames) {
+                    muxer?.stop()
+                }
+            } catch (_: Exception) {
+            }
+            try {
+                muxer?.release()
+            } catch (_: Exception) {
+            }
+            muxer = null
+            return if (hadFrames) path else null
+        }
+    }
+
     fun stopStream() {
+        stopRecordingInternal()
         playing.set(false)
         awaitingKeyFrame.set(true)
         renderedFramesInWindow.set(0)
