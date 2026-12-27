@@ -57,7 +57,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pcAudioPlayerPlugin: PcAudioPlayerPlugin? = null
     private var pcMicUplinkPlugin: PcMicUplinkPlugin? = null
     private var smsBridgePlugin: SmsBridgePlugin? = null
-    private var h264StreamPlayerPlugin: H264StreamPlayerPlugin? = null
+    private var pcVideoPlayerPlugin: PcVideoPlayerPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
     private var callAudioChannel: MethodChannel? = null
     private var clipboardMediaChannel: MethodChannel? = null
@@ -172,8 +172,8 @@ class MainActivity : FlutterFragmentActivity() {
                 ),
             )
         }
-        h264StreamPlayerPlugin?.dispose()
-        h264StreamPlayerPlugin = H264StreamPlayerPlugin(
+        pcVideoPlayerPlugin?.dispose()
+        pcVideoPlayerPlugin = PcVideoPlayerPlugin(
             flutterEngine.dartExecutor.binaryMessenger,
             flutterEngine.renderer,
         )
@@ -667,8 +667,8 @@ class MainActivity : FlutterFragmentActivity() {
         pcMicUplinkPlugin = null
         smsBridgePlugin?.dispose()
         smsBridgePlugin = null
-        h264StreamPlayerPlugin?.dispose()
-        h264StreamPlayerPlugin = null
+        pcVideoPlayerPlugin?.dispose()
+        pcVideoPlayerPlugin = null
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
         presenterChannel?.setMethodCallHandler(null)

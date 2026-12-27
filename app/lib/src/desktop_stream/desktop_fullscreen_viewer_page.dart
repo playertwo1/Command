@@ -523,13 +523,16 @@ class _DesktopFullScreenViewerPageState
 
   void _handleSelectDisplay(DisplayInfo display) {
     _viewportController.reset();
+    final wasH264 = widget.controller.isH264Active;
     widget.controller.setDisplayId(display.id);
     widget.onSelectDisplay?.call(display);
-    if (widget.controller.isPlaying) {
+    if (widget.controller.isPlaying && !wasH264) {
       unawaited(
         widget.controller.start(
           baseUrl: widget.baseUrl,
           apiKey: widget.apiKey,
+          bearerToken: widget.client?.bearerToken,
+          certificatePin: widget.client?.certificatePin,
           displayId: display.id,
         ),
       );
@@ -537,9 +540,15 @@ class _DesktopFullScreenViewerPageState
   }
 
   void _handleSelectPreset(StreamQualityPreset preset) {
+    final wasH264 = widget.controller.isH264Active;
     widget.controller.setPreset(preset);
-    if (widget.controller.isPlaying) {
-      widget.controller.start(baseUrl: widget.baseUrl, apiKey: widget.apiKey);
+    if (widget.controller.isPlaying && !wasH264) {
+      widget.controller.start(
+        baseUrl: widget.baseUrl,
+        apiKey: widget.apiKey,
+        bearerToken: widget.client?.bearerToken,
+        certificatePin: widget.client?.certificatePin,
+      );
     }
   }
 
@@ -547,7 +556,12 @@ class _DesktopFullScreenViewerPageState
     if (widget.controller.isPlaying) {
       widget.controller.stop();
     } else {
-      widget.controller.start(baseUrl: widget.baseUrl, apiKey: widget.apiKey);
+      widget.controller.start(
+        baseUrl: widget.baseUrl,
+        apiKey: widget.apiKey,
+        bearerToken: widget.client?.bearerToken,
+        certificatePin: widget.client?.certificatePin,
+      );
     }
   }
 
