@@ -10,13 +10,13 @@ using Microsoft.Extensions.Logging;
 namespace Command.Services
 {
     /// <summary>
-    /// Escuta alterações da área de transferência do Windows via <see cref="WindowsClipboardService"/>
+    /// Escuta alterações da área de transferência do Windows via <see cref="IClipboardService"/>
     /// e transmite <see cref="DeckHub.ClipboardUpdateEvent"/> apenas para clientes móveis conectados
     /// que habilitaram a sincronização automática.
     /// </summary>
     public sealed class ClipboardAutoSyncService : IHostedService, IDisposable
     {
-        private readonly WindowsClipboardService? _clipboardService;
+        private readonly IClipboardService _clipboardService;
         private readonly IHubContext<DeckHub>? _hubContext;
         private readonly ILogger<ClipboardAutoSyncService> _logger;
         private readonly Func<int> _connectedCountProvider;
@@ -30,7 +30,7 @@ namespace Command.Services
             Func<int>? connectedCountProvider = null,
             Func<int>? autoSyncSubscriberCountProvider = null)
         {
-            _clipboardService = clipboardService as WindowsClipboardService;
+            _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
             _hubContext = hubContext;
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _connectedCountProvider = connectedCountProvider ?? (() => DeckHub.ConnectedCount);
@@ -39,11 +39,6 @@ namespace Command.Services
 
         public Task StartAsync(CancellationToken cancellationToken)
         {
-            if (_clipboardService is null)
-            {
-                return Task.CompletedTask;
-            }
-
             _clipboardService.ShouldProcessLiveUpdates = ShouldBroadcastLiveUpdates;
             _clipboardService.ClipboardChanged += OnClipboardChanged;
 
@@ -66,12 +61,9 @@ namespace Command.Services
 
         public Task StopAsync(CancellationToken cancellationToken)
         {
-            if (_clipboardService is not null)
-            {
-                _clipboardService.ClipboardChanged -= OnClipboardChanged;
-                _clipboardService.ShouldProcessLiveUpdates = null;
-                _clipboardService.StopListening();
-            }
+            _clipboardService.ClipboardChanged -= OnClipboardChanged;
+            _clipboardService.ShouldProcessLiveUpdates = null;
+            _clipboardService.StopListening();
 
             return Task.CompletedTask;
         }
@@ -84,12 +76,9 @@ namespace Command.Services
             }
 
             _disposed = true;
-            if (_clipboardService is not null)
-            {
-                _clipboardService.ClipboardChanged -= OnClipboardChanged;
-                _clipboardService.ShouldProcessLiveUpdates = null;
-                _clipboardService.StopListening();
-            }
+            _clipboardService.ClipboardChanged -= OnClipboardChanged;
+            _clipboardService.ShouldProcessLiveUpdates = null;
+            _clipboardService.StopListening();
         }
 
         private bool ShouldBroadcastLiveUpdates() =>

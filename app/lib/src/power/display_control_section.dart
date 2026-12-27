@@ -359,7 +359,7 @@ class DisplayControlSection extends StatelessWidget {
                               ? SizedBox(
                                   width: 14,
                                   height: 14,
-                                  child: CircularProgressIndicator(
+                                  child: AccessibleProgressIndicator(
                                     strokeWidth: 2,
                                     semanticsLabel: tr(
                                       'Atualizando monitores...',

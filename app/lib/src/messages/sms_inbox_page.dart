@@ -245,7 +245,7 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
           Expanded(
             child: _loading
                 ? Center(
-                    child: CircularProgressIndicator(
+                    child: AccessibleProgressIndicator(
                       strokeWidth: 2.5,
                       semanticsLabel: tr('Carregando mensagens SMS'),
                     ),
@@ -415,7 +415,7 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
         Expanded(
           child: _loadingMessages
               ? Center(
-                  child: CircularProgressIndicator(
+                  child: AccessibleProgressIndicator(
                     strokeWidth: 2.5,
                     semanticsLabel: tr('Carregando conversa'),
                   ),
@@ -507,7 +507,7 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                       ? SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
+                          child: AccessibleProgressIndicator(
                             strokeWidth: 2,
                             semanticsLabel: tr('Enviando SMS'),
                           ),

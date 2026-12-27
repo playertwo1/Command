@@ -886,7 +886,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                 ? SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(
+                    child: AccessibleProgressIndicator(
                       strokeWidth: 2,
                       semanticsLabel: tr('Testando ação...'),
                     ),

@@ -375,7 +375,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                                                 width: 18,
                                                 height: 18,
                                                 child:
-                                                    CircularProgressIndicator(
+                                                    AccessibleProgressIndicator(
                                                       strokeWidth: 2,
                                                       color: scrimPrimary,
                                                       semanticsLabel: tr(
@@ -629,13 +629,11 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                                             ? SizedBox(
                                                 width: 18,
                                                 height: 18,
-                                                child: CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                  color: scrimPrimary,
-                                                  semanticsLabel: tr(
-                                                    'Conectando ao áudio do PC...',
-                                                  ),
-                                                ),
+                                                child:
+                                                    AccessibleProgressIndicator.decorative(
+                                                      strokeWidth: 2,
+                                                      color: scrimPrimary,
+                                                    ),
                                               )
                                             : Icon(
                                                 enabled

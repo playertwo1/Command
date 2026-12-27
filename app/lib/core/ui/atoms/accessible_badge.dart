@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/color_contrast.dart';
 import '../../theme/command_colors.dart';
 import '../../theme/status_theme.dart';
+import 'accessible_progress_indicator.dart';
 
 /// Resolved WCAG 2.2 AA compliant colors for an [AccessibleBadge].
 @immutable
@@ -169,15 +170,10 @@ class AccessibleBadge extends StatelessWidget {
     if (leading != null) {
       indicator = leading;
     } else if (showSpinner) {
-      indicator = ExcludeSemantics(
-        child: SizedBox(
-          width: spinnerSize,
-          height: spinnerSize,
-          child: CircularProgressIndicator(
-            strokeWidth: 1.8,
-            color: colors.foreground,
-          ),
-        ),
+      indicator = AccessibleProgressIndicator.decorative(
+        size: spinnerSize,
+        strokeWidth: 1.8,
+        color: colors.foreground,
       );
     } else if (leadingIcon != null) {
       indicator = ExcludeSemantics(

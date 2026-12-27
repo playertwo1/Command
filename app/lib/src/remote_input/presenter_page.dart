@@ -598,7 +598,7 @@ class _PresenterPageState extends State<PresenterPage>
                                   SizedBox(
                                     width: 20,
                                     height: 20,
-                                    child: CircularProgressIndicator(
+                                    child: AccessibleProgressIndicator(
                                       strokeWidth: 2,
                                       semanticsLabel: tr(
                                         'Conectando à prévia do slide...',

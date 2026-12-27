@@ -344,7 +344,7 @@ class _TriggersPageState extends State<TriggersPage> {
                                     ? SizedBox(
                                         width: 16,
                                         height: 16,
-                                        child: CircularProgressIndicator(
+                                        child: AccessibleProgressIndicator(
                                           strokeWidth: 2,
                                           semanticsLabel: tr('Testando...'),
                                         ),
@@ -866,7 +866,7 @@ class _TriggerEditorSheetState extends State<TriggerEditorSheet> {
                       ? SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(
+                          child: AccessibleProgressIndicator(
                             strokeWidth: 2,
                             semanticsLabel: tr('Salvando…'),
                           ),

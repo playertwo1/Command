@@ -203,7 +203,7 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Center(
-                  child: CircularProgressIndicator(
+                  child: AccessibleProgressIndicator(
                     strokeWidth: 2.5,
                     semanticsLabel: tr('Carregando variáveis'),
                   ),

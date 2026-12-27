@@ -317,12 +317,9 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                       SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(
+                        child: AccessibleProgressIndicator.decorative(
                           strokeWidth: 2,
                           color: theme.colorScheme.primary,
-                          semanticsLabel: tr(
-                            'Coletando diagnóstico e logs do PC…',
-                          ),
                         ),
                       ),
                       const SizedBox(width: 8),

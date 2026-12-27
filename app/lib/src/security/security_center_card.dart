@@ -618,11 +618,11 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   ? null
                   : _handleCheckUpdatesAndStability,
               icon: _isCheckingSystem
-                  ? const ExcludeSemantics(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
                       ),
                     )
                   : Icon(
