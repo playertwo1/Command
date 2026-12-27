@@ -1128,6 +1128,65 @@ void main() {
           );
         },
       );
+
+      test(
+        'lib/ outside lib/core/theme/ contains 0 raw primary/accent foregrounds paired with tinted primary fills',
+        () {
+          final libDir = Directory('lib');
+          expect(libDir.existsSync(), isTrue);
+
+          final tintedPrimaryFill = RegExp(
+            r'(?:color|backgroundColor|selectedColor)\s*:\s*[^;\n]*\b(?:scheme\.primary|theme\.colorScheme\.primary|accent)\s*\.withValues\(\s*alpha\s*:\s*0\.\d+',
+          );
+          final rawPrimaryForeground = RegExp(
+            r'(?:foregroundColor|color)\s*:\s*(?:[^;\n]*\?\s*)?(?:scheme\.primary|theme\.colorScheme\.primary|accent)\b(?!\s*\.)',
+          );
+
+          const auditedFiles = <String>[
+            'lib/src/power/display_control_section.dart',
+            'lib/src/power/lid_policy_section.dart',
+            'lib/src/power/wake_on_lan_section.dart',
+            'lib/src/remote_input/trackpad_keyboard_panel.dart',
+            'lib/src/remote_input/presenter_pointer_controls.dart',
+            'lib/src/home/status_top_processes_card.dart',
+            'lib/src/home/status_diagnostics_export_card.dart',
+          ];
+
+          final violations = <String>[];
+          for (final relPath in auditedFiles) {
+            final file = File(relPath);
+            expect(file.existsSync(), isTrue, reason: 'Missing $relPath');
+            final lines = file.readAsLinesSync();
+            for (var i = 0; i < lines.length; i++) {
+              if (!tintedPrimaryFill.hasMatch(lines[i])) continue;
+              final windowEnd = (i + 15).clamp(0, lines.length);
+              for (var j = i + 1; j < windowEnd; j++) {
+                final candidate = lines[j];
+                if (candidate.contains('onTintedPrimary') ||
+                    candidate.contains('ensureMinContrast') ||
+                    candidate.contains('BorderSide') ||
+                    candidate.contains('Border.all')) {
+                  continue;
+                }
+                if (rawPrimaryForeground.hasMatch(candidate)) {
+                  violations.add(
+                    '$relPath:${j + 1} (tinted fill at L${i + 1}): ${candidate.trim()}',
+                  );
+                }
+              }
+            }
+          }
+
+          expect(
+            violations,
+            isEmpty,
+            reason:
+                'Found raw primary/accent foreground paired with tinted primary fill '
+                '(use AccessibleBadge(usePrimaryToken: true) or CommandColors.onTintedPrimary):\n'
+                '${violations.join('\n')}',
+          );
+        },
+      );
     },
   );
 
@@ -1152,7 +1211,7 @@ void main() {
               scheme.surfaceContainerHighest,
             ];
 
-            for (final tintAlpha in const [0.14, 0.20]) {
+            for (final tintAlpha in const [0.14, 0.15, 0.18, 0.20, 0.25]) {
               for (final surface in surfaces) {
                 final primaryBg = Color.alphaBlend(
                   scheme.primary.withValues(alpha: tintAlpha),
@@ -1210,7 +1269,7 @@ void main() {
               brightness,
             );
             final scheme = theme.colorScheme;
-            for (final tintAlpha in const [0.14, 0.20]) {
+            for (final tintAlpha in const [0.14, 0.15, 0.18, 0.20, 0.25]) {
               for (final surface in [
                 scheme.surfaceContainerLow,
                 scheme.surfaceContainer,

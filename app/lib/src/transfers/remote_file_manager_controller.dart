@@ -11,7 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import '../home/friendly_pc_error.dart';
 import 'async_sha256.dart';
-import 'transfer_device_id.dart';
+import 'transfer_device_identity.dart';
 
 /// Tracks transfer byte progress, 250 ms EWMA transfer speed, and 100 ms UI
 /// notification throttling.
@@ -244,14 +244,33 @@ class RemoteFileManagerController extends ChangeNotifier {
   }
 
   Future<String> _resolveTransferDeviceId() async {
-    try {
-      final resolved = await getOrCreateTransferDeviceId();
-      _resolvedDeviceId = resolved;
-      return resolved;
-    } catch (_) {
-      _resolvedDeviceId ??= const Uuid().v4();
+    final explicit = deviceId?.trim();
+    if (isValidNonZeroHyphenatedGuid(explicit)) {
+      _resolvedDeviceId = explicit;
+      return explicit!;
+    }
+    if (isValidNonZeroHyphenatedGuid(_resolvedDeviceId)) {
       return _resolvedDeviceId!;
     }
+    final resolved = await getOrCreateTransferDeviceId(
+      inMemoryFallback: _resolvedDeviceId,
+    );
+    _resolvedDeviceId = resolved;
+    return resolved;
+  }
+
+  String _resolveCancelDeviceId() {
+    if (isValidNonZeroHyphenatedGuid(_activeStreamDeviceId)) {
+      return _activeStreamDeviceId!.trim();
+    }
+    if (isValidNonZeroHyphenatedGuid(_resolvedDeviceId)) {
+      return _resolvedDeviceId!.trim();
+    }
+    if (isValidNonZeroHyphenatedGuid(deviceId)) {
+      return deviceId!.trim();
+    }
+    _resolvedDeviceId = const Uuid().v4();
+    return _resolvedDeviceId!;
   }
 
   bool get canUpload => _rootId.toLowerCase() != 'outbound';
@@ -559,11 +578,12 @@ class RemoteFileManagerController extends ChangeNotifier {
       token.cancel('user_cancelled');
     }
     final sessionId = _activeStreamSessionId;
-    final streamDeviceId = _activeStreamDeviceId;
+    final cancelDeviceId = _resolveCancelDeviceId();
     _activeStreamSessionId = null;
-    if (sessionId != null && streamDeviceId != null) {
+    _activeStreamDeviceId = null;
+    if (sessionId != null) {
       unawaited(
-        client.cancelStreamUpload(sessionId, streamDeviceId).catchError((_) {}),
+        client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
       );
     }
   }
@@ -1056,11 +1076,12 @@ class RemoteFileManagerController extends ChangeNotifier {
       _uploadCancelToken!.cancel('disposed');
     }
     final sessionId = _activeStreamSessionId;
-    final streamDeviceId = _activeStreamDeviceId;
+    final cancelDeviceId = _resolveCancelDeviceId();
     _activeStreamSessionId = null;
-    if (sessionId != null && streamDeviceId != null) {
+    _activeStreamDeviceId = null;
+    if (sessionId != null) {
       unawaited(
-        client.cancelStreamUpload(sessionId, streamDeviceId).catchError((_) {}),
+        client.cancelStreamUpload(sessionId, cancelDeviceId).catchError((_) {}),
       );
     }
     super.dispose();

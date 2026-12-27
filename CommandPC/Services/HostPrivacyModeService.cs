@@ -263,6 +263,7 @@ namespace Command.Services
         private const int SM_CXVIRTUALSCREEN = 78;
         private const int SM_CYVIRTUALSCREEN = 79;
 
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate IntPtr LowLevelHookProc(int nCode, IntPtr wParam, IntPtr lParam);
 
         private readonly object _sync = new();
@@ -356,12 +357,12 @@ namespace Command.Services
 
                         if (_magHwnd != IntPtr.Zero)
                         {
+                            var zeroColorEffect = new MAGCOLOREFFECT();
                             unsafe
                             {
-                                var zeroColorEffect = new MAGCOLOREFFECT();
                                 zeroColorEffect.transform[24] = 1.0f;
-                                MagSetColorEffect(_magHwnd, ref zeroColorEffect);
                             }
+                            MagSetColorEffect(_magHwnd, ref zeroColorEffect);
                         }
 
                         _keyboardProc = KeyboardHookCallback;

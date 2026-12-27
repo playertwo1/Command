@@ -125,8 +125,8 @@ class ClipboardImageUpdatePayload {
 
 /// Manages opt-in PC-to-phone auto clipboard sync preference persistence,
 /// hub synchronization (`SetClipboardAutoSync`), `ReceiveClipboardUpdate`
-/// (text and two-phase REST images), and `ReceiveClipboardImageUpdate`
-/// payload validation and deduplication.
+/// (text and two-phase REST images), and `ReceiveClipboardImageUpdate` payload
+/// validation and deduplication.
 class SignalRClipboardSyncBridge {
   /// Chave de persistência do toggle opt-in de sincronização automática PC -> celular.
   static const String autoClipboardSyncPrefsKey = 'clipboard_auto_sync_enabled';

@@ -382,18 +382,17 @@ void main() {
     );
 
     testWidgets(
-      'cancels pending H.264 capability probe timer when disposed before native reply',
+      'disposing DesktopStreamController while Android H.264 probe is pending leaves no pending timers',
       variant: TargetPlatformVariant.only(TargetPlatform.android),
       (tester) async {
-        const videoChannel = MethodChannel('command/pc_video_stream');
-        final neverCompletes = Completer<bool>();
+        final pendingProbe = Completer<bool>();
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           videoChannel,
           (call) {
             if (call.method == 'isHardwareH264Supported') {
-              return neverCompletes.future;
+              return pendingProbe.future;
             }
-            return Future<Object?>.value(null);
+            return Future<dynamic>.value();
           },
         );
         addTearDown(() {
@@ -403,10 +402,17 @@ void main() {
           );
         });
 
-        final controller = DesktopStreamController();
-        unawaited(controller.start(baseUrl: 'http://127.0.0.1:5000'));
+        final controller = DesktopStreamController(decodePreview: false);
+        unawaited(
+          controller.start(
+            baseUrl: 'https://192.168.1.50:5000',
+            bearerToken: 'paired-token',
+          ),
+        );
         await tester.pump();
 
+        // Dispose before the 150ms probe timeout expires; FakeAsync post-test
+        // invariant verification will fail if the probe timer was leaked.
         controller.dispose();
         await tester.pump();
       },

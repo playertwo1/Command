@@ -86,6 +86,44 @@ void main() {
       expect(find.textContaining('MJPEG'), findsOneWidget);
       expect(find.textContaining('FPS'), findsOneWidget);
     });
+
+    testWidgets(
+      'uses colors.onScrimSuccess in light mode with >= 3.0:1 contrast on worst-case scrim',
+      (tester) async {
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+        final lightTheme = buildAppTheme(
+          const ThemeSettings(presetId: 'ametista'),
+          Brightness.light,
+        );
+        final expectedColors = lightTheme.extension<CommandColors>()!;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: lightTheme,
+            home: Scaffold(
+              body: Stack(
+                children: [DesktopStreamDiagnosticsHud(controller: controller)],
+              ),
+            ),
+          ),
+        );
+
+        final icon = tester.widget<Icon>(
+          find.byIcon(Icons.monitor_heart_outlined),
+        );
+        expect(icon.color, equals(expectedColors.onScrimSuccess));
+        // Worst-case scrim over bright white video frame (#B3000000 over #FFFFFF = #4C4C4C)
+        final worstCaseScrim = Color.alphaBlend(
+          expectedColors.scrim,
+          Colors.white,
+        );
+        expect(
+          contrastRatio(icon.color!, worstCaseScrim),
+          greaterThanOrEqualTo(3.0),
+        );
+      },
+    );
   });
 
   group('Wave 3: ReconnectionFallbackService USB bridge route', () {

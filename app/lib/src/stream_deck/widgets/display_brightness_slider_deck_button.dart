@@ -271,7 +271,7 @@ class _DisplayBrightnessSliderDeckButtonState
       label: label,
       status: status,
       loading: _loading,
-      loadingSemanticsLabel: tr('Carregando...'),
+      loadingSemanticsLabel: tr('Carregando brilho do monitor…'),
       value: brightness,
       min: 0,
       max: 100,

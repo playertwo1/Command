@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
@@ -60,14 +62,22 @@ class UnifiedIconPickerDialog extends StatefulWidget {
 }
 
 class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
+  static const _searchDebounceDuration = Duration(milliseconds: 300);
+
   final _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
+  int _searchRequestId = 0;
+
   List<IconPackSummary> _packs = const [];
   List<IconPackIcon> _hostIcons = const [];
   bool _loadingHost = false;
+  String? _hostLoadError;
   bool _importingPack = false;
   String? _deletingPackId;
   bool _fetchingBase64 = false;
   String? _packError;
+  String? _selectionError;
+  IconPackIcon? _failedEntry;
   String _query = '';
 
   CommandClient? _tryClient() {
@@ -87,31 +97,55 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() => _query = value);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(_searchDebounceDuration, () {
+      if (!mounted) return;
+      unawaited(_loadHostIcons(value));
+    });
   }
 
   Future<void> _loadHostData([String? query]) async {
     final client = _tryClient();
     if (client == null) return;
-    setState(() => _loadingHost = true);
+    final requestId = ++_searchRequestId;
+    setState(() {
+      _loadingHost = true;
+      _hostLoadError = null;
+    });
+
+    List<IconPackSummary> packs = _packs;
     try {
-      final results = await Future.wait([
-        client.iconPacks.listPacks(),
-        client.iconPacks.searchIcons(query: query ?? _query),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _packs = results[0] as List<IconPackSummary>;
-        _hostIcons = (results[1] as IconPackSearchResult).items;
-        _loadingHost = false;
-      });
+      packs = await client.iconPacks.listPacks();
     } catch (_) {
-      if (!mounted) return;
+      packs = const [];
+    }
+
+    try {
+      final normalized = (query ?? _query).trim();
+      final result = await client.iconPacks.searchIcons(
+        query: normalized.isEmpty ? null : normalized,
+      );
+      if (!mounted || requestId != _searchRequestId) return;
       setState(() {
-        _packs = const [];
+        _packs = packs;
+        _hostIcons = result.items;
+        _loadingHost = false;
+        _hostLoadError = null;
+      });
+    } catch (error) {
+      if (!mounted || requestId != _searchRequestId) return;
+      setState(() {
+        _packs = packs;
         _hostIcons = const [];
         _loadingHost = false;
+        _hostLoadError = friendlyPcError(error);
       });
     }
   }
@@ -119,19 +153,28 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
   Future<void> _loadHostIcons([String? query]) async {
     final client = _tryClient();
     if (client == null) return;
-    setState(() => _loadingHost = true);
+    final requestId = ++_searchRequestId;
+    setState(() {
+      _loadingHost = true;
+      _hostLoadError = null;
+    });
     try {
-      final result = await client.iconPacks.searchIcons(query: query);
-      if (!mounted) return;
+      final normalized = query?.trim();
+      final result = await client.iconPacks.searchIcons(
+        query: normalized == null || normalized.isEmpty ? null : normalized,
+      );
+      if (!mounted || requestId != _searchRequestId) return;
       setState(() {
         _hostIcons = result.items;
         _loadingHost = false;
+        _hostLoadError = null;
       });
-    } catch (_) {
-      if (!mounted) return;
+    } catch (error) {
+      if (!mounted || requestId != _searchRequestId) return;
       setState(() {
         _hostIcons = const [];
         _loadingHost = false;
+        _hostLoadError = friendlyPcError(error);
       });
     }
   }
@@ -232,7 +275,11 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
   Future<void> _selectHostIcon(IconPackIcon entry) async {
     final client = _tryClient();
     if (client == null || _fetchingBase64) return;
-    setState(() => _fetchingBase64 = true);
+    setState(() {
+      _fetchingBase64 = true;
+      _selectionError = null;
+      _failedEntry = null;
+    });
     try {
       final bytes = await client.iconPacks.getIconBytes(
         entry.packId,
@@ -244,11 +291,21 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
           context,
         ).pop(IconPickerSelection(iconBase64: base64Encode(bytes)));
       } else {
-        setState(() => _fetchingBase64 = false);
+        setState(() {
+          _fetchingBase64 = false;
+          _failedEntry = entry;
+          _selectionError = tr(
+            'Não foi possível carregar o ícone selecionado.',
+          );
+        });
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      setState(() => _fetchingBase64 = false);
+      setState(() {
+        _fetchingBase64 = false;
+        _failedEntry = entry;
+        _selectionError = friendlyPcError(error);
+      });
     }
   }
 
@@ -264,207 +321,289 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final media = MediaQuery.of(context);
+    final availableHeight = math.max(
+      180.0,
+      media.size.height - media.viewInsets.bottom - 48.0,
+    );
+    final maxWidth = math.min(560.0, math.max(240.0, media.size.width - 32.0));
+    final maxHeight = math.min(620.0, availableHeight);
     final builtIn = _filteredBuiltInIcons();
     final hasClient = _tryClient() != null;
     final busyPackOp = _importingPack || _deletingPackId != null;
-    return AlertDialog(
-      title: Text(tr('Biblioteca de ícones')),
-      content: SizedBox(
-        width: 520,
-        height: 480,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _searchCtrl,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                labelText: tr('Buscar'),
-                hintText: tr('Buscar ícones embutidos e pacotes do PC...'),
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-              onChanged: (value) {
-                setState(() => _query = value);
-                _loadHostIcons(value);
-              },
-            ),
-            const SizedBox(height: 12),
-            if (_fetchingBase64 || _importingPack)
-              LinearProgressIndicator(
-                minHeight: 2,
-                semanticsLabel: _importingPack
-                    ? tr('Importando pacote de ícones...')
-                    : tr('Carregando ícone...'),
-              ),
-            Expanded(
-              child: ListView(
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  AccessibleSectionHeader(
-                    title: tr('Ícones embutidos ({count})', {
-                      'count': '${builtIn.length}',
-                    }),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      AccessibleSurface(
-                        onTap: () => Navigator.of(
-                          context,
-                        ).pop(const IconPickerSelection()),
-                        semanticLabel: tr('Sem ícone'),
-                        tooltip: tr('Sem ícone'),
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: scheme.outlineVariant),
-                          ),
-                          child: Icon(
-                            Icons.block,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      for (final name in builtIn)
-                        AccessibleSurface(
-                          onTap: () => Navigator.of(
-                            context,
-                          ).pop(IconPickerSelection(iconName: name)),
-                          semanticLabel: tr('Ícone {name}', {
-                            'name': buttonIconLabel(name),
-                          }),
-                          tooltip: buttonIconLabel(name),
-                          selected: widget.selectedIconName == name,
-                          excludeSemantics: true,
-                          borderRadius: BorderRadius.circular(6),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: widget.selectedIconName == name
-                                  ? scheme.primary.withValues(alpha: 0.25)
-                                  : scheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: widget.selectedIconName == name
-                                    ? scheme.primary
-                                    : scheme.outlineVariant,
-                              ),
-                            ),
-                            child: Icon(
-                              buttonIconData(name),
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AccessibleSectionHeader(
-                          title: tr('Pacotes do PC ({count})', {
-                            'count': '${_hostIcons.length}',
-                          }),
-                        ),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: hasClient && !busyPackOp
-                            ? _importPack
-                            : null,
-                        icon: const Icon(Icons.upload_file, size: 18),
-                        label: Text(tr('Importar pacote')),
-                      ),
-                    ],
-                  ),
-                  if (_packError != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _packError!,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: scheme.error),
+                  Expanded(
+                    child: Text(
+                      tr('Biblioteca de ícones'),
+                      style: theme.textTheme.titleLarge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ],
-                  if (_packs.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final pack in _packs)
-                          Chip(
-                            avatar: const Icon(
-                              Icons.folder_zip_outlined,
-                              size: 16,
-                            ),
-                            label: Text('${pack.name} (${pack.iconCount})'),
-                            deleteIcon: const Icon(
-                              Icons.delete_outline,
-                              size: 18,
-                            ),
-                            deleteButtonTooltipMessage: tr(
-                              'Remover pacote {name}',
-                              {'name': pack.name},
-                            ),
-                            onDeleted: hasClient && !busyPackOp
-                                ? () => _deletePack(pack)
-                                : null,
-                          ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  if (_loadingHost)
-                    LinearProgressIndicator(
-                      minHeight: 2,
-                      semanticsLabel: tr('Buscando pacotes...'),
-                    )
-                  else if (_hostIcons.isEmpty)
-                    Text(
-                      tr('Nenhum ícone de pacote encontrado.'),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    )
-                  else
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final entry in _hostIcons)
-                          ActionChip(
-                            avatar: const Icon(
-                              Icons.collections_outlined,
-                              size: 16,
-                            ),
-                            label: Text('${entry.name} (${entry.packName})'),
-                            onPressed: () => _selectHostIcon(entry),
-                          ),
-                      ],
-                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _searchCtrl,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  labelText: tr('Buscar'),
+                  hintText: tr('Buscar ícones embutidos e pacotes do PC...'),
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: _onSearchChanged,
+              ),
+              const SizedBox(height: 10),
+              if (_fetchingBase64 || _importingPack)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    semanticsLabel: _importingPack
+                        ? tr('Importando pacote de ícones...')
+                        : tr('Carregando ícone...'),
+                  ),
+                ),
+              if (_selectionError != null)
+                Padding(
+                  key: const ValueKey('icon_picker_selection_error'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: StatusBanner(
+                    tone: StatusBannerTone.error,
+                    icon: Icons.error_outline,
+                    liveRegion: true,
+                    announcement: _selectionError!,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_failedEntry != null)
+                          TextButton(
+                            key: const ValueKey('icon_picker_selection_retry'),
+                            onPressed: _fetchingBase64
+                                ? null
+                                : () => _selectHostIcon(_failedEntry!),
+                            child: Text(tr('Tentar novamente')),
+                          ),
+                        IconButton(
+                          key: const ValueKey('icon_picker_selection_dismiss'),
+                          tooltip: tr('Fechar'),
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () => setState(() {
+                            _selectionError = null;
+                            _failedEntry = null;
+                          }),
+                        ),
+                      ],
+                    ),
+                    child: Text(_selectionError!),
+                  ),
+                ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    AccessibleSectionHeader(
+                      title: tr('Ícones embutidos ({count})', {
+                        'count': '${builtIn.length}',
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        AccessibleSurface(
+                          key: const ValueKey('icon_picker_clear_tile'),
+                          minWidth: 48,
+                          minHeight: 48,
+                          onTap: () => Navigator.of(
+                            context,
+                          ).pop(const IconPickerSelection()),
+                          semanticLabel: tr('Sem ícone'),
+                          tooltip: tr('Sem ícone'),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: scheme.outlineVariant),
+                            ),
+                            child: Icon(
+                              Icons.block,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        for (final name in builtIn)
+                          AccessibleSurface(
+                            key: ValueKey('icon_picker_builtin_$name'),
+                            minWidth: 48,
+                            minHeight: 48,
+                            onTap: () => Navigator.of(
+                              context,
+                            ).pop(IconPickerSelection(iconName: name)),
+                            semanticLabel: tr('Ícone {name}', {
+                              'name': buttonIconLabel(name),
+                            }),
+                            tooltip: buttonIconLabel(name),
+                            selected: widget.selectedIconName == name,
+                            excludeSemantics: true,
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              width: 48,
+                              height: 48,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: widget.selectedIconName == name
+                                    ? scheme.primary.withValues(alpha: 0.25)
+                                    : scheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: widget.selectedIconName == name
+                                      ? scheme.primary
+                                      : scheme.outlineVariant,
+                                ),
+                              ),
+                              child: Icon(
+                                buttonIconData(name),
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AccessibleSectionHeader(
+                            title: tr('Pacotes do PC ({count})', {
+                              'count': '${_hostIcons.length}',
+                            }),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: hasClient && !busyPackOp
+                              ? _importPack
+                              : null,
+                          icon: const Icon(Icons.upload_file, size: 18),
+                          label: Text(tr('Importar pacote')),
+                        ),
+                      ],
+                    ),
+                    if (_packError != null) ...[
+                      const SizedBox(height: 8),
+                      StatusBanner(
+                        tone: StatusBannerTone.error,
+                        icon: Icons.error_outline,
+                        liveRegion: true,
+                        announcement: _packError!,
+                        child: Text(_packError!),
+                      ),
+                    ],
+                    if (_packs.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final pack in _packs)
+                            Chip(
+                              avatar: const Icon(
+                                Icons.folder_zip_outlined,
+                                size: 16,
+                              ),
+                              label: Text('${pack.name} (${pack.iconCount})'),
+                              deleteIcon: const Icon(
+                                Icons.delete_outline,
+                                size: 18,
+                              ),
+                              deleteButtonTooltipMessage: tr(
+                                'Remover pacote {name}',
+                                {'name': pack.name},
+                              ),
+                              onDeleted: hasClient && !busyPackOp
+                                  ? () => _deletePack(pack)
+                                  : null,
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    if (_loadingHost)
+                      LinearProgressIndicator(
+                        minHeight: 2,
+                        semanticsLabel: tr('Buscando pacotes...'),
+                      )
+                    else if (_hostLoadError != null)
+                      StatusBanner(
+                        key: const ValueKey('icon_picker_host_error'),
+                        tone: StatusBannerTone.error,
+                        icon: Icons.error_outline,
+                        liveRegion: true,
+                        announcement: _hostLoadError!,
+                        trailing: TextButton(
+                          key: const ValueKey('icon_picker_host_retry'),
+                          onPressed: () => _loadHostIcons(_query),
+                          child: Text(tr('Tentar novamente')),
+                        ),
+                        child: Text(_hostLoadError!),
+                      )
+                    else if (_hostIcons.isEmpty)
+                      Text(
+                        tr('Nenhum ícone de pacote encontrado.'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final entry in _hostIcons)
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.collections_outlined,
+                                size: 16,
+                              ),
+                              label: Text('${entry.name} (${entry.packName})'),
+                              onPressed: () => _selectHostIcon(entry),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(tr('Fechar')),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(tr('Fechar')),
-        ),
-      ],
     );
   }
 }

@@ -955,16 +955,14 @@ class _DesktopFullScreenViewerPageState
     Size containerSize,
     DesktopStreamControlState state,
   ) {
-    final theme = Theme.of(context);
     final colors = CommandColors.of(context);
-    final primary = theme.colorScheme.primary;
 
     if (!state.hasFrame) {
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (state.isPlaying)
-            AccessibleProgressIndicator.decorative(color: primary)
+            AccessibleProgressIndicator.decorative(color: colors.onScrimPrimary)
           else
             Icon(
               Icons.tv_off,

@@ -39,8 +39,10 @@ class TransferUploadCoordinator {
   );
 
   /// Valida se [value] é um GUID hifenizado não-nulo (formato "D" do .NET / RFC 4122).
-  static bool isValidStreamGuid(String value) =>
-      _hyphenatedGuidPattern.hasMatch(value) && value != _emptyGuid;
+  static bool isValidStreamGuid(String value) {
+    final trimmed = value.trim();
+    return _hyphenatedGuidPattern.hasMatch(trimmed) && trimmed != _emptyGuid;
+  }
 
   static void _requireStreamGuid(String value, String name) {
     if (!isValidStreamGuid(value)) {
@@ -195,7 +197,7 @@ class TransferUploadCoordinator {
   }) async {
     _requireStreamGuid(sessionId, 'sessionId');
     _requireStreamGuid(deviceId, 'deviceId');
-    final headers = _sessionHeaders(deviceId, sessionId);
+    final headers = _sessionHeaders(deviceId.trim(), sessionId.trim());
     onPhase?.call(UploadPhase.connecting);
     Response<Map<String, dynamic>> prepared;
     try {
@@ -377,9 +379,13 @@ class TransferUploadCoordinator {
   }
 
   Future<void> cancelStreamUpload(String sessionId, String deviceId) async {
+    _requireStreamGuid(sessionId, 'sessionId');
+    _requireStreamGuid(deviceId, 'deviceId');
     await _transport.dio.delete<void>(
       _sessionRoute,
-      options: Options(headers: _sessionHeaders(deviceId, sessionId)),
+      options: Options(
+        headers: _sessionHeaders(deviceId.trim(), sessionId.trim()),
+      ),
     );
   }
 

@@ -664,7 +664,7 @@ class RemoteFileRowTile extends StatelessWidget {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (canUpload || onDownloadZip != null)
+                  if (onDownloadZip != null || canUpload)
                     RemoteFileItemActionsMenu(
                       onDownloadZip: onDownloadZip,
                       onRename: canUpload ? onRename : null,

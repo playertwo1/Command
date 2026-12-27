@@ -387,7 +387,7 @@ class _TrackpadPageState extends State<TrackpadPage>
 
   Future<void> _openClipboardHistory() async {
     final client = _sessionCoordinator.client;
-    if (client == null) return;
+    if (_clipboardBusy || client == null) return;
     await showClipboardHistorySheet(
       context: context,
       client: client,

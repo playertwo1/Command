@@ -241,4 +241,67 @@ const Map<String, String> enCore = {
   'Status indisponível': 'Status unavailable',
   'Toque em "Verificar Atualizações e Estabilidade" para consultar o PC.':
       'Tap "Check Updates & Stability" to query the PC.',
+  // Janelas abertas (acessibilidade)
+  'Minimizar janela {title}': 'Minimize window {title}',
+  'Maximizar janela {title}': 'Maximize window {title}',
+  'Fechar janela {title}': 'Close window {title}',
+  // Controle de tela
+  'Este monitor não suporta controle de brilho pelo PC.':
+      'This monitor does not support brightness control from the PC.',
+  'Atualizar monitores': 'Refresh monitors',
+  'Atualizando monitores...': 'Refreshing monitors...',
+  // Ponte USB e diagnóstico de conexão
+  'Ponte USB': 'USB Bridge',
+  'Rede local (LAN)': 'Local network (LAN)',
+  'Descoberta local': 'Local discovery',
+  'Rota da Ponte USB': 'USB Bridge Route',
+  'Ponte USB configurada em {host}:{port} (ADB reverse).':
+      'USB Bridge configured at {host}:{port} (ADB reverse).',
+  'Verificando porta HTTPS {port} via Ponte USB…':
+      'Checking HTTPS port {port} via USB Bridge…',
+  'Credencial HTTPS fixada não encontrada para este PC na Ponte USB.':
+      'Pinned HTTPS credential not found for this PC on USB Bridge.',
+  'Refaça o pareamento pelo QR Code na bandeja do Windows para habilitar a autenticação via Ponte USB.':
+      'Re-pair using the QR Code in the Windows system tray to enable authentication over USB Bridge.',
+  'Verificação ignorada porque a porta HTTPS da Ponte USB não respondeu.':
+      'Check skipped because the USB Bridge HTTPS port did not respond.',
+  'Verifique o cabo USB, aceite a depuração USB no Android e confirme que a Ponte USB está ativa na bandeja do Windows.':
+      'Check the USB cable, accept USB debugging on Android, and confirm USB Bridge is enabled in the Windows system tray.',
+  'Verifique o cabo USB, aceite o aviso de depuração USB no Android e confirme que a opção Ponte USB está ativa na bandeja do Windows.':
+      'Check the USB cable, accept the USB debugging prompt on Android, and confirm the USB Bridge option is enabled in the Windows system tray.',
+  'USB': 'USB',
+  'Conectado via USB': 'Connected via USB',
+  // Seletor de PC
+  'Acordando {name}…': 'Waking {name}…',
+  'Acordar {name}': 'Wake {name}',
+  'Configurar WoL para {name}': 'Configure WoL for {name}',
+  // Histórico da área de transferência
+  'Histórico': 'History',
+  'Imagem da área de transferência carregada.': 'Clipboard image loaded.',
+  'Limpar histórico da área de transferência?': 'Clear clipboard history?',
+  'Todos os itens recentes em memória no PC serão removidos.':
+      'All recent in-memory items on the PC will be removed.',
+  'Histórico da área de transferência limpo.': 'Clipboard history cleared.',
+  'Não foi possível limpar o histórico da área de transferência.':
+      'Could not clear clipboard history.',
+  'Restaurar "{title}" no PC': 'Restore "{title}" on PC',
+  'Processando…': 'Processing…',
+  // Gatilhos do Deck
+  'Testando...': 'Testing...',
+  'Informe o nome do processo.': 'Enter the process name.',
+  'Selecionar horário': 'Select time',
+  'Informe um horário válido (HH:mm).': 'Enter a valid time (HH:mm).',
+  'Informe um atalho global.': 'Enter a global hotkey.',
+  'Dias da semana (opcional)': 'Days of week (optional)',
+  // Editor mobile do Deck e ícones
+  'Recortar': 'Cut',
+  'Botão': 'Button',
+  'Colar "{label}"': 'Paste "{label}"',
+  'Nenhum alvo disponível nesta categoria.':
+      'No target available in this category.',
+  'Não foi possível carregar o ícone selecionado.':
+      'Could not load the selected icon.',
+  'Carregando brilho do monitor…': 'Loading monitor brightness…',
+  'Copiado: {label}': 'Copied: {label}',
+  'Limpar área de transferência': 'Clear clipboard',
 };

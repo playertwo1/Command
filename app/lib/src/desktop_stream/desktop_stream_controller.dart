@@ -455,8 +455,6 @@ class DesktopStreamController extends ChangeNotifier {
   static const _audioChannel = MethodChannel('command/pc_audio_stream');
   static const _videoChannel = MethodChannel('command/pc_video_stream');
   bool _videoChannelHandlerRegistered = false;
-  Timer? _h264ProbeTimer;
-  Completer<bool>? _h264ProbeCompleter;
   static DesktopStreamController? _activeAudioController;
   static bool _audioChannelHandlerRegistered = false;
 
@@ -485,6 +483,8 @@ class DesktopStreamController extends ChangeNotifier {
   String? _recordingFilePath;
   Timer? _recordingTimer;
   Stopwatch? _recordingStopwatch;
+  Timer? _h264ProbeTimer;
+  Completer<bool>? _h264ProbeCompleter;
   bool _preferH264;
   StreamTransport _activeTransport = StreamTransport.mjpeg;
   StreamProfileNegotiation? _lastNegotiation;
@@ -517,17 +517,18 @@ class DesktopStreamController extends ChangeNotifier {
   StreamTransport get activeTransport => _activeTransport;
   bool get isH264Active =>
       _isPlaying && _activeTransport == StreamTransport.wsH264;
-  bool get _isRecordingPlatformSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  bool get isCapturingSnapshot => _isCapturingSnapshot;
-  bool get isRecording => _isRecording;
-  Duration get recordingDuration => _recordingDuration;
-  String? get recordingErrorMessage => _recordingErrorMessage;
-  bool get canRecord => isH264Active && _isRecordingPlatformSupported;
   StreamProfileNegotiation? get lastNegotiation => _lastNegotiation;
   int get targetBitrateKbps => _targetBitrateKbps;
   int? get textureId => _textureId;
   String? get sessionStateMessage => _sessionStateMessage;
+  bool get isCapturingSnapshot => _isCapturingSnapshot;
+  bool get isRecording => _isRecording;
+  Duration get recordingDuration => _recordingDuration;
+  String? get recordingErrorMessage => _recordingErrorMessage;
+  bool get canRecord =>
+      isH264Active &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android;
   Uint8List? get latestFrame => _latestFrame;
   String? get errorMessage => _errorMessage;
   int get fps => _fps;
@@ -654,7 +655,7 @@ class DesktopStreamController extends ChangeNotifier {
     }
   }
 
-  void _cancelPendingH264Probe() {
+  void _cancelH264Probe() {
     _h264ProbeTimer?.cancel();
     _h264ProbeTimer = null;
     final completer = _h264ProbeCompleter;
@@ -668,42 +669,47 @@ class DesktopStreamController extends ChangeNotifier {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return false;
     }
-    _cancelPendingH264Probe();
+    _cancelH264Probe();
     final completer = Completer<bool>();
     _h264ProbeCompleter = completer;
     final timer = Timer(const Duration(milliseconds: 150), () {
+      if (identical(_h264ProbeCompleter, completer)) {
+        _h264ProbeTimer = null;
+        _h264ProbeCompleter = null;
+      }
       if (!completer.isCompleted) {
         completer.complete(false);
       }
     });
     _h264ProbeTimer = timer;
-    try {
-      unawaited(
-        _videoChannel
-            .invokeMethod<bool>('isHardwareH264Supported')
-            .then(
-              (supported) {
-                if (!completer.isCompleted) {
-                  completer.complete(supported ?? false);
-                }
-              },
-              onError: (_) {
-                if (!completer.isCompleted) {
-                  completer.complete(false);
-                }
-              },
-            ),
-      );
-      return await completer.future;
-    } finally {
-      timer.cancel();
-      if (identical(_h264ProbeTimer, timer)) {
-        _h264ProbeTimer = null;
-      }
-      if (identical(_h264ProbeCompleter, completer)) {
-        _h264ProbeCompleter = null;
-      }
-    }
+
+    unawaited(
+      _videoChannel
+          .invokeMethod<bool>('isHardwareH264Supported')
+          .then<void>(
+            (supported) {
+              timer.cancel();
+              if (identical(_h264ProbeCompleter, completer)) {
+                _h264ProbeTimer = null;
+                _h264ProbeCompleter = null;
+              }
+              if (!completer.isCompleted) {
+                completer.complete(supported ?? false);
+              }
+            },
+            onError: (Object _, StackTrace _) {
+              timer.cancel();
+              if (identical(_h264ProbeCompleter, completer)) {
+                _h264ProbeTimer = null;
+                _h264ProbeCompleter = null;
+              }
+              if (!completer.isCompleted) {
+                completer.complete(false);
+              }
+            },
+          ),
+    );
+    return completer.future;
   }
 
   Future<StreamProfileNegotiation?> _negotiateProfiles({
@@ -808,8 +814,8 @@ class DesktopStreamController extends ChangeNotifier {
         final args = call.arguments as Map?;
         final code = args?['code']?.toString();
         final message = args?['message']?.toString();
+        _clearRecordingStateOnly();
         if (code == 'STREAM_BUSY') {
-          _clearRecordingStateOnly();
           _errorMessage =
               'Ocupado: outro cliente já está conectado ao streaming.';
           _isPlaying = false;
@@ -819,7 +825,6 @@ class DesktopStreamController extends ChangeNotifier {
           notifyListeners();
         } else if (code == 'H264_ENCODER_UNAVAILABLE' && _lastBaseUrl != null) {
           // Seamless fallback to MJPEG when host reports encoder unavailable.
-          _clearRecordingStateOnly();
           _preferH264 = false;
           unawaited(
             start(
@@ -831,7 +836,6 @@ class DesktopStreamController extends ChangeNotifier {
             ),
           );
         } else if (_isPlaying) {
-          _clearRecordingStateOnly();
           _errorMessage = friendlyPcError(message ?? 'Falha no stream H.264.');
           _isPlaying = false;
           _textureId = null;
@@ -1077,7 +1081,9 @@ class DesktopStreamController extends ChangeNotifier {
     final fallbackPath = _recordingFilePath;
     _clearRecordingStateOnly();
     notifyListeners();
-    if (!wasRecording || !_isRecordingPlatformSupported) {
+    if (!wasRecording ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android) {
       return null;
     }
     try {
@@ -1563,8 +1569,8 @@ class DesktopStreamController extends ChangeNotifier {
 
   Future<void> stop() async {
     _generation++;
-    _cancelPendingH264Probe();
     _isPlaying = false;
+    _cancelH264Probe();
     _clearRecordingStateOnly();
     final wasH264 =
         _activeTransport == StreamTransport.wsH264 || _textureId != null;

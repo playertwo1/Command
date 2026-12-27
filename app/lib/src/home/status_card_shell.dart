@@ -37,24 +37,19 @@ class StatusCardShell extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AccessibleSectionHeader.card(
+              leading: Icon(icon, size: 20, color: theme.colorScheme.primary),
+              leadingSpacing: 8,
               title: title,
               headingLevel: 3,
-              leading: Icon(icon, size: 20, color: theme.colorScheme.primary),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
               titleStyle: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
-              overflow: TextOverflow.ellipsis,
-              maxLines: 1,
-              trailing: actions.isEmpty
-                  ? null
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (headerTrailingSpacing > 0)
-                          SizedBox(width: headerTrailingSpacing),
-                        ...actions,
-                      ],
-                    ),
+              trailing: actions.isNotEmpty
+                  ? Row(mainAxisSize: MainAxisSize.min, children: actions)
+                  : null,
+              trailingSpacing: headerTrailingSpacing,
             ),
             ...children,
           ],
@@ -92,6 +87,7 @@ class StatusCardErrorNotice extends StatelessWidget {
       padding: padding,
       liveRegion: true,
       announcement: message,
+      assertiveness: Assertiveness.assertive,
       child: Text(
         message,
         style: TextStyle(fontSize: 12, fontWeight: fontWeight),

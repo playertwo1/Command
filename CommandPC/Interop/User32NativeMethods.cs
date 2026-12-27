@@ -34,6 +34,18 @@ namespace Command.Interop
             }
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct MSG
+        {
+            public IntPtr hwnd;
+            public uint message;
+            public UIntPtr wParam;
+            public IntPtr lParam;
+            public uint time;
+            public int ptX;
+            public int ptY;
+        }
+
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
@@ -107,18 +119,6 @@ namespace Command.Interop
         [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool LockWorkStation();
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct MSG
-        {
-            public IntPtr hwnd;
-            public uint message;
-            public UIntPtr wParam;
-            public IntPtr lParam;
-            public uint time;
-            public int ptX;
-            public int ptY;
-        }
 
         [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
         internal static partial IntPtr SendMessageTimeout(

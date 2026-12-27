@@ -916,5 +916,214 @@ namespace Command.Tests
             int index = (int)Math.Ceiling(percentile * sorted.Length) - 1;
             return sorted[Math.Clamp(index, 0, sorted.Length - 1)];
         }
+
+        [Fact]
+        public void ReconcileDisplays_ExternalPrimaryNonDdcci_DeduplicatesInternalPanelAndPreservesExternalPrimary()
+        {
+            var wmiDisplays = new List<DisplayMonitorStateDto>
+            {
+                new()
+                {
+                    MonitorId = "wmi:ACPI\\PANEL0",
+                    FriendlyName = "Tela integrada",
+                    IsPrimary = true,
+                    IsInternal = true,
+                    ControlMethod = DisplayControlMethods.Wmi,
+                    SupportsBrightness = true,
+                    Brightness = 70
+                }
+            };
+
+            var hMonitors = new List<WindowsDisplayControlAdapter.EnumeratedMonitorInfo>
+            {
+                new("DISPLAY1", null, IsPrimary: false, DdcciProbed: false, DdcciSupported: false, DdcciBrightness: 0),
+                new("DISPLAY2", "Monitor HDMI", IsPrimary: true, DdcciProbed: true, DdcciSupported: false, DdcciBrightness: 0)
+            };
+
+            var deviceInternalMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["DISPLAY1"] = true,
+                ["DISPLAY2"] = false
+            };
+
+            var reconciled = WindowsDisplayControlAdapter.ReconcileDisplays(wmiDisplays, hMonitors, deviceInternalMap);
+
+            Assert.Equal(2, reconciled.Count);
+            var internalPanel = Assert.Single(reconciled, d => d.MonitorId == "wmi:ACPI\\PANEL0");
+            Assert.False(internalPanel.IsPrimary);
+            Assert.True(internalPanel.IsInternal);
+
+            var externalPrimary = Assert.Single(reconciled, d => d.MonitorId == "display:DISPLAY2");
+            Assert.True(externalPrimary.IsPrimary);
+            Assert.False(externalPrimary.IsInternal);
+            Assert.Equal(DisplayControlMethods.Unsupported, externalPrimary.ControlMethod);
+        }
+
+        [Fact]
+        public void InferProjectionModeFromActivePaths_MapsInternalExternalExtendCloneAndEmpty()
+        {
+            const uint outputInternal = 0x80000000u;
+            const uint outputHdmi = 5u;
+
+            Assert.Equal(
+                DisplayProjectionModes.Unknown,
+                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(Array.Empty<WindowsDisplayControlAdapter.ActiveDisplayPathSummary>()));
+
+            Assert.Equal(
+                DisplayProjectionModes.Internal,
+                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(new[]
+                {
+                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal)
+                }));
+
+            Assert.Equal(
+                DisplayProjectionModes.External,
+                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(new[]
+                {
+                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 20, OutputTechnology: outputHdmi)
+                }));
+
+            Assert.Equal(
+                DisplayProjectionModes.Extend,
+                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(new[]
+                {
+                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal),
+                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 1, TargetId: 20, OutputTechnology: outputHdmi)
+                }));
+
+            Assert.Equal(
+                DisplayProjectionModes.Clone,
+                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(new[]
+                {
+                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal),
+                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 20, OutputTechnology: outputHdmi)
+                }));
+        }
+
+        [Fact]
+        public void TryRunDdcciOperationForHandle_BlocksConcurrentCallAfterTimeoutUntilInFlightExits()
+        {
+            using var adapter = new WindowsDisplayControlAdapter(ddcciTimeout: TimeSpan.FromMilliseconds(40));
+            using var releaseGate = new ManualResetEventSlim(false);
+            var handle = new IntPtr(12345);
+
+            bool firstOk = adapter.TryRunDdcciOperationForHandle(
+                handle,
+                () =>
+                {
+                    releaseGate.Wait(TimeSpan.FromSeconds(5));
+                    return 42;
+                },
+                out _,
+                out bool firstTimedOut,
+                out bool firstBusy);
+
+            Assert.False(firstOk);
+            Assert.True(firstTimedOut);
+            Assert.False(firstBusy);
+
+            // Second call on same handle while first is still running must be rejected as busy
+            bool secondExecuted = false;
+            bool secondOk = adapter.TryRunDdcciOperationForHandle(
+                handle,
+                () =>
+                {
+                    secondExecuted = true;
+                    return 99;
+                },
+                out _,
+                out bool secondTimedOut,
+                out bool secondBusy);
+
+            Assert.False(secondOk);
+            Assert.False(secondTimedOut);
+            Assert.True(secondBusy);
+            Assert.False(secondExecuted);
+
+            // Release the pending call and verify the handle becomes available again
+            releaseGate.Set();
+            bool thirdOk = false;
+            int thirdResult = 0;
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+                if (adapter.TryRunDdcciOperationForHandle(handle, () => 77, out thirdResult, out _, out bool busy))
+                {
+                    thirdOk = true;
+                    break;
+                }
+                if (busy)
+                {
+                    Thread.Sleep(20);
+                }
+            }
+
+            Assert.True(thirdOk);
+            Assert.Equal(77, thirdResult);
+        }
+
+        [Fact]
+        public void TriggerService_ValidateAndNormalize_RejectsInvalidWeekdaysAndAcceptsValidTokens()
+        {
+            var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cmd-trig-{Guid.NewGuid():N}");
+            System.IO.Directory.CreateDirectory(tempDir);
+            try
+            {
+                var configService = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance, tempDir);
+                var profile = configService.GetProfiles().First();
+                var safeButton = new DeckButton
+                {
+                    Id = "btn-safe-weekday",
+                    Label = "Teste",
+                    Row = 0,
+                    Column = 0,
+                    Action = new DeckAction
+                    {
+                        Type = "media",
+                        Parameters = new Dictionary<string, string> { ["command"] = "play_pause" }
+                    }
+                };
+                profile.Buttons.Add(safeButton);
+                configService.SaveProfile(profile);
+
+                using var triggerService = new TriggerService(
+                    configService,
+                    new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, Array.Empty<IActionProvider>()),
+                    new StepConditionEvaluator(),
+                    new ProtectedScheduleService(),
+                    logger: NullLogger<TriggerService>.Instance,
+                    storagePath: System.IO.Path.Combine(tempDir, "triggers.json"));
+
+                Assert.Throws<ArgumentException>(() => triggerService.Upsert(new DeckTrigger(
+                    Id: "",
+                    Name: "Dia inválido",
+                    Enabled: true,
+                    EventType: "schedule",
+                    ButtonId: safeButton.Id,
+                    ProfileId: profile.Id,
+                    TargetApp: null,
+                    ScheduleTime: "09:00",
+                    Weekdays: "seg,funday")));
+
+                var created = triggerService.Upsert(new DeckTrigger(
+                    Id: "",
+                    Name: "Dias válidos",
+                    Enabled: true,
+                    EventType: "schedule",
+                    ButtonId: safeButton.Id,
+                    ProfileId: profile.Id,
+                    TargetApp: null,
+                    ScheduleTime: "09:00",
+                    Weekdays: "seg,ter,qua"));
+
+                Assert.Equal("seg,ter,qua", created.Weekdays);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(tempDir))
+                {
+                    System.IO.Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
     }
 }

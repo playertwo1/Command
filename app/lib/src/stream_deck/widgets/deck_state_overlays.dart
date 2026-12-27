@@ -409,29 +409,137 @@ class _DeckOnboardingActionButtons extends StatelessWidget {
 
 class DeckEditModeBanner extends StatelessWidget {
   final bool savingDrag;
+  final bool canUndo;
+  final bool canRedo;
+  final VoidCallback? onUndo;
+  final VoidCallback? onRedo;
+  final DeckButton? clipboardButton;
+  final VoidCallback? onClearClipboard;
 
-  const DeckEditModeBanner({super.key, required this.savingDrag});
+  const DeckEditModeBanner({
+    super.key,
+    required this.savingDrag,
+    this.canUndo = false,
+    this.canRedo = false,
+    this.onUndo,
+    this.onRedo,
+    this.clipboardButton,
+    this.onClearClipboard,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final label = savingDrag
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final primaryFg = CommandColors.onTintedPrimary(scheme);
+    final statusLabel = savingDrag
         ? tr('Salvando…')
         : tr('Modo de edição: toque num botão para editar');
-    return Center(
-      child: AccessibleStatusRegion(
-        announcement: label,
-        assertiveness: Assertiveness.polite,
-        announceOnMount: false,
-        child: Material(
-          color: scheme.primary,
-          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(8)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 12, color: scheme.onPrimary),
+    final clipLabel = (clipboardButton?.label ?? '').trim().isNotEmpty
+        ? clipboardButton!.label!.trim()
+        : tr('Botão');
+
+    return AccessibleStatusRegion(
+      announcement: statusLabel,
+      assertiveness: Assertiveness.polite,
+      announceOnMount: false,
+      child: Material(
+        key: const ValueKey('deck_edit_mode_banner'),
+        color: scheme.surfaceContainerHigh,
+        elevation: 2,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.5),
+              ),
             ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          child: Row(
+            children: [
+              IconButton(
+                key: const ValueKey('deck_edit_undo_button'),
+                tooltip: tr('Desfazer'),
+                icon: const Icon(Icons.undo, size: 20),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: (!savingDrag && canUndo) ? onUndo : null,
+              ),
+              IconButton(
+                key: const ValueKey('deck_edit_redo_button'),
+                tooltip: tr('Refazer'),
+                icon: const Icon(Icons.redo, size: 20),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: (!savingDrag && canRedo) ? onRedo : null,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: clipboardButton != null
+                    ? Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          key: const ValueKey('deck_edit_clipboard_chip'),
+                          padding: const EdgeInsets.only(left: 10, right: 2),
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: scheme.primary.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.content_paste_outlined,
+                                size: 15,
+                                color: primaryFg,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  tr('Copiado: {label}', {'label': clipLabel}),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: primaryFg,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                key: const ValueKey(
+                                  'deck_edit_clipboard_clear',
+                                ),
+                                tooltip: tr('Limpar área de transferência'),
+                                icon: Icon(
+                                  Icons.close,
+                                  size: 16,
+                                  color: primaryFg,
+                                ),
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                padding: EdgeInsets.zero,
+                                onPressed: onClearClipboard,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Text(
+                        statusLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+              ),
+            ],
           ),
         ),
       ),

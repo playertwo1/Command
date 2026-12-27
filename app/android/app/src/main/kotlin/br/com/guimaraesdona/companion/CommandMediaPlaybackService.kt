@@ -37,6 +37,8 @@ class CommandMediaPlaybackService : Service() {
         const val ACTION_UPDATE = "br.com.guimaraesdona.companion.ACTION_MEDIA_SESSION_UPDATE"
         const val ACTION_CLEAR = "br.com.guimaraesdona.companion.ACTION_MEDIA_SESSION_CLEAR"
         const val ACTION_UPDATE_VOLUME = "br.com.guimaraesdona.companion.ACTION_MEDIA_VOLUME_UPDATE"
+        const val EXTRA_STARTED_AS_FOREGROUND =
+            "br.com.guimaraesdona.companion.EXTRA_STARTED_AS_FOREGROUND"
 
         @Volatile
         var callbackListener: MediaSessionBridgeListener? = null
@@ -46,7 +48,59 @@ class CommandMediaPlaybackService : Service() {
 
         @Volatile
         var latestVolume: Int = 50
+
+        @Volatile
+        var isServiceRunning: Boolean = false
+
+        internal fun resolveStartCommandDecision(
+            action: String?,
+            hasPayload: Boolean,
+            isForeground: Boolean,
+            startedAsForeground: Boolean,
+        ): StartCommandDecision {
+            val needsForegroundPromotion = startedAsForeground && !isForeground
+            return when (action) {
+                ACTION_CLEAR -> StartCommandDecision(
+                    promoteMinimalForegroundFirst = needsForegroundPromotion,
+                    operation = StartOperation.CLEAR_AND_STOP,
+                )
+                ACTION_UPDATE_VOLUME -> if (needsForegroundPromotion) {
+                    StartCommandDecision(
+                        promoteMinimalForegroundFirst = true,
+                        operation = StartOperation.UPDATE_VOLUME_AND_STOP,
+                    )
+                } else {
+                    StartCommandDecision(
+                        promoteMinimalForegroundFirst = false,
+                        operation = StartOperation.UPDATE_VOLUME,
+                    )
+                }
+                else -> if (!hasPayload) {
+                    StartCommandDecision(
+                        promoteMinimalForegroundFirst = needsForegroundPromotion,
+                        operation = StartOperation.CLEAR_AND_STOP,
+                    )
+                } else {
+                    StartCommandDecision(
+                        promoteMinimalForegroundFirst = false,
+                        operation = StartOperation.APPLY_PAYLOAD,
+                    )
+                }
+            }
+        }
     }
+
+    internal enum class StartOperation {
+        APPLY_PAYLOAD,
+        UPDATE_VOLUME,
+        UPDATE_VOLUME_AND_STOP,
+        CLEAR_AND_STOP,
+    }
+
+    internal data class StartCommandDecision(
+        val promoteMinimalForegroundFirst: Boolean,
+        val operation: StartOperation,
+    )
 
     interface MediaSessionBridgeListener {
         fun onMediaCommand(command: String)
@@ -76,9 +130,11 @@ class CommandMediaPlaybackService : Service() {
     private var volumeProvider: VolumeProviderCompat? = null
     private var cachedArtworkKey: String? = null
     private var cachedArtworkBitmap: Bitmap? = null
+    private var isForeground: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning = true
         ensureChannel()
         val session = MediaSessionCompat(this, "CommandPcMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
@@ -139,23 +195,37 @@ class CommandMediaPlaybackService : Service() {
         if (intent != null) {
             MediaButtonReceiver.handleIntent(mediaSession, intent)
         }
-        when (intent?.action) {
-            ACTION_CLEAR -> {
-                clearAndStop()
-                return START_NOT_STICKY
+        val payload = latestState
+        val startedAsForeground =
+            intent?.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) ?: false
+        val decision = resolveStartCommandDecision(
+            action = intent?.action,
+            hasPayload = payload != null,
+            isForeground = isForeground,
+            startedAsForeground = startedAsForeground,
+        )
+        if (decision.promoteMinimalForegroundFirst) {
+            promoteForeground(buildMinimalForegroundNotification())
+        }
+        when (decision.operation) {
+            StartOperation.CLEAR_AND_STOP -> {
+                clearAndStop(startId)
             }
-            ACTION_UPDATE_VOLUME -> {
+            StartOperation.UPDATE_VOLUME -> {
                 val vol = latestVolume.coerceIn(0, 100)
                 volumeProvider?.currentVolume = vol
-                return START_NOT_STICKY
             }
-            else -> {
-                val payload = latestState
-                if (payload == null) {
-                    clearAndStop()
-                    return START_NOT_STICKY
+            StartOperation.UPDATE_VOLUME_AND_STOP -> {
+                val vol = latestVolume.coerceIn(0, 100)
+                volumeProvider?.currentVolume = vol
+                clearAndStop(startId)
+            }
+            StartOperation.APPLY_PAYLOAD -> {
+                if (payload != null) {
+                    applyPayload(payload)
+                } else {
+                    clearAndStop(startId)
                 }
-                applyPayload(payload)
             }
         }
         return START_NOT_STICKY
@@ -164,6 +234,8 @@ class CommandMediaPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isServiceRunning = false
+        isForeground = false
         mediaSession?.isActive = false
         mediaSession?.release()
         mediaSession = null
@@ -175,10 +247,34 @@ class CommandMediaPlaybackService : Service() {
         mainHandler.post { callbackListener?.onMediaCommand(command) }
     }
 
-    private fun clearAndStop() {
+    private fun clearAndStop(startId: Int) {
         mediaSession?.isActive = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        isForeground = false
+        stopSelf(startId)
+    }
+
+    private fun promoteForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        isForeground = true
+    }
+
+    private fun buildMinimalForegroundNotification(): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("PC Media")
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .build()
     }
 
     private fun applyPayload(payload: MediaSessionPayload) {
@@ -255,15 +351,7 @@ class CommandMediaPlaybackService : Service() {
         session.setMetadata(metadataBuilder.build())
 
         val notification = buildNotification(session, payload, artwork)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        promoteForeground(notification)
     }
 
     private fun buildNotification(

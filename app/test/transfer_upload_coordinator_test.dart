@@ -262,12 +262,14 @@ void main() {
     test(
       'cancelStreamUpload sends DELETE with X-Device-Id and X-Upload-Session',
       () async {
+        const cancelSessionId = '55555555-5555-4555-8555-555555555555';
+        const cancelDeviceId = '66666666-6666-4666-8666-666666666666';
         final dio = Dio();
         final adapter = _ScriptedUploadAdapter((options) async {
           expect(options.method, 'DELETE');
           expect(options.path, '/api/transfers/upload/session');
-          expect(options.headers['X-Device-Id'], 'dev-c');
-          expect(options.headers['X-Upload-Session'], 'sess-c');
+          expect(options.headers['X-Device-Id'], cancelDeviceId);
+          expect(options.headers['X-Upload-Session'], cancelSessionId);
           return _jsonResponse(200, {});
         });
         dio.httpClientAdapter = adapter;
@@ -276,7 +278,7 @@ void main() {
           CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
         );
 
-        await coordinator.cancelStreamUpload('sess-c', 'dev-c');
+        await coordinator.cancelStreamUpload(cancelSessionId, cancelDeviceId);
         expect(adapter.requests, hasLength(1));
       },
     );

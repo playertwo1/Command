@@ -533,7 +533,6 @@ class _LiveStreamCardPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = CommandColors.of(context);
-    final primary = theme.colorScheme.primary;
 
     return ValueListenableBuilder<DesktopStreamControlState>(
       valueListenable: controller.controlStateListenable,
@@ -571,7 +570,7 @@ class _LiveStreamCardPreview extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           AccessibleProgressIndicator.decorative(
-                            color: primary,
+                            color: colors.onScrimPrimary,
                           ),
                           const SizedBox(height: 12),
                           Text(

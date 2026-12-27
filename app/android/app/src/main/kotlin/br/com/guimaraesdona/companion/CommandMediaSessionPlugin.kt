@@ -60,7 +60,27 @@ class CommandMediaSessionPlugin(
                     val intent = Intent(context, CommandMediaPlaybackService::class.java).apply {
                         action = CommandMediaPlaybackService.ACTION_UPDATE
                     }
-                    ContextCompat.startForegroundService(context, intent)
+                    if (CommandMediaPlaybackService.isServiceRunning) {
+                        intent.putExtra(
+                            CommandMediaPlaybackService.EXTRA_STARTED_AS_FOREGROUND,
+                            false,
+                        )
+                        try {
+                            context.startService(intent)
+                        } catch (_: Exception) {
+                            intent.putExtra(
+                                CommandMediaPlaybackService.EXTRA_STARTED_AS_FOREGROUND,
+                                true,
+                            )
+                            ContextCompat.startForegroundService(context, intent)
+                        }
+                    } else {
+                        intent.putExtra(
+                            CommandMediaPlaybackService.EXTRA_STARTED_AS_FOREGROUND,
+                            true,
+                        )
+                        ContextCompat.startForegroundService(context, intent)
+                    }
                     result.success(true)
                 } catch (_: Exception) {
                     result.success(false)
@@ -69,7 +89,9 @@ class CommandMediaSessionPlugin(
             "updateVolume" -> {
                 val volume = (call.argument<Number>("volume")?.toInt() ?: 50).coerceIn(0, 100)
                 CommandMediaPlaybackService.latestVolume = volume
-                if (CommandMediaPlaybackService.latestState != null) {
+                if (CommandMediaPlaybackService.isServiceRunning &&
+                    CommandMediaPlaybackService.latestState != null
+                ) {
                     try {
                         val intent = Intent(context, CommandMediaPlaybackService::class.java).apply {
                             action = CommandMediaPlaybackService.ACTION_UPDATE_VOLUME

@@ -169,6 +169,10 @@ class SignalRService {
   static IRetryPolicy createRetryPolicy() => _InfiniteRetryPolicy();
   @visibleForTesting
   bool get hasPendingRetry => _retryTimer?.isActive ?? false;
+  String? get activeBaseUrl =>
+      _lastBaseUrl ??
+      (currentUrl.value.startsWith('http') ? currentUrl.value : null);
+
   @visibleForTesting
   String? get lastBaseUrl => _lastBaseUrl;
   @visibleForTesting

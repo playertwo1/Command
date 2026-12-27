@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
@@ -5,6 +6,11 @@ import 'package:command/src/stream_deck/buttons/button_icons.dart';
 import 'package:command/src/stream_deck/widgets/editor/unified_icon_picker_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockCommandClient extends Mock implements CommandClient {}
+
+class _MockIconPacksClient extends Mock implements IconPacksClient {}
 
 class _FakeIconPacksClient extends IconPacksClient {
   _FakeIconPacksClient() : super(CommandHttpTransport(baseUrl: 'http://pc'));
@@ -38,14 +44,14 @@ class _FakeIconPacksClient extends IconPacksClient {
     String? packId,
   }) async {
     final q = (query ?? '').trim().toLowerCase();
-    final filtered = q.isEmpty
+    final matched = q.isEmpty
         ? List.of(icons)
         : icons.where((e) => e.name.toLowerCase().contains(q)).toList();
     return IconPackSearchResult(
       query: query ?? '',
       packId: packId,
-      total: filtered.length,
-      items: filtered,
+      total: matched.length,
+      items: matched,
     );
   }
 
@@ -59,7 +65,7 @@ class _FakeIconPacksClient extends IconPacksClient {
     importedFileNames.add(fileName);
     final summary = IconPackSummary(
       id: 'pack-imported',
-      name: name ?? fileName,
+      name: fileName,
       author: 'User',
       iconCount: 5,
     );
@@ -95,6 +101,207 @@ Widget _wrap(Widget child) => MaterialApp(
 );
 
 void main() {
+  late _MockCommandClient client;
+  late _MockIconPacksClient iconPacks;
+
+  setUp(() {
+    client = _MockCommandClient();
+    iconPacks = _MockIconPacksClient();
+    when(() => client.iconPacks).thenReturn(iconPacks);
+    when(() => iconPacks.listPacks()).thenAnswer((_) async => const []);
+    when(
+      () => iconPacks.searchIcons(query: any(named: 'query')),
+    ).thenAnswer((_) async => const IconPackSearchResult());
+  });
+
+  testWidgets(
+    'renders without overflow on 800x360 landscape and 390x844 with 300dp keyboard',
+    (tester) async {
+      // 800x360 landscape
+      tester.view.physicalSize = const Size(800, 360);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(_wrap(UnifiedIconPickerDialog(client: client)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // 390x844 portrait with 300dp bottom viewInsets
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              viewInsets: EdgeInsets.only(bottom: 300),
+            ),
+            child: Scaffold(body: UnifiedIconPickerDialog(client: client)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('clear-icon tile and built-in tiles are at least 48x48dp', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrap(UnifiedIconPickerDialog(client: client)));
+    await tester.pumpAndSettle();
+
+    final clearSize = tester.getSize(
+      find.byKey(const ValueKey('icon_picker_clear_tile')),
+    );
+    expect(clearSize.width, greaterThanOrEqualTo(48));
+    expect(clearSize.height, greaterThanOrEqualTo(48));
+
+    final builtinSize = tester.getSize(
+      find.byKey(const ValueKey('icon_picker_builtin_mic')),
+    );
+    expect(builtinSize.width, greaterThanOrEqualTo(48));
+    expect(builtinSize.height, greaterThanOrEqualTo(48));
+  });
+
+  testWidgets(
+    'debounces rapid search input and drops stale out-of-order responses',
+    (tester) async {
+      final firstCompleter = Completer<IconPackSearchResult>();
+      final secondCompleter = Completer<IconPackSearchResult>();
+      var searchCalls = 0;
+
+      when(() => iconPacks.searchIcons(query: any(named: 'query'))).thenAnswer((
+        invocation,
+      ) {
+        final q = invocation.namedArguments[#query] as String?;
+        if (q == null) return Future.value(const IconPackSearchResult());
+        searchCalls++;
+        return searchCalls == 1
+            ? firstCompleter.future
+            : secondCompleter.future;
+      });
+
+      await tester.pumpWidget(_wrap(UnifiedIconPickerDialog(client: client)));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'm');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(find.byType(TextField), 'mi');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(find.byType(TextField), 'mic');
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(searchCalls, 1);
+
+      await tester.enterText(find.byType(TextField), 'cam');
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(searchCalls, 2);
+
+      secondCompleter.complete(
+        const IconPackSearchResult(
+          total: 1,
+          items: [
+            IconPackIcon(
+              packId: 'p1',
+              packName: 'Stream',
+              iconId: 'cam',
+              name: 'Camera',
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Camera (Stream)'), findsOneWidget);
+
+      firstCompleter.complete(
+        const IconPackSearchResult(
+          total: 1,
+          items: [
+            IconPackIcon(
+              packId: 'p1',
+              packName: 'Stream',
+              iconId: 'mic',
+              name: 'StaleMic',
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Camera (Stream)'), findsOneWidget);
+      expect(find.text('StaleMic (Stream)'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'shows inline error + retry on search failure and selection error on empty base64',
+    (tester) async {
+      var shouldFailSearch = true;
+      when(() => iconPacks.searchIcons(query: any(named: 'query'))).thenAnswer((
+        _,
+      ) async {
+        if (shouldFailSearch) throw Exception('offline');
+        return const IconPackSearchResult(
+          total: 1,
+          items: [
+            IconPackIcon(
+              packId: 'p1',
+              packName: 'Pack',
+              iconId: 'i1',
+              name: 'Bell',
+            ),
+          ],
+        );
+      });
+      when(
+        () => iconPacks.getIconBytes('p1', 'i1'),
+      ).thenAnswer((_) async => Uint8List(0));
+
+      await tester.pumpWidget(_wrap(UnifiedIconPickerDialog(client: client)));
+      await tester.pumpAndSettle();
+
+      // Scroll down or filter out built-in icons so host error banner is built
+      // inside ListView (70 built-in icons push the host section below the fold).
+      final listScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
+      final errorFinder = find.byKey(const ValueKey('icon_picker_host_error'));
+      await tester.scrollUntilVisible(
+        errorFinder,
+        200,
+        scrollable: listScrollable,
+      );
+      expect(errorFinder, findsOneWidget);
+      expect(find.text('Nenhum ícone de pacote encontrado.'), findsNothing);
+
+      shouldFailSearch = false;
+      final retryFinder = find.byKey(const ValueKey('icon_picker_host_retry'));
+      await tester.ensureVisible(retryFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(retryFinder);
+      await tester.pumpAndSettle();
+
+      final bellFinder = find.text('Bell (Pack)');
+      await tester.scrollUntilVisible(
+        bellFinder,
+        200,
+        scrollable: listScrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(bellFinder, findsOneWidget);
+
+      await tester.tap(bellFinder);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('icon_picker_selection_error')),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets(
     'renders all 70 built-in icons and filters missing category keys',
     (tester) async {
@@ -119,6 +326,8 @@ void main() {
           reason: 'Expected built-in icon "$iconKey" to match search',
         );
       }
+      // Flush pending debounce timer before widget disposal.
+      await tester.pump(const Duration(milliseconds: 350));
     },
   );
 
@@ -126,7 +335,7 @@ void main() {
     tester,
   ) async {
     final fakePacks = _FakeIconPacksClient();
-    final client = _FakeCommandClient(fakePacks);
+    final fakeClient = _FakeCommandClient(fakePacks);
 
     ({String fileName, Uint8List bytes})? nextPick = (
       fileName: 'custom.streamDeckIconPack',
@@ -136,7 +345,7 @@ void main() {
     await tester.pumpWidget(
       _wrap(
         UnifiedIconPickerDialog(
-          client: client,
+          client: fakeClient,
           pickPackFile: () async => nextPick,
         ),
       ),
@@ -145,6 +354,7 @@ void main() {
 
     // Filter out built-in icons so host packs section is visible without scrolling.
     await tester.enterText(find.byType(TextField), 'zzzz_no_builtin');
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
     expect(find.text('Stream Icons (2)'), findsOneWidget);

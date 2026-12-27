@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -200,6 +201,14 @@ class PowerControlCardState extends State<PowerControlCard> {
     }
   }
 
+  SignalRService? _trySignalR() {
+    try {
+      return Injector.get<SignalRService>();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _loadDisplayState() async {
     final client = widget.client;
     if (client == null) {
@@ -229,10 +238,12 @@ class PowerControlCardState extends State<PowerControlCard> {
         _displayLoading = false;
         _localBrightnessOverrides.clear();
       });
+      if (!state.isOldBackend) {
+        _trySignalR()?.displayState.value = state;
+      }
     } catch (e) {
       if (!mounted || generation != _displayGeneration) return;
       setState(() {
-        _displayState = null;
         _displayLoading = false;
         _displayFetchError = tr(
           'Não foi possível consultar os monitores: {e}',
@@ -290,15 +301,28 @@ class PowerControlCardState extends State<PowerControlCard> {
                 _localBrightnessOverrides.remove(monitorId);
               }
             });
+            _trySignalR()?.displayState.value = result.displayState;
           } else if (!result.success) {
+            setState(() {
+              if (result.displayState != null) {
+                _displayState = result.displayState;
+              }
+              if (!_pendingBrightness.containsKey(monitorId)) {
+                _localBrightnessOverrides.remove(monitorId);
+              }
+            });
             _showFeedback(
               result.errorMessage ?? tr('Falha ao ajustar o brilho da tela.'),
               isSuccess: false,
             );
           }
         } catch (e) {
+          _brightnessDebouncers[monitorId]?.cancel();
           _pendingBrightness.remove(monitorId);
           if (mounted && generation == _displayGeneration) {
+            setState(() {
+              _localBrightnessOverrides.remove(monitorId);
+            });
             _showFeedback(
               tr('Não foi possível ajustar o brilho: {error}', {
                 'error': friendlyPcError(e),
@@ -532,6 +556,14 @@ class PowerControlCardState extends State<PowerControlCard> {
   @override
   Widget build(BuildContext context) {
     final cmd = CommandTheme.of(context);
+    final signalR = _trySignalR();
+    final liveDisplay = widget.client != null
+        ? signalR?.displayState.watch(context)
+        : null;
+    final effectiveDisplayState =
+        (liveDisplay != null && !liveDisplay.isOldBackend)
+        ? liveDisplay
+        : _displayState;
 
     return Card(
       elevation: 0,
@@ -567,7 +599,7 @@ class PowerControlCardState extends State<PowerControlCard> {
             ),
             DisplayControlSection(
               isConnected: widget.client != null,
-              state: _displayState,
+              state: effectiveDisplayState,
               isLoading: _displayLoading,
               fetchError: _displayFetchError,
               isUpdatingMode: _isDisplayModeUpdating,

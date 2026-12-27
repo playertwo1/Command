@@ -84,7 +84,7 @@ class PcVideoPlayerPlugin(
     private var muxerTrackIndex = -1
     private var muxerStarted = false
     private var recordingActive = false
-    private var waitingForKeyframe = false
+    private var waitingForRecordingKeyframe = false
     private var recordingOutputPath: String? = null
     private var recordingStartUs = 0L
 
@@ -127,10 +127,6 @@ class PcVideoPlayerPlugin(
                 val sent = sendControlJson(JSONObject().put("type", "request_idr"))
                 result.success(sent)
             }
-            "stop" -> {
-                stopStream()
-                result.success(null)
-            }
             "startRecording" -> {
                 val path = call.argument<String>("path")?.trim().orEmpty()
                 if (path.isEmpty()) {
@@ -143,6 +139,7 @@ class PcVideoPlayerPlugin(
                 }
                 try {
                     val startedPath = startRecordingInternal(path)
+                    sendControlJson(JSONObject().put("type", "request_idr"))
                     result.success(startedPath)
                 } catch (e: Exception) {
                     result.error("RECORDING_ERROR", e.message ?: "Failed to start recording", null)
@@ -151,6 +148,10 @@ class PcVideoPlayerPlugin(
             "stopRecording" -> {
                 val savedPath = stopRecordingInternal()
                 result.success(savedPath)
+            }
+            "stop" -> {
+                stopStream()
+                result.success(null)
             }
             "isPlaying" -> {
                 result.success(playing.get())
@@ -314,6 +315,17 @@ class PcVideoPlayerPlugin(
             else -> 0
         }
 
+        if (!isConfig || isKeyFrame) {
+            writeRecordingSampleIfActive(
+                packet = packet,
+                payloadLength = payloadLength.toInt(),
+                width = videoWidth,
+                height = videoHeight,
+                isKeyframe = isKeyFrame,
+                presentationTimeUs = timestampUs,
+            )
+        }
+
         synchronized(codecLock) {
             val codec = mediaCodec ?: return
             try {
@@ -340,16 +352,6 @@ class PcVideoPlayerPlugin(
                 awaitingKeyFrame.set(true)
             }
         }
-
-        writeRecordingSampleIfActive(
-            packet = packet,
-            payloadLength = payloadLength.toInt(),
-            width = videoWidth,
-            height = videoHeight,
-            isKeyFrame = isKeyFrame,
-            isConfig = isConfig,
-            presentationTimeUs = timestampUs,
-        )
     }
 
     private fun handleControlText(text: String) {
@@ -523,7 +525,7 @@ class PcVideoPlayerPlugin(
             muxer = newMuxer
             muxerTrackIndex = -1
             muxerStarted = false
-            waitingForKeyframe = true
+            waitingForRecordingKeyframe = true
             recordingOutputPath = path
             recordingStartUs = 0L
             recordingActive = true
@@ -536,16 +538,15 @@ class PcVideoPlayerPlugin(
         payloadLength: Int,
         width: Int,
         height: Int,
-        isKeyFrame: Boolean,
-        isConfig: Boolean,
+        isKeyframe: Boolean,
         presentationTimeUs: Long,
     ) {
         synchronized(recordingLock) {
-            if (!recordingActive || isConfig && !isKeyFrame) return
+            if (!recordingActive) return
             val activeMuxer = muxer ?: return
-            if (waitingForKeyframe) {
-                if (!isKeyFrame) return
-                waitingForKeyframe = false
+            if (waitingForRecordingKeyframe) {
+                if (!isKeyframe) return
+                waitingForRecordingKeyframe = false
             }
             try {
                 if (!muxerStarted) {
@@ -560,7 +561,7 @@ class PcVideoPlayerPlugin(
                     offset = 0
                     size = payloadLength
                     this.presentationTimeUs = (presentationTimeUs - recordingStartUs).coerceAtLeast(0L)
-                    flags = if (isKeyFrame) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                    flags = if (isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                 }
                 activeMuxer.writeSampleData(muxerTrackIndex, sampleBuffer, info)
             } catch (e: Exception) {
@@ -580,7 +581,7 @@ class PcVideoPlayerPlugin(
             val path = recordingOutputPath
             val hadFrames = muxerStarted
             recordingActive = false
-            waitingForKeyframe = false
+            waitingForRecordingKeyframe = false
             muxerStarted = false
             muxerTrackIndex = -1
             recordingOutputPath = null

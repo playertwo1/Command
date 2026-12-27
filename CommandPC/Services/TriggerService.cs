@@ -487,6 +487,16 @@ namespace Command.Services
             }
         }
 
+        public override void Dispose()
+        {
+            lock (_lock)
+            {
+                _disposed = true;
+            }
+            base.Dispose();
+            _wakeSignal.Dispose();
+        }
+
         private void OnHotkeyPressed(string triggerId)
         {
             _ = Task.Run(async () =>
@@ -547,16 +557,6 @@ namespace Command.Services
             {
                 throw new ArgumentException($"Não foi possível registrar o atalho global '{chord.CanonicalString}' ({osErr ?? "CONFLICT"}).");
             }
-        }
-
-        public override void Dispose()
-        {
-            lock (_lock)
-            {
-                _disposed = true;
-            }
-            base.Dispose();
-            _wakeSignal.Dispose();
         }
 
         [SupportedOSPlatform("windows")]
@@ -672,6 +672,12 @@ namespace Command.Services
             if (eventType == "schedule" && !TryParseScheduleTime(incoming.ScheduleTime, out _))
             {
                 throw new ArgumentException("scheduleTime inválido. Use formato HH:mm.", nameof(incoming));
+            }
+
+            if (!string.IsNullOrWhiteSpace(incoming.Weekdays) &&
+                StepConditionEvaluator.TryEvaluateWeekday(incoming.Weekdays, DayOfWeek.Monday) is null)
+            {
+                throw new ArgumentException("weekdays inválido. Use dias da semana válidos separados por vírgula (ex.: seg,ter,qua).", nameof(incoming));
             }
 
             string? normalizedHotkey = null;
