@@ -1,8 +1,23 @@
+/// Shared variable-name pattern matching `CommandPC/Services/VariableService.cs`
+/// (`ValidNamePattern`): starts with ASCII letter or `_`, followed by up to 63
+/// letters, digits, `_`, `-`, or `.`.
+const String kVariableNamePatternSource = r'[A-Za-z_][A-Za-z0-9_\-\.]{0,63}';
+
+/// Full-string validator regex matching `VariableService.ValidNamePattern`.
+final RegExp kVariableNameRegex = RegExp('^$kVariableNamePatternSource\$');
+
+/// Returns true if [name] satisfies the PC variable naming rule and is not the
+/// reserved `_receivedAt` metadata key (case-insensitive).
+bool isValidVariableName(String name) =>
+    kVariableNameRegex.hasMatch(name) && name.toLowerCase() != '_receivedat';
+
 /// Resolves `{{ vars.name }}` and `{{ vars.name | default:value }}` placeholders
 /// in Stream Deck button labels against the live variable map broadcasted by
 /// `ReceiveVariablesUpdate`.
 final RegExp _varTemplateRegex = RegExp(
-  r'\{\{\s*vars\.([A-Za-z_][A-Za-z0-9_\-\.]*)(?:\s*\|\s*default\s*:\s*([^}]*?))?\s*\}\}',
+  r'\{\{\s*vars\.(' +
+      kVariableNamePatternSource +
+      r')(?:\s*\|\s*default\s*:\s*([^}]*?))?\s*\}\}',
 );
 
 /// Returns true if [text] contains at least one `{{ vars.* }}` placeholder.

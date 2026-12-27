@@ -1721,4 +1721,41 @@ const Map<String, String> enScreens = {
   'Carregando histórico da área de transferência': 'Loading clipboard history',
   'Nenhum item no histórico recente. Copie texto ou imagem no PC para começar.':
       'No recent history items. Copy text or an image on your PC to get started.',
+
+  // Encerramento protegido de processos (Top Processos)
+  'Encerrar processo': 'Terminate process',
+  'Escolha "Fechar normalmente" para solicitar o fechamento seguro da janela ou "Forçar encerramento" para interromper o processo imediatamente.':
+      'Choose "Close normally" to request a graceful window close, or "Force quit" to stop the process immediately.',
+  'Alterações não salvas neste aplicativo podem ser perdidas.':
+      'Unsaved changes in this application may be lost.',
+  'Fechar normalmente': 'Close normally',
+  'Forçar encerramento': 'Force quit',
+  'Processo protegido do sistema': 'Protected system process',
+  'Encerrar {name}': 'Terminate {name}',
+  'Conecte-se ao PC para encerrar processos.':
+      'Connect to the PC to terminate processes.',
+  'Processo "{name}" (PID {pid}) encerrado.':
+      'Process "{name}" (PID {pid}) terminated.',
+  'Não foi possível encerrar o processo "{name}".':
+      'Could not terminate process "{name}".',
+
+  // Transferência em lote retomável (Share Push)
+  'Recebendo arquivos do PC': 'Receiving files from PC',
+  '{verified} de {total} arquivos verificados':
+      '{verified} of {total} files verified',
+  '{failed} arquivo(s) falharam. Os {verified} arquivo(s) já verificados foram preservados.':
+      '{failed} file(s) failed. The {verified} already verified file(s) were preserved.',
+  'Compartilhar {count} verificados': 'Share {count} verified',
+  'Tentar novamente ({count})': 'Retry ({count})',
+  'Compartilhar arquivos': 'Share files',
+  'Transferência em lote cancelada.': 'Batch transfer cancelled.',
+  'Nenhum arquivo verificado disponível para compartilhar.':
+      'No verified files available to share.',
+  'Não foi possível compartilhar os arquivos verificados.':
+      'Could not share the verified files.',
+  'Falha ao baixar {name}.': 'Failed to download {name}.',
+  'Aguardando': 'Pending',
+  'Verificado': 'Verified',
+  'Falha no download': 'Download failed',
+  'Cancelado': 'Cancelled',
 };

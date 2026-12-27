@@ -943,6 +943,157 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'shows inline error banner on failed undo, redo, drag move, create, and rename, and warning banner on 409 conflict',
+      (tester) async {
+        final env = await pumpDesktopEditor(tester);
+        final controller = env.controller;
+        final client = env.client;
+
+        // Make one valid edit so undo stack is populated
+        await controller.updateProfileFull(
+          controller.currentProfile.value!.copyWith(name: 'Principal v2'),
+        );
+        await tester.pumpAndSettle();
+        expect(controller.canUndo.value, isTrue);
+
+        // 1. Failed undo (500 error) -> red error banner below top bar
+        client.nextSaveError = DioException(
+          requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+            statusCode: 500,
+            data: {'error': 'Erro interno ao salvar'},
+          ),
+        );
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyZ);
+        await tester.pumpAndSettle();
+
+        final bannerFinder = find.byKey(
+          const Key('desktop_editor_failure_banner'),
+        );
+        expect(bannerFinder, findsOneWidget);
+        expect(
+          tester.widget<StatusBanner>(bannerFinder).tone,
+          StatusBannerTone.error,
+        );
+        expect(
+          find.byKey(const Key('desktop_editor_conflict_reload')),
+          findsNothing,
+        );
+
+        // Dismiss clears banner
+        await tester.tap(
+          find.byKey(const Key('desktop_editor_failure_dismiss')),
+        );
+        await tester.pumpAndSettle();
+        expect(bannerFinder, findsNothing);
+
+        // Perform valid undo so redo stack is populated
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyZ);
+        await tester.pumpAndSettle();
+        expect(controller.canRedo.value, isTrue);
+
+        // 2. Failed redo with 409 conflict -> amber warning banner with Recarregar & cleared history
+        client.forceConflictOnNextSave = true;
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyY);
+        await tester.pumpAndSettle();
+
+        expect(bannerFinder, findsOneWidget);
+        expect(
+          tester.widget<StatusBanner>(bannerFinder).tone,
+          StatusBannerTone.warning,
+        );
+        expect(
+          find.byKey(const Key('desktop_editor_conflict_reload')),
+          findsOneWidget,
+        );
+        expect(controller.canUndo.value, isFalse);
+        expect(controller.canRedo.value, isFalse);
+
+        // Tapping Recarregar reloads profiles and clears banner
+        await tester.tap(
+          find.byKey(const Key('desktop_editor_conflict_reload')),
+        );
+        await tester.pumpAndSettle();
+        expect(bannerFinder, findsNothing);
+
+        // 3. Failed drag-to-move shows error banner
+        client.nextSaveError = DioException(
+          requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+            statusCode: 500,
+            data: {'error': 'Falha ao mover'},
+          ),
+        );
+        final sourceCenter = tester.getCenter(find.text('Mutar'));
+        final targetCenter = tester.getCenter(
+          find.byWidgetPredicate(
+            (w) =>
+                w is AccessibleSurface &&
+                w.tooltip == 'Espaço vazio linha 1, coluna 2',
+          ),
+        );
+        final gesture = await tester.startGesture(sourceCenter);
+        await tester.pump(const Duration(milliseconds: 50));
+        await gesture.moveTo(targetCenter);
+        await tester.pump(const Duration(milliseconds: 50));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(bannerFinder, findsOneWidget);
+
+        // Switching profile clears banner
+        controller.switchProfile('secondary');
+        await tester.pumpAndSettle();
+        expect(bannerFinder, findsNothing);
+        controller.switchProfile('main');
+        await tester.pumpAndSettle();
+
+        // 4. Failed profile creation shows error banner
+        client.nextSaveError = DioException(
+          requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+            statusCode: 500,
+            data: {'error': 'Falha ao criar perfil'},
+          ),
+        );
+        await tester.tap(find.text(tr('Novo perfil')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Novo Teste');
+        await tester.tap(find.text(tr('Criar')));
+        await tester.pumpAndSettle();
+        expect(bannerFinder, findsOneWidget);
+
+        // 5. Failed profile rename shows error banner, then successful edit clears it
+        await tester.tap(
+          find.byKey(const Key('desktop_editor_failure_dismiss')),
+        );
+        await tester.pumpAndSettle();
+        client.nextSaveError = DioException(
+          requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+            statusCode: 500,
+            data: {'error': 'Falha ao renomear'},
+          ),
+        );
+        await controller.updateProfileFull(
+          controller.currentProfile.value!.copyWith(name: 'Renomeado'),
+        );
+        await tester.pumpAndSettle();
+        expect(bannerFinder, findsOneWidget);
+
+        // Subsequent successful edit clears prior failure banner
+        await controller.updateProfileFull(
+          controller.currentProfile.value!.copyWith(name: 'Renomeado OK'),
+        );
+        await tester.pumpAndSettle();
+        expect(bannerFinder, findsNothing);
+      },
+    );
   });
 }
 
@@ -950,6 +1101,7 @@ class _FakeDeckCommandClient extends CommandClient {
   final List<DeckProfile> _store;
   final List<String?> savedRevisions = [];
   bool forceConflictOnNextSave = false;
+  Exception? nextSaveError;
   int _revSeq = 100;
 
   _FakeDeckCommandClient({required List<DeckProfile> initialProfiles})
@@ -963,6 +1115,11 @@ class _FakeDeckCommandClient extends CommandClient {
   @override
   Future<DeckProfile> saveProfile(DeckProfile profile) async {
     savedRevisions.add(profile.revision);
+    if (nextSaveError != null) {
+      final err = nextSaveError!;
+      nextSaveError = null;
+      throw err;
+    }
     final idx = _store.indexWhere((p) => p.id == profile.id);
     final existing = idx >= 0 ? _store[idx] : null;
     if (forceConflictOnNextSave || existing?.revision != profile.revision) {

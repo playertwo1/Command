@@ -561,13 +561,13 @@ namespace Command.Services
         [SupportedOSPlatform("windows")]
         private static (bool Probed, bool Supported, int Brightness, string? FriendlyName) TryReadDdcciMonitorSync(IntPtr hMonitor)
         {
-            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
+            if (!Dxva2NativeMethods.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
             {
                 return (false, false, 0, null);
             }
 
-            var physicalMonitors = new PhysicalMonitor[count];
-            if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
+            var physicalMonitors = new Dxva2NativeMethods.PHYSICAL_MONITOR[count];
+            if (!Dxva2NativeMethods.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
             {
                 return (false, false, 0, null);
             }
@@ -575,7 +575,7 @@ namespace Command.Services
             try
             {
                 string? name = physicalMonitors[0].GetDescription().Trim();
-                if (GetMonitorBrightness(physicalMonitors[0].HPhysicalMonitor, out uint min, out uint current, out uint max) &&
+                if (Dxva2NativeMethods.GetMonitorBrightness(physicalMonitors[0].hPhysicalMonitor, out uint min, out uint current, out uint max) &&
                     max > min)
                 {
                     int pct = (int)Math.Round(((current - min) * 100.0) / (max - min));
@@ -586,7 +586,7 @@ namespace Command.Services
             }
             finally
             {
-                DestroyPhysicalMonitors(count, physicalMonitors);
+                Dxva2NativeMethods.DestroyPhysicalMonitors(count, physicalMonitors);
             }
         }
 
@@ -638,27 +638,27 @@ namespace Command.Services
         [SupportedOSPlatform("windows")]
         private static (bool Success, int AppliedBrightness, string? ErrorMessage) TrySetDdcciBrightnessSync(IntPtr hMonitor, int brightness)
         {
-            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
+            if (!Dxva2NativeMethods.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
             {
                 return (false, brightness, "Nenhum monitor físico retornado pelo DXVA2.");
             }
 
-            var physicalMonitors = new PhysicalMonitor[count];
-            if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
+            var physicalMonitors = new Dxva2NativeMethods.PHYSICAL_MONITOR[count];
+            if (!Dxva2NativeMethods.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
             {
                 return (false, brightness, "Falha ao obter handle físico do monitor via DXVA2.");
             }
 
             try
             {
-                IntPtr handle = physicalMonitors[0].HPhysicalMonitor;
-                if (!GetMonitorBrightness(handle, out uint min, out _, out uint max) || max <= min)
+                IntPtr handle = physicalMonitors[0].hPhysicalMonitor;
+                if (!Dxva2NativeMethods.GetMonitorBrightness(handle, out uint min, out _, out uint max) || max <= min)
                 {
                     return (false, brightness, "Monitor não suporta controle de brilho DDC/CI.");
                 }
 
                 uint rawTarget = min + (uint)Math.Round((brightness / 100.0) * (max - min));
-                if (!SetMonitorBrightness(handle, rawTarget))
+                if (!Dxva2NativeMethods.SetMonitorBrightness(handle, rawTarget))
                 {
                     int err = Marshal.GetLastWin32Error();
                     return (false, brightness, $"Falha ao aplicar brilho DDC/CI (Win32={err}).");
@@ -668,7 +668,7 @@ namespace Command.Services
             }
             finally
             {
-                DestroyPhysicalMonitors(count, physicalMonitors);
+                Dxva2NativeMethods.DestroyPhysicalMonitors(count, physicalMonitors);
             }
         }
 
@@ -759,30 +759,6 @@ namespace Command.Services
         // ---- Win32 P/Invoke ----
 
         [StructLayout(LayoutKind.Sequential)]
-        private unsafe struct PhysicalMonitor
-        {
-            public IntPtr HPhysicalMonitor;
-            public fixed char SzPhysicalMonitorDescription[128];
-
-            public string GetDescription()
-            {
-                fixed (char* ptr = SzPhysicalMonitorDescription)
-                {
-                    var span = new ReadOnlySpan<char>(ptr, 128);
-                    int nullIdx = span.IndexOf('\0');
-                    return new string(nullIdx >= 0 ? span[..nullIdx] : span);
-                }
-            }
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Luid
-        {
-            public uint LowPart;
-            public int HighPart;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
         private struct DisplayConfigRational
         {
             public uint Numerator;
@@ -829,39 +805,6 @@ namespace Command.Services
             public Luid AdapterId;
             public fixed byte ModeData[48];
         }
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetNumberOfPhysicalMonitorsFromHMONITOR(
-            IntPtr hMonitor,
-            out uint pdwNumberOfPhysicalMonitors);
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetPhysicalMonitorsFromHMONITOR(
-            IntPtr hMonitor,
-            uint dwPhysicalMonitorArraySize,
-            [Out] PhysicalMonitor[] pPhysicalMonitorArray);
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetMonitorBrightness(
-            IntPtr hMonitor,
-            out uint pdwMinimumBrightness,
-            out uint pdwCurrentBrightness,
-            out uint pdwMaximumBrightness);
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool SetMonitorBrightness(
-            IntPtr hMonitor,
-            uint dwNewBrightness);
-
-        [LibraryImport("dxva2.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool DestroyPhysicalMonitors(
-            uint dwPhysicalMonitorArraySize,
-            [In] PhysicalMonitor[] pPhysicalMonitorArray);
 
         [LibraryImport("user32.dll", SetLastError = false)]
         private static partial int GetDisplayConfigBufferSizes(

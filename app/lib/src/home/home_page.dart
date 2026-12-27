@@ -12,6 +12,7 @@ import '../services/hardware_volume_service.dart';
 import '../services/mobile_notification_service.dart';
 import '../services/signalr_service.dart';
 import '../stream_deck/stream_deck_page.dart';
+import '../transfers/batch_transfer_sheet.dart';
 import '../transfers/share_push_handler.dart';
 import 'actions_page.dart';
 import 'activity_page.dart';
@@ -86,6 +87,10 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
   StreamSubscription<SharePushPayload>? _sharePushSub;
   SharePushHandler? _sharePushHandler;
+  final Set<String> _inFlightSharePushIds = <String>{};
+  final Map<String, BatchTransferSession> _activeBatchSessions =
+      <String, BatchTransferSession>{};
+  String? _openBatchSheetPushId;
 
   static const int _audioTabIndex = 3;
   static const int _hardwareVolumeStep = 5;
@@ -323,11 +328,59 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }) async {
     final handler = _sharePushHandler;
     if (handler == null) return;
-    final result = await handler.handlePayloadUri(
-      payloadUri: payloadUri,
-      actionId: actionId,
+
+    final pushId = MobileNotificationService.parseSharePushIdFromPayload(
+      payloadUri,
     );
-    if (!mounted) return;
+    if (pushId != null) {
+      if (_openBatchSheetPushId == pushId ||
+          _inFlightSharePushIds.contains(pushId)) {
+        return;
+      }
+
+      final push = _notificationService.getSharePush(pushId);
+      if (push != null && push.isFileBatch) {
+        final session = _activeBatchSessions.putIfAbsent(
+          pushId,
+          () => handler.createBatchSession(push),
+        );
+        _openBatchSheetPushId = pushId;
+        try {
+          final result = await showBatchTransferSheet(
+            context: context,
+            session: session,
+          );
+          if (session.isCompleted || session.isCancelled) {
+            _activeBatchSessions.remove(pushId);
+            session.dispose();
+          }
+          if (!mounted || result == null) return;
+          _showSharePushResultSnackBar(result);
+        } finally {
+          if (_openBatchSheetPushId == pushId) {
+            _openBatchSheetPushId = null;
+          }
+        }
+        return;
+      }
+      _inFlightSharePushIds.add(pushId);
+    }
+
+    try {
+      final result = await handler.handlePayloadUri(
+        payloadUri: payloadUri,
+        actionId: actionId,
+      );
+      if (!mounted) return;
+      _showSharePushResultSnackBar(result);
+    } finally {
+      if (pushId != null) {
+        _inFlightSharePushIds.remove(pushId);
+      }
+    }
+  }
+
+  void _showSharePushResultSnackBar(SharePushActionResult result) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     final status = StatusTheme.of(context);
@@ -396,6 +449,10 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     }
     _sharePushSub?.cancel();
+    for (final session in _activeBatchSessions.values) {
+      session.dispose();
+    }
+    _activeBatchSessions.clear();
     _shortcutSub?.cancel();
     _shortcutRequestNotifier.dispose();
     _selectedIndexNotifier.dispose();

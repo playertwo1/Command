@@ -1,14 +1,11 @@
 using System.Runtime.InteropServices;
+using Command.Interop;
 using Command.Lib.Input;
 
 namespace Command.Services
 {
     public partial class AppActivator : IAppActivator
     {
-        [LibraryImport("USER32.DLL")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool SetForegroundWindow(System.IntPtr hWnd);
-
         [LibraryImport("USER32.DLL", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
         private static partial System.IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
@@ -17,7 +14,7 @@ namespace Command.Services
             if (string.IsNullOrEmpty(name)) return;
             var h = FindWindow(null, name);
             if (h != System.IntPtr.Zero)
-                SetForegroundWindow(h);
+                User32NativeMethods.SetForegroundWindow(h);
         }
 
         /// <summary>

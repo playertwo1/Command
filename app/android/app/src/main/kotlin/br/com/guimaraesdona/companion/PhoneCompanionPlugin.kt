@@ -1,6 +1,5 @@
 package br.com.guimaraesdona.companion
 
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -16,6 +15,8 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -124,12 +125,12 @@ class PhoneCompanionPlugin(
         batteryReceiver = receiver
 
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        val stickyIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            appContext.registerReceiver(receiver, filter)
-        }
+        val stickyIntent = ContextCompat.registerReceiver(
+            appContext,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         if (stickyIntent != null) {
             emitBatteryIfChanged(stickyIntent)
         }
@@ -152,12 +153,12 @@ class PhoneCompanionPlugin(
 
     private fun readCurrentBattery(): Map<String, Any>? {
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        val stickyIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.registerReceiver(null, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            appContext.registerReceiver(null, filter)
-        }
+        val stickyIntent = ContextCompat.registerReceiver(
+            appContext,
+            null,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         return stickyIntent?.let(::extractBatteryPayload)
     }
 
@@ -304,20 +305,12 @@ class PhoneCompanionPlugin(
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val stopPendingIntent = PendingIntent.getBroadcast(appContext, 0, stopIntent, pendingFlags)
 
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(appContext, NOTIFICATION_CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(appContext)
-                .setPriority(Notification.PRIORITY_HIGH)
-        }
-
-        @Suppress("DEPRECATION")
-        val notification = builder
+        val notification = NotificationCompat.Builder(appContext, NOTIFICATION_CHANNEL_ID)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(appContext.getString(R.string.find_phone_notification_title))
             .setContentText(appContext.getString(R.string.find_phone_notification_body))
-            .setCategory(Notification.CATEGORY_ALARM)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(stopPendingIntent)

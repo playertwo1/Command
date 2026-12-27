@@ -43,7 +43,7 @@ namespace Command.Services
 
         public bool IsWindow(IntPtr hWnd) => NativeIsWindow(hWnd);
 
-        public bool IsWindowVisible(IntPtr hWnd) => NativeIsWindowVisible(hWnd);
+        public bool IsWindowVisible(IntPtr hWnd) => User32NativeMethods.IsWindowVisible(hWnd);
 
         public bool IsIconic(IntPtr hWnd) => NativeIsIconic(hWnd);
 
@@ -51,14 +51,14 @@ namespace Command.Services
 
         public string GetWindowText(IntPtr hWnd)
         {
-            var length = NativeGetWindowTextLength(hWnd);
+            var length = User32NativeMethods.GetWindowTextLength(hWnd);
             if (length <= 0)
             {
                 return string.Empty;
             }
 
             var buffer = new char[length + 1];
-            var copied = NativeGetWindowText(hWnd, buffer, buffer.Length);
+            var copied = User32NativeMethods.GetWindowText(hWnd, buffer, buffer.Length);
             return copied > 0 ? new string(buffer, 0, copied) : string.Empty;
         }
 
@@ -91,7 +91,7 @@ namespace Command.Services
 
         public bool ShowWindow(IntPtr hWnd, int cmdShow) => NativeShowWindow(hWnd, cmdShow);
 
-        public bool SetForegroundWindow(IntPtr hWnd) => NativeSetForegroundWindow(hWnd);
+        public bool SetForegroundWindow(IntPtr hWnd) => User32NativeMethods.SetForegroundWindow(hWnd);
 
         public bool PostCloseMessage(IntPtr hWnd) => NativePostMessage(hWnd, WmClose, IntPtr.Zero, IntPtr.Zero);
 
@@ -101,27 +101,13 @@ namespace Command.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool NativeIsWindow(IntPtr hWnd);
 
-        [LibraryImport("user32.dll", EntryPoint = "IsWindowVisible")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool NativeIsWindowVisible(IntPtr hWnd);
-
         [LibraryImport("user32.dll", EntryPoint = "IsIconic")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool NativeIsIconic(IntPtr hWnd);
 
-        [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int NativeGetWindowText(IntPtr hWnd, Span<char> text, int count);
-
-        [LibraryImport("user32.dll", EntryPoint = "GetWindowTextLengthW")]
-        private static partial int NativeGetWindowTextLength(IntPtr hWnd);
-
         [LibraryImport("user32.dll", EntryPoint = "ShowWindow")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool NativeShowWindow(IntPtr hWnd, int nCmdShow);
-
-        [LibraryImport("user32.dll", EntryPoint = "SetForegroundWindow")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool NativeSetForegroundWindow(IntPtr hWnd);
 
         [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
         [return: MarshalAs(UnmanagedType.Bool)]

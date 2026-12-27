@@ -14,6 +14,7 @@ namespace Command.Services
     public partial class TransferService
     {
         public static readonly TimeSpan PushTokenLifetime = TimeSpan.FromMinutes(10);
+        public const int MaxPushTokenAttempts = 3;
 
         private readonly object _pushTokensLock = new();
         private readonly Dictionary<string, PushTokenEntry> _pushTokens = new(StringComparer.Ordinal);
@@ -29,7 +30,9 @@ namespace Command.Services
             public required long SizeBytes { get; init; }
             public required string Sha256 { get; init; }
             public required DateTimeOffset ExpiresAtUtc { get; init; }
-            public bool Consumed { get; set; }
+            public string? BoundDeviceId { get; set; }
+            public int AttemptCount { get; set; }
+            public bool Revoked { get; set; }
         }
 
         public Task<PushTokenRegistrationResult> RegisterPushedFileFromRootAsync(
@@ -334,6 +337,9 @@ namespace Command.Services
 
             PushTokenEntry? entry;
             var now = PushClock();
+            string normalizedRequester = string.IsNullOrWhiteSpace(requestingDeviceId)
+                ? "unknown"
+                : requestingDeviceId.Trim();
 
             lock (_pushTokensLock)
             {
@@ -347,7 +353,7 @@ namespace Command.Services
                     };
                 }
 
-                if (entry.Consumed || entry.ExpiresAtUtc <= now)
+                if (entry.Revoked || entry.ExpiresAtUtc <= now)
                 {
                     _pushTokens.Remove(tokenId);
                     return new FileDownloadResult
@@ -358,9 +364,33 @@ namespace Command.Services
                     };
                 }
 
-                // Revoga imediatamente no consumo (uso único).
-                entry.Consumed = true;
-                _pushTokens.Remove(tokenId);
+                if (entry.BoundDeviceId is null)
+                {
+                    entry.BoundDeviceId = normalizedRequester;
+                }
+                else if (!string.Equals(entry.BoundDeviceId, normalizedRequester, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new FileDownloadResult
+                    {
+                        Success = false,
+                        ErrorCode = "ACCESS_DENIED",
+                        ErrorMessage = "Token de transferência vinculado a outro dispositivo."
+                    };
+                }
+
+                if (entry.AttemptCount >= MaxPushTokenAttempts)
+                {
+                    entry.Revoked = true;
+                    _pushTokens.Remove(tokenId);
+                    return new FileDownloadResult
+                    {
+                        Success = false,
+                        ErrorCode = "TOKEN_EXPIRED",
+                        ErrorMessage = "Limite de tentativas de download para este token atingido."
+                    };
+                }
+
+                entry.AttemptCount++;
             }
 
             var fi = new FileInfo(entry.CanonicalPath);
@@ -460,12 +490,37 @@ namespace Command.Services
             return true;
         }
 
+        public int RevokePushedTokens(IEnumerable<string> tokens)
+        {
+            if (tokens is null) return 0;
+            int revoked = 0;
+            lock (_pushTokensLock)
+            {
+                foreach (var rawToken in tokens)
+                {
+                    if (!TryVerifySignedPushToken(rawToken, out var tokenId))
+                    {
+                        continue;
+                    }
+
+                    if (_pushTokens.TryGetValue(tokenId, out var entry))
+                    {
+                        entry.Revoked = true;
+                        _pushTokens.Remove(tokenId);
+                        revoked++;
+                    }
+                }
+            }
+
+            return revoked;
+        }
+
         private void PruneExpiredPushTokensLocked(DateTimeOffset now)
         {
             List<string>? expired = null;
             foreach (var kvp in _pushTokens)
             {
-                if (kvp.Value.Consumed || kvp.Value.ExpiresAtUtc <= now)
+                if (kvp.Value.Revoked || kvp.Value.ExpiresAtUtc <= now)
                 {
                     expired ??= new List<string>();
                     expired.Add(kvp.Key);

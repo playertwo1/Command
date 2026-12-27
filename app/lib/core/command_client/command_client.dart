@@ -68,11 +68,9 @@ class CommandClient {
 
   // ---- Mixer ----
   Future<List<MixerEntity>> getOutputs() => mixer.getOutputs();
-  Future<MixerEntity> getOutput(String id) => mixer.getOutput(id);
   Future<MixerMaster> setOutput(String id, MixerData data) =>
       mixer.setOutput(id, data);
   Future<List<MixerEntity>> getInputs() => mixer.getInputs();
-  Future<MixerEntity> getInput(String id) => mixer.getInput(id);
   Future<MixerMaster> setInput(String id, MixerData data) =>
       mixer.setInput(id, data);
   Future<Map<String, String?>> getDefaultDevices() => mixer.getDefaultDevices();
@@ -403,10 +401,21 @@ class CommandClient {
     String token, {
     String? fileName,
     String? deviceId,
+    CancelToken? cancelToken,
   }) => transfers.downloadPushedFile(
     token,
     fileName: fileName,
     deviceId: deviceId,
+    cancelToken: cancelToken,
+  );
+  Future<void> acknowledgeSharePush(
+    String pushId, {
+    String? deviceId,
+    CancelToken? cancelToken,
+  }) => transfers.acknowledgeSharePush(
+    pushId,
+    deviceId: deviceId,
+    cancelToken: cancelToken,
   );
   Future<List<DestinationFolder>> listDestinations() =>
       transfers.listDestinations();
@@ -493,6 +502,19 @@ class CommandClient {
       diagnostics.getServices(names: names);
   Future<TopProcessesData> getTopProcesses({int count = 5}) =>
       diagnostics.getTopProcesses(count: count);
+  Future<ProcessTerminateResult> terminateProcess({
+    required int pid,
+    required String requestId,
+    String mode = 'graceful',
+    DateTime? expectedStartTimeUtc,
+    bool confirmed = true,
+  }) => diagnostics.terminateProcess(
+    pid: pid,
+    requestId: requestId,
+    mode: mode,
+    expectedStartTimeUtc: expectedStartTimeUtc,
+    confirmed: confirmed,
+  );
   Future<PingResult> ping() => diagnostics.ping();
   Future<PcNetworkDiagnosticsReport?> getNetworkDiagnostics({
     Duration? timeout,
