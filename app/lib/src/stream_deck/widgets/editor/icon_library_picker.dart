@@ -504,7 +504,8 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
         return SizedBox(
           height: boundedHeight,
           child: GridView.builder(
-            scrollCacheExtent: ScrollCacheExtent.pixels(tileSize * 2),
+            // ignore: deprecated_member_use (o Flutter do CI ainda não tem scrollCacheExtent)
+            cacheExtent: tileSize * 2,
             primary: false,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossAxisCount,
