@@ -176,5 +176,27 @@ namespace Command.Tests
             Assert.NotNull(violation);
             Assert.Equal("evil-p2", violation.Id);
         }
+
+        [Fact]
+        public void GetProfiles_MutatingFlatButtonsAndSaving_PreservesButtonsOnPage1()
+        {
+            var profile = _service.GetProfiles()[0];
+            var added = new DeckButton
+            {
+                Id = "btn-flat-mutation",
+                Row = 0,
+                Column = 0,
+                Label = "Added via Buttons",
+            };
+            profile.Buttons.Add(added);
+
+            _service.SaveProfile(profile);
+
+            Assert.True(_service.TryGetButton(profile.Id, "btn-flat-mutation", out var saved));
+            Assert.Equal("Added via Buttons", saved.Label);
+            var reloaded = _service.GetProfile(profile.Id)!;
+            Assert.Contains(reloaded.Buttons, b => b.Id == "btn-flat-mutation");
+            Assert.Contains(reloaded.Pages![0].Buttons, b => b.Id == "btn-flat-mutation");
+        }
     }
 }

@@ -754,12 +754,12 @@ namespace Command.Services
             if (!string.IsNullOrWhiteSpace(profileId))
             {
                 var profile = profiles.FirstOrDefault(p => string.Equals(p.Id, profileId.Trim(), StringComparison.OrdinalIgnoreCase));
-                var foundInProfile = profile?.Buttons?.FirstOrDefault(b => string.Equals(b.Id, buttonId, StringComparison.OrdinalIgnoreCase));
+                var foundInProfile = profile?.AllButtons().FirstOrDefault(b => string.Equals(b.Id, buttonId, StringComparison.OrdinalIgnoreCase));
                 if (foundInProfile is not null) return foundInProfile;
             }
 
             return profiles
-                .SelectMany(p => p.Buttons ?? new List<DeckButton>())
+                .SelectMany(p => p.AllButtons())
                 .FirstOrDefault(b => string.Equals(b.Id, buttonId, StringComparison.OrdinalIgnoreCase));
         }
 

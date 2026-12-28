@@ -35,6 +35,11 @@ namespace Command.Services
 
         PooledCapturedFrame CapturePooledFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide, bool showCursor)
         {
+            if (showCursor)
+            {
+                return CapturePooledFromBoundDesktop(logicalBounds, physicalBounds, scale, quality, maxShortSide);
+            }
+
             var frame = CaptureFromBoundDesktop(logicalBounds, physicalBounds, scale, quality, maxShortSide, showCursor);
             return new PooledCapturedFrame(frame.Bytes, frame.Bytes.Length, frame.Width, frame.Height, ReturnToPool: false);
         }

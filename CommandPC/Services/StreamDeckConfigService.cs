@@ -120,8 +120,13 @@ namespace Command.Services
         public List<DeckProfile> GetProfiles()
         {
             var profiles = GetCurrentSnapshot().Profiles;
-            return JsonSerializer.Deserialize<List<DeckProfile>>(
+            var cloned = JsonSerializer.Deserialize<List<DeckProfile>>(
                 JsonSerializer.SerializeToUtf8Bytes(profiles, _jsonOptions), _jsonOptions)!;
+            foreach (var profile in cloned)
+            {
+                profile?.EnsurePagesNormalized();
+            }
+            return cloned;
         }
 
         public DeckProfile? GetProfile(string id)
@@ -396,8 +401,22 @@ namespace Command.Services
         private static DeckEditException PrivilegedButton() =>
             new(403, "Use o configurador do PC para editar este botão privilegiado.");
 
-        private T Clone<T>(T value) =>
-            JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value, _jsonOptions), _jsonOptions)!;
+        private T Clone<T>(T value)
+        {
+            var cloned = JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value, _jsonOptions), _jsonOptions)!;
+            if (cloned is DeckProfile single)
+            {
+                single.EnsurePagesNormalized();
+            }
+            else if (cloned is List<DeckProfile> list)
+            {
+                foreach (var item in list)
+                {
+                    item?.EnsurePagesNormalized();
+                }
+            }
+            return cloned;
+        }
 
         // Um único arquivo é a unidade de commit. Uma escrita interrompida deixa o
         // snapshot anterior intacto, inclusive quando o movimento altera dois perfis.
