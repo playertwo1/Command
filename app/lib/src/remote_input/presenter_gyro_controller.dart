@@ -17,7 +17,7 @@ class PresenterGyroController extends ChangeNotifier {
   final Stream<GyroscopeEvent> Function() _gyroStreamFactory;
   final Future<bool?> Function()? _checkHardwareGyroscope;
   final double deadbandRadPerSec;
-  final double sensitivity;
+  double _sensitivity;
 
   StreamSubscription<GyroscopeEvent>? _subscription;
   DateTime? _lastTimestamp;
@@ -34,7 +34,7 @@ class PresenterGyroController extends ChangeNotifier {
     bool? initialAvailability,
     bool initialMotionEnabled = true,
     this.deadbandRadPerSec = defaultDeadbandRadPerSec,
-    this.sensitivity = defaultSensitivity,
+    double sensitivity = defaultSensitivity,
   }) : _onMove = onMove,
        _isInputBlocked = isInputBlocked,
        _gyroStreamFactory =
@@ -44,7 +44,10 @@ class PresenterGyroController extends ChangeNotifier {
            )),
        _checkHardwareGyroscope = checkHardwareGyroscope,
        _isAvailable = initialAvailability ?? _defaultPlatformHasGyroSupport(),
-       _motionEnabled = initialMotionEnabled;
+       _motionEnabled = initialMotionEnabled,
+       _sensitivity = sensitivity.isFinite && sensitivity > 0
+           ? sensitivity
+           : defaultSensitivity;
 
   static bool _defaultPlatformHasGyroSupport() {
     if (kIsWeb) return false;
@@ -55,6 +58,17 @@ class PresenterGyroController extends ChangeNotifier {
   bool get isAvailable => _isAvailable;
   bool get isMotionEnabled => _motionEnabled;
   bool get isPointing => _isPointing;
+  double get sensitivity => _sensitivity;
+
+  /// Updates gyroscope pointing sensitivity dynamically. Ignores non-finite or
+  /// non-positive values so cursor math stays well-defined.
+  void setSensitivity(double value) {
+    if (_disposed || !value.isFinite || value <= 0 || _sensitivity == value) {
+      return;
+    }
+    _sensitivity = value;
+    notifyListeners();
+  }
 
   /// Enables or disables motion-based gyroscope pointing. When disabled, any
   /// active stream is stopped immediately and future [startPointing] calls are

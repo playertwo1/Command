@@ -14,10 +14,13 @@ class FakePowerClient extends CommandClient {
   int executeCalls = 0;
   String? lastAction;
   bool? lastConfirmed;
+  int? lastDelaySeconds;
   NetworkWakeInfo wakeInfoResponse;
   LidPowerPolicyStatus lidStatusResponse;
+  ScheduledPowerAction scheduleResponse;
   int getLidCalls = 0;
   int setLidCalls = 0;
+  int cancelScheduleCalls = 0;
   bool? lastLidKeepAwake;
   bool? lastLidConfirmed;
   PowerActionResult? customActionResult;
@@ -46,6 +49,7 @@ class FakePowerClient extends CommandClient {
       acActionLabel: 'Suspender',
       dcActionLabel: 'Suspender',
     ),
+    this.scheduleResponse = const ScheduledPowerAction.inactive(),
     this.customActionResult,
   }) : super(baseUrl: 'http://localhost:4787');
 
@@ -102,17 +106,58 @@ class FakePowerClient extends CommandClient {
   }
 
   @override
+  Future<ScheduledPowerAction> getPowerSchedule() async {
+    return scheduleResponse;
+  }
+
+  @override
+  Future<CancelScheduledPowerActionResult> cancelPowerSchedule({
+    String? scheduleId,
+    String? requestId,
+  }) async {
+    cancelScheduleCalls++;
+    scheduleResponse = const ScheduledPowerAction.inactive();
+    return const CancelScheduledPowerActionResult(
+      success: true,
+      cancelled: true,
+      scheduledAction: ScheduledPowerAction.inactive(),
+    );
+  }
+
+  @override
   Future<PowerActionResult> executePowerAction({
     required String action,
     required bool confirmed,
     String? requestId,
     String? deviceId,
+    int? delaySeconds,
+    bool replaceExisting = false,
   }) async {
     executeCalls++;
     lastAction = action;
     lastConfirmed = confirmed;
+    lastDelaySeconds = delaySeconds;
     if (customActionResult != null) {
       return customActionResult!;
+    }
+    if (delaySeconds != null && delaySeconds > 0) {
+      final now = DateTime.now().toUtc();
+      scheduleResponse = ScheduledPowerAction(
+        active: true,
+        scheduleId: 'sched_1',
+        action: action,
+        scheduledAtUtc: now,
+        executeAtUtc: now.add(Duration(seconds: delaySeconds)),
+        remainingSeconds: delaySeconds,
+        jobId: 'job_sched_1',
+      );
+      return PowerActionResult(
+        success: true,
+        action: action,
+        status: 'scheduled',
+        jobId: 'job_sched_1',
+        scheduledAction: scheduleResponse,
+      );
     }
     return PowerActionResult(
       success: true,
@@ -842,6 +887,114 @@ void main() {
         await tester.tap(find.text('Autorizar'));
         await tester.pumpAndSettle();
         expect(client.setLidCalls, 1);
+      },
+    );
+
+    testWidgets(
+      'PowerControlCard: exibe Hibernar PC e Sair da sessão e executa após confirmação',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final client = FakePowerClient();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: client,
+                  targetPcName: 'Meu-PC',
+                  guardService: BiometricGuardService(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Hibernate
+        final hibernateBtn = find.byKey(
+          const ValueKey('power-hibernate-button'),
+        );
+        expect(hibernateBtn, findsOneWidget);
+        await tester.ensureVisible(hibernateBtn);
+        await tester.tap(hibernateBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('Hibernar agora'), findsOneWidget);
+        await tester.tap(find.text('Hibernar agora'));
+        await tester.pumpAndSettle();
+        expect(client.lastAction, 'hibernate');
+        expect(client.lastConfirmed, isTrue);
+
+        // Logoff
+        final logoffBtn = find.byKey(const ValueKey('power-logoff-button'));
+        expect(logoffBtn, findsOneWidget);
+        await tester.ensureVisible(logoffBtn);
+        await tester.tap(logoffBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('Sair agora'), findsOneWidget);
+        await tester.tap(find.text('Sair agora'));
+        await tester.pumpAndSettle();
+        expect(client.lastAction, 'logoff');
+        expect(client.lastConfirmed, isTrue);
+      },
+    );
+
+    testWidgets(
+      'PowerControlCard: agenda desligamento com atraso, exibe banner de contagem e cancela',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final client = FakePowerClient();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PowerControlCard(
+                  client: client,
+                  targetPcName: 'Meu-PC',
+                  guardService: BiometricGuardService(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('power-schedule-banner')),
+          findsNothing,
+        );
+
+        final shutdownBtn = find.text('Desligar PC');
+        await tester.ensureVisible(shutdownBtn);
+        await tester.tap(shutdownBtn);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('power-delay-3600')));
+        await tester.pumpAndSettle();
+        expect(find.text('Agendar ação'), findsOneWidget);
+        await tester.tap(find.text('Agendar ação'));
+        await tester.pumpAndSettle();
+
+        expect(client.lastAction, 'shutdown');
+        expect(client.lastDelaySeconds, 3600);
+        expect(
+          find.byKey(const ValueKey('power-schedule-banner')),
+          findsOneWidget,
+        );
+
+        final cancelBtn = find.byKey(
+          const ValueKey('power-schedule-cancel-button'),
+        );
+        await tester.ensureVisible(cancelBtn);
+        await tester.tap(cancelBtn);
+        await tester.pumpAndSettle();
+
+        expect(client.cancelScheduleCalls, 1);
+        expect(
+          find.byKey(const ValueKey('power-schedule-banner')),
+          findsNothing,
+        );
       },
     );
   });

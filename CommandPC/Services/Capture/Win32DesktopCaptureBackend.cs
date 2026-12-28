@@ -208,8 +208,11 @@ namespace Command.Services
         }
 
         public CapturedFrame CaptureFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide)
+            => CaptureFromBoundDesktop(logicalBounds, physicalBounds, scale, quality, maxShortSide, showCursor: true);
+
+        public CapturedFrame CaptureFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide, bool showCursor)
         {
-            var stream = CaptureToJpegStream(logicalBounds, physicalBounds, scale, quality, maxShortSide, out int capturedWidth, out int capturedHeight);
+            var stream = CaptureToJpegStream(logicalBounds, physicalBounds, scale, quality, maxShortSide, showCursor, out int capturedWidth, out int capturedHeight);
             int length = (int)stream.Length;
             var bytes = new byte[length];
             Buffer.BlockCopy(stream.GetBuffer(), 0, bytes, 0, length);
@@ -217,8 +220,11 @@ namespace Command.Services
         }
 
         public PooledCapturedFrame CapturePooledFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide)
+            => CapturePooledFromBoundDesktop(logicalBounds, physicalBounds, scale, quality, maxShortSide, showCursor: true);
+
+        public PooledCapturedFrame CapturePooledFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide, bool showCursor)
         {
-            var stream = CaptureToJpegStream(logicalBounds, physicalBounds, scale, quality, maxShortSide, out int capturedWidth, out int capturedHeight);
+            var stream = CaptureToJpegStream(logicalBounds, physicalBounds, scale, quality, maxShortSide, showCursor, out int capturedWidth, out int capturedHeight);
             int length = (int)stream.Length;
             byte[] pooled = ArrayPool<byte>.Shared.Rent(length);
             Buffer.BlockCopy(stream.GetBuffer(), 0, pooled, 0, length);
@@ -254,6 +260,7 @@ namespace Command.Services
             double scale,
             int? quality,
             int maxShortSide,
+            bool showCursor,
             out int capturedWidth,
             out int capturedHeight)
         {
@@ -302,7 +309,10 @@ namespace Command.Services
                 }
 
                 // Processo sem DPI-awareness lê o cursor em coordenadas lógicas; aplica offset e escala do monitor alvo.
-                DesktopCursorOverlay.DrawCursor(_memDc, logicalBounds, new Size(capturedWidth, capturedHeight), Math.Max(24, capturedHeight / 45));
+                if (showCursor)
+                {
+                    DesktopCursorOverlay.DrawCursor(_memDc, logicalBounds, new Size(capturedWidth, capturedHeight), Math.Max(24, capturedHeight / 45));
+                }
                 DesktopCaptureNativeMethods.GdiFlush();
 
                 _jpegStream ??= new MemoryStream(InitialJpegStreamCapacity);

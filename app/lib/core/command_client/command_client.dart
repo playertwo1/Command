@@ -413,6 +413,58 @@ class CommandClient {
     required List<String> paths,
     String? deviceId,
   }) => transfers.deleteBatch(rootId, paths: paths, deviceId: deviceId);
+  Future<Map<String, dynamic>> openFileOnPc(
+    String rootId, {
+    required String relativePath,
+    String? deviceId,
+  }) => transfers.openFileOnPc(
+    rootId,
+    relativePath: relativePath,
+    deviceId: deviceId,
+  );
+  Future<Uint8List?> getFileThumbnail(
+    String rootId, {
+    required String relativePath,
+    int maxDimension = 128,
+    String? deviceId,
+    CancelToken? cancelToken,
+  }) => transfers.getFileThumbnail(
+    rootId,
+    relativePath: relativePath,
+    maxDimension: maxDimension,
+    deviceId: deviceId,
+    cancelToken: cancelToken,
+  );
+  Future<Map<String, dynamic>> copyBatch(
+    String rootId, {
+    String? sourceRootId,
+    required List<String> paths,
+    String? destinationSubPath,
+    String conflictPolicy = 'fail',
+    String? deviceId,
+  }) => transfers.copyBatch(
+    rootId,
+    sourceRootId: sourceRootId,
+    paths: paths,
+    destinationSubPath: destinationSubPath,
+    conflictPolicy: conflictPolicy,
+    deviceId: deviceId,
+  );
+  Future<Map<String, dynamic>> moveBatch(
+    String rootId, {
+    String? sourceRootId,
+    required List<String> paths,
+    String? destinationSubPath,
+    String conflictPolicy = 'fail',
+    String? deviceId,
+  }) => transfers.moveBatch(
+    rootId,
+    sourceRootId: sourceRootId,
+    paths: paths,
+    destinationSubPath: destinationSubPath,
+    conflictPolicy: conflictPolicy,
+    deviceId: deviceId,
+  );
   Future<SharePushPayload> pushShareToPhone({
     required String kind,
     String? filePath,
@@ -585,12 +637,21 @@ class CommandClient {
     required bool confirmed,
     String? requestId,
     String? deviceId,
+    int? delaySeconds,
+    bool replaceExisting = false,
   }) => power.executePowerAction(
     action: action,
     confirmed: confirmed,
     requestId: requestId,
     deviceId: deviceId,
+    delaySeconds: delaySeconds,
+    replaceExisting: replaceExisting,
   );
+  Future<ScheduledPowerAction> getPowerSchedule() => power.getPowerSchedule();
+  Future<CancelScheduledPowerActionResult> cancelPowerSchedule({
+    String? scheduleId,
+    String? requestId,
+  }) => power.cancelPowerSchedule(scheduleId: scheduleId, requestId: requestId);
   Future<LidPowerPolicyStatus> getLidPolicyStatus() =>
       power.getLidPolicyStatus();
   Future<LidPowerPolicyStatus> setLidPolicy({
@@ -618,6 +679,26 @@ class CommandClient {
     required String mode,
     String? requestId,
   }) => display.setDisplayMode(mode: mode, requestId: requestId);
+  Future<DisplayControlResult> setDisplayContrast({
+    required String monitorId,
+    required int contrast,
+    String? requestId,
+  }) => display.setContrast(
+    monitorId: monitorId,
+    contrast: contrast,
+    requestId: requestId,
+  );
+  Future<DisplayControlResult> setDisplayInputSource({
+    required String monitorId,
+    String? inputSource,
+    int? inputCode,
+    String? requestId,
+  }) => display.setInputSource(
+    monitorId: monitorId,
+    inputSource: inputSource,
+    inputCode: inputCode,
+    requestId: requestId,
+  );
 
   // ---- Security & Updates ----
   Future<List<DevicePermissionModel>> getSecurityDevices() =>

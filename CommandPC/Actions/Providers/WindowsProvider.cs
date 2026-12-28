@@ -58,14 +58,16 @@ namespace Command.Actions.Providers
 
         public string Type => "windows";
 
-        /// <summary>Desligar e reiniciar nao disparam sem confirmacao explicita no pedido.</summary>
+        /// <summary>Desligar, reiniciar, hibernar e sair da sessao nao disparam sem confirmacao explicita no pedido.</summary>
         public static bool NeedsConfirmation(DeckAction? action)
         {
             if (action == null || !string.Equals(action.Type, "windows", StringComparison.OrdinalIgnoreCase))
                 return false;
             var op = action.Parameters.TryGetValue("operation", out var v) ? v : "";
             return op.Equals("shutdown", StringComparison.OrdinalIgnoreCase)
-                || op.Equals("restart", StringComparison.OrdinalIgnoreCase);
+                || op.Equals("restart", StringComparison.OrdinalIgnoreCase)
+                || op.Equals("hibernate", StringComparison.OrdinalIgnoreCase)
+                || op.Equals("logoff", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool TryOverlay(string mode, out Guid guid)
@@ -108,6 +110,8 @@ namespace Command.Actions.Providers
                     ("setDefaultAudio", "Trocar o dispositivo de áudio padrão"),
                     ("lock", "Travar o computador"),
                     ("sleep", "Suspender"),
+                    ("hibernate", "Hibernar o PC"),
+                    ("logoff", "Sair da sessão (Logoff)"),
                     ("displayOff", "Desligar a tela"),
                     ("shutdown", "Desligar o PC"),
                     ("restart", "Reiniciar o PC"),
@@ -163,6 +167,27 @@ namespace Command.Actions.Providers
                 case "sleep":
                     // Suspende (nao hiberna). Assincrono: o Windows dorme depois de responder.
                     _ = Task.Run(() => PowrprofNativeMethods.SetSuspendState(false, false, false));
+                    break;
+                case "hibernate":
+                    if (!c.Confirmed)
+                    {
+                        _logger.LogWarning("Windows: hibernate sem confirmacao");
+                        return;
+                    }
+                    _ = Task.Run(() =>
+                    {
+                        if (!PowrprofNativeMethods.SetSuspendState(true, false, false))
+                            _logger.LogWarning("Windows: hibernate recusado pelo sistema");
+                    });
+                    break;
+                case "logoff":
+                    if (!c.Confirmed)
+                    {
+                        _logger.LogWarning("Windows: logoff sem confirmacao");
+                        return;
+                    }
+                    if (!TryLogoff())
+                        _logger.LogWarning("Windows: logoff recusado pelo sistema");
                     break;
                 case "displayoff":
                     // SC_MONITORPOWER 2 = desligar. SendMessageTimeout: um app travado no
@@ -348,7 +373,8 @@ namespace Command.Actions.Providers
         private const uint WmSysCommand = 0x0112;
         private static readonly UIntPtr ScMonitorPower = new(0xF170);
 
-        // ExitWindowsEx precisa do privilegio de desligar. Nao usa shutdown.exe.
+        // ExitWindowsEx precisa do privilegio de desligar para shutdown/reboot. Nao usa shutdown.exe.
+        private const uint EwxLogoff = 0x00000000;
         private const uint EwxShutdown = 0x00000001;
         private const uint EwxReboot = 0x00000002;
         private const uint EwxForceIfHung = 0x00000010;
@@ -408,6 +434,11 @@ namespace Command.Actions.Providers
         /// Desliga ou reinicia pela API nativa. O chamador precisa ter confirmado a ação.
         /// </summary>
         internal static bool TryExitWindows(bool restart) => ExitWindows(restart);
+
+        /// <summary>
+        /// Encerra a sessão interativa atual (logoff) pela API nativa. Não exige SeShutdownPrivilege.
+        /// </summary>
+        internal static bool TryLogoff() => ExitWindowsEx(EwxLogoff | EwxForceIfHung, ShutdownReasonPlanned);
 
         private static bool ExitWindows(bool restart)
         {

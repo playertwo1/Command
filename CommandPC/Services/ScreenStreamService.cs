@@ -55,11 +55,12 @@ namespace Command.Services
 
             var clamped = options.Clamp();
             _logger.LogInformation(
-                "Iniciando stream de desktop H.264 via WebSocket: {Fps} FPS, {Bitrate} kbps, maxShortSide={MaxShortSide}, display={DisplayId}",
+                "Iniciando stream de desktop H.264 via WebSocket: {Fps} FPS, {Bitrate} kbps, maxShortSide={MaxShortSide}, display={DisplayId}, showCursor={ShowCursor}",
                 clamped.Fps,
                 clamped.BitrateKbps,
                 clamped.MaxShortSide,
-                string.IsNullOrWhiteSpace(clamped.DisplayId) ? "primary" : clamped.DisplayId);
+                string.IsNullOrWhiteSpace(clamped.DisplayId) ? "primary" : clamped.DisplayId,
+                clamped.ShowCursor);
 
             try
             {
@@ -77,9 +78,12 @@ namespace Command.Services
         }
 
         public Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide = 0)
-            => WriteStreamAsync(outputStream, fps, quality, scale, cancellationToken, maxShortSide, null);
+            => WriteStreamAsync(outputStream, fps, quality, scale, cancellationToken, maxShortSide, null, showCursor: true);
 
-        public async Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide, string? displayId)
+        public Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide, string? displayId)
+            => WriteStreamAsync(outputStream, fps, quality, scale, cancellationToken, maxShortSide, displayId, showCursor: true);
+
+        public async Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide, string? displayId, bool showCursor)
         {
             if (!_streamLock.Wait(0))
             {
@@ -92,8 +96,8 @@ namespace Command.Services
             maxShortSide = maxShortSide <= 0 ? 0 : Math.Clamp(maxShortSide, 180, 2160);
             var frameInterval = TimeSpan.FromMilliseconds(Math.Ceiling(1000d / fps));
 
-            _logger.LogInformation("Iniciando stream de desktop MJPEG: {Fps} FPS, {Quality}% qualidade, {Scale:F2}x escala, display={DisplayId}",
-                fps, quality, scale, string.IsNullOrWhiteSpace(displayId) ? "primary" : displayId);
+            _logger.LogInformation("Iniciando stream de desktop MJPEG: {Fps} FPS, {Quality}% qualidade, {Scale:F2}x escala, display={DisplayId}, showCursor={ShowCursor}",
+                fps, quality, scale, string.IsNullOrWhiteSpace(displayId) ? "primary" : displayId, showCursor);
 
             try
             {
@@ -111,8 +115,11 @@ namespace Command.Services
                         bool hasCaptureResult = false;
                         try
                         {
-                            captureResult = await streamingProvider.CaptureStreamFrameAsync(
-                                scale, quality, maxShortSide, displayId, cancellationToken);
+                            captureResult = showCursor
+                                ? await streamingProvider.CaptureStreamFrameAsync(
+                                    scale, quality, maxShortSide, displayId, cancellationToken)
+                                : await streamingProvider.CaptureStreamFrameAsync(
+                                    scale, quality, maxShortSide, displayId, showCursor, cancellationToken);
                             hasCaptureResult = true;
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -163,9 +170,11 @@ namespace Command.Services
                         sw.Restart();
                         try
                         {
-                            frameBytes = string.IsNullOrWhiteSpace(displayId)
-                                ? await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, cancellationToken)
-                                : await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, displayId, cancellationToken);
+                            frameBytes = showCursor
+                                ? (string.IsNullOrWhiteSpace(displayId)
+                                    ? await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, cancellationToken)
+                                    : await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, displayId, cancellationToken))
+                                : await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, displayId, showCursor, cancellationToken);
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {

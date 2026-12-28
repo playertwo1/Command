@@ -270,6 +270,20 @@ namespace Command.Hubs
                 }
 #pragma warning restore CA1031
             }
+            // Estado inicial de timer de energia agendado (shutdown/sleep/restart/lock/display_off).
+            if (_services.GetService(typeof(Services.IPowerControlService)) is Services.IPowerControlService powerControl)
+            {
+                try
+                {
+                    await Clients.Caller.SendAsync(Services.PowerControlService.PowerScheduleEvent, powerControl.GetScheduledPowerAction());
+                }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco para nao abortar OnConnectedAsync
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao enviar estado inicial de agendamento de energia ({Event}) para cliente {ConnectionId}", Services.PowerControlService.PowerScheduleEvent, connectionId);
+                }
+#pragma warning restore CA1031
+            }
             // Replay de envios PC-para-celular ainda nao expirados e nao confirmados por este dispositivo.
             if (!IsWebConfiguratorClient() &&
                 _services.GetService(typeof(Services.ISharePushService)) is Services.ISharePushService sharePush)

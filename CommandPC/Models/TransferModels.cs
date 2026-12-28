@@ -156,6 +156,51 @@ namespace Command.Models
 
     public sealed record DeleteItemRequest(string RelativePath);
 
+    public sealed record OpenFileRequest(string RelativePath);
+
+    public sealed class FileOpenResult
+    {
+        public bool Success { get; set; }
+        public string ErrorCode { get; set; } = string.Empty;
+        public string ErrorMessage { get; set; } = string.Empty;
+        public string? OpenedPath { get; set; }
+        public string? FileName { get; set; }
+    }
+
+    public sealed class FileThumbnailResult
+    {
+        public bool Success { get; set; }
+        public string ErrorCode { get; set; } = string.Empty;
+        public string ErrorMessage { get; set; } = string.Empty;
+        public byte[]? Bytes { get; set; }
+        public string ContentType { get; set; } = "image/png";
+        public string? ETag { get; set; }
+        public bool FromCache { get; set; }
+    }
+
+    public sealed class BatchCopyMoveRequest
+    {
+        public string? SourceRootId { get; set; }
+        public List<string>? Paths { get; set; }
+        public string? DestinationSubPath { get; set; }
+        public string? ConflictPolicy { get; set; }
+    }
+
+    public sealed record BatchTransferItemResult(
+        string SourcePath,
+        string? DestinationPath,
+        bool Success,
+        string? ErrorCode = null,
+        string? ErrorMessage = null);
+
+    public sealed record BatchTransferResult(
+        int Total,
+        int Succeeded,
+        int Failed,
+        IReadOnlyList<BatchTransferItemResult> Results,
+        string? ErrorCode = null,
+        string? ErrorMessage = null);
+
     public sealed class FileManagementResult
     {
         public bool Success { get; set; }

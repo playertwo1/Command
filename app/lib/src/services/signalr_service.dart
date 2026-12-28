@@ -57,6 +57,7 @@ class SignalRService {
   final lastSeen = signal<DateTime?>(null);
   final callAudioState = signal<CallAudioPolicyState?>(null);
   final displayState = signal<DisplayControlState?>(null);
+  final powerSchedule = signal<ScheduledPowerAction?>(null);
   final currentUrl = signal<String>("Not Initialized");
   final volumeUpdates = signal<Map<String, dynamic>>({});
   final sliderValues = signal<Map<String, SliderValue>>({});
@@ -147,6 +148,7 @@ class SignalRService {
     mediaStateUpdates: mediaStateUpdates,
     callAudioState: callAudioState,
     displayState: displayState,
+    powerSchedule: powerSchedule,
     deckUpdated: deckUpdated,
     iconPacksUpdated: iconPacksUpdated,
     muteStates: muteStates,

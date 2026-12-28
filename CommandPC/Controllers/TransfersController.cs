@@ -577,6 +577,145 @@ namespace Command.Controllers
             return Ok(result);
         }
 
+        /// <summary>
+        /// Abre um arquivo seguro de uma raiz autorizada com o aplicativo padrão do PC.
+        /// </summary>
+        [HttpPost("{rootId}/open")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult OpenFileOnPc(
+            [FromRoute] string rootId,
+            [FromBody] OpenFileRequest? request)
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.RelativePath))
+            {
+                return BadRequest(new { code = "INVALID_PARAMETERS", message = "relativePath é obrigatório." });
+            }
+
+            var result = _transferService.OpenFileOnPc(rootId, request.RelativePath, GetRequestingDeviceId());
+            if (!result.Success)
+            {
+                return result.ErrorCode switch
+                {
+                    "FILE_NOT_FOUND" => NotFound(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "ACCESS_DENIED" => StatusCode(StatusCodes.Status403Forbidden, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "OPERATION_FAILED" or "OPEN_FAILED" => StatusCode(StatusCodes.Status500InternalServerError, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    _ => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                };
+            }
+
+            return Ok(new { openedPath = result.OpenedPath, fileName = result.FileName });
+        }
+
+        /// <summary>
+        /// Gera e devolve uma miniatura de imagem em cache para um arquivo autorizado.
+        /// </summary>
+        [HttpGet("{rootId}/thumbnail")]
+        public async Task<IActionResult> GetFileThumbnail(
+            [FromRoute] string rootId,
+            [FromQuery] string path,
+            [FromQuery] int maxDimension = 256)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return BadRequest(new { code = "EMPTY_PATH", message = "O parâmetro path é obrigatório." });
+            }
+
+            var result = await _transferService.GetThumbnailAsync(
+                rootId,
+                path,
+                maxDimension,
+                HttpContext.RequestAborted);
+
+            if (!result.Success)
+            {
+                return result.ErrorCode switch
+                {
+                    "FILE_NOT_FOUND" => NotFound(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "ACCESS_DENIED" => StatusCode(StatusCodes.Status403Forbidden, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "FILE_TOO_LARGE" => StatusCode(StatusCodes.Status413PayloadTooLarge, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "UNSUPPORTED_MEDIA_TYPE" or "UNSUPPORTED_IMAGE_FORMAT" => StatusCode(StatusCodes.Status415UnsupportedMediaType, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    _ => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                };
+            }
+
+            Response.Headers["Cache-Control"] = "private, max-age=300";
+            if (!string.IsNullOrEmpty(result.ETag))
+            {
+                Response.Headers["ETag"] = result.ETag;
+                if (string.Equals(Request.Headers["If-None-Match"].ToString(), result.ETag, StringComparison.Ordinal))
+                {
+                    return StatusCode(StatusCodes.Status304NotModified);
+                }
+            }
+
+            return File(result.Bytes!, result.ContentType);
+        }
+
+        /// <summary>
+        /// Copia um lote de arquivos ou pastas para o diretório de destino autorizado.
+        /// </summary>
+        [HttpPost("{rootId}/copy")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult CopyBatch(
+            [FromRoute] string rootId,
+            [FromBody] BatchCopyMoveRequest? request)
+        {
+            if (request?.Paths == null || request.Paths.Count == 0)
+            {
+                return BadRequest(new { code = "EMPTY_SELECTION", message = "Informe ao menos um caminho para copiar." });
+            }
+
+            var result = _transferService.CopyBatch(
+                rootId,
+                request.SourceRootId,
+                request.Paths,
+                request.DestinationSubPath,
+                request.ConflictPolicy,
+                GetRequestingDeviceId());
+
+            return MapBatchTransferResult(result);
+        }
+
+        /// <summary>
+        /// Move um lote de arquivos ou pastas para o diretório de destino autorizado.
+        /// </summary>
+        [HttpPost("{rootId}/move")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult MoveBatch(
+            [FromRoute] string rootId,
+            [FromBody] BatchCopyMoveRequest? request)
+        {
+            if (request?.Paths == null || request.Paths.Count == 0)
+            {
+                return BadRequest(new { code = "EMPTY_SELECTION", message = "Informe ao menos um caminho para mover." });
+            }
+
+            var result = _transferService.MoveBatch(
+                rootId,
+                request.SourceRootId,
+                request.Paths,
+                request.DestinationSubPath,
+                request.ConflictPolicy,
+                GetRequestingDeviceId());
+
+            return MapBatchTransferResult(result);
+        }
+
+        private IActionResult MapBatchTransferResult(BatchTransferResult result)
+        {
+            if (!string.IsNullOrEmpty(result.ErrorCode))
+            {
+                return result.ErrorCode switch
+                {
+                    "DIRECTORY_NOT_FOUND" => NotFound(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "ACCESS_DENIED" => StatusCode(StatusCodes.Status403Forbidden, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    _ => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                };
+            }
+
+            return Ok(result);
+        }
+
         private IActionResult MapFileManagementError(FileManagementResult result) =>
             result.ErrorCode switch
             {

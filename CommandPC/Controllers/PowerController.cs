@@ -52,13 +52,16 @@ namespace Command.Controllers
         public ActionResult<PowerActionResultDto> Lock(
             [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PowerActionRequest? body = null,
             [FromQuery] bool? confirmed = null,
-            [FromQuery] string? requestId = null)
+            [FromQuery] string? requestId = null,
+            [FromQuery] int? delaySeconds = null)
         {
             var request = new PowerActionRequest
             {
                 Action = "lock",
                 Confirmed = body?.Confirmed ?? confirmed ?? false,
-                RequestId = body?.RequestId ?? requestId
+                RequestId = body?.RequestId ?? requestId,
+                DelaySeconds = body?.DelaySeconds ?? delaySeconds,
+                ReplaceExisting = body?.ReplaceExisting ?? false
             };
             return ExecuteAction(request);
         }
@@ -71,13 +74,60 @@ namespace Command.Controllers
         public ActionResult<PowerActionResultDto> Sleep(
             [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PowerActionRequest? body = null,
             [FromQuery] bool? confirmed = null,
-            [FromQuery] string? requestId = null)
+            [FromQuery] string? requestId = null,
+            [FromQuery] int? delaySeconds = null)
         {
             var request = new PowerActionRequest
             {
                 Action = "sleep",
                 Confirmed = body?.Confirmed ?? confirmed ?? false,
-                RequestId = body?.RequestId ?? requestId
+                RequestId = body?.RequestId ?? requestId,
+                DelaySeconds = body?.DelaySeconds ?? delaySeconds,
+                ReplaceExisting = body?.ReplaceExisting ?? false
+            };
+            return ExecuteAction(request);
+        }
+
+        /// <summary>
+        /// Atalho para hibernação do computador (SetSuspendState hibernate=true). Exige confirmed=true.
+        /// </summary>
+        [HttpPost("hibernate")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public ActionResult<PowerActionResultDto> Hibernate(
+            [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PowerActionRequest? body = null,
+            [FromQuery] bool? confirmed = null,
+            [FromQuery] string? requestId = null,
+            [FromQuery] int? delaySeconds = null)
+        {
+            var request = new PowerActionRequest
+            {
+                Action = "hibernate",
+                Confirmed = body?.Confirmed ?? confirmed ?? false,
+                RequestId = body?.RequestId ?? requestId,
+                DelaySeconds = body?.DelaySeconds ?? delaySeconds,
+                ReplaceExisting = body?.ReplaceExisting ?? false
+            };
+            return ExecuteAction(request);
+        }
+
+        /// <summary>
+        /// Atalho para encerrar a sessão do usuário atual (ExitWindowsEx EWX_LOGOFF). Exige confirmed=true.
+        /// </summary>
+        [HttpPost("logoff")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public ActionResult<PowerActionResultDto> Logoff(
+            [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PowerActionRequest? body = null,
+            [FromQuery] bool? confirmed = null,
+            [FromQuery] string? requestId = null,
+            [FromQuery] int? delaySeconds = null)
+        {
+            var request = new PowerActionRequest
+            {
+                Action = "logoff",
+                Confirmed = body?.Confirmed ?? confirmed ?? false,
+                RequestId = body?.RequestId ?? requestId,
+                DelaySeconds = body?.DelaySeconds ?? delaySeconds,
+                ReplaceExisting = body?.ReplaceExisting ?? false
             };
             return ExecuteAction(request);
         }
@@ -90,13 +140,16 @@ namespace Command.Controllers
         public ActionResult<PowerActionResultDto> Shutdown(
             [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PowerActionRequest? body = null,
             [FromQuery] bool? confirmed = null,
-            [FromQuery] string? requestId = null)
+            [FromQuery] string? requestId = null,
+            [FromQuery] int? delaySeconds = null)
         {
             var request = new PowerActionRequest
             {
                 Action = "shutdown",
                 Confirmed = body?.Confirmed ?? confirmed ?? false,
-                RequestId = body?.RequestId ?? requestId
+                RequestId = body?.RequestId ?? requestId,
+                DelaySeconds = body?.DelaySeconds ?? delaySeconds,
+                ReplaceExisting = body?.ReplaceExisting ?? false
             };
             return ExecuteAction(request);
         }
@@ -109,13 +162,16 @@ namespace Command.Controllers
         public ActionResult<PowerActionResultDto> Restart(
             [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PowerActionRequest? body = null,
             [FromQuery] bool? confirmed = null,
-            [FromQuery] string? requestId = null)
+            [FromQuery] string? requestId = null,
+            [FromQuery] int? delaySeconds = null)
         {
             var request = new PowerActionRequest
             {
                 Action = "restart",
                 Confirmed = body?.Confirmed ?? confirmed ?? false,
-                RequestId = body?.RequestId ?? requestId
+                RequestId = body?.RequestId ?? requestId,
+                DelaySeconds = body?.DelaySeconds ?? delaySeconds,
+                ReplaceExisting = body?.ReplaceExisting ?? false
             };
             return ExecuteAction(request);
         }
@@ -128,15 +184,45 @@ namespace Command.Controllers
         public ActionResult<PowerActionResultDto> DisplayOff(
             [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PowerActionRequest? body = null,
             [FromQuery] bool? confirmed = null,
-            [FromQuery] string? requestId = null)
+            [FromQuery] string? requestId = null,
+            [FromQuery] int? delaySeconds = null)
         {
             var request = new PowerActionRequest
             {
                 Action = "display_off",
                 Confirmed = body?.Confirmed ?? confirmed ?? false,
-                RequestId = body?.RequestId ?? requestId
+                RequestId = body?.RequestId ?? requestId,
+                DelaySeconds = body?.DelaySeconds ?? delaySeconds,
+                ReplaceExisting = body?.ReplaceExisting ?? false
             };
             return ExecuteAction(request);
+        }
+
+        /// <summary>
+        /// Consulta somente leitura do agendamento de energia ativo no host.
+        /// </summary>
+        [HttpGet("schedule")]
+        public ActionResult<ScheduledPowerActionDto> GetSchedule()
+        {
+            return Ok(_powerService.GetScheduledPowerAction());
+        }
+
+        /// <summary>
+        /// Cancela o timer de ação de energia atualmente agendado no host.
+        /// </summary>
+        [HttpPost("schedule/cancel")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public ActionResult<CancelScheduledPowerActionResultDto> CancelSchedule(
+            [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] CancelScheduledPowerActionRequest? body = null,
+            [FromQuery] string? scheduleId = null)
+        {
+            var callerId = CallerIdentityHelper.GetAuditCallerId(User);
+            var result = _powerService.CancelScheduledPowerAction(body?.ScheduleId ?? scheduleId, callerId);
+            if (!result.Success)
+            {
+                return BadRequest(result);
+            }
+            return Ok(result);
         }
 
         /// <summary>

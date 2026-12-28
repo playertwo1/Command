@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.NetworkInformation;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Controllers;
 using Command.Models;
@@ -98,7 +99,7 @@ namespace Command.Tests
         {
             var service = new PowerControlService();
 
-            foreach (var action in new[] { "cmd", "hibernate", "shutdown.exe", " ", "" })
+            foreach (var action in new[] { "cmd", "shell", "shutdown.exe", " ", "" })
             {
                 var result = service.ExecutePowerAction(new PowerActionRequest
                 {
@@ -944,6 +945,192 @@ namespace Command.Tests
                 errorMessage = shouldFail ? "Falha simulada ao aplicar plano." : null;
                 return !shouldFail && !PermissionDenied && !BlockedByPolicy;
             }
+        }
+
+        private sealed class ControllableTimeProvider : TimeProvider
+        {
+            private DateTimeOffset _now;
+            private readonly List<ControllableTimer> _timers = new();
+
+            public ControllableTimeProvider(DateTimeOffset startUtc) => _now = startUtc;
+
+            public override DateTimeOffset GetUtcNow() => _now;
+
+            public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+            {
+                var timer = new ControllableTimer(callback, state, _now + dueTime);
+                lock (_timers) _timers.Add(timer);
+                return timer;
+            }
+
+            public void Advance(TimeSpan delta)
+            {
+                _now += delta;
+                List<ControllableTimer> due;
+                lock (_timers)
+                {
+                    due = _timers.FindAll(t => !t.Disposed && !t.Fired && t.FireAt <= _now);
+                }
+                foreach (var timer in due)
+                {
+                    timer.Fire();
+                }
+            }
+
+            private sealed class ControllableTimer : ITimer
+            {
+                private readonly TimerCallback _callback;
+                private readonly object? _state;
+                public DateTimeOffset FireAt { get; private set; }
+                public bool Disposed { get; private set; }
+                public bool Fired { get; private set; }
+
+                public ControllableTimer(TimerCallback callback, object? state, DateTimeOffset fireAt)
+                {
+                    _callback = callback;
+                    _state = state;
+                    FireAt = fireAt;
+                }
+
+                public bool Change(TimeSpan dueTime, TimeSpan period)
+                {
+                    if (Disposed) return false;
+                    FireAt = DateTimeOffset.UtcNow + dueTime;
+                    return true;
+                }
+
+                public void Fire()
+                {
+                    if (Disposed || Fired) return;
+                    Fired = true;
+                    _callback(_state);
+                }
+
+                public void Dispose() => Disposed = true;
+                public ValueTask DisposeAsync()
+                {
+                    Disposed = true;
+                    return ValueTask.CompletedTask;
+                }
+            }
+        }
+
+        [Fact]
+        public void PowerController_HibernateAndLogoffShortcuts_ExecuteThroughService()
+        {
+            bool hibernateCalled = false;
+            bool logoffCalled = false;
+            using var service = new PowerControlService(
+                hibernateInvoker: () => { hibernateCalled = true; return true; },
+                logoffInvoker: () => { logoffCalled = true; return true; });
+            var controller = new PowerController(service);
+
+            var hibResult = controller.Hibernate(confirmed: true);
+            var hibOk = Assert.IsType<OkObjectResult>(hibResult.Result);
+            var hibDto = Assert.IsType<PowerActionResultDto>(hibOk.Value);
+            Assert.True(hibDto.Success);
+            Assert.Equal("hibernate", hibDto.Action);
+            Assert.True(hibernateCalled);
+
+            var logoffResult = controller.Logoff(confirmed: true);
+            var logoffOk = Assert.IsType<OkObjectResult>(logoffResult.Result);
+            var logoffDto = Assert.IsType<PowerActionResultDto>(logoffOk.Value);
+            Assert.True(logoffDto.Success);
+            Assert.Equal("logoff", logoffDto.Action);
+            Assert.True(logoffCalled);
+        }
+
+        [Fact]
+        public void PowerTimer_SchedulesExecutesOnExpiryAndUpdatesJobHistory()
+        {
+            var clock = new ControllableTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
+            var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
+            int shutdownCount = 0;
+            using var service = new PowerControlService(
+                jobHistory: jobHistory,
+                exitWindowsInvoker: restart => { if (!restart) shutdownCount++; return true; },
+                timeProvider: clock);
+
+            var unconfirmed = service.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "shutdown",
+                Confirmed = false,
+                DelaySeconds = 600
+            });
+            Assert.False(unconfirmed.Success);
+            Assert.Equal("CONFIRMATION_REQUIRED", unconfirmed.ErrorCode);
+
+            var scheduled = service.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "shutdown",
+                Confirmed = true,
+                DelaySeconds = 600,
+                RequestId = "timer_shutdown_1"
+            }, deviceId: "phone_1");
+
+            Assert.True(scheduled.Success);
+            Assert.Equal("scheduled", scheduled.Status);
+            Assert.NotNull(scheduled.ScheduledAction);
+            Assert.True(scheduled.ScheduledAction!.Active);
+            Assert.Equal(600, scheduled.ScheduledAction.RemainingSeconds);
+            Assert.Equal("scheduled", jobHistory.GetJob(scheduled.JobId!)?.Status);
+            Assert.Equal(0, shutdownCount);
+
+            // Conflict rejected unless replaceExisting=true
+            var conflict = service.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "sleep",
+                Confirmed = true,
+                DelaySeconds = 300
+            });
+            Assert.False(conflict.Success);
+            Assert.Equal("TIMER_ALREADY_ACTIVE", conflict.ErrorCode);
+
+            clock.Advance(TimeSpan.FromSeconds(200));
+            var activeState = service.GetScheduledPowerAction();
+            Assert.True(activeState.Active);
+            Assert.Equal(400, activeState.RemainingSeconds);
+            Assert.Equal(0, shutdownCount);
+
+            clock.Advance(TimeSpan.FromSeconds(400));
+            Assert.Equal(1, shutdownCount);
+            Assert.False(service.GetScheduledPowerAction().Active);
+            Assert.Equal("succeeded", jobHistory.GetJob(scheduled.JobId!)?.Status);
+        }
+
+        [Fact]
+        public void PowerTimer_CancelBeforeExpiryPreventsExecutionAndMarksJobCancelled()
+        {
+            var clock = new ControllableTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
+            var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
+            int sleepCount = 0;
+            using var service = new PowerControlService(
+                jobHistory: jobHistory,
+                suspendStateInvoker: () => { sleepCount++; return true; },
+                timeProvider: clock);
+            var controller = new PowerController(service);
+
+            var scheduled = service.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "sleep",
+                Confirmed = true,
+                DelaySeconds = 900,
+                RequestId = "timer_sleep_cancel"
+            }, deviceId: "phone_2");
+
+            Assert.True(scheduled.Success);
+            Assert.True(service.GetScheduledPowerAction().Active);
+
+            var cancelRes = controller.CancelSchedule();
+            var cancelOk = Assert.IsType<OkObjectResult>(cancelRes.Result);
+            var cancelDto = Assert.IsType<CancelScheduledPowerActionResultDto>(cancelOk.Value);
+            Assert.True(cancelDto.Success);
+            Assert.True(cancelDto.Cancelled);
+            Assert.False(service.GetScheduledPowerAction().Active);
+            Assert.Equal("cancelled", jobHistory.GetJob(scheduled.JobId!)?.Status);
+
+            clock.Advance(TimeSpan.FromSeconds(1000));
+            Assert.Equal(0, sleepCount);
         }
     }
 }

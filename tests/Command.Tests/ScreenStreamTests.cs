@@ -262,5 +262,43 @@ namespace Command.Tests
             mockService.Verify(s => s.WriteStreamAsync(
                 It.IsAny<Stream>(), 10, 70, 0.67, It.IsAny<CancellationToken>(), 0, "DISPLAY2"), Times.Once);
         }
+
+        [Fact]
+        public async Task ScreenStreamController_StreamDesktop_ForwardsShowCursorFalse()
+        {
+            var mockService = new Mock<IScreenStreamService>();
+            mockService.Setup(s => s.WriteStreamAsync(
+                It.IsAny<Stream>(), 10, 70, 0.67, It.IsAny<CancellationToken>(), 0, "DISPLAY1", false))
+                .Returns(Task.CompletedTask);
+
+            var controller = new ScreenStreamController(mockService.Object);
+            controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+            var result = await controller.StreamDesktop(10, 70, 0.67, 0, "DISPLAY1", showCursor: false);
+            Assert.IsType<EmptyResult>(result);
+            mockService.Verify(s => s.WriteStreamAsync(
+                It.IsAny<Stream>(), 10, 70, 0.67, It.IsAny<CancellationToken>(), 0, "DISPLAY1", false), Times.Once);
+        }
+
+        [Fact]
+        public async Task ScreenStreamService_WriteStreamAsync_ForwardsShowCursorFalseToProvider()
+        {
+            using var cts = new CancellationTokenSource();
+            var capture = new Mock<IDesktopCaptureProvider>(MockBehavior.Strict);
+            capture.Setup(c => c.CheckSessionStateAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(DesktopSessionState.Ready);
+            capture.Setup(c => c.CapturePreviewAsync(0.67, 70, 0, "DISPLAY1", false, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() =>
+                {
+                    cts.Cancel();
+                    return new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 };
+                });
+
+            var service = new ScreenStreamService(capture.Object, NullLogger<ScreenStreamService>.Instance);
+            using var output = new MemoryStream();
+            await service.WriteStreamAsync(output, 10, 70, 0.67, cts.Token, 0, "DISPLAY1", showCursor: false);
+
+            capture.Verify(c => c.CapturePreviewAsync(0.67, 70, 0, "DISPLAY1", false, It.IsAny<CancellationToken>()), Times.Once);
+        }
     }
 }

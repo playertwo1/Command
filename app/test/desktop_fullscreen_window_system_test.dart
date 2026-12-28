@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/desktop_stream/desktop_fullscreen_overlays.dart';
 import 'package:command/src/desktop_stream/desktop_live_stream_viewer.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +19,14 @@ class _RecordingWindowSystemClient extends CommandClient {
       [];
   final List<bool> privacyCalls = [];
   bool privacyEnabled = false;
+  bool micUplinkActive = false;
+  Completer<bool>? privacyCompleter;
+
+  @override
+  Future<Map<String, dynamic>> getMicUplinkStatus({String? deviceId}) async => {
+    'ready': true,
+    'active': micUplinkActive,
+  };
 
   List<DesktopWindow> windowsToReturn = const [
     DesktopWindow(
@@ -60,6 +71,8 @@ class _RecordingWindowSystemClient extends CommandClient {
   Future<PowerActionResult> executePowerAction({
     required String action,
     required bool confirmed,
+    int? delaySeconds,
+    bool replaceExisting = false,
     String? requestId,
     String? deviceId,
   }) async {
@@ -94,6 +107,11 @@ class _RecordingWindowSystemClient extends CommandClient {
   @override
   Future<bool> setPrivacyMode(bool enabled, {String? deviceId}) async {
     privacyCalls.add(enabled);
+    if (privacyCompleter != null) {
+      final result = await privacyCompleter!.future;
+      privacyEnabled = result;
+      return result;
+    }
     privacyEnabled = enabled;
     return enabled;
   }
@@ -359,6 +377,150 @@ void main() {
           findsNothing,
         );
 
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'non-error status banners show checkmark icon, auto-dismiss after 4s, support manual dismiss, and yield to audio error',
+      (tester) async {
+        final mockClient = _RecordingWindowSystemClient();
+        final controller = DesktopStreamController(
+          audioSupportedForTesting: true,
+        );
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'https://test.deck',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Trigger a non-error status banner via privacy mode toggle.
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_system_menu_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_system_action_privacy_mode')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DesktopFullScreenStatusBanner), findsOneWidget);
+        expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+        expect(find.byIcon(Icons.lock_outline), findsNothing);
+        expect(
+          find.byKey(
+            const ValueKey('desktop_fullscreen_banner_dismiss_button'),
+          ),
+          findsOneWidget,
+        );
+
+        // Audio error takes priority over non-error status banner.
+        await controller.handleAudioMethodCall(
+          const MethodCall('onAudioError', {'message': 'Falha no áudio'}),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('desktop_fullscreen_audio_error_banner')),
+          findsOneWidget,
+        );
+
+        // Clear audio error -> non-error banner returns, then auto-dismisses after 4s.
+        controller.clearAudioError();
+        await tester.pump();
+        expect(find.byType(DesktopFullScreenStatusBanner), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 4));
+        expect(find.byType(DesktopFullScreenStatusBanner), findsNothing);
+
+        // Trigger again and dismiss manually via close button.
+        final privacyPill = find.byKey(
+          const ValueKey('desktop_privacy_mode_badge'),
+        );
+        await tester.ensureVisible(privacyPill);
+        await tester.tap(privacyPill);
+        await tester.pump();
+        expect(find.byType(DesktopFullScreenStatusBanner), findsOneWidget);
+        await tester.tap(
+          find.byKey(
+            const ValueKey('desktop_fullscreen_banner_dismiss_button'),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(DesktopFullScreenStatusBanner), findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'syncs initial host privacy state, shows loading indicator while toggling, and disables via interactive pill',
+      (tester) async {
+        final mockClient = _RecordingWindowSystemClient()
+          ..privacyEnabled = true;
+        final controller = DesktopStreamController();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'https://test.deck',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Initial sync shows privacy pill with close icon.
+        final privacyPill = find.byKey(
+          const ValueKey('desktop_privacy_mode_badge'),
+        );
+        expect(privacyPill, findsOneWidget);
+        expect(
+          find.descendant(of: privacyPill, matching: find.byIcon(Icons.close)),
+          findsOneWidget,
+        );
+
+        // Tap pill with a pending completer -> shows loading indicator inline.
+        final completer = Completer<bool>();
+        mockClient.privacyCompleter = completer;
+        await tester.ensureVisible(privacyPill);
+        await tester.tap(privacyPill);
+        await tester.pump();
+
+        expect(
+          find.descendant(
+            of: privacyPill,
+            matching: find.byType(AccessibleProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        completer.complete(false);
+        await tester.pumpAndSettle();
+
+        expect(mockClient.privacyCalls, [false]);
+        expect(privacyPill, findsNothing);
+
+        // Drain 4s auto-dismiss timer cleanly.
+        await tester.pump(const Duration(seconds: 4));
         await tester.pumpWidget(const SizedBox());
         controller.dispose();
       },

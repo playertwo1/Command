@@ -140,6 +140,13 @@ class MockRemoteInputClient extends CommandClient {
       if (displayId != null) 'displayId': displayId,
     });
   }
+
+  @override
+  Future<bool> getPrivacyMode({String? deviceId}) async => false;
+
+  @override
+  Future<Map<String, dynamic>> getMicUplinkStatus({String? deviceId}) async =>
+      const {'ready': false, 'active': false};
 }
 
 void main() {
@@ -2906,6 +2913,88 @@ void main() {
         final bannerRect = tester.getRect(bannerFinder);
         final shiftedOverlayRect = tester.getRect(overlayFinder);
         expect(shiftedOverlayRect.top, greaterThanOrEqualTo(bannerRect.bottom));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    test(
+      'MJPEG stream URL includes showCursor=true by default and showCursor=false when toggled',
+      () async {
+        final controller = DesktopStreamController(preferH264: false);
+        final streamController1 = StreamController<List<int>>.broadcast();
+        final httpClient1 = MockStreamHttpClient(
+          responseStream: streamController1.stream,
+        );
+
+        expect(controller.showCursor, isTrue);
+        await controller.start(
+          baseUrl: 'http://192.168.1.100:5000',
+          apiKey: 'secret',
+          clientOverride: httpClient1,
+        );
+        expect(
+          httpClient1.requestedUris.last.queryParameters['showCursor'],
+          'true',
+        );
+        await controller.stop();
+        await streamController1.close();
+
+        controller.setShowCursor(false);
+        expect(controller.showCursor, isFalse);
+
+        final streamController2 = StreamController<List<int>>.broadcast();
+        final httpClient2 = MockStreamHttpClient(
+          responseStream: streamController2.stream,
+        );
+        await controller.start(
+          baseUrl: 'http://192.168.1.100:5000',
+          apiKey: 'secret',
+          clientOverride: httpClient2,
+        );
+        expect(
+          httpClient2.requestedUris.last.queryParameters['showCursor'],
+          'false',
+        );
+        await controller.stop();
+        await streamController2.close();
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Cursor toggle button toggles showCursor in DesktopFullScreenViewerPage',
+      (tester) async {
+        final controller = DesktopStreamController(preferH264: false);
+        final mockClient = MockRemoteInputClient();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              apiKey: 'secret',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final cursorButton = find.byKey(
+          const ValueKey('desktop_cursor_toggle_button'),
+        );
+        expect(cursorButton, findsOneWidget);
+        expect(controller.showCursor, isTrue);
+
+        await tester.ensureVisible(cursorButton);
+        await tester.tap(cursorButton);
+        await tester.pump();
+        expect(controller.showCursor, isFalse);
+
+        await tester.tap(cursorButton);
+        await tester.pump();
+        expect(controller.showCursor, isTrue);
 
         await tester.pumpWidget(const SizedBox());
         controller.dispose();

@@ -53,6 +53,12 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     this.onToggleRecording,
     this.isPrivacyModeEnabled = false,
     this.isMicUplinkActive = false,
+    this.isTogglingPrivacyMode = false,
+    this.isTogglingMicUplink = false,
+    this.onTogglePrivacyMode,
+    this.onToggleMicUplink,
+    this.showCursor = true,
+    this.onToggleCursor,
   });
 
   final DesktopStreamController controller;
@@ -78,6 +84,12 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final VoidCallback? onToggleRecording;
   final bool isPrivacyModeEnabled;
   final bool isMicUplinkActive;
+  final bool isTogglingPrivacyMode;
+  final bool isTogglingMicUplink;
+  final VoidCallback? onTogglePrivacyMode;
+  final VoidCallback? onToggleMicUplink;
+  final bool showCursor;
+  final VoidCallback? onToggleCursor;
 
   String _formatRecordingDuration(Duration d) {
     final minutes = d.inMinutes.toString().padLeft(2, '0');
@@ -223,78 +235,161 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
 
-                          // Indicador persistente de Microfone Remoto ativo
-                          if (isMicUplinkActive) ...[
-                            Container(
-                              key: const ValueKey('desktop_mic_uplink_badge'),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.scrim,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: colors.onScrimSuccess,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.mic_rounded,
-                                    size: 14,
-                                    color: colors.onScrimSuccess,
+                          // Indicador interativo de Microfone Remoto ativo ou alternando
+                          if (isMicUplinkActive || isTogglingMicUplink) ...[
+                            Builder(
+                              builder: (context) {
+                                final micTooltip = isTogglingMicUplink
+                                    ? (isMicUplinkActive
+                                          ? tr(
+                                              'Desativando microfone remoto...',
+                                            )
+                                          : tr('Ativando microfone remoto...'))
+                                    : tr('Desativar microfone remoto');
+                                final pill = Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    tr('Mic PC'),
-                                    style: TextStyle(
+                                  decoration: BoxDecoration(
+                                    color: colors.scrim,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
                                       color: colors.onScrimSuccess,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
                                     ),
                                   ),
-                                ],
-                              ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (isTogglingMicUplink)
+                                        AccessibleProgressIndicator.decorative(
+                                          size: 14,
+                                          strokeWidth: 2,
+                                          color: colors.onScrimSuccess,
+                                        )
+                                      else
+                                        Icon(
+                                          Icons.mic_rounded,
+                                          size: 14,
+                                          color: colors.onScrimSuccess,
+                                        ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        tr('Mic PC'),
+                                        style: TextStyle(
+                                          color: colors.onScrimSuccess,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      if (isMicUplinkActive &&
+                                          !isTogglingMicUplink &&
+                                          onToggleMicUplink != null) ...[
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          Icons.close,
+                                          size: 14,
+                                          color: colors.onScrimSuccess,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                                return AccessibleSurface(
+                                  key: const ValueKey(
+                                    'desktop_mic_uplink_badge',
+                                  ),
+                                  onTap: isTogglingMicUplink
+                                      ? null
+                                      : onToggleMicUplink,
+                                  toggled: isMicUplinkActive,
+                                  tooltip: micTooltip,
+                                  semanticLabel: micTooltip,
+                                  borderRadius: BorderRadius.circular(16),
+                                  focusBackgroundColor: colors.scrim,
+                                  child: pill,
+                                );
+                              },
                             ),
                             const SizedBox(width: 8),
                           ],
 
-                          // Indicador persistente de Modo Privacidade ativo
-                          if (isPrivacyModeEnabled) ...[
-                            Container(
-                              key: const ValueKey('desktop_privacy_mode_badge'),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.scrim,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: colors.onScrimWarning,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.visibility_off_outlined,
-                                    size: 14,
-                                    color: colors.onScrimWarning,
+                          // Indicador interativo de Modo Privacidade ativo ou alternando
+                          if (isPrivacyModeEnabled ||
+                              isTogglingPrivacyMode) ...[
+                            Builder(
+                              builder: (context) {
+                                final privacyTooltip = isTogglingPrivacyMode
+                                    ? (isPrivacyModeEnabled
+                                          ? tr(
+                                              'Desativando modo privacidade...',
+                                            )
+                                          : tr('Ativando modo privacidade...'))
+                                    : tr('Desativar modo privacidade');
+                                final pill = Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    tr('Privacidade'),
-                                    style: TextStyle(
+                                  decoration: BoxDecoration(
+                                    color: colors.scrim,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
                                       color: colors.onScrimWarning,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
                                     ),
                                   ),
-                                ],
-                              ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (isTogglingPrivacyMode)
+                                        AccessibleProgressIndicator.decorative(
+                                          size: 14,
+                                          strokeWidth: 2,
+                                          color: colors.onScrimWarning,
+                                        )
+                                      else
+                                        Icon(
+                                          Icons.visibility_off_outlined,
+                                          size: 14,
+                                          color: colors.onScrimWarning,
+                                        ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        tr('Privacidade'),
+                                        style: TextStyle(
+                                          color: colors.onScrimWarning,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      if (isPrivacyModeEnabled &&
+                                          !isTogglingPrivacyMode &&
+                                          onTogglePrivacyMode != null) ...[
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          Icons.close,
+                                          size: 14,
+                                          color: colors.onScrimWarning,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                                return AccessibleSurface(
+                                  key: const ValueKey(
+                                    'desktop_privacy_mode_badge',
+                                  ),
+                                  onTap: isTogglingPrivacyMode
+                                      ? null
+                                      : onTogglePrivacyMode,
+                                  toggled: isPrivacyModeEnabled,
+                                  tooltip: privacyTooltip,
+                                  semanticLabel: privacyTooltip,
+                                  borderRadius: BorderRadius.circular(16),
+                                  focusBackgroundColor: colors.scrim,
+                                  child: pill,
+                                );
+                              },
                             ),
                             const SizedBox(width: 8),
                           ],
@@ -472,6 +567,38 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                                 ),
                                 tooltip: tr('Diagnóstico da transmissão'),
                                 onPressed: onToggleDiagnosticsHud,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+
+                          // Alternador de visibilidade do cursor remoto
+                          if (onToggleCursor != null) ...[
+                            CircleAvatar(
+                              backgroundColor: showCursor
+                                  ? Color.alphaBlend(
+                                      scrimPrimary.withValues(alpha: 0.3),
+                                      colors.scrim,
+                                    )
+                                  : colors.scrim,
+                              child: AccessibleIconButton(
+                                key: const ValueKey(
+                                  'desktop_cursor_toggle_button',
+                                ),
+                                toggled: showCursor,
+                                icon: Icon(
+                                  showCursor
+                                      ? Icons.near_me_outlined
+                                      : Icons.near_me_disabled_outlined,
+                                  color: showCursor
+                                      ? scrimPrimary
+                                      : colors.onScrimMuted,
+                                  size: 20,
+                                ),
+                                tooltip: showCursor
+                                    ? tr('Ocultar cursor remoto')
+                                    : tr('Mostrar cursor remoto'),
+                                onPressed: onToggleCursor,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -745,6 +872,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                                     key: const ValueKey(
                                       'desktop_system_action_privacy_mode',
                                     ),
+                                    enabled: !isTogglingPrivacyMode,
                                     value: DesktopSystemMenuAction.privacyMode,
                                     child: Row(
                                       children: [
@@ -772,6 +900,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                                     key: const ValueKey(
                                       'desktop_system_action_pc_mic_uplink',
                                     ),
+                                    enabled: !isTogglingMicUplink,
                                     value: DesktopSystemMenuAction.pcMicUplink,
                                     child: Row(
                                       children: [
@@ -909,21 +1038,25 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
     super.key,
     required this.message,
     required this.isError,
-    this.icon = Icons.lock_outline,
+    this.icon,
     this.actionLabel,
     this.onAction,
+    this.onDismiss,
   });
 
   final String message;
   final bool isError;
-  final IconData icon;
+  final IconData? icon;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
     final bannerColor = isError ? colors.onScrimDanger : colors.onScrimSuccess;
+    final resolvedIcon =
+        icon ?? (isError ? Icons.error_outline : Icons.check_circle_outline);
 
     return Positioned(
       top: 68,
@@ -944,7 +1077,7 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: bannerColor),
+              Icon(resolvedIcon, size: 18, color: bannerColor),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -978,6 +1111,22 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                ),
+              ],
+              if (onDismiss != null) ...[
+                const SizedBox(width: 4),
+                AccessibleIconButton(
+                  key: const ValueKey(
+                    'desktop_fullscreen_banner_dismiss_button',
+                  ),
+                  icon: Icon(Icons.close, size: 16, color: bannerColor),
+                  tooltip: tr('Fechar aviso'),
+                  onPressed: onDismiss,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  padding: EdgeInsets.zero,
                 ),
               ],
             ],

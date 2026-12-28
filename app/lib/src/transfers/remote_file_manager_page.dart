@@ -224,6 +224,69 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     }
   }
 
+  Future<void> _openFileOnPc(DirectoryBrowseItem item) async {
+    final outcome = await _controller.openFileOnPc(item);
+    if (!mounted) return;
+    final colors = CommandColors.of(context);
+    if (outcome.success && outcome.message != null) {
+      _showSnackBar(outcome.message!, colors.success, colors.onSuccess);
+    } else if (outcome.errorMessage != null) {
+      _showSnackBar(outcome.errorMessage!, colors.danger, colors.onDanger);
+    }
+  }
+
+  Future<void> _pasteClipboard({String conflictPolicy = 'fail'}) async {
+    final outcome = await _controller.pasteHere(conflictPolicy: conflictPolicy);
+    if (!mounted) return;
+    if (outcome.hasConflicts && conflictPolicy == 'fail') {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(tr('Itens já existem no destino')),
+          content: Text(
+            tr('Alguns itens já existem nesta pasta. Como deseja prosseguir?'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(tr('Cancelar')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('keepBoth'),
+              child: Text(tr('Manter ambos')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop('replace'),
+              child: Text(tr('Substituir')),
+            ),
+          ],
+        ),
+      );
+      if (choice != null && mounted) {
+        await _pasteClipboard(conflictPolicy: choice);
+      }
+      return;
+    }
+
+    final colors = CommandColors.of(context);
+    if (outcome.success && outcome.message != null) {
+      _showSnackBar(outcome.message!, colors.success, colors.onSuccess);
+    } else if (outcome.errorMessage != null) {
+      _showSnackBar(outcome.errorMessage!, colors.danger, colors.onDanger);
+    }
+  }
+
+  Future<void> _retryFailedDeletes() async {
+    final outcome = await _controller.retryFailedDeletes();
+    if (!mounted) return;
+    final colors = CommandColors.of(context);
+    if (outcome.success && outcome.message != null) {
+      _showSnackBar(outcome.message!, colors.success, colors.onSuccess);
+    } else if (outcome.errorMessage != null) {
+      _showSnackBar(outcome.errorMessage!, colors.danger, colors.onDanger);
+    }
+  }
+
   Future<void> _confirmDeleteSelected() async {
     if (!_controller.canUpload || _controller.selectedPaths.isEmpty) return;
     final count = _controller.selectedPaths.length;
@@ -420,7 +483,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                   leading: IconButton(
                     icon: const Icon(Icons.close),
                     tooltip: tr('Limpar seleção'),
-                    onPressed: _controller.clearSelection,
+                    onPressed: _controller.isBatchBusy
+                        ? null
+                        : _controller.clearSelection,
                   ),
                   title: Text(
                     tr('{count} selecionado(s)', {
@@ -440,6 +505,27 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                           ? null
                           : _controller.selectAll,
                     ),
+                    IconButton(
+                      key: const ValueKey('batch_copy_button'),
+                      icon: const Icon(Icons.content_copy_outlined),
+                      tooltip: tr('Copiar selecionados'),
+                      onPressed: _controller.isBatchBusy
+                          ? null
+                          : () => _controller.copyItems(
+                              _controller.selectedPaths.toList(),
+                            ),
+                    ),
+                    if (_controller.canUpload)
+                      IconButton(
+                        key: const ValueKey('batch_cut_button'),
+                        icon: const Icon(Icons.content_cut_outlined),
+                        tooltip: tr('Recortar selecionados'),
+                        onPressed: _controller.isBatchBusy
+                            ? null
+                            : () => _controller.cutItems(
+                                _controller.selectedPaths.toList(),
+                              ),
+                      ),
                     IconButton(
                       key: const ValueKey('batch_download_zip_button'),
                       icon: const Icon(Icons.folder_zip_outlined),
@@ -557,6 +643,66 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                   phase: _controller.uploadPhase,
                   onCancel: _controller.cancelUpload,
                 ),
+              if (_controller.isBatchBusy &&
+                  _controller.activeBatchOperation != null)
+                RemoteFileBatchBanner(
+                  operation: _controller.activeBatchOperation!,
+                  itemCount: _controller.selectionCount > 0
+                      ? _controller.selectionCount
+                      : _controller.clipboardPaths.length,
+                ),
+              if (_controller.hasClipboardItems)
+                RemoteFileClipboardBanner(
+                  mode: _controller.clipboardMode!,
+                  itemCount: _controller.clipboardPaths.length,
+                  canPaste: _controller.canPasteHere,
+                  onPaste: () => unawaited(_pasteClipboard()),
+                  onClear: _controller.clearClipboard,
+                ),
+              if (_controller.hasPendingDeleteRetry)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: StatusBanner(
+                    key: const ValueKey('remote_file_delete_retry_banner'),
+                    tone: StatusBannerTone.warning,
+                    icon: Icons.warning_amber_rounded,
+                    liveRegion: true,
+                    announcement:
+                        _controller.lastDeleteFailureSummary ??
+                        tr('Alguns itens não puderam ser excluídos.'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          key: const ValueKey(
+                            'remote_file_delete_retry_button',
+                          ),
+                          onPressed: _controller.isBatchBusy
+                              ? null
+                              : () => unawaited(_retryFailedDeletes()),
+                          child: Text(
+                            tr('Tentar novamente ({count})', {
+                              'count':
+                                  '${_controller.lastDeleteFailedPaths.length}',
+                            }),
+                          ),
+                        ),
+                        IconButton(
+                          key: const ValueKey(
+                            'remote_file_delete_retry_dismiss',
+                          ),
+                          icon: const Icon(Icons.close, size: 18),
+                          tooltip: tr('Fechar'),
+                          onPressed: _controller.dismissDeleteRetry,
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      _controller.lastDeleteFailureSummary ??
+                          tr('Alguns itens não puderam ser excluídos.'),
+                    ),
+                  ),
+                ),
               Expanded(child: _buildBodyContent()),
             ],
           ),
@@ -620,15 +766,29 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       itemBuilder: (context, index) {
         final item = _controller.visibleItems[index];
         final fileKey = _controller.fileKey(item);
+        if (RemoteFileManagerController.supportsThumbnail(item)) {
+          _controller.requestThumbnail(item);
+        }
         return RemoteFileRowTile(
           item: item,
           canUpload: _controller.canUpload,
           isDownloaded: _controller.savedFilePaths.containsKey(fileKey),
           isDownloading: _controller.downloadingPaths.contains(fileKey),
-          isBusy: _controller.isItemBusy(fileKey) || _controller.isBatchBusy,
+          isBusy:
+              _controller.isItemBusy(fileKey) ||
+              _controller.isPathInActiveBatch(item.relativePath),
           isSelectionMode: _controller.isSelectionMode,
           isSelected: _controller.isSelected(item),
+          isCutPending: _controller.isCutPending(item),
+          thumbnailBytes: _controller.thumbnailFor(item),
           onToggleSelect: () => _controller.toggleSelection(item),
+          onOpenOnPc: item.isDirectory
+              ? null
+              : () => unawaited(_openFileOnPc(item)),
+          onCopy: () => _controller.copyItems([item.relativePath]),
+          onCut: _controller.canUpload
+              ? () => _controller.cutItems([item.relativePath])
+              : null,
           onDownloadZip: item.isDirectory
               ? () => unawaited(
                   _downloadArchivePaths([

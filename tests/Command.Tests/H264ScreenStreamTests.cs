@@ -230,6 +230,39 @@ namespace Command.Tests
             AssertValidKeyFramePacket(firstPacket);
         }
 
+        [Fact]
+        public async Task Pipeline_ForwardsShowCursorFromOptionsAndLiveReconfigure()
+        {
+            var opts = new H264StreamOptions(Fps: 30, BitrateKbps: 4500, MaxShortSide: 720, DisplayId: "DISPLAY1", ShowCursor: false).Clamp();
+            Assert.False(opts.ShowCursor);
+            Assert.True(new H264StreamOptions().Clamp().ShowCursor);
+
+            var captureSource = new FakeCaptureSource();
+            var encoder = new FakeH264Encoder();
+            var pipeline = new H264VideoStreamPipeline(
+                () => captureSource,
+                () => encoder,
+                () => (true, true),
+                NullLogger<H264VideoStreamPipeline>.Instance);
+
+            using var ws = new FakeWebSocket();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var streamTask = pipeline.StreamAsync(ws, new H264StreamOptions(ShowCursor: true), cts.Token);
+
+            await WaitUntilAsync(() => captureSource.ObservedShowCursorValues.Contains(true), TimeSpan.FromSeconds(2));
+
+            ws.EnqueueIncomingText(JsonSerializer.Serialize(new
+            {
+                type = "reconfigure",
+                showCursor = false
+            }));
+
+            await WaitUntilAsync(() => captureSource.ObservedShowCursorValues.Contains(false), TimeSpan.FromSeconds(2));
+
+            cts.Cancel();
+            await streamTask;
+        }
+
         private static void AssertValidKeyFramePacket(byte[] packet)
         {
             Assert.True(H264PacketFraming.TryUnpack(packet, out uint len, out var flags, out _, out var payload));
@@ -262,11 +295,17 @@ namespace Command.Tests
                 set => _sessionState = (int)value;
             }
 
+            public ConcurrentQueue<bool> ObservedShowCursorValues { get; } = new();
+
             public Task<DesktopSessionState> CheckSessionStateAsync(CancellationToken cancellationToken)
                 => Task.FromResult(SessionState);
 
             public Task<RawVideoFrame?> CaptureFrameAsync(string? displayId, int maxShortSide, int timeoutMs, CancellationToken cancellationToken)
+                => CaptureFrameAsync(displayId, maxShortSide, timeoutMs, showCursor: true, cancellationToken);
+
+            public Task<RawVideoFrame?> CaptureFrameAsync(string? displayId, int maxShortSide, int timeoutMs, bool showCursor, CancellationToken cancellationToken)
             {
+                ObservedShowCursorValues.Enqueue(showCursor);
                 long pts = Interlocked.Add(ref _pts, 16666);
                 var frame = new RawVideoFrame(new byte[16 * 16 * 4], 16, 16, 16 * 4, pts);
                 return Task.FromResult<RawVideoFrame?>(frame);

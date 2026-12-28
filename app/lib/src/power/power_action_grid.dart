@@ -108,6 +108,34 @@ class PowerActionGrid extends StatelessWidget {
           children: [
             Expanded(
               child: ElevatedButton.icon(
+                key: const ValueKey('power-hibernate-button'),
+                icon: const Icon(Icons.nights_stay_outlined, size: 18),
+                label: Text(tr('Hibernar PC')),
+                style: actionButtonStyle(neutralBorder),
+                onPressed: isProcessing
+                    ? null
+                    : () => onPowerAction('hibernate', tr('Hibernar PC')),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ElevatedButton.icon(
+                key: const ValueKey('power-logoff-button'),
+                icon: Icon(Icons.logout, size: 18, color: accent),
+                label: Text(tr('Sair da sessão')),
+                style: actionButtonStyle(accentBorder),
+                onPressed: isProcessing
+                    ? null
+                    : () => onPowerAction('logoff', tr('Sair da sessão')),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
                 icon: Icon(Icons.power_settings_new, size: 18, color: accent),
                 label: Text(tr('Desligar PC')),
                 style: actionButtonStyle(accentBorder),

@@ -5,7 +5,9 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
 import 'package:command/src/remote_input/clipboard_history_sheet.dart';
+import 'package:command/src/remote_input/presenter_gyro_controller.dart';
 import 'package:command/src/remote_input/presenter_page.dart';
+import 'package:command/src/remote_input/presenter_platform_controls.dart';
 import 'package:command/src/remote_input/trackpad_bottom_actions.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
@@ -17,6 +19,7 @@ import 'package:command/src/remote_input/trackpad_surface.dart';
 import 'package:command/src/services/clipboard_media_channel.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 export 'trackpad_keyboard_panel.dart' show KeyboardInputMode;
 export 'trackpad_session_coordinator.dart' show RemoteInputStatus;
@@ -35,6 +38,9 @@ class TrackpadPage extends StatefulWidget {
   final CommandClient Function(SavedPc pc)? clientForPc;
   final DesktopStreamController? streamController;
   final TrackpadSettingsStore? settingsStore;
+  final Stream<GyroscopeEvent> Function()? gyroStreamFactory;
+  final Future<bool?> Function()? checkHardwareGyroscope;
+  final bool? initialGyroAvailability;
 
   const TrackpadPage({
     super.key,
@@ -44,6 +50,9 @@ class TrackpadPage extends StatefulWidget {
     this.clientForPc,
     this.streamController,
     this.settingsStore,
+    this.gyroStreamFactory,
+    this.checkHardwareGyroscope,
+    this.initialGyroAvailability,
   });
 
   @override
@@ -58,11 +67,16 @@ class _TrackpadPageState extends State<TrackpadPage>
   late final TrackpadGestureController _gestureController;
   late final TrackpadKeyboardController _keyboardController;
   late final TrackpadSettingsStore _settingsStore;
+  late final PresenterPlatformControls _platformControls;
+  late final PresenterGyroController _gyroController;
   late final Listenable _controllersListenable;
 
   PageRoute<dynamic>? _route;
   bool _createdLocalController = false;
   bool _clipboardBusy = false;
+  bool _routePaused = false;
+  bool _appPaused = false;
+  bool _syncingGyro = false;
 
   @override
   void initState() {
@@ -109,25 +123,76 @@ class _TrackpadPageState extends State<TrackpadPage>
     );
 
     _settingsStore = widget.settingsStore ?? const TrackpadSettingsStore();
+    _platformControls = PresenterPlatformControls();
+    _gyroController = PresenterGyroController(
+      onMove: _sessionCoordinator.sendMouseMove,
+      isInputBlocked: () => _sessionCoordinator.isInputBlocked,
+      gyroStreamFactory: widget.gyroStreamFactory,
+      checkHardwareGyroscope:
+          widget.checkHardwareGyroscope ?? _platformControls.hasGyroscope,
+      initialAvailability: widget.initialGyroAvailability,
+    );
+
+    _sessionCoordinator.addListener(_syncGyroAirMouse);
+    _gestureController.addListener(_syncGyroAirMouse);
+    _gyroController.addListener(_syncGyroAirMouse);
 
     _controllersListenable = Listenable.merge([
       _sessionCoordinator,
       _gestureController,
       _keyboardController,
+      _gyroController,
     ]);
 
+    unawaited(_gyroController.probeAvailability());
     unawaited(_loadTrackpadSettings());
     unawaited(_sessionCoordinator.bootstrapAndStartSession());
+  }
+
+  void _syncGyroAirMouse() {
+    if (_syncingGyro || !mounted) return;
+    _syncingGyro = true;
+    try {
+      final settings = _gestureController.settings;
+      _gyroController.setSensitivity(
+        PresenterGyroController.defaultSensitivity * settings.gyroSensitivity,
+      );
+      final shouldPoint =
+          !_routePaused &&
+          !_appPaused &&
+          _gyroController.isAvailable &&
+          settings.gyroMouseEnabled &&
+          !_sessionCoordinator.isInputBlocked &&
+          _gestureController.pointerCount == 0;
+      if (shouldPoint) {
+        if (!_gyroController.isPointing) {
+          _gyroController.startPointing();
+        }
+      } else if (_gyroController.isPointing) {
+        _gyroController.stopPointing();
+      }
+    } finally {
+      _syncingGyro = false;
+    }
+  }
+
+  void _toggleGyroMouse() {
+    final current = _gestureController.settings;
+    _updateTrackpadSettings(
+      current.copyWith(gyroMouseEnabled: !current.gyroMouseEnabled),
+    );
   }
 
   Future<void> _loadTrackpadSettings() async {
     final loaded = await _settingsStore.load();
     if (!mounted) return;
     _gestureController.setSettings(loaded);
+    _syncGyroAirMouse();
   }
 
   void _updateTrackpadSettings(TrackpadSettings updated) {
     _gestureController.setSettings(updated);
+    _syncGyroAirMouse();
     unawaited(_settingsStore.save(updated));
   }
 
@@ -135,6 +200,7 @@ class _TrackpadPageState extends State<TrackpadPage>
     final defaults = await _settingsStore.reset();
     if (!mounted) return;
     _gestureController.setSettings(defaults);
+    _syncGyroAirMouse();
   }
 
   Future<void> _openTrackpadSettings() {
@@ -143,6 +209,7 @@ class _TrackpadPageState extends State<TrackpadPage>
       initialSettings: _gestureController.settings,
       onChanged: _updateTrackpadSettings,
       onReset: _resetTrackpadSettings,
+      gyroAvailable: _gyroController.isAvailable,
     );
   }
 
@@ -166,11 +233,21 @@ class _TrackpadPageState extends State<TrackpadPage>
 
   @override
   void didPushNext() {
+    _routePaused = true;
+    _gyroController.stopPointing();
     unawaited(_gestureController.releaseDragLockIfActive());
   }
 
   @override
+  void didPopNext() {
+    _routePaused = false;
+    _syncGyroAirMouse();
+  }
+
+  @override
   void didPop() {
+    _routePaused = true;
+    _gyroController.stopPointing();
     unawaited(_gestureController.releaseDragLockIfActive());
   }
 
@@ -180,7 +257,12 @@ class _TrackpadPageState extends State<TrackpadPage>
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
+      _appPaused = true;
+      _gyroController.stopPointing();
       unawaited(_gestureController.releaseDragLockIfActive());
+    } else if (state == AppLifecycleState.resumed) {
+      _appPaused = false;
+      _syncGyroAirMouse();
     }
   }
 
@@ -188,6 +270,11 @@ class _TrackpadPageState extends State<TrackpadPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     trackpadRouteObserver.unsubscribe(this);
+    _sessionCoordinator.removeListener(_syncGyroAirMouse);
+    _gestureController.removeListener(_syncGyroAirMouse);
+    _gyroController.removeListener(_syncGyroAirMouse);
+    _gyroController.dispose();
+    _platformControls.dispose();
     _gestureController.clearDragLockState();
     _keyboardController.dispose();
     _gestureController.dispose();
@@ -454,6 +541,10 @@ class _TrackpadPageState extends State<TrackpadPage>
                     onOpenPresenter: () => unawaited(_openPresenter()),
                     onOpenTrackpadSettings: () =>
                         unawaited(_openTrackpadSettings()),
+                    gyroAvailable: _gyroController.isAvailable,
+                    gyroMouseEnabled:
+                        _gestureController.settings.gyroMouseEnabled,
+                    onToggleGyroMouse: _toggleGyroMouse,
                     onSelectPc: (pc) {
                       _viewportController.reset();
                       unawaited(_sessionCoordinator.switchPc(pc));

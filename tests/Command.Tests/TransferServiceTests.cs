@@ -1316,5 +1316,139 @@ namespace Command.Tests
             Assert.Equal(6, items.Count);
             Assert.Equal(6, _service.HashCacheCount);
         }
+
+        [Fact]
+        public void OpenFileOnPc_AllowsSafeDocument_BlocksDangerousExtensionsAndTraversal()
+        {
+            string pdfPath = Path.Combine(_testOutbound, "manual.pdf");
+            string exePath = Path.Combine(_testOutbound, "script.bat");
+            string lnkPath = Path.Combine(_testOutbound, "shortcut.lnk");
+            string unknownPath = Path.Combine(_testOutbound, "archive.xyz");
+            File.WriteAllText(pdfPath, "%PDF-1.7");
+            File.WriteAllText(exePath, "echo hi");
+            File.WriteAllText(lnkPath, "lnk");
+            File.WriteAllText(unknownPath, "data");
+
+            string? launchedPath = null;
+            _service.OpenFileLauncherOverride = p => { launchedPath = p; return true; };
+
+            var ok = _service.OpenFileOnPc("outbound", "manual.pdf", "pixel9");
+            Assert.True(ok.Success, ok.ErrorMessage);
+            Assert.Equal(Path.GetFullPath(pdfPath), launchedPath);
+            Assert.Equal("manual.pdf", ok.FileName);
+
+            var blockedBat = _service.OpenFileOnPc("outbound", "script.bat", "pixel9");
+            Assert.False(blockedBat.Success);
+            Assert.Equal("BLOCKED_EXTENSION", blockedBat.ErrorCode);
+
+            var blockedLnk = _service.OpenFileOnPc("outbound", "shortcut.lnk", "pixel9");
+            Assert.False(blockedLnk.Success);
+            Assert.Equal("BLOCKED_EXTENSION", blockedLnk.ErrorCode);
+
+            var unsupported = _service.OpenFileOnPc("outbound", "archive.xyz", "pixel9");
+            Assert.False(unsupported.Success);
+            Assert.Equal("EXTENSION_NOT_ALLOWED", unsupported.ErrorCode);
+
+            var traversal = _service.OpenFileOnPc("outbound", "../inbound/manual.pdf", "pixel9");
+            Assert.False(traversal.Success);
+            Assert.Equal("PATH_TRAVERSAL", traversal.ErrorCode);
+        }
+
+        [Fact]
+        public async Task GetThumbnailAsync_CachesValidPng_RejectsCorruptAndNonImage()
+        {
+            // Minimal valid 1x1 PNG
+            byte[] pngBytes = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+            await File.WriteAllBytesAsync(Path.Combine(_testOutbound, "pixel.png"), pngBytes);
+            await File.WriteAllTextAsync(Path.Combine(_testOutbound, "corrupt.png"), "not-a-png");
+            await File.WriteAllTextAsync(Path.Combine(_testOutbound, "notes.txt"), "hello");
+
+            var first = await _service.GetThumbnailAsync("outbound", "pixel.png", 9999);
+            Assert.True(first.Success, first.ErrorMessage);
+            Assert.False(first.FromCache);
+            Assert.NotNull(first.Bytes);
+            Assert.NotEmpty(first.ETag!);
+
+            var second = await _service.GetThumbnailAsync("outbound", "pixel.png", 512);
+            Assert.True(second.Success);
+            Assert.True(second.FromCache);
+            Assert.Equal(first.ETag, second.ETag);
+
+            var corrupt = await _service.GetThumbnailAsync("outbound", "corrupt.png", 128);
+            Assert.False(corrupt.Success);
+            Assert.Equal("INVALID_IMAGE", corrupt.ErrorCode);
+
+            var nonImage = await _service.GetThumbnailAsync("outbound", "notes.txt", 128);
+            Assert.False(nonImage.Success);
+            Assert.Equal("UNSUPPORTED_IMAGE_FORMAT", nonImage.ErrorCode);
+        }
+
+        [Fact]
+        public void CopyAndMoveBatch_HandlesCrossRootCopy_BlocksOutboundMove_ConflictPolicies_AndSelfNesting()
+        {
+            Directory.CreateDirectory(Path.Combine(_testOutbound, "docs"));
+            File.WriteAllText(Path.Combine(_testOutbound, "docs", "report.txt"), "outbound-v1");
+            Directory.CreateDirectory(Path.Combine(_testInbound, "dest"));
+            Directory.CreateDirectory(Path.Combine(_testInbound, "folderA", "sub"));
+            File.WriteAllText(Path.Combine(_testInbound, "folderA", "sub", "item.txt"), "nested");
+
+            // Copy from read-only outbound to writable inbound/dest succeeds
+            var copyRes = _service.CopyBatch("inbound", "outbound", new[] { "docs/report.txt" }, "dest", "fail", "pixel9");
+            Assert.Equal(1, copyRes.Succeeded);
+            Assert.Equal(0, copyRes.Failed);
+            Assert.True(File.Exists(Path.Combine(_testInbound, "dest", "report.txt")));
+            Assert.True(File.Exists(Path.Combine(_testOutbound, "docs", "report.txt")));
+
+            // Conflict policy 'fail' rejects duplicate
+            var failDup = _service.CopyBatch("inbound", "outbound", new[] { "docs/report.txt" }, "dest", "fail", "pixel9");
+            Assert.Equal(0, failDup.Succeeded);
+            Assert.Equal(1, failDup.Failed);
+            Assert.Equal("ALREADY_EXISTS", failDup.Results[0].ErrorCode);
+
+            // Conflict policy 'keepBoth' creates report (1).txt
+            var keepBoth = _service.CopyBatch("inbound", "outbound", new[] { "docs/report.txt" }, "dest", "keepBoth", "pixel9");
+            Assert.Equal(1, keepBoth.Succeeded);
+            Assert.Equal("dest/report (1).txt", keepBoth.Results[0].DestinationPath);
+            Assert.True(File.Exists(Path.Combine(_testInbound, "dest", "report (1).txt")));
+
+            // Conflict policy 'replace' overwrites existing file
+            File.WriteAllText(Path.Combine(_testOutbound, "docs", "report.txt"), "outbound-v2");
+            var replace = _service.CopyBatch("inbound", "outbound", new[] { "docs/report.txt" }, "dest", "replace", "pixel9");
+            Assert.Equal(1, replace.Succeeded);
+            Assert.Equal("outbound-v2", File.ReadAllText(Path.Combine(_testInbound, "dest", "report.txt")));
+
+            // Move from read-only outbound is rejected
+            var moveOutbound = _service.MoveBatch("inbound", "outbound", new[] { "docs/report.txt" }, "dest", "fail", "pixel9");
+            Assert.Equal("INVALID_ROOT", moveOutbound.ErrorCode);
+
+            // Moving a folder into its own subdirectory is rejected with INVALID_DESTINATION
+            var selfNest = _service.MoveBatch("inbound", "inbound", new[] { "folderA" }, "folderA/sub", "fail", "pixel9");
+            Assert.Equal(0, selfNest.Succeeded);
+            Assert.Equal(1, selfNest.Failed);
+            Assert.Equal("INVALID_DESTINATION", selfNest.Results[0].ErrorCode);
+
+            // Valid move inside inbound removes source and places at destination
+            var validMove = _service.MoveBatch("inbound", "inbound", new[] { "folderA" }, "dest", "fail", "pixel9");
+            Assert.Equal(1, validMove.Succeeded);
+            Assert.False(Directory.Exists(Path.Combine(_testInbound, "folderA")));
+            Assert.True(File.Exists(Path.Combine(_testInbound, "dest", "folderA", "sub", "item.txt")));
+        }
+
+        [Fact]
+        public void TransfersController_MutatingNewEndpoints_RequireFullControlPolicy()
+        {
+            var type = typeof(TransfersController);
+            foreach (var methodName in new[] { nameof(TransfersController.OpenFileOnPc), nameof(TransfersController.CopyBatch), nameof(TransfersController.MoveBatch) })
+            {
+                var method = type.GetMethod(methodName);
+                Assert.NotNull(method);
+                var attr = method!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: true)
+                    .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                    .FirstOrDefault();
+                Assert.NotNull(attr);
+                Assert.Equal(Command.Auth.AuthPolicies.FullControl, attr!.Policy);
+            }
+        }
     }
 }

@@ -21,6 +21,17 @@ namespace Command.Services
         string GetProjectionMode();
         bool TrySetBrightness(string monitorId, int brightness, out int appliedBrightness, out string? errorMessage);
         bool TrySetProjectionMode(string mode, out string? errorMessage);
+        bool TrySetContrast(string monitorId, int contrast, out int appliedContrast, out string? errorMessage)
+        {
+            appliedContrast = contrast;
+            errorMessage = "Monitor não suporta controle de contraste DDC/CI.";
+            return false;
+        }
+        bool TrySetInputSource(string monitorId, byte vcpInputCode, out string? errorMessage)
+        {
+            errorMessage = "Monitor não suporta troca de entrada DDC/CI.";
+            return false;
+        }
     }
 
     internal interface IAsyncDisplayControlAdapter : IDisplayControlAdapter
@@ -28,6 +39,8 @@ namespace Command.Services
         Task<IReadOnlyList<DisplayMonitorStateDto>> GetDisplaysAsync(CancellationToken cancellationToken = default);
         Task<string> GetProjectionModeAsync(CancellationToken cancellationToken = default);
         Task<(bool Success, int AppliedBrightness, string? ErrorMessage)> TrySetBrightnessAsync(string monitorId, int brightness, CancellationToken cancellationToken = default);
+        Task<(bool Success, int AppliedContrast, string? ErrorMessage)> TrySetContrastAsync(string monitorId, int contrast, CancellationToken cancellationToken = default);
+        Task<(bool Success, string? ErrorMessage)> TrySetInputSourceAsync(string monitorId, byte vcpInputCode, CancellationToken cancellationToken = default);
         Task<(bool Success, string? ErrorMessage)> TrySetProjectionModeAsync(string mode, CancellationToken cancellationToken = default);
     }
 
@@ -36,6 +49,7 @@ namespace Command.Services
         private const uint InvalidSessionId = 0xFFFFFFFF;
         private const uint MonitorInfoPrimaryFlag = 0x00000001;
         private const int DefaultDdcciTimeoutMs = 1500;
+        private const byte VcpCodeInputSelect = 0x60;
 
         // QueryDisplayConfig / SetDisplayConfig constants
         private const uint QdcOnlyActivePaths = 0x00000002;
@@ -63,7 +77,11 @@ namespace Command.Services
             bool IsPrimary,
             bool DdcciProbed,
             bool DdcciSupported,
-            int DdcciBrightness);
+            int DdcciBrightness,
+            bool SupportsContrast = false,
+            int? DdcciContrast = null,
+            bool SupportsInputSource = false,
+            string? InputSource = null);
 
         internal sealed record ActiveDisplayPathSummary(
             uint AdapterLowPart,
@@ -219,6 +237,102 @@ namespace Command.Services
 
                 return (false, clamped, (string?)"Monitor não suporta controle de brilho por WMI ou DDC/CI.");
             }, cancellationToken);
+        }
+
+        public bool TrySetContrast(string monitorId, int contrast, out int appliedContrast, out string? errorMessage)
+        {
+            appliedContrast = contrast;
+            errorMessage = null;
+
+            if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
+            {
+                errorMessage = "Nenhuma sessão interativa válida disponível para ajustar o contraste.";
+                return false;
+            }
+
+            if (!monitorId.StartsWith("ddcci:", StringComparison.OrdinalIgnoreCase))
+            {
+                errorMessage = "Controle de contraste disponível apenas para monitores externos via DDC/CI.";
+                return false;
+            }
+
+            int clamped = Math.Clamp(contrast, 0, 100);
+            int localApplied = clamped;
+            string? localError = null;
+
+            bool ok = ExecuteSerialized(() => TrySetDdcciContrastWindows(monitorId, clamped, out localApplied, out localError));
+
+            appliedContrast = localApplied;
+            errorMessage = localError;
+            return ok;
+        }
+
+        public Task<(bool Success, int AppliedContrast, string? ErrorMessage)> TrySetContrastAsync(
+            string monitorId,
+            int contrast,
+            CancellationToken cancellationToken = default)
+        {
+            if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
+            {
+                return Task.FromResult<(bool, int, string?)>(
+                    (false, contrast, "Nenhuma sessão interativa válida disponível para ajustar o contraste."));
+            }
+
+            if (!monitorId.StartsWith("ddcci:", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<(bool, int, string?)>(
+                    (false, contrast, "Controle de contraste disponível apenas para monitores externos via DDC/CI."));
+            }
+
+            int clamped = Math.Clamp(contrast, 0, 100);
+            return ExecuteSerializedAsync(
+                () => TrySetDdcciContrastWindowsAsync(monitorId, clamped, cancellationToken),
+                cancellationToken);
+        }
+
+        public bool TrySetInputSource(string monitorId, byte vcpInputCode, out string? errorMessage)
+        {
+            errorMessage = null;
+
+            if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
+            {
+                errorMessage = "Nenhuma sessão interativa válida disponível para trocar a entrada de vídeo.";
+                return false;
+            }
+
+            if (!monitorId.StartsWith("ddcci:", StringComparison.OrdinalIgnoreCase))
+            {
+                errorMessage = "Troca de entrada disponível apenas para monitores externos via DDC/CI.";
+                return false;
+            }
+
+            string? localError = null;
+            bool ok = ExecuteSerialized(() => TrySetDdcciInputSourceWindows(monitorId, vcpInputCode, out localError));
+
+            errorMessage = localError;
+            return ok;
+        }
+
+        public Task<(bool Success, string? ErrorMessage)> TrySetInputSourceAsync(
+            string monitorId,
+            byte vcpInputCode,
+            CancellationToken cancellationToken = default)
+        {
+            if (!OperatingSystem.IsWindows() || !HasValidInteractiveSession())
+            {
+                return Task.FromResult<(bool, string?)>(
+                    (false, "Nenhuma sessão interativa válida disponível para trocar a entrada de vídeo."));
+            }
+
+            if (!monitorId.StartsWith("ddcci:", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<(bool, string?)>(
+                    (false, "Troca de entrada disponível apenas para monitores externos via DDC/CI."));
+            }
+
+            return ExecuteSerializedAsync(
+                () => TrySetDdcciInputSourceWindowsAsync(monitorId, vcpInputCode, cancellationToken),
+                cancellationToken);
         }
 
         public bool TrySetProjectionMode(string mode, out string? errorMessage)
@@ -391,7 +505,11 @@ namespace Command.Services
                     mon.IsPrimary,
                     probe.Probed,
                     probe.Supported,
-                    probe.Brightness));
+                    probe.Brightness,
+                    probe.SupportsContrast,
+                    probe.Contrast,
+                    probe.SupportsInputSource,
+                    probe.InputSource));
             }
 
             return ReconcileDisplays(wmiDisplays, enumerated, deviceInternalMap);
@@ -409,14 +527,18 @@ namespace Command.Services
             foreach (var mon in monitors)
             {
                 string deviceId = NormalizeDeviceName(mon.DeviceName, ++externalIndex);
-                bool probed = TryReadDdcciMonitorWithTimeout(mon.Handle, out var physicalName, out var ddcciBrightness, out var ddcciSupported);
+                var probe = TryReadDdcciMonitorWithTimeout(mon.Handle);
                 enumerated.Add(new EnumeratedMonitorInfo(
                     deviceId,
-                    physicalName,
+                    probe.FriendlyName,
                     mon.IsPrimary,
-                    probed,
-                    ddcciSupported,
-                    ddcciBrightness));
+                    probe.Probed,
+                    probe.Supported,
+                    probe.Brightness,
+                    probe.SupportsContrast,
+                    probe.Contrast,
+                    probe.SupportsInputSource,
+                    probe.InputSource));
             }
 
             return ReconcileDisplays(wmiDisplays, enumerated, deviceInternalMap);
@@ -480,7 +602,7 @@ namespace Command.Services
                     anyExternalPrimary = true;
                 }
 
-                if (mon.DdcciProbed && mon.DdcciSupported)
+                if (mon.DdcciProbed && (mon.DdcciSupported || mon.SupportsContrast || mon.SupportsInputSource))
                 {
                     nonInternalDisplays.Add(new DisplayMonitorStateDto
                     {
@@ -489,8 +611,15 @@ namespace Command.Services
                         IsPrimary = mon.IsPrimary,
                         IsInternal = false,
                         ControlMethod = DisplayControlMethods.Ddcci,
-                        SupportsBrightness = true,
-                        Brightness = mon.DdcciBrightness
+                        SupportsBrightness = mon.DdcciSupported,
+                        Brightness = mon.DdcciSupported ? mon.DdcciBrightness : null,
+                        SupportsContrast = mon.SupportsContrast,
+                        Contrast = mon.SupportsContrast ? mon.DdcciContrast : null,
+                        SupportsInputSource = mon.SupportsInputSource,
+                        InputSource = mon.SupportsInputSource ? mon.InputSource : null,
+                        AvailableInputs = mon.SupportsInputSource
+                            ? DisplayInputSources.StandardPresets
+                            : Array.Empty<DisplayInputSourceOptionDto>()
                     });
                 }
                 else if (!hasCcdInfo && mon.IsPrimary && hasWmiInternal)
@@ -751,17 +880,19 @@ namespace Command.Services
             return (true, false, false, result);
         }
 
-        [SupportedOSPlatform("windows")]
-        private bool TryReadDdcciMonitorWithTimeout(
-            IntPtr hMonitor,
-            out string? friendlyName,
-            out int brightness,
-            out bool supported)
-        {
-            friendlyName = null;
-            brightness = 0;
-            supported = false;
+        private sealed record DdcciMonitorProbeResult(
+            bool Probed,
+            bool Supported,
+            int Brightness,
+            string? FriendlyName,
+            bool SupportsContrast,
+            int? Contrast,
+            bool SupportsInputSource,
+            string? InputSource);
 
+        [SupportedOSPlatform("windows")]
+        private DdcciMonitorProbeResult TryReadDdcciMonitorWithTimeout(IntPtr hMonitor)
+        {
             if (!TryRunDdcciOperationForHandle(
                 hMonitor,
                 () => TryReadDdcciMonitorSync(hMonitor),
@@ -777,17 +908,14 @@ namespace Command.Services
                 {
                     Lib.Log.Debug("DisplayControlAdapter: timeout ao consultar monitor DDC/CI");
                 }
-                return false;
+                return new DdcciMonitorProbeResult(false, false, 0, null, false, null, false, null);
             }
 
-            friendlyName = probe.FriendlyName;
-            brightness = probe.Brightness;
-            supported = probe.Supported;
-            return probe.Probed;
+            return probe;
         }
 
         [SupportedOSPlatform("windows")]
-        private async Task<(bool Probed, bool Supported, int Brightness, string? FriendlyName)> TryReadDdcciMonitorWithTimeoutAsync(
+        private async Task<DdcciMonitorProbeResult> TryReadDdcciMonitorWithTimeoutAsync(
             IntPtr hMonitor,
             CancellationToken cancellationToken)
         {
@@ -806,37 +934,68 @@ namespace Command.Services
                 {
                     Lib.Log.Debug("DisplayControlAdapter: timeout ao consultar monitor DDC/CI");
                 }
-                return (false, false, 0, null);
+                return new DdcciMonitorProbeResult(false, false, 0, null, false, null, false, null);
             }
 
             return probe;
         }
 
         [SupportedOSPlatform("windows")]
-        private static (bool Probed, bool Supported, int Brightness, string? FriendlyName) TryReadDdcciMonitorSync(IntPtr hMonitor)
+        private static DdcciMonitorProbeResult TryReadDdcciMonitorSync(IntPtr hMonitor)
         {
             if (!Dxva2NativeMethods.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
             {
-                return (false, false, 0, null);
+                return new DdcciMonitorProbeResult(false, false, 0, null, false, null, false, null);
             }
 
             var physicalMonitors = new Dxva2NativeMethods.PHYSICAL_MONITOR[count];
             if (!Dxva2NativeMethods.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
             {
-                return (false, false, 0, null);
+                return new DdcciMonitorProbeResult(false, false, 0, null, false, null, false, null);
             }
 
             try
             {
+                IntPtr handle = physicalMonitors[0].hPhysicalMonitor;
                 string? name = physicalMonitors[0].GetDescription().Trim();
-                if (Dxva2NativeMethods.GetMonitorBrightness(physicalMonitors[0].hPhysicalMonitor, out uint min, out uint current, out uint max) &&
+
+                bool supportsBrightness = false;
+                int brightness = 0;
+                if (Dxva2NativeMethods.GetMonitorBrightness(handle, out uint min, out uint current, out uint max) &&
                     max > min)
                 {
                     int pct = (int)Math.Round(((current - min) * 100.0) / (max - min));
-                    return (true, true, Math.Clamp(pct, 0, 100), name);
+                    supportsBrightness = true;
+                    brightness = Math.Clamp(pct, 0, 100);
                 }
 
-                return (true, false, 0, name);
+                bool supportsContrast = false;
+                int? contrast = null;
+                if (Dxva2NativeMethods.GetMonitorContrast(handle, out uint cMin, out uint cCur, out uint cMax) &&
+                    cMax > cMin)
+                {
+                    int cPct = (int)Math.Round(((cCur - cMin) * 100.0) / (cMax - cMin));
+                    supportsContrast = true;
+                    contrast = Math.Clamp(cPct, 0, 100);
+                }
+
+                bool supportsInputSource = false;
+                string? inputSource = null;
+                if (Dxva2NativeMethods.GetVCPFeatureAndVCPFeatureReply(handle, VcpCodeInputSelect, out _, out uint curInput, out _))
+                {
+                    supportsInputSource = true;
+                    inputSource = DisplayInputSources.GetNameOrHex((int)(curInput & 0xFF));
+                }
+
+                return new DdcciMonitorProbeResult(
+                    true,
+                    supportsBrightness,
+                    brightness,
+                    name,
+                    supportsContrast,
+                    contrast,
+                    supportsInputSource,
+                    inputSource);
             }
             finally
             {
@@ -932,6 +1091,168 @@ namespace Command.Services
             {
                 Dxva2NativeMethods.DestroyPhysicalMonitors(count, physicalMonitors);
             }
+        }
+
+        [SupportedOSPlatform("windows")]
+        private bool TrySetDdcciContrastWindows(string monitorId, int contrast, out int appliedContrast, out string? errorMessage)
+        {
+            var result = TrySetDdcciContrastWindowsAsync(monitorId, contrast, CancellationToken.None).GetAwaiter().GetResult();
+            appliedContrast = result.AppliedContrast;
+            errorMessage = result.ErrorMessage;
+            return result.Success;
+        }
+
+        [SupportedOSPlatform("windows")]
+        private async Task<(bool Success, int AppliedContrast, string? ErrorMessage)> TrySetDdcciContrastWindowsAsync(
+            string monitorId,
+            int contrast,
+            CancellationToken cancellationToken)
+        {
+            IntPtr targetHandle = await ResolveDdcciMonitorHandleAsync(monitorId, cancellationToken).ConfigureAwait(false);
+            if (targetHandle == IntPtr.Zero)
+            {
+                return (false, contrast, "Monitor externo não encontrado.");
+            }
+
+            var (completed, _, busy, result) = await TryRunDdcciOperationForHandleAsync(
+                targetHandle,
+                () => TrySetDdcciContrastSync(targetHandle, contrast),
+                cancellationToken).ConfigureAwait(false);
+
+            if (!completed)
+            {
+                return (
+                    false,
+                    contrast,
+                    busy
+                        ? "Monitor ocupado com comando DDC/CI anterior em andamento."
+                        : "Tempo esgotado ao enviar comando DDC/CI para o monitor.");
+            }
+
+            return result;
+        }
+
+        [SupportedOSPlatform("windows")]
+        private static (bool Success, int AppliedContrast, string? ErrorMessage) TrySetDdcciContrastSync(IntPtr hMonitor, int contrast)
+        {
+            if (!Dxva2NativeMethods.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
+            {
+                return (false, contrast, "Nenhum monitor físico retornado pelo DXVA2.");
+            }
+
+            var physicalMonitors = new Dxva2NativeMethods.PHYSICAL_MONITOR[count];
+            if (!Dxva2NativeMethods.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
+            {
+                return (false, contrast, "Falha ao obter handle físico do monitor via DXVA2.");
+            }
+
+            try
+            {
+                IntPtr handle = physicalMonitors[0].hPhysicalMonitor;
+                if (!Dxva2NativeMethods.GetMonitorContrast(handle, out uint min, out _, out uint max) || max <= min)
+                {
+                    return (false, contrast, "Monitor não suporta controle de contraste DDC/CI.");
+                }
+
+                uint rawTarget = min + (uint)Math.Round((contrast / 100.0) * (max - min));
+                if (!Dxva2NativeMethods.SetMonitorContrast(handle, rawTarget))
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    return (false, contrast, $"Falha ao aplicar contraste DDC/CI (Win32={err}).");
+                }
+
+                return (true, contrast, null);
+            }
+            finally
+            {
+                Dxva2NativeMethods.DestroyPhysicalMonitors(count, physicalMonitors);
+            }
+        }
+
+        [SupportedOSPlatform("windows")]
+        private bool TrySetDdcciInputSourceWindows(string monitorId, byte vcpInputCode, out string? errorMessage)
+        {
+            var result = TrySetDdcciInputSourceWindowsAsync(monitorId, vcpInputCode, CancellationToken.None).GetAwaiter().GetResult();
+            errorMessage = result.ErrorMessage;
+            return result.Success;
+        }
+
+        [SupportedOSPlatform("windows")]
+        private async Task<(bool Success, string? ErrorMessage)> TrySetDdcciInputSourceWindowsAsync(
+            string monitorId,
+            byte vcpInputCode,
+            CancellationToken cancellationToken)
+        {
+            IntPtr targetHandle = await ResolveDdcciMonitorHandleAsync(monitorId, cancellationToken).ConfigureAwait(false);
+            if (targetHandle == IntPtr.Zero)
+            {
+                return (false, "Monitor externo não encontrado.");
+            }
+
+            var (completed, _, busy, result) = await TryRunDdcciOperationForHandleAsync(
+                targetHandle,
+                () => TrySetDdcciInputSourceSync(targetHandle, vcpInputCode),
+                cancellationToken).ConfigureAwait(false);
+
+            if (!completed)
+            {
+                return (
+                    false,
+                    busy
+                        ? "Monitor ocupado com comando DDC/CI anterior em andamento."
+                        : "Tempo esgotado ao enviar comando DDC/CI para o monitor.");
+            }
+
+            return result;
+        }
+
+        [SupportedOSPlatform("windows")]
+        private static (bool Success, string? ErrorMessage) TrySetDdcciInputSourceSync(IntPtr hMonitor, byte vcpInputCode)
+        {
+            if (!Dxva2NativeMethods.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out uint count) || count == 0)
+            {
+                return (false, "Nenhum monitor físico retornado pelo DXVA2.");
+            }
+
+            var physicalMonitors = new Dxva2NativeMethods.PHYSICAL_MONITOR[count];
+            if (!Dxva2NativeMethods.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
+            {
+                return (false, "Falha ao obter handle físico do monitor via DXVA2.");
+            }
+
+            try
+            {
+                IntPtr handle = physicalMonitors[0].hPhysicalMonitor;
+                if (!Dxva2NativeMethods.SetVCPFeature(handle, VcpCodeInputSelect, vcpInputCode))
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    return (false, $"Falha ao trocar entrada de vídeo DDC/CI (Win32={err}).");
+                }
+
+                return (true, null);
+            }
+            finally
+            {
+                Dxva2NativeMethods.DestroyPhysicalMonitors(count, physicalMonitors);
+            }
+        }
+
+        [SupportedOSPlatform("windows")]
+        private static async Task<IntPtr> ResolveDdcciMonitorHandleAsync(string monitorId, CancellationToken cancellationToken)
+        {
+            string targetDevice = monitorId.Substring("ddcci:".Length);
+            var monitors = await Task.Run(EnumerateHMonitorsWindows, cancellationToken).ConfigureAwait(false);
+            int index = 0;
+            foreach (var mon in monitors)
+            {
+                string deviceId = NormalizeDeviceName(mon.DeviceName, ++index);
+                if (string.Equals(deviceId, targetDevice, StringComparison.OrdinalIgnoreCase))
+                {
+                    return mon.Handle;
+                }
+            }
+
+            return IntPtr.Zero;
         }
 
         [SupportedOSPlatform("windows")]

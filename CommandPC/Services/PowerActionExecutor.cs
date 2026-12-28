@@ -17,10 +17,25 @@ namespace Command.Services
         private readonly IDisplayPowerAdapter? _displayPowerAdapter;
         private readonly Func<bool> _allowNativeExecution;
         private readonly ILogger? _logger;
+        private readonly Func<bool>? _hibernateInvoker;
+        private readonly Func<bool>? _logoffInvoker;
 
         private static readonly HashSet<string> AllowedActions = new(StringComparer.Ordinal)
         {
-            "lock", "sleep", "shutdown", "restart", "display_off"
+            "lock", "sleep", "hibernate", "logoff", "shutdown", "restart", "display_off"
+        };
+
+        internal static bool IsActionAllowed(string action) => AllowedActions.Contains(action);
+
+        internal static string GetAuditActionType(string action) => action switch
+        {
+            "lock" => "system.lock_workstation",
+            "sleep" => "system.sleep",
+            "hibernate" => "system.hibernate",
+            "logoff" => "system.logoff",
+            "shutdown" => "system.shutdown",
+            "display_off" => "system.display_off",
+            _ => "system.restart"
         };
 
         public PowerActionExecutor(
@@ -30,7 +45,9 @@ namespace Command.Services
             Func<bool, bool>? exitWindowsInvoker = null,
             IDisplayPowerAdapter? displayPowerAdapter = null,
             Func<bool>? allowNativeExecutionProvider = null,
-            ILogger? logger = null)
+            ILogger? logger = null,
+            Func<bool>? hibernateInvoker = null,
+            Func<bool>? logoffInvoker = null)
         {
             _jobHistory = jobHistory;
             _lockWorkstationInvoker = lockWorkstationInvoker;
@@ -39,6 +56,8 @@ namespace Command.Services
             _displayPowerAdapter = displayPowerAdapter;
             _allowNativeExecution = allowNativeExecutionProvider ?? (() => false);
             _logger = logger;
+            _hibernateInvoker = hibernateInvoker;
+            _logoffInvoker = logoffInvoker;
         }
 
         private void TryUpdateJob(string jobId, string status, string? errorMessage = null)
@@ -55,7 +74,13 @@ namespace Command.Services
 #pragma warning restore CA1031
         }
 
-        public PowerActionResultDto ExecutePowerAction(PowerActionRequest request, string? deviceId = null)
+        public PowerActionResultDto ExecutePowerAction(PowerActionRequest request, string? deviceId = null) =>
+            ExecutePowerActionInternal(request, deviceId, existingJobId: null);
+
+        internal PowerActionResultDto ExecutePowerActionInternal(
+            PowerActionRequest request,
+            string? deviceId = null,
+            string? existingJobId = null)
         {
             var now = DateTime.UtcNow;
 
@@ -76,7 +101,7 @@ namespace Command.Services
 
             string action = request.Action?.Trim().ToLowerInvariant() ?? string.Empty;
 
-            // Allowlist fechada. Nada de shell, hibernação ou nome de processo.
+            // Allowlist fechada. Nada de shell ou nome de processo.
             if (!AllowedActions.Contains(action))
             {
                 _logger?.LogWarning("Ação de energia rejeitada por violar a allowlist estrita.");
@@ -86,28 +111,22 @@ namespace Command.Services
                     Action = request.Action ?? string.Empty,
                     Status = "failed",
                     ErrorCode = "ACTION_NOT_ALLOWED",
-                    ErrorMessage = "Ação não permitida. Use lock, sleep, shutdown, restart ou display_off.",
+                    ErrorMessage = "Ação não permitida. Use lock, sleep, hibernate, logoff, shutdown, restart ou display_off.",
                     TimestampUtc = now
                 };
             }
 
             // Registro e auditoria via JobHistoryService. Só o tipo da ação, nunca um comando.
             string reqId = string.IsNullOrWhiteSpace(request.RequestId) ? Guid.NewGuid().ToString("N") : request.RequestId;
-            string actionType = action switch
-            {
-                "lock" => "system.lock_workstation",
-                "sleep" => "system.sleep",
-                "shutdown" => "system.shutdown",
-                "display_off" => "system.display_off",
-                _ => "system.restart"
-            };
-            CommandJob? job = null;
+            string actionType = GetAuditActionType(action);
+            string? jobId = existingJobId;
 
-            if (_jobHistory != null)
+            if (string.IsNullOrWhiteSpace(jobId) && _jobHistory != null)
             {
                 try
                 {
-                    job = _jobHistory.GetOrCreateJob(reqId, actionType, Environment.MachineName, deviceId, out _);
+                    var job = _jobHistory.GetOrCreateJob(reqId, actionType, Environment.MachineName, deviceId, out _);
+                    jobId = job?.Id;
                 }
 #pragma warning disable CA1031 // Job tracking failure must not block power action execution
                 catch (Exception ex)
@@ -132,6 +151,14 @@ namespace Command.Services
                 {
                     executionResult = PerformSuspendState();
                 }
+                else if (action == "hibernate")
+                {
+                    executionResult = PerformHibernate(out errorMessage);
+                }
+                else if (action == "logoff")
+                {
+                    executionResult = PerformLogoff(out errorMessage);
+                }
                 else if (action == "display_off")
                 {
                     executionResult = PerformDisplayOff(out errorCode, out errorMessage, out successMessage);
@@ -152,9 +179,9 @@ namespace Command.Services
 
             if (executionResult)
             {
-                if (job != null)
+                if (!string.IsNullOrWhiteSpace(jobId))
                 {
-                    TryUpdateJob(job.Id, "succeeded");
+                    TryUpdateJob(jobId, "succeeded");
                 }
 
                 _logger?.LogInformation("Ação de energia '{Action}' executada com sucesso.", action);
@@ -163,7 +190,7 @@ namespace Command.Services
                     Success = true,
                     Action = action,
                     Status = "succeeded",
-                    JobId = job?.Id,
+                    JobId = jobId,
                     Message = successMessage,
                     TimestampUtc = DateTime.UtcNow
                 };
@@ -171,9 +198,9 @@ namespace Command.Services
             else
             {
                 string err = errorMessage ?? $"Falha ao executar comando de '{action}'.";
-                if (job != null)
+                if (!string.IsNullOrWhiteSpace(jobId))
                 {
-                    TryUpdateJob(job.Id, "failed", err);
+                    TryUpdateJob(jobId, "failed", err);
                 }
 
                 return new PowerActionResultDto
@@ -183,7 +210,7 @@ namespace Command.Services
                     Status = "failed",
                     ErrorCode = errorCode ?? "EXECUTION_FAILED",
                     ErrorMessage = err,
-                    JobId = job?.Id,
+                    JobId = jobId,
                     TimestampUtc = DateTime.UtcNow
                 };
             }
@@ -220,6 +247,62 @@ namespace Command.Services
 
             // Simulação segura quando AllowNativeExecution for falso
             _logger?.LogInformation("[Simulação Segura] SetSuspendState invocado com sucesso (AllowNativeExecution=false)");
+            return true;
+        }
+
+        private bool PerformHibernate(out string? errorMessage)
+        {
+            errorMessage = null;
+            if (_hibernateInvoker != null)
+            {
+                var ok = _hibernateInvoker();
+                if (!ok)
+                {
+                    errorMessage = "Não foi possível hibernar o PC. Verifique se a hibernação está habilitada no Windows (powercfg /h on).";
+                }
+                return ok;
+            }
+
+            if (_allowNativeExecution() && OperatingSystem.IsWindows())
+            {
+                var ok = PowrprofNativeMethods.SetSuspendState(true, false, false);
+                if (!ok)
+                {
+                    errorMessage = "Não foi possível hibernar o PC. Verifique se a hibernação está habilitada no Windows (powercfg /h on).";
+                }
+                return ok;
+            }
+
+            // Simulação segura quando AllowNativeExecution for falso
+            _logger?.LogInformation("[Simulação Segura] SetSuspendState(hibernate=true) invocado com sucesso (AllowNativeExecution=false)");
+            return true;
+        }
+
+        private bool PerformLogoff(out string? errorMessage)
+        {
+            errorMessage = null;
+            if (_logoffInvoker != null)
+            {
+                var ok = _logoffInvoker();
+                if (!ok)
+                {
+                    errorMessage = "Não foi possível encerrar a sessão interativa atual do Windows.";
+                }
+                return ok;
+            }
+
+            if (_allowNativeExecution() && OperatingSystem.IsWindows())
+            {
+                var ok = WindowsProvider.TryLogoff();
+                if (!ok)
+                {
+                    errorMessage = "Não foi possível encerrar a sessão interativa atual do Windows.";
+                }
+                return ok;
+            }
+
+            // Simulação segura quando AllowNativeExecution for falso
+            _logger?.LogInformation("[Simulação Segura] ExitWindowsEx(logoff) invocado com sucesso (AllowNativeExecution=false)");
             return true;
         }
 

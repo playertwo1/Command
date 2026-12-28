@@ -141,7 +141,10 @@ namespace Command.Services
         public Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, CancellationToken cancellationToken = default)
             => CapturePreviewAsync(scale, quality, maxShortSide, null, cancellationToken);
 
-        public async Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, string? displayId, CancellationToken cancellationToken = default)
+        public Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, string? displayId, CancellationToken cancellationToken = default)
+            => CapturePreviewAsync(scale, quality, maxShortSide, displayId, showCursor: true, cancellationToken);
+
+        public async Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, string? displayId, bool showCursor, CancellationToken cancellationToken = default)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
             cancellationToken.ThrowIfCancellationRequested();
@@ -150,7 +153,7 @@ namespace Command.Services
             var display = _displayCache.ResolveDisplayCached(displayId);
             EnsureWorkerStarted();
 
-            var workItem = new CaptureWorkItem(display.LogicalBounds, display.PhysicalBounds, scale, quality, maxShortSide);
+            var workItem = new CaptureWorkItem(display.LogicalBounds, display.PhysicalBounds, scale, quality, maxShortSide, showCursor);
             using var registration = cancellationToken.Register(
                 static state => ((CaptureWorkItem)state!).TrySetCanceled(),
                 workItem);
@@ -168,11 +171,26 @@ namespace Command.Services
             return frame.Bytes;
         }
 
+        Task<StreamCaptureResult> IStreamingDesktopCaptureProvider.CaptureStreamFrameAsync(
+            double scale,
+            int quality,
+            int maxShortSide,
+            string? displayId,
+            CancellationToken cancellationToken)
+            => ((IStreamingDesktopCaptureProvider)this).CaptureStreamFrameAsync(
+                scale,
+                quality,
+                maxShortSide,
+                displayId,
+                showCursor: true,
+                cancellationToken);
+
         async Task<StreamCaptureResult> IStreamingDesktopCaptureProvider.CaptureStreamFrameAsync(
             double scale,
             int quality,
             int maxShortSide,
             string? displayId,
+            bool showCursor,
             CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
@@ -187,7 +205,8 @@ namespace Command.Services
                 display.PhysicalBounds,
                 scale,
                 quality,
-                maxShortSide);
+                maxShortSide,
+                showCursor);
 
             using var registration = cancellationToken.Register(
                 static state => ((StreamCaptureWorkItem)state!).TrySetCanceled(),
@@ -381,7 +400,7 @@ namespace Command.Services
                 }
                 _currentDesktop = hDesktop;
 
-                frame = _backend.CaptureFromBoundDesktop(request.LogicalBounds, request.PhysicalBounds, request.Scale, request.Quality, request.MaxShortSide);
+                frame = _backend.CaptureFromBoundDesktop(request.LogicalBounds, request.PhysicalBounds, request.Scale, request.Quality, request.MaxShortSide, request.ShowCursor);
             }
 #pragma warning disable CA1031 // Encapsula falhas Win32/GDI da API do Windows em InvalidOperationException
             catch (Exception ex)
@@ -443,7 +462,8 @@ namespace Command.Services
                     request.PhysicalBounds,
                     request.Scale,
                     request.Quality,
-                    request.MaxShortSide);
+                    request.MaxShortSide,
+                    request.ShowCursor);
             }
 #pragma warning disable CA1031 // Encapsula falhas Win32/GDI da API do Windows em InvalidOperationException
             catch (Exception ex)
@@ -546,13 +566,14 @@ namespace Command.Services
         {
             private readonly TaskCompletionSource<CapturedFrame> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            public CaptureWorkItem(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide)
+            public CaptureWorkItem(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide, bool showCursor = true)
             {
                 LogicalBounds = logicalBounds;
                 PhysicalBounds = physicalBounds;
                 Scale = scale;
                 Quality = quality;
                 MaxShortSide = maxShortSide;
+                ShowCursor = showCursor;
             }
 
             public Rectangle LogicalBounds { get; }
@@ -560,6 +581,7 @@ namespace Command.Services
             public double Scale { get; }
             public int? Quality { get; }
             public int MaxShortSide { get; }
+            public bool ShowCursor { get; }
             public Task<CapturedFrame> Task => _tcs.Task;
             public override bool IsCanceled => _tcs.Task.IsCanceled;
 
@@ -572,7 +594,7 @@ namespace Command.Services
         {
             private readonly TaskCompletionSource<StreamCaptureResult> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            public StreamCaptureWorkItem(bool hasDisplay, Rectangle logicalBounds, Rectangle physicalBounds, double scale, int quality, int maxShortSide)
+            public StreamCaptureWorkItem(bool hasDisplay, Rectangle logicalBounds, Rectangle physicalBounds, double scale, int quality, int maxShortSide, bool showCursor = true)
             {
                 HasDisplay = hasDisplay;
                 LogicalBounds = logicalBounds;
@@ -580,6 +602,7 @@ namespace Command.Services
                 Scale = scale;
                 Quality = quality;
                 MaxShortSide = maxShortSide;
+                ShowCursor = showCursor;
             }
 
             public bool HasDisplay { get; }
@@ -588,6 +611,7 @@ namespace Command.Services
             public double Scale { get; }
             public int Quality { get; }
             public int MaxShortSide { get; }
+            public bool ShowCursor { get; }
             public Task<StreamCaptureResult> Task => _tcs.Task;
             public override bool IsCanceled => _tcs.Task.IsCanceled;
 

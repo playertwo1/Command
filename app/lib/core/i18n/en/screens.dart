@@ -1,5 +1,19 @@
 /// Telas sem tradução até 2026-12-12: rotinas, energia, transferências, status, trackpad e Deck.
 const Map<String, String> enScreens = {
+  'Modo Air-Mouse (giroscópio)': 'Air-Mouse mode (gyroscope)',
+  'Move o cursor inclinando o celular quando nenhum dedo toca no trackpad':
+      'Moves the cursor by tilting the phone when no finger touches the trackpad',
+  'Sensibilidade do Air-Mouse': 'Air-Mouse sensitivity',
+  'Ativar Air-Mouse': 'Enable Air-Mouse',
+  'Desativar Air-Mouse': 'Disable Air-Mouse',
+  'Ocultar cursor remoto': 'Hide remote cursor',
+  'Mostrar cursor remoto': 'Show remote cursor',
+  'Fechar aviso': 'Dismiss notice',
+  'Desativar microfone remoto': 'Disable remote microphone',
+  'Desativando microfone remoto...': 'Disabling remote microphone...',
+  'Ativando microfone remoto...': 'Enabling remote microphone...',
+  'Desativando modo privacidade...': 'Disabling privacy mode...',
+  'Ativando modo privacidade...': 'Enabling privacy mode...',
   'Buscar arquivos': 'Search files',
   'Filtrar por nome...': 'Filter by name...',
   'Limpar filtro': 'Clear filter',
@@ -1758,4 +1772,74 @@ const Map<String, String> enScreens = {
   'Verificado': 'Verified',
   'Falha no download': 'Download failed',
   'Cancelado': 'Cancelled',
+
+  // Energia: hibernar, logoff e agendamento de energia
+  'Hibernar PC': 'Hibernate PC',
+  'Sair da sessão': 'Sign out',
+  'Hibernar agora': 'Hibernate now',
+  'Sair agora': 'Sign out now',
+  'A sessão atual do Windows será encerrada. Aplicativos abertos serão fechados e o trabalho não salvo pode ser perdido.':
+      'The current Windows session will be signed out. Open apps will close and unsaved work may be lost.',
+  'O PC salvará a sessão atual em disco e será desligado. A conexão será interrompida até que o computador seja religado.':
+      'The PC will save the current session to disk and power off. The connection will drop until the computer is turned back on.',
+  'Quando executar': 'When to run',
+  'Agora': 'Now',
+  '15 min': '15 min',
+  '30 min': '30 min',
+  '1 h': '1 h',
+  '2 h': '2 h',
+  'Atraso em minutos (1 a 1440)': 'Delay in minutes (1 to 1440)',
+  'Informe um valor entre 1 e 1440 minutos.':
+      'Enter a value between 1 and 1440 minutes.',
+  'Agendar ação': 'Schedule action',
+  'Ação "{actionName}" agendada com sucesso!':
+      'Action "{actionName}" scheduled successfully!',
+  'Agendamento de energia cancelado.': 'Scheduled power action cancelled.',
+  'Não foi possível cancelar o agendamento.':
+      'Could not cancel the scheduled action.',
+  'Não foi possível cancelar o agendamento: {error}':
+      'Could not cancel the scheduled action: {error}',
+  'Ação de energia': 'Power action',
+  '{action} agendado': '{action} scheduled',
+  'Executa em {countdown}': 'Runs in {countdown}',
+
+  // Monitor DDC/CI: contraste e entrada de vídeo
+  'Contraste': 'Contrast',
+  'Contraste de {monitor}': 'Contrast for {monitor}',
+  'Entrada de vídeo': 'Video input',
+  'Falha ao ajustar o contraste da tela.': 'Failed to adjust display contrast.',
+  'Não foi possível ajustar o contraste: {error}':
+      'Could not adjust contrast: {error}',
+  'Entrada de vídeo alterada para {input}.': 'Video input changed to {input}.',
+  'Falha ao alterar a entrada de vídeo.': 'Failed to switch video input.',
+  'Não foi possível alterar a entrada de vídeo: {error}':
+      'Could not switch video input: {error}',
+
+  // Gerenciador de arquivos remoto: abrir no PC, copiar/mover, miniaturas e lote
+  'Recortar': 'Cut',
+  'Abrindo "{name}" no PC...': 'Opening "{name}" on PC...',
+  'Não foi possível abrir no PC: {error}': 'Could not open on PC: {error}',
+  'Compactando ZIP ({count})...': 'Zipping ({count})...',
+  'Excluindo {count} item(ns)...': 'Deleting {count} item(s)...',
+  'Colando {count} item(ns)...': 'Pasting {count} item(s)...',
+  '{count} item(ns) pronto(s) para mover': '{count} item(s) ready to move',
+  '{count} item(ns) pronto(s) para copiar': '{count} item(s) ready to copy',
+  'Colar aqui': 'Paste here',
+  'Limpar área de transferência': 'Clear clipboard',
+  'Copiar selecionados': 'Copy selected',
+  'Recortar selecionados': 'Cut selected',
+  'Itens já existem no destino': 'Items already exist in destination',
+  'Alguns itens já existem nesta pasta. Como deseja prosseguir?':
+      'Some items already exist in this folder. How would you like to proceed?',
+  'Manter ambos': 'Keep both',
+  '{count} item(ns) movido(s).': '{count} item(s) moved.',
+  '{count} item(ns) copiado(s).': '{count} item(s) copied.',
+  '{succeeded} concluído(s), {failed} falha(s).':
+      '{succeeded} succeeded, {failed} failed.',
+  'Não foi possível colar os itens selecionados.':
+      'Could not paste the selected items.',
+  'Erro ao colar: {error}': 'Paste error: {error}',
+  'Não foi possível excluir {failed} item(ns).':
+      'Could not delete {failed} item(s).',
+  'Alguns itens não puderam ser excluídos.': 'Some items could not be deleted.',
 };

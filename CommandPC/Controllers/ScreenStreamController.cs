@@ -98,7 +98,8 @@ namespace Command.Controllers
             [FromQuery] int quality = 70,
             [FromQuery] double scale = 0.67,
             [FromQuery] int maxShortSide = 0,
-            [FromQuery] string? displayId = null)
+            [FromQuery] string? displayId = null,
+            [FromQuery] bool showCursor = true)
         {
             Response.ContentType = "multipart/x-mixed-replace; boundary=frame";
             Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
@@ -106,7 +107,19 @@ namespace Command.Controllers
 
             try
             {
-                if (string.IsNullOrWhiteSpace(displayId))
+                if (!showCursor)
+                {
+                    await _screenStreamService.WriteStreamAsync(
+                        Response.Body,
+                        fps,
+                        quality,
+                        scale,
+                        HttpContext.RequestAborted,
+                        maxShortSide,
+                        displayId,
+                        showCursor);
+                }
+                else if (string.IsNullOrWhiteSpace(displayId))
                 {
                     await _screenStreamService.WriteStreamAsync(
                         Response.Body,
@@ -149,7 +162,8 @@ namespace Command.Controllers
             [FromQuery] int fps = 30,
             [FromQuery] int bitrateKbps = 4500,
             [FromQuery] int maxShortSide = 720,
-            [FromQuery] string? displayId = null)
+            [FromQuery] string? displayId = null,
+            [FromQuery] bool showCursor = true)
         {
             if (!_screenStreamService.IsH264Available)
             {
@@ -169,7 +183,7 @@ namespace Command.Controllers
             using var webSocket = await HttpContext.WebSockets.AcceptWebSocketAsync();
             try
             {
-                var options = new H264StreamOptions(fps, bitrateKbps, maxShortSide, displayId);
+                var options = new H264StreamOptions(fps, bitrateKbps, maxShortSide, displayId, showCursor);
                 await _screenStreamService.StreamH264ToWebSocketAsync(webSocket, options, HttpContext.RequestAborted);
                 return new EmptyResult();
             }

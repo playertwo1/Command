@@ -59,6 +59,15 @@ namespace Command.Services
             int maxShortSide,
             string? displayId,
             CancellationToken cancellationToken = default);
+
+        Task<StreamCaptureResult> CaptureStreamFrameAsync(
+            double scale,
+            int quality,
+            int maxShortSide,
+            string? displayId,
+            bool showCursor,
+            CancellationToken cancellationToken = default)
+            => CaptureStreamFrameAsync(scale, quality, maxShortSide, displayId, cancellationToken);
     }
 
     public interface IDesktopCaptureProvider
@@ -98,5 +107,8 @@ namespace Command.Services
             }
             return Task.FromResult(CapturePreview(scale, quality, maxShortSide, displayId));
         }
+
+        Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, string? displayId, bool showCursor, CancellationToken cancellationToken = default)
+            => CapturePreviewAsync(scale, quality, maxShortSide, displayId, cancellationToken);
     }
 }

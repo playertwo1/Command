@@ -7,7 +7,8 @@ namespace Command.Services.Video
         int Fps = 30,
         int BitrateKbps = 4500,
         int MaxShortSide = 720,
-        string? DisplayId = null)
+        string? DisplayId = null,
+        bool ShowCursor = true)
     {
         public const int MinFps = 10;
         public const int MaxFps = 60;
@@ -20,7 +21,7 @@ namespace Command.Services.Video
             int bitrate = Math.Clamp(BitrateKbps, MinBitrateKbps, MaxBitrateKbps);
             int shortSide = MaxShortSide <= 0 ? 0 : Math.Clamp(MaxShortSide, 180, 2160);
             string? displayId = string.IsNullOrWhiteSpace(DisplayId) ? null : DisplayId.Trim();
-            return new H264StreamOptions(fps, bitrate, shortSide, displayId);
+            return new H264StreamOptions(fps, bitrate, shortSide, displayId, ShowCursor);
         }
     }
 

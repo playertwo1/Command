@@ -124,6 +124,44 @@ class CrudOutcome {
   final String? errorMessage;
 }
 
+/// Active batch operation shown in the progress banner.
+enum RemoteBatchOperation { downloadingZip, deleting, pasting }
+
+/// Clipboard mode for remote copy/cut/paste.
+enum RemoteFileClipboardMode { copy, cut }
+
+/// Structured outcome returned by [RemoteFileManagerController.deleteSelected].
+class BatchDeleteOutcome extends CrudOutcome {
+  const BatchDeleteOutcome({
+    super.success = false,
+    super.message,
+    super.errorMessage,
+    this.deletedCount = 0,
+    this.failedPaths = const [],
+  });
+
+  final int deletedCount;
+  final List<String> failedPaths;
+
+  bool get hasPartialFailure => failedPaths.isNotEmpty;
+}
+
+/// Structured outcome returned by [RemoteFileManagerController.pasteHere].
+class BatchPasteOutcome extends CrudOutcome {
+  const BatchPasteOutcome({
+    super.success = false,
+    super.message,
+    super.errorMessage,
+    this.succeededCount = 0,
+    this.failedCount = 0,
+    this.hasConflicts = false,
+  });
+
+  final int succeededCount;
+  final int failedCount;
+  final bool hasConflicts;
+}
+
 /// Supported client-side sort modes for [RemoteFileManagerController].
 enum RemoteFileSortField { name, type, modified, size }
 
@@ -175,7 +213,26 @@ class RemoteFileManagerController extends ChangeNotifier {
   final Set<String> _downloadingPaths = {};
   final Set<String> _busyItemKeys = {};
   final Set<String> _selectedPaths = {};
+  final Set<String> _batchBusyPaths = {};
   bool _isBatchBusy = false;
+  RemoteBatchOperation? _activeBatchOperation;
+  List<String> _lastDeleteFailedPaths = const [];
+  String? _lastDeleteFailureSummary;
+  RemoteFileClipboardMode? _clipboardMode;
+  String? _clipboardSourceRootId;
+  List<String> _clipboardPaths = const [];
+  final Map<String, Uint8List?> _thumbnailCache = {};
+  final Set<String> _thumbnailInFlight = {};
+  final List<DirectoryBrowseItem> _thumbnailQueue = [];
+  int _thumbnailGeneration = 0;
+  static const int _maxConcurrentThumbnails = 3;
+  static const Set<String> _thumbnailExtensions = {
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.gif',
+    '.webp',
+  };
   final Map<String, TransferProgressState> _downloadProgress = {};
   final Map<String, CancelToken> _downloadCancelTokens = {};
   final Map<String, String> _savedFilePaths = {};
@@ -214,14 +271,39 @@ class RemoteFileManagerController extends ChangeNotifier {
   int get selectionCount => _selectedPaths.length;
   bool get isSelectionMode => _selectedPaths.isNotEmpty;
   bool get isBatchBusy => _isBatchBusy;
+  RemoteBatchOperation? get activeBatchOperation => _activeBatchOperation;
+  List<String> get lastDeleteFailedPaths =>
+      List.unmodifiable(_lastDeleteFailedPaths);
+  String? get lastDeleteFailureSummary => _lastDeleteFailureSummary;
+  bool get hasPendingDeleteRetry => _lastDeleteFailedPaths.isNotEmpty;
+  RemoteFileClipboardMode? get clipboardMode => _clipboardMode;
+  String? get clipboardSourceRootId => _clipboardSourceRootId;
+  List<String> get clipboardPaths => List.unmodifiable(_clipboardPaths);
+  bool get hasClipboardItems =>
+      _clipboardMode != null && _clipboardPaths.isNotEmpty;
+  bool get canPasteHere => hasClipboardItems && canUpload && !_isBatchBusy;
   Map<String, TransferProgressState> get downloadProgress => _downloadProgress;
   Map<String, String> get savedFilePaths => _savedFilePaths;
 
+  static bool supportsThumbnail(DirectoryBrowseItem item) =>
+      !item.isDirectory &&
+      _thumbnailExtensions.contains(item.extension.toLowerCase());
+
+  Uint8List? thumbnailFor(DirectoryBrowseItem item) =>
+      _thumbnailCache[fileKey(item)];
+
   bool isItemBusy(String key) => _busyItemKeys.contains(key);
+  bool isPathInActiveBatch(String relativePath) =>
+      _batchBusyPaths.contains(relativePath);
+  bool isCutPending(DirectoryBrowseItem item) =>
+      _clipboardMode == RemoteFileClipboardMode.cut &&
+      _clipboardSourceRootId == _rootId &&
+      _clipboardPaths.contains(item.relativePath);
   bool isSelected(DirectoryBrowseItem item) =>
       _selectedPaths.contains(item.relativePath);
 
   void toggleSelection(DirectoryBrowseItem item) {
+    if (_isBatchBusy) return;
     if (_selectedPaths.contains(item.relativePath)) {
       _selectedPaths.remove(item.relativePath);
     } else {
@@ -231,16 +313,121 @@ class RemoteFileManagerController extends ChangeNotifier {
   }
 
   void selectAll() {
-    for (final item in _items) {
+    if (_isBatchBusy) return;
+    for (final item in _visibleItems) {
       _selectedPaths.add(item.relativePath);
     }
     _notify();
   }
 
   void clearSelection() {
-    if (_selectedPaths.isEmpty) return;
+    if (_isBatchBusy || _selectedPaths.isEmpty) return;
     _selectedPaths.clear();
     _notify();
+  }
+
+  void dismissDeleteRetry() {
+    if (_lastDeleteFailedPaths.isEmpty && _lastDeleteFailureSummary == null) {
+      return;
+    }
+    _lastDeleteFailedPaths = const [];
+    _lastDeleteFailureSummary = null;
+    _notify();
+  }
+
+  void copyItems(List<String> relativePaths) {
+    final clean = relativePaths
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toSet()
+        .toList();
+    if (clean.isEmpty) return;
+    _clipboardMode = RemoteFileClipboardMode.copy;
+    _clipboardSourceRootId = _rootId;
+    _clipboardPaths = List.unmodifiable(clean);
+    _selectedPaths.clear();
+    _notify();
+  }
+
+  void cutItems(List<String> relativePaths) {
+    if (!canUpload) return;
+    final clean = relativePaths
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toSet()
+        .toList();
+    if (clean.isEmpty) return;
+    _clipboardMode = RemoteFileClipboardMode.cut;
+    _clipboardSourceRootId = _rootId;
+    _clipboardPaths = List.unmodifiable(clean);
+    _selectedPaths.clear();
+    _notify();
+  }
+
+  void clearClipboard() {
+    if (_clipboardMode == null && _clipboardPaths.isEmpty) return;
+    _clipboardMode = null;
+    _clipboardSourceRootId = null;
+    _clipboardPaths = const [];
+    _notify();
+  }
+
+  void requestThumbnail(DirectoryBrowseItem item) {
+    if (_disposed || !supportsThumbnail(item)) return;
+    final key = fileKey(item);
+    if (_thumbnailCache.containsKey(key) || _thumbnailInFlight.contains(key)) {
+      return;
+    }
+    if (_thumbnailQueue.any((queued) => fileKey(queued) == key)) {
+      return;
+    }
+    _thumbnailQueue.add(item);
+    _pumpThumbnailQueue();
+  }
+
+  void _pumpThumbnailQueue() {
+    while (!_disposed &&
+        _thumbnailInFlight.length < _maxConcurrentThumbnails &&
+        _thumbnailQueue.isNotEmpty) {
+      final item = _thumbnailQueue.removeAt(0);
+      final key = fileKey(item);
+      if (_thumbnailCache.containsKey(key) ||
+          _thumbnailInFlight.contains(key)) {
+        continue;
+      }
+      final generation = _thumbnailGeneration;
+      final rootIdSnapshot = _rootId;
+      _thumbnailInFlight.add(key);
+      unawaited(
+        Future<Uint8List?>.microtask(
+              () => client.getFileThumbnail(
+                rootIdSnapshot,
+                relativePath: item.relativePath,
+                maxDimension: 128,
+                deviceId: deviceId,
+              ),
+            )
+            .then((bytes) {
+              _thumbnailInFlight.remove(key);
+              if (_disposed || generation != _thumbnailGeneration) return;
+              _thumbnailCache[key] = bytes;
+              _notify();
+              _pumpThumbnailQueue();
+            })
+            .catchError((_) {
+              _thumbnailInFlight.remove(key);
+              if (_disposed || generation != _thumbnailGeneration) return;
+              _thumbnailCache[key] = null;
+              _pumpThumbnailQueue();
+            }),
+      );
+    }
+  }
+
+  void _resetThumbnailQueue() {
+    _thumbnailGeneration++;
+    _thumbnailQueue.clear();
+    _thumbnailInFlight.clear();
   }
 
   Future<String> _resolveTransferDeviceId() async {
@@ -382,6 +569,10 @@ class RemoteFileManagerController extends ChangeNotifier {
 
     filtered.sort(_compareItems);
     _visibleItems = List.unmodifiable(filtered);
+    if (_selectedPaths.isNotEmpty) {
+      final visiblePaths = _visibleItems.map((e) => e.relativePath).toSet();
+      _selectedPaths.retainAll(visiblePaths);
+    }
   }
 
   int _compareItems(DirectoryBrowseItem a, DirectoryBrowseItem b) {
@@ -454,7 +645,10 @@ class RemoteFileManagerController extends ChangeNotifier {
     _rootId = newRoot;
     _currentPath = '';
     _selectedPaths.clear();
+    _lastDeleteFailedPaths = const [];
+    _lastDeleteFailureSummary = null;
     _searchQuery = '';
+    _resetThumbnailQueue();
     _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
@@ -463,7 +657,10 @@ class RemoteFileManagerController extends ChangeNotifier {
   Future<void> navigateToSubfolder(String relativePath) async {
     _currentPath = relativePath;
     _selectedPaths.clear();
+    _lastDeleteFailedPaths = const [];
+    _lastDeleteFailureSummary = null;
     _searchQuery = '';
+    _resetThumbnailQueue();
     _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
@@ -479,7 +676,10 @@ class RemoteFileManagerController extends ChangeNotifier {
       _currentPath = parts.join('/');
     }
     _selectedPaths.clear();
+    _lastDeleteFailedPaths = const [];
+    _lastDeleteFailureSummary = null;
     _searchQuery = '';
+    _resetThumbnailQueue();
     _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
@@ -493,7 +693,10 @@ class RemoteFileManagerController extends ChangeNotifier {
       _currentPath = parts.take(index + 1).join('/');
     }
     _selectedPaths.clear();
+    _lastDeleteFailedPaths = const [];
+    _lastDeleteFailureSummary = null;
     _searchQuery = '';
+    _resetThumbnailQueue();
     _rebuildVisibleItems();
     _notify();
     await fetchDirectory();
@@ -966,6 +1169,149 @@ class RemoteFileManagerController extends ChangeNotifier {
     }
   }
 
+  Future<CrudOutcome> openFileOnPc(DirectoryBrowseItem item) async {
+    if (item.isDirectory) return const CrudOutcome();
+    final key = fileKey(item);
+    if (_busyItemKeys.contains(key)) return const CrudOutcome();
+    _busyItemKeys.add(key);
+    _notify();
+    try {
+      await client.openFileOnPc(
+        _rootId,
+        relativePath: item.relativePath,
+        deviceId: deviceId,
+      );
+      return CrudOutcome(
+        success: true,
+        message: tr('Abrindo "{name}" no PC...', {'name': item.name}),
+      );
+    } catch (e) {
+      return CrudOutcome(
+        errorMessage: tr('Não foi possível abrir no PC: {error}', {
+          'error': friendlyPcError(e),
+        }),
+      );
+    } finally {
+      _busyItemKeys.remove(key);
+      _notify();
+    }
+  }
+
+  Future<BatchPasteOutcome> pasteHere({String conflictPolicy = 'fail'}) async {
+    if (!canPasteHere) return const BatchPasteOutcome();
+    final mode = _clipboardMode!;
+    final sourceRoot = _clipboardSourceRootId ?? _rootId;
+    final paths = List<String>.of(_clipboardPaths);
+
+    _isBatchBusy = true;
+    _activeBatchOperation = RemoteBatchOperation.pasting;
+    _batchBusyPaths
+      ..clear()
+      ..addAll(paths);
+    _notify();
+
+    try {
+      final destSubPath = _currentPath.isEmpty ? null : _currentPath;
+      final response = mode == RemoteFileClipboardMode.cut
+          ? await client.moveBatch(
+              _rootId,
+              sourceRootId: sourceRoot,
+              paths: paths,
+              destinationSubPath: destSubPath,
+              conflictPolicy: conflictPolicy,
+              deviceId: deviceId,
+            )
+          : await client.copyBatch(
+              _rootId,
+              sourceRootId: sourceRoot,
+              paths: paths,
+              destinationSubPath: destSubPath,
+              conflictPolicy: conflictPolicy,
+              deviceId: deviceId,
+            );
+
+      final rawResults = (response['results'] as List?) ?? const [];
+      int succeeded = (response['succeeded'] as num?)?.toInt() ?? 0;
+      int failed = (response['failed'] as num?)?.toInt() ?? 0;
+      bool hasConflicts = false;
+
+      if (rawResults.isNotEmpty) {
+        int countedOk = 0;
+        int countedFail = 0;
+        for (final entry in rawResults) {
+          if (entry is Map) {
+            final ok = entry['success'] == true;
+            if (ok) {
+              countedOk++;
+            } else {
+              countedFail++;
+              if (entry['errorCode'] == 'ALREADY_EXISTS') {
+                hasConflicts = true;
+              }
+            }
+          }
+        }
+        succeeded = countedOk;
+        failed = countedFail;
+      }
+
+      if (hasConflicts && conflictPolicy == 'fail') {
+        return BatchPasteOutcome(
+          success: false,
+          succeededCount: succeeded,
+          failedCount: failed,
+          hasConflicts: true,
+        );
+      }
+
+      if (failed == 0 && mode == RemoteFileClipboardMode.cut) {
+        _clipboardMode = null;
+        _clipboardSourceRootId = null;
+        _clipboardPaths = const [];
+      }
+
+      if (!_disposed && succeeded > 0) {
+        await fetchDirectory();
+      }
+
+      if (failed == 0) {
+        return BatchPasteOutcome(
+          success: true,
+          succeededCount: succeeded,
+          message: mode == RemoteFileClipboardMode.cut
+              ? tr('{count} item(ns) movido(s).', {'count': '$succeeded'})
+              : tr('{count} item(ns) copiado(s).', {'count': '$succeeded'}),
+        );
+      }
+
+      return BatchPasteOutcome(
+        success: succeeded > 0,
+        succeededCount: succeeded,
+        failedCount: failed,
+        message: succeeded > 0
+            ? tr('{succeeded} concluído(s), {failed} falha(s).', {
+                'succeeded': '$succeeded',
+                'failed': '$failed',
+              })
+            : null,
+        errorMessage: succeeded == 0
+            ? tr('Não foi possível colar os itens selecionados.')
+            : null,
+      );
+    } catch (e) {
+      return BatchPasteOutcome(
+        errorMessage: tr('Erro ao colar: {error}', {
+          'error': friendlyPcError(e),
+        }),
+      );
+    } finally {
+      _isBatchBusy = false;
+      _activeBatchOperation = null;
+      _batchBusyPaths.clear();
+      _notify();
+    }
+  }
+
   Future<DownloadOutcome> downloadArchive(
     List<String> relativePaths, {
     String? suggestedFileName,
@@ -985,6 +1331,10 @@ class RemoteFileManagerController extends ChangeNotifier {
             : 'arquivos_${normalized.length}.zip');
 
     _isBatchBusy = true;
+    _activeBatchOperation = RemoteBatchOperation.downloadingZip;
+    _batchBusyPaths
+      ..clear()
+      ..addAll(normalized);
     _notify();
     try {
       final result = await client.downloadArchive(
@@ -1010,16 +1360,33 @@ class RemoteFileManagerController extends ChangeNotifier {
       );
     } finally {
       _isBatchBusy = false;
+      _activeBatchOperation = null;
+      _batchBusyPaths.clear();
       _notify();
     }
   }
 
-  Future<CrudOutcome> deleteSelected() async {
-    if (!canUpload || _selectedPaths.isEmpty || _isBatchBusy) {
-      return const CrudOutcome();
+  Future<BatchDeleteOutcome> retryFailedDeletes() {
+    if (_lastDeleteFailedPaths.isEmpty) {
+      return Future.value(const BatchDeleteOutcome());
     }
-    final paths = _selectedPaths.toList();
+    return deleteSelected(
+      overridePaths: List<String>.of(_lastDeleteFailedPaths),
+    );
+  }
+
+  Future<BatchDeleteOutcome> deleteSelected({
+    List<String>? overridePaths,
+  }) async {
+    final paths = overridePaths ?? _selectedPaths.toList();
+    if (!canUpload || paths.isEmpty || _isBatchBusy) {
+      return const BatchDeleteOutcome();
+    }
     _isBatchBusy = true;
+    _activeBatchOperation = RemoteBatchOperation.deleting;
+    _batchBusyPaths
+      ..clear()
+      ..addAll(paths);
     _notify();
     try {
       final result = await client.deleteBatch(
@@ -1027,40 +1394,98 @@ class RemoteFileManagerController extends ChangeNotifier {
         paths: paths,
         deviceId: deviceId,
       );
-      final deleted = (result['deleted'] as List?) ?? const [];
-      final failed = (result['failed'] as List?) ?? const [];
-      _selectedPaths.clear();
+
+      int deletedCount = 0;
+      final failedPaths = <String>[];
+      final rawResults = result['results'];
+
+      if (rawResults is List) {
+        for (final entry in rawResults) {
+          if (entry is Map) {
+            final ok = entry['success'] == true;
+            final rel = (entry['relativePath'] ?? '').toString();
+            if (ok) {
+              deletedCount++;
+            } else if (rel.isNotEmpty) {
+              failedPaths.add(rel);
+            }
+          }
+        }
+      } else {
+        final deleted = result['deleted'];
+        final failed = result['failed'];
+        if (deleted is List) {
+          deletedCount = deleted.length;
+        } else if (deleted is num) {
+          deletedCount = deleted.toInt();
+        }
+        if (failed is List) {
+          for (final item in failed) {
+            if (item is String && item.isNotEmpty) {
+              failedPaths.add(item);
+            } else if (item is Map) {
+              final rel = (item['relativePath'] ?? item['path'] ?? '')
+                  .toString();
+              if (rel.isNotEmpty) failedPaths.add(rel);
+            }
+          }
+        } else if (failed is num && failed.toInt() > 0) {
+          failedPaths.addAll(paths.take(failed.toInt()));
+        }
+      }
+
+      if (failedPaths.isEmpty) {
+        _selectedPaths.clear();
+        _lastDeleteFailedPaths = const [];
+        _lastDeleteFailureSummary = null;
+      } else {
+        _selectedPaths
+          ..clear()
+          ..addAll(failedPaths);
+        _lastDeleteFailedPaths = List.unmodifiable(failedPaths);
+        _lastDeleteFailureSummary = deletedCount > 0
+            ? tr('{deleted} movido(s), {failed} falha(s).', {
+                'deleted': '$deletedCount',
+                'failed': '${failedPaths.length}',
+              })
+            : tr('Não foi possível excluir {failed} item(ns).', {
+                'failed': '${failedPaths.length}',
+              });
+      }
+
       if (!_disposed) {
         await fetchDirectory();
       }
-      if (failed.isEmpty) {
-        return CrudOutcome(
+
+      if (failedPaths.isEmpty) {
+        return BatchDeleteOutcome(
           success: true,
+          deletedCount: deletedCount,
           message: tr('{count} item(ns) movido(s) para a Lixeira.', {
-            'count': '${deleted.length}',
+            'count': '$deletedCount',
           }),
         );
       }
-      return CrudOutcome(
-        success: deleted.isNotEmpty,
-        message: deleted.isNotEmpty
-            ? tr('{deleted} movido(s), {failed} falha(s).', {
-                'deleted': '${deleted.length}',
-                'failed': '${failed.length}',
-              })
-            : null,
-        errorMessage: deleted.isEmpty
+
+      return BatchDeleteOutcome(
+        success: deletedCount > 0,
+        deletedCount: deletedCount,
+        failedPaths: List.unmodifiable(failedPaths),
+        message: deletedCount > 0 ? _lastDeleteFailureSummary : null,
+        errorMessage: deletedCount == 0
             ? tr('Erro ao excluir itens selecionados.')
             : null,
       );
     } catch (e) {
-      return CrudOutcome(
+      return BatchDeleteOutcome(
         errorMessage: tr('Erro ao excluir: {error}', {
           'error': friendlyPcError(e),
         }),
       );
     } finally {
       _isBatchBusy = false;
+      _activeBatchOperation = null;
+      _batchBusyPaths.clear();
       _notify();
     }
   }
@@ -1068,6 +1493,7 @@ class RemoteFileManagerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _resetThumbnailQueue();
     for (final token in _downloadCancelTokens.values) {
       if (!token.isCancelled) token.cancel('disposed');
     }

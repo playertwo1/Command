@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:command/src/remote_input/presenter_gyro_controller.dart';
+import 'package:command/src/remote_input/trackpad_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('PresenterGyroController.computeCursorDelta', () {
@@ -249,5 +251,73 @@ void main() {
         expect(moves, isEmpty);
       },
     );
+
+    test(
+      'setSensitivity updates sensitivity and ignores invalid values',
+      () async {
+        final moves = <({double dx, double dy})>[];
+        final streamController = StreamController<GyroscopeEvent>();
+        addTearDown(streamController.close);
+
+        final controller = PresenterGyroController(
+          onMove: (dx, dy) => moves.add((dx: dx, dy: dy)),
+          isInputBlocked: () => false,
+          gyroStreamFactory: () => streamController.stream,
+          initialAvailability: true,
+          sensitivity: 600.0,
+        );
+        addTearDown(controller.dispose);
+
+        controller.setSensitivity(double.nan);
+        controller.setSensitivity(double.infinity);
+        controller.setSensitivity(0.0);
+        controller.setSensitivity(-50.0);
+        expect(controller.sensitivity, 600.0);
+
+        controller.setSensitivity(1200.0);
+        expect(controller.sensitivity, 1200.0);
+
+        controller.startPointing();
+        final t0 = DateTime(2026, 12, 19, 10, 0, 0);
+        streamController.add(GyroscopeEvent(-0.5, -0.5, 0.0, t0));
+        await Future<void>.delayed(Duration.zero);
+
+        expect(moves, hasLength(1));
+        expect(moves.single.dx, closeTo(12.0, 0.01));
+        expect(moves.single.dy, closeTo(12.0, 0.01));
+      },
+    );
+  });
+
+  group('TrackpadSettingsStore air-mouse preferences', () {
+    test('loads, saves, clamps, and resets gyro air-mouse settings', () async {
+      SharedPreferences.setMockInitialValues({});
+      const store = TrackpadSettingsStore();
+
+      final initial = await store.load();
+      expect(initial.gyroMouseEnabled, isFalse);
+      expect(initial.gyroSensitivity, 1.0);
+      expect(initial.isDefault, isTrue);
+
+      final saved = await store.save(
+        const TrackpadSettings(
+          gyroMouseEnabled: true,
+          gyroSensitivity: 9.0, // clamped to 3.0
+        ),
+      );
+      expect(saved.gyroMouseEnabled, isTrue);
+      expect(saved.gyroSensitivity, TrackpadSettings.maxGyroSensitivity);
+      expect(saved.isDefault, isFalse);
+
+      final reloaded = await store.load();
+      expect(reloaded.gyroMouseEnabled, isTrue);
+      expect(reloaded.gyroSensitivity, TrackpadSettings.maxGyroSensitivity);
+
+      final reset = await store.reset();
+      expect(reset, TrackpadSettings.defaults);
+      final afterReset = await store.load();
+      expect(afterReset.gyroMouseEnabled, isFalse);
+      expect(afterReset.gyroSensitivity, 1.0);
+    });
   });
 }

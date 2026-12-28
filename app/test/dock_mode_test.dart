@@ -48,6 +48,8 @@ class _FakeDockCommandClient extends CommandClient {
   Future<PowerActionResult> executePowerAction({
     required String action,
     required bool confirmed,
+    int? delaySeconds,
+    bool replaceExisting = false,
     String? requestId,
     String? deviceId,
   }) async {

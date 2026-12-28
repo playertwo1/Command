@@ -9,6 +9,8 @@ namespace Command.Services.Video
     {
         Task<DesktopSessionState> CheckSessionStateAsync(CancellationToken cancellationToken);
         Task<RawVideoFrame?> CaptureFrameAsync(string? displayId, int maxShortSide, int timeoutMs, CancellationToken cancellationToken);
+        Task<RawVideoFrame?> CaptureFrameAsync(string? displayId, int maxShortSide, int timeoutMs, bool showCursor, CancellationToken cancellationToken)
+            => CaptureFrameAsync(displayId, maxShortSide, timeoutMs, cancellationToken);
     }
 
     public interface IH264VideoEncoder : IDisposable

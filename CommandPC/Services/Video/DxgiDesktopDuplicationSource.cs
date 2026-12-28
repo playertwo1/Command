@@ -43,10 +43,18 @@ namespace Command.Services.Video
             return _captureProvider.CheckSessionStateAsync(cancellationToken);
         }
 
+        public Task<RawVideoFrame?> CaptureFrameAsync(
+            string? displayId,
+            int maxShortSide,
+            int timeoutMs,
+            CancellationToken cancellationToken)
+            => CaptureFrameAsync(displayId, maxShortSide, timeoutMs, showCursor: true, cancellationToken);
+
         public async Task<RawVideoFrame?> CaptureFrameAsync(
             string? displayId,
             int maxShortSide,
             int timeoutMs,
+            bool showCursor,
             CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -73,7 +81,7 @@ namespace Command.Services.Video
                 }
             }
 
-            return await CaptureViaProviderFallbackAsync(displayId, maxShortSide, cancellationToken).ConfigureAwait(false);
+            return await CaptureViaProviderFallbackAsync(displayId, maxShortSide, showCursor, cancellationToken).ConfigureAwait(false);
         }
 
         private RawVideoFrame? TryCaptureDxgi(string? displayId, int maxShortSide, int timeoutMs)
@@ -348,11 +356,14 @@ namespace Command.Services.Video
         private async Task<RawVideoFrame?> CaptureViaProviderFallbackAsync(
             string? displayId,
             int maxShortSide,
+            bool showCursor,
             CancellationToken cancellationToken)
         {
-            byte[] jpeg = string.IsNullOrWhiteSpace(displayId)
-                ? await _captureProvider.CapturePreviewAsync(1.0, 90, maxShortSide, cancellationToken).ConfigureAwait(false)
-                : await _captureProvider.CapturePreviewAsync(1.0, 90, maxShortSide, displayId, cancellationToken).ConfigureAwait(false);
+            byte[] jpeg = showCursor
+                ? (string.IsNullOrWhiteSpace(displayId)
+                    ? await _captureProvider.CapturePreviewAsync(1.0, 90, maxShortSide, cancellationToken).ConfigureAwait(false)
+                    : await _captureProvider.CapturePreviewAsync(1.0, 90, maxShortSide, displayId, cancellationToken).ConfigureAwait(false))
+                : await _captureProvider.CapturePreviewAsync(1.0, 90, maxShortSide, displayId, showCursor, cancellationToken).ConfigureAwait(false);
 
             if (jpeg.Length == 0 || !OperatingSystem.IsWindows())
             {

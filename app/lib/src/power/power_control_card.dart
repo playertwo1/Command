@@ -69,9 +69,19 @@ class PowerControlCardState extends State<PowerControlCard> {
   final Map<String, int> _pendingBrightness = {};
   final Set<String> _sendingBrightness = {};
   final Map<String, Timer> _brightnessDebouncers = {};
+  final Map<String, int> _localContrastOverrides = {};
+  final Map<String, int> _pendingContrast = {};
+  final Set<String> _sendingContrast = {};
+  final Map<String, Timer> _contrastDebouncers = {};
+  String? _updatingInputMonitorId;
 
   WakeOnLanConfig? _localSavedConfig;
   WakeUiState _wakeState = const WakeUiState();
+
+  ScheduledPowerAction? _scheduledAction;
+  bool _isCancellingSchedule = false;
+  int _scheduleGeneration = 0;
+  Timer? _scheduleCountdownTimer;
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
@@ -90,6 +100,7 @@ class PowerControlCardState extends State<PowerControlCard> {
     super.initState();
     _loadLidPolicyStatus();
     _loadDisplayState();
+    _loadPowerSchedule();
   }
 
   @override
@@ -121,7 +132,18 @@ class PowerControlCardState extends State<PowerControlCard> {
       _localBrightnessOverrides.clear();
       _pendingBrightness.clear();
       _sendingBrightness.clear();
+      _localContrastOverrides.clear();
+      _pendingContrast.clear();
+      _sendingContrast.clear();
+      _updatingInputMonitorId = null;
       _loadDisplayState();
+
+      _scheduleGeneration++;
+      _scheduleCountdownTimer?.cancel();
+      _scheduleCountdownTimer = null;
+      _scheduledAction = null;
+      _isCancellingSchedule = false;
+      _loadPowerSchedule();
     } else if (widget.targetPc?.wolConfig != oldWidget.targetPc?.wolConfig &&
         widget.targetPc?.wolConfig != null) {
       _localSavedConfig = null;
@@ -133,6 +155,8 @@ class PowerControlCardState extends State<PowerControlCard> {
     _wakeGeneration++;
     _lidGeneration++;
     _displayGeneration++;
+    _scheduleGeneration++;
+    _scheduleCountdownTimer?.cancel();
     _cancelDisplayDebouncers();
     super.dispose();
   }
@@ -142,6 +166,10 @@ class PowerControlCardState extends State<PowerControlCard> {
       timer.cancel();
     }
     _brightnessDebouncers.clear();
+    for (final timer in _contrastDebouncers.values) {
+      timer.cancel();
+    }
+    _contrastDebouncers.clear();
   }
 
   void _showFeedback(String message, {required bool isSuccess}) {
@@ -237,6 +265,7 @@ class PowerControlCardState extends State<PowerControlCard> {
         _displayState = state;
         _displayLoading = false;
         _localBrightnessOverrides.clear();
+        _localContrastOverrides.clear();
       });
       if (!state.isOldBackend) {
         _trySignalR()?.displayState.value = state;
@@ -379,8 +408,266 @@ class PowerControlCardState extends State<PowerControlCard> {
     }
   }
 
+  void _handleContrastChanged(String monitorId, int contrast) {
+    final clamped = contrast.clamp(0, 100);
+    setState(() {
+      _localContrastOverrides[monitorId] = clamped;
+    });
+    _pendingContrast[monitorId] = clamped;
+    _contrastDebouncers[monitorId]?.cancel();
+    _contrastDebouncers[monitorId] = Timer(
+      const Duration(milliseconds: 100),
+      () => unawaited(_drainContrastQueue(monitorId)),
+    );
+  }
+
+  void _handleContrastChangeEnd(String monitorId, int contrast) {
+    final clamped = contrast.clamp(0, 100);
+    _pendingContrast[monitorId] = clamped;
+    _contrastDebouncers[monitorId]?.cancel();
+    unawaited(_drainContrastQueue(monitorId));
+  }
+
+  Future<void> _drainContrastQueue(String monitorId) async {
+    if (_sendingContrast.contains(monitorId) ||
+        !_pendingContrast.containsKey(monitorId)) {
+      return;
+    }
+
+    final generation = _displayGeneration;
+    _sendingContrast.add(monitorId);
+    try {
+      while (_pendingContrast.containsKey(monitorId)) {
+        final target = _pendingContrast.remove(monitorId)!;
+        final client = widget.client;
+        if (client == null || !mounted || generation != _displayGeneration) {
+          break;
+        }
+        try {
+          final result = await client.setDisplayContrast(
+            monitorId: monitorId,
+            contrast: target,
+          );
+          if (!mounted || generation != _displayGeneration) return;
+          if (result.success && result.displayState != null) {
+            setState(() {
+              _displayState = result.displayState;
+              if (!_pendingContrast.containsKey(monitorId)) {
+                _localContrastOverrides.remove(monitorId);
+              }
+            });
+            _trySignalR()?.displayState.value = result.displayState;
+          } else if (!result.success) {
+            setState(() {
+              if (result.displayState != null) {
+                _displayState = result.displayState;
+              }
+              if (!_pendingContrast.containsKey(monitorId)) {
+                _localContrastOverrides.remove(monitorId);
+              }
+            });
+            _showFeedback(
+              result.errorMessage ??
+                  tr('Falha ao ajustar o contraste da tela.'),
+              isSuccess: false,
+            );
+          }
+        } catch (e) {
+          _contrastDebouncers[monitorId]?.cancel();
+          _pendingContrast.remove(monitorId);
+          if (mounted && generation == _displayGeneration) {
+            setState(() {
+              _localContrastOverrides.remove(monitorId);
+            });
+            _showFeedback(
+              tr('Não foi possível ajustar o contraste: {error}', {
+                'error': friendlyPcError(e),
+              }),
+              isSuccess: false,
+            );
+          }
+          break;
+        }
+      }
+    } finally {
+      _sendingContrast.remove(monitorId);
+      if (_pendingContrast.containsKey(monitorId) &&
+          mounted &&
+          generation == _displayGeneration) {
+        unawaited(_drainContrastQueue(monitorId));
+      }
+    }
+  }
+
+  Future<void> _handleSelectInputSource(
+    String monitorId,
+    DisplayInputSourceOption input,
+  ) async {
+    final client = widget.client;
+    if (client == null || _updatingInputMonitorId != null) return;
+
+    final generation = _displayGeneration;
+    setState(() => _updatingInputMonitorId = monitorId);
+    try {
+      final result = await client.setDisplayInputSource(
+        monitorId: monitorId,
+        inputSource: input.name,
+        inputCode: input.code,
+      );
+      if (!mounted || generation != _displayGeneration) return;
+      setState(() {
+        if (result.displayState != null) {
+          _displayState = result.displayState;
+        }
+        _updatingInputMonitorId = null;
+      });
+      if (result.success && result.displayState != null) {
+        _trySignalR()?.displayState.value = result.displayState;
+      }
+      _showFeedback(
+        result.success
+            ? tr('Entrada de vídeo alterada para {input}.', {
+                'input': input.label,
+              })
+            : (result.errorMessage ??
+                  tr('Falha ao alterar a entrada de vídeo.')),
+        isSuccess: result.success,
+      );
+    } catch (e) {
+      if (!mounted || generation != _displayGeneration) return;
+      setState(() => _updatingInputMonitorId = null);
+      _showFeedback(
+        tr('Não foi possível alterar a entrada de vídeo: {error}', {
+          'error': friendlyPcError(e),
+        }),
+        isSuccess: false,
+      );
+    }
+  }
+
+  Future<void> _loadPowerSchedule() async {
+    final client = widget.client;
+    if (client == null) {
+      _syncScheduleCountdownTicker(null);
+      if (mounted) {
+        setState(() {
+          _scheduledAction = null;
+          _isCancellingSchedule = false;
+        });
+      }
+      return;
+    }
+
+    final generation = ++_scheduleGeneration;
+    try {
+      final schedule = await client.getPowerSchedule();
+      if (!mounted || generation != _scheduleGeneration) return;
+      final effective = schedule.isOldBackend ? null : schedule;
+      setState(() => _scheduledAction = effective);
+      if (effective != null) {
+        _trySignalR()?.powerSchedule.value = effective;
+      }
+      _syncScheduleCountdownTicker(effective);
+    } catch (_) {
+      // Best-effort schedule fetch; older hosts or transient errors must not break the card.
+    }
+  }
+
+  void _syncScheduleCountdownTicker(ScheduledPowerAction? schedule) {
+    final active = schedule != null && schedule.active;
+    if (!active) {
+      _scheduleCountdownTimer?.cancel();
+      _scheduleCountdownTimer = null;
+      return;
+    }
+    _scheduleCountdownTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+    });
+  }
+
+  Future<void> _handleCancelSchedule() async {
+    final client = widget.client;
+    if (client == null || _isCancellingSchedule) return;
+
+    final current = _effectivePowerSchedule(_trySignalR()?.powerSchedule.value);
+    setState(() => _isCancellingSchedule = true);
+    try {
+      final result = await client.cancelPowerSchedule(
+        scheduleId: current?.scheduleId,
+      );
+      if (!mounted) return;
+      final nextSchedule =
+          result.scheduledAction ?? const ScheduledPowerAction.inactive();
+      setState(() {
+        _isCancellingSchedule = false;
+        _scheduledAction = nextSchedule;
+      });
+      _trySignalR()?.powerSchedule.value = nextSchedule;
+      _syncScheduleCountdownTicker(nextSchedule);
+      _showFeedback(
+        result.success
+            ? (result.message ?? tr('Agendamento de energia cancelado.'))
+            : (result.errorMessage ??
+                  tr('Não foi possível cancelar o agendamento.')),
+        isSuccess: result.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isCancellingSchedule = false);
+      _showFeedback(
+        tr('Não foi possível cancelar o agendamento: {error}', {
+          'error': friendlyPcError(e),
+        }),
+        isSuccess: false,
+      );
+    }
+  }
+
+  ScheduledPowerAction? _effectivePowerSchedule(
+    ScheduledPowerAction? liveSchedule,
+  ) {
+    if (widget.client == null) return null;
+    if (liveSchedule != null && !liveSchedule.isOldBackend) {
+      return liveSchedule;
+    }
+    return _scheduledAction;
+  }
+
+  static String _powerActionLabel(String? action) => switch (action) {
+    'lock' => tr('Bloquear PC'),
+    'sleep' => tr('Suspender PC'),
+    'hibernate' => tr('Hibernar PC'),
+    'logoff' => tr('Sair da sessão'),
+    'shutdown' => tr('Desligar PC'),
+    'restart' => tr('Reiniciar PC'),
+    'display_off' => tr('Desligar tela'),
+    _ => action ?? tr('Ação de energia'),
+  };
+
+  static String _formatCountdown(ScheduledPowerAction schedule) {
+    int remaining = schedule.remainingSeconds;
+    if (schedule.executeAtUtc != null) {
+      final diff = schedule.executeAtUtc!
+          .toUtc()
+          .difference(DateTime.now().toUtc())
+          .inSeconds;
+      remaining = diff > 0 ? diff : 0;
+    }
+    final hours = remaining ~/ 3600;
+    final minutes = (remaining % 3600) ~/ 60;
+    final seconds = remaining % 60;
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:$mm:$ss';
+    }
+    return '$mm:$ss';
+  }
+
   Future<void> _executePowerCommand({
     required String action,
+    int delaySeconds = 0,
     required String Function(PowerActionResult result) successMessage,
     required String Function(Object error) errorMessage,
   }) async {
@@ -392,7 +679,13 @@ class PowerControlCardState extends State<PowerControlCard> {
       final result = await client.executePowerAction(
         action: action,
         confirmed: true,
+        delaySeconds: delaySeconds > 0 ? delaySeconds : null,
       );
+      if (result.scheduledAction != null && mounted) {
+        setState(() => _scheduledAction = result.scheduledAction);
+        _trySignalR()?.powerSchedule.value = result.scheduledAction;
+        _syncScheduleCountdownTicker(result.scheduledAction);
+      }
       _showFeedback(
         result.success
             ? successMessage(result)
@@ -409,7 +702,7 @@ class PowerControlCardState extends State<PowerControlCard> {
   }
 
   Future<void> _handlePowerAction(String action, String actionName) async {
-    final authorized = await confirmHostPowerAction(
+    final confirmation = await confirmHostPowerAction(
       context: context,
       guard: _guard,
       pcName: _effectivePcName,
@@ -417,31 +710,40 @@ class PowerControlCardState extends State<PowerControlCard> {
       actionName: actionName,
       canExecute: widget.client != null,
     );
-    if (!authorized || !mounted) return;
+    if (confirmation == null || !mounted) return;
 
     await _executePowerCommand(
       action: action,
-      successMessage: (_) => tr('Ação "{actionName}" executada com sucesso!', {
-        'actionName': actionName,
-      }),
+      delaySeconds: confirmation.delaySeconds,
+      successMessage: (result) => result.isScheduled
+          ? tr('Ação "{actionName}" agendada com sucesso!', {
+              'actionName': actionName,
+            })
+          : tr('Ação "{actionName}" executada com sucesso!', {
+              'actionName': actionName,
+            }),
       errorMessage: (e) =>
           tr('Erro ao executar ação: {error}', {'error': friendlyPcError(e)}),
     );
   }
 
   Future<void> _handleDisplayOff() async {
-    final authorized = await confirmDisplayOffAction(
+    final confirmation = await confirmDisplayOffAction(
       context: context,
       guard: _guard,
       pcName: _effectivePcName,
       canExecute: widget.client != null,
     );
-    if (!authorized || !mounted) return;
+    if (confirmation == null || !mounted) return;
 
     await _executePowerCommand(
       action: 'display_off',
-      successMessage: (result) =>
-          result.message ?? tr('Comando para desligar a tela enviado.'),
+      delaySeconds: confirmation.delaySeconds,
+      successMessage: (result) => result.isScheduled
+          ? tr('Ação "{actionName}" agendada com sucesso!', {
+              'actionName': tr('Desligar tela'),
+            })
+          : (result.message ?? tr('Comando para desligar a tela enviado.')),
       errorMessage: (e) => tr('Não foi possível desligar a tela: {error}', {
         'error': friendlyPcError(e),
       }),
@@ -564,6 +866,11 @@ class PowerControlCardState extends State<PowerControlCard> {
         (liveDisplay != null && !liveDisplay.isOldBackend)
         ? liveDisplay
         : _displayState;
+    final liveSchedule = widget.client != null
+        ? signalR?.powerSchedule.watch(context)
+        : null;
+    final effectiveSchedule = _effectivePowerSchedule(liveSchedule);
+    _syncScheduleCountdownTicker(effectiveSchedule);
 
     return Card(
       elevation: 0,
@@ -580,6 +887,15 @@ class PowerControlCardState extends State<PowerControlCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const PowerCardHeader(),
+            if (effectiveSchedule != null && effectiveSchedule.active) ...[
+              const SizedBox(height: 12),
+              _PowerScheduleCountdownBanner(
+                actionLabel: _powerActionLabel(effectiveSchedule.action),
+                countdownText: _formatCountdown(effectiveSchedule),
+                isCancelling: _isCancellingSchedule,
+                onCancel: _handleCancelSchedule,
+              ),
+            ],
             const SizedBox(height: 12),
             WakeConfigSummaryCard(
               config: _effectiveWolConfig,
@@ -604,9 +920,14 @@ class PowerControlCardState extends State<PowerControlCard> {
               fetchError: _displayFetchError,
               isUpdatingMode: _isDisplayModeUpdating,
               localBrightnessOverrides: _localBrightnessOverrides,
+              localContrastOverrides: _localContrastOverrides,
+              updatingInputMonitorId: _updatingInputMonitorId,
               onRetryLoad: _loadDisplayState,
               onBrightnessChanged: _handleBrightnessChanged,
               onBrightnessChangeEnd: _handleBrightnessChangeEnd,
+              onContrastChanged: _handleContrastChanged,
+              onContrastChangeEnd: _handleContrastChangeEnd,
+              onSelectInputSource: _handleSelectInputSource,
               onSelectMode: _handleSelectDisplayMode,
             ),
             LidPolicySection(
@@ -628,6 +949,79 @@ class PowerControlCardState extends State<PowerControlCard> {
               isProcessing: _isProcessing,
               onCancel: _cancelActiveWake,
               onRetry: _handleWakeOnLan,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PowerScheduleCountdownBanner extends StatelessWidget {
+  const _PowerScheduleCountdownBanner({
+    required this.actionLabel,
+    required this.countdownText,
+    required this.isCancelling,
+    required this.onCancel,
+  });
+
+  final String actionLabel;
+  final String countdownText;
+  final bool isCancelling;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const ValueKey('power-schedule-banner'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: cmd.warning.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: cmd.warning.withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.timer_outlined, color: cmd.warning, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    tr('{action} agendado', {'action': actionLabel}),
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                  Text(
+                    tr('Executa em {countdown}', {'countdown': countdownText}),
+                    key: const ValueKey('power-schedule-countdown-text'),
+                    style: TextStyle(color: cmd.muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const ValueKey('power-schedule-cancel-button'),
+              onPressed: isCancelling ? null : onCancel,
+              child: isCancelling
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: AccessibleProgressIndicator.decorative(
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : Text(tr('Cancelar')),
             ),
           ],
         ),

@@ -159,6 +159,7 @@ class DesktopStreamControlState {
     this.preferH264 = true,
     this.bitrateKbps = 2500,
     this.sessionStateMessage,
+    this.showCursor = true,
   });
 
   final bool isPlaying;
@@ -178,6 +179,7 @@ class DesktopStreamControlState {
   final bool preferH264;
   final int bitrateKbps;
   final String? sessionStateMessage;
+  final bool showCursor;
 
   @override
   bool operator ==(Object other) {
@@ -199,6 +201,7 @@ class DesktopStreamControlState {
         other.preferH264 == preferH264 &&
         other.bitrateKbps == bitrateKbps &&
         other.sessionStateMessage == sessionStateMessage &&
+        other.showCursor == showCursor &&
         listEquals(other.displays, displays);
   }
 
@@ -220,6 +223,7 @@ class DesktopStreamControlState {
     preferH264,
     bitrateKbps,
     sessionStateMessage,
+    showCursor,
     Object.hashAll(displays),
   );
 }
@@ -504,6 +508,7 @@ class DesktopStreamController extends ChangeNotifier {
   double _aspectRatio = 16.0 / 9.0;
   String? _displayId;
   List<DisplayInfo> _displays = const [];
+  bool _showCursor = true;
 
   bool get supportsPcAudio => isAudioSupported;
   bool get isPlaying => _isPlaying;
@@ -536,6 +541,7 @@ class DesktopStreamController extends ChangeNotifier {
   double get aspectRatio => _aspectRatio;
   String? get displayId => _displayId;
   List<DisplayInfo> get displays => _displays;
+  bool get showCursor => _showCursor;
 
   void clearAudioError() {
     if (_isDisposed) return;
@@ -584,6 +590,15 @@ class DesktopStreamController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setShowCursor(bool enabled) {
+    if (_showCursor == enabled) return;
+    _showCursor = enabled;
+    if (isH264Active) {
+      unawaited(reconfigureActiveH264(showCursor: enabled));
+    }
+    notifyListeners();
+  }
+
   void setDisplayId(String? displayId) {
     final normalized = (displayId != null && displayId.trim().isNotEmpty)
         ? displayId.trim()
@@ -618,6 +633,7 @@ class DesktopStreamController extends ChangeNotifier {
     required int bitrateKbps,
     required int maxShortSide,
     String? displayId,
+    bool showCursor = true,
     String endpointPath = '/api/v1/stream/h264',
   }) {
     final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
@@ -630,7 +646,7 @@ class DesktopStreamController extends ChangeNotifier {
     final displayQuery = (displayId != null && displayId.isNotEmpty)
         ? '&displayId=${Uri.encodeQueryComponent(displayId)}'
         : '';
-    return '$wsBase$normalizedPath?fps=$fps&bitrateKbps=$bitrateKbps&maxShortSide=$maxShortSide$displayQuery';
+    return '$wsBase$normalizedPath?fps=$fps&bitrateKbps=$bitrateKbps&maxShortSide=$maxShortSide$displayQuery&showCursor=$showCursor';
   }
 
   Future<bool> reconfigureActiveH264({
@@ -638,6 +654,7 @@ class DesktopStreamController extends ChangeNotifier {
     int? bitrateKbps,
     int? maxShortSide,
     String? displayId,
+    bool? showCursor,
   }) async {
     if (!isH264Active) return false;
     try {
@@ -646,6 +663,7 @@ class DesktopStreamController extends ChangeNotifier {
         if (bitrateKbps != null) 'bitrateKbps': bitrateKbps,
         if (maxShortSide != null) 'maxShortSide': maxShortSide,
         if (displayId != null) 'displayId': displayId,
+        if (showCursor != null) 'showCursor': showCursor,
       });
       return result ?? false;
     } on MissingPluginException {
@@ -1280,6 +1298,7 @@ class DesktopStreamController extends ChangeNotifier {
           bitrateKbps: _targetBitrateKbps,
           maxShortSide: _preset.maxShortSide,
           displayId: activeDisplayId,
+          showCursor: _showCursor,
           endpointPath: negotiation.h264Endpoint ?? '/api/v1/stream/h264',
         );
         try {
@@ -1332,7 +1351,7 @@ class DesktopStreamController extends ChangeNotifier {
         ? '&displayId=${Uri.encodeQueryComponent(activeDisplayId)}'
         : '';
     final uri = Uri.parse(
-      '$cleanBase/api/stream/desktop?fps=$mjpegFps&quality=${_preset.quality}&scale=${_preset.scale}$sizeLimit$displayQuery',
+      '$cleanBase/api/stream/desktop?fps=$mjpegFps&quality=${_preset.quality}&scale=${_preset.scale}$sizeLimit$displayQuery&showCursor=$_showCursor',
     );
 
     try {
@@ -1533,7 +1552,8 @@ class DesktopStreamController extends ChangeNotifier {
         current.hasFrame == hasFrame &&
         current.audioEnabled == _audioEnabled &&
         current.audioState == _audioState &&
-        current.audioErrorMessage == _audioErrorMessage) {
+        current.audioErrorMessage == _audioErrorMessage &&
+        current.showCursor == _showCursor) {
       return;
     }
     _controlStateNotifier.value = DesktopStreamControlState(
@@ -1554,6 +1574,7 @@ class DesktopStreamController extends ChangeNotifier {
       preferH264: _preferH264,
       bitrateKbps: _targetBitrateKbps,
       sessionStateMessage: _sessionStateMessage,
+      showCursor: _showCursor,
     );
   }
 

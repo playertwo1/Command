@@ -95,6 +95,33 @@ namespace Command.Services
             string rootId,
             IReadOnlyList<string> relativePaths,
             string requestingDeviceId);
+
+        FileOpenResult OpenFileOnPc(
+            string rootId,
+            string relativePath,
+            string requestingDeviceId);
+
+        Task<FileThumbnailResult> GetThumbnailAsync(
+            string rootId,
+            string relativePath,
+            int maxDimension = 256,
+            CancellationToken cancellationToken = default);
+
+        BatchTransferResult CopyBatch(
+            string destinationRootId,
+            string? sourceRootId,
+            IReadOnlyList<string> relativePaths,
+            string? destinationSubPath,
+            string? conflictPolicy,
+            string requestingDeviceId);
+
+        BatchTransferResult MoveBatch(
+            string destinationRootId,
+            string? sourceRootId,
+            IReadOnlyList<string> relativePaths,
+            string? destinationSubPath,
+            string? conflictPolicy,
+            string requestingDeviceId);
     }
 
     public sealed record ArchivePlanEntry(string FullPath, string EntryName, long SizeBytes);

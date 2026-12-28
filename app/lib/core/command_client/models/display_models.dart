@@ -68,6 +68,28 @@ class DisplayInfo {
   };
 }
 
+class DisplayInputSourceOption {
+  final int code;
+  final String name;
+  final String label;
+
+  const DisplayInputSourceOption({
+    required this.code,
+    required this.name,
+    required this.label,
+  });
+
+  factory DisplayInputSourceOption.fromJson(Map<String, dynamic> json) {
+    return DisplayInputSourceOption(
+      code: (json['code'] as num?)?.toInt() ?? 0,
+      name: json['name'] as String? ?? '',
+      label: json['label'] as String? ?? (json['name'] as String? ?? ''),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'code': code, 'name': name, 'label': label};
+}
+
 class DisplayMonitorState {
   final String monitorId;
   final String friendlyName;
@@ -76,6 +98,11 @@ class DisplayMonitorState {
   final String controlMethod;
   final bool supportsBrightness;
   final int? brightness;
+  final bool supportsContrast;
+  final int? contrast;
+  final bool supportsInputSource;
+  final String? inputSource;
+  final List<DisplayInputSourceOption> availableInputs;
   final String? unsupportedReason;
 
   const DisplayMonitorState({
@@ -86,10 +113,19 @@ class DisplayMonitorState {
     this.controlMethod = 'unsupported',
     this.supportsBrightness = false,
     this.brightness,
+    this.supportsContrast = false,
+    this.contrast,
+    this.supportsInputSource = false,
+    this.inputSource,
+    this.availableInputs = const [],
     this.unsupportedReason,
   });
 
-  DisplayMonitorState copyWith({int? brightness}) {
+  DisplayMonitorState copyWith({
+    int? brightness,
+    int? contrast,
+    String? inputSource,
+  }) {
     return DisplayMonitorState(
       monitorId: monitorId,
       friendlyName: friendlyName,
@@ -98,11 +134,27 @@ class DisplayMonitorState {
       controlMethod: controlMethod,
       supportsBrightness: supportsBrightness,
       brightness: brightness ?? this.brightness,
+      supportsContrast: supportsContrast,
+      contrast: contrast ?? this.contrast,
+      supportsInputSource: supportsInputSource,
+      inputSource: inputSource ?? this.inputSource,
+      availableInputs: availableInputs,
       unsupportedReason: unsupportedReason,
     );
   }
 
   factory DisplayMonitorState.fromJson(Map<String, dynamic> json) {
+    final rawInputs = json['availableInputs'];
+    final availableInputs = rawInputs is List
+        ? rawInputs
+              .whereType<Map>()
+              .map(
+                (e) => DisplayInputSourceOption.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
+        : const <DisplayInputSourceOption>[];
     return DisplayMonitorState(
       monitorId: json['monitorId'] as String? ?? '',
       friendlyName: json['friendlyName'] as String? ?? 'Monitor',
@@ -111,6 +163,11 @@ class DisplayMonitorState {
       controlMethod: json['controlMethod'] as String? ?? 'unsupported',
       supportsBrightness: json['supportsBrightness'] as bool? ?? false,
       brightness: (json['brightness'] as num?)?.toInt(),
+      supportsContrast: json['supportsContrast'] as bool? ?? false,
+      contrast: (json['contrast'] as num?)?.toInt(),
+      supportsInputSource: json['supportsInputSource'] as bool? ?? false,
+      inputSource: json['inputSource'] as String?,
+      availableInputs: availableInputs,
       unsupportedReason: json['unsupportedReason'] as String?,
     );
   }
@@ -123,6 +180,11 @@ class DisplayMonitorState {
     'controlMethod': controlMethod,
     'supportsBrightness': supportsBrightness,
     'brightness': brightness,
+    'supportsContrast': supportsContrast,
+    'contrast': contrast,
+    'supportsInputSource': supportsInputSource,
+    'inputSource': inputSource,
+    'availableInputs': availableInputs.map((e) => e.toJson()).toList(),
     'unsupportedReason': unsupportedReason,
   };
 }

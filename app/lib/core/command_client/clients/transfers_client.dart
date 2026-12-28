@@ -218,6 +218,94 @@ class TransfersClient {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  /// Abre um arquivo autorizado com o aplicativo padrão no PC.
+  Future<Map<String, dynamic>> openFileOnPc(
+    String rootId, {
+    required String relativePath,
+    String? deviceId,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    final response = await _transport.dio.post(
+      '/api/transfers/$encodedRoot/open',
+      data: {'relativePath': relativePath},
+      options: _transport.deviceOptions(deviceId),
+    );
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  /// Busca a miniatura de imagem gerada pelo PC para um arquivo autorizado.
+  Future<Uint8List?> getFileThumbnail(
+    String rootId, {
+    required String relativePath,
+    int maxDimension = 128,
+    String? deviceId,
+    CancelToken? cancelToken,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    final response = await _transport.dio.get<List<int>>(
+      '/api/transfers/$encodedRoot/thumbnail',
+      queryParameters: {'path': relativePath, 'maxDimension': maxDimension},
+      options: _transport.deviceOptions(
+        deviceId,
+        responseType: ResponseType.bytes,
+      ),
+      cancelToken: cancelToken,
+    );
+    final data = response.data;
+    if (data == null || data.isEmpty) return null;
+    return Uint8List.fromList(data);
+  }
+
+  /// Copia múltiplos arquivos ou pastas para o destino autorizado.
+  Future<Map<String, dynamic>> copyBatch(
+    String rootId, {
+    String? sourceRootId,
+    required List<String> paths,
+    String? destinationSubPath,
+    String conflictPolicy = 'fail',
+    String? deviceId,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    final response = await _transport.dio.post(
+      '/api/transfers/$encodedRoot/copy',
+      data: {
+        if (sourceRootId != null && sourceRootId.isNotEmpty)
+          'sourceRootId': sourceRootId,
+        'paths': paths,
+        if (destinationSubPath != null && destinationSubPath.isNotEmpty)
+          'destinationSubPath': destinationSubPath,
+        'conflictPolicy': conflictPolicy,
+      },
+      options: _transport.deviceOptions(deviceId),
+    );
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  /// Move múltiplos arquivos ou pastas para o destino autorizado.
+  Future<Map<String, dynamic>> moveBatch(
+    String rootId, {
+    String? sourceRootId,
+    required List<String> paths,
+    String? destinationSubPath,
+    String conflictPolicy = 'fail',
+    String? deviceId,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    final response = await _transport.dio.post(
+      '/api/transfers/$encodedRoot/move',
+      data: {
+        if (sourceRootId != null && sourceRootId.isNotEmpty)
+          'sourceRootId': sourceRootId,
+        'paths': paths,
+        if (destinationSubPath != null && destinationSubPath.isNotEmpty)
+          'destinationSubPath': destinationSubPath,
+        'conflictPolicy': conflictPolicy,
+      },
+      options: _transport.deviceOptions(deviceId),
+    );
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   /// Envia um arquivo local do PC ou uma URL http/https para o celular via SignalR (somente loopback).
   Future<SharePushPayload> pushShareToPhone({
     required String kind,

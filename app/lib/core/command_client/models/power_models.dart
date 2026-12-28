@@ -296,6 +296,136 @@ class NetworkWakeInfo {
   }
 }
 
+class ScheduledPowerAction {
+  final bool active;
+  final String? scheduleId;
+  final String? action;
+  final DateTime? scheduledAtUtc;
+  final DateTime? executeAtUtc;
+  final int remainingSeconds;
+  final String? jobId;
+  final String? requestedByDeviceId;
+  final String? message;
+  final bool isOldBackend;
+
+  const ScheduledPowerAction({
+    this.active = false,
+    this.scheduleId,
+    this.action,
+    this.scheduledAtUtc,
+    this.executeAtUtc,
+    this.remainingSeconds = 0,
+    this.jobId,
+    this.requestedByDeviceId,
+    this.message,
+    this.isOldBackend = false,
+  });
+
+  const ScheduledPowerAction.inactive()
+    : active = false,
+      scheduleId = null,
+      action = null,
+      scheduledAtUtc = null,
+      executeAtUtc = null,
+      remainingSeconds = 0,
+      jobId = null,
+      requestedByDeviceId = null,
+      message = null,
+      isOldBackend = false;
+
+  const ScheduledPowerAction.unsupportedOldBackend()
+    : active = false,
+      scheduleId = null,
+      action = null,
+      scheduledAtUtc = null,
+      executeAtUtc = null,
+      remainingSeconds = 0,
+      jobId = null,
+      requestedByDeviceId = null,
+      message = null,
+      isOldBackend = true;
+
+  factory ScheduledPowerAction.fromJson(Map<String, dynamic> json) {
+    DateTime? parseOptDate(dynamic raw) =>
+        raw != null ? DateTime.tryParse('$raw') : null;
+    return ScheduledPowerAction(
+      active: json['active'] == true || json['Active'] == true,
+      scheduleId: (json['scheduleId'] ?? json['ScheduleId'])?.toString(),
+      action: (json['action'] ?? json['Action'])?.toString(),
+      scheduledAtUtc: parseOptDate(
+        json['scheduledAtUtc'] ?? json['ScheduledAtUtc'],
+      ),
+      executeAtUtc: parseOptDate(json['executeAtUtc'] ?? json['ExecuteAtUtc']),
+      remainingSeconds: parseJsonInt(
+        json['remainingSeconds'] ?? json['RemainingSeconds'],
+        fallback: 0,
+      ),
+      jobId: (json['jobId'] ?? json['JobId'])?.toString(),
+      requestedByDeviceId:
+          (json['requestedByDeviceId'] ?? json['RequestedByDeviceId'])
+              ?.toString(),
+      message: (json['message'] ?? json['Message'])?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'active': active,
+      if (scheduleId != null) 'scheduleId': scheduleId,
+      if (action != null) 'action': action,
+      if (scheduledAtUtc != null)
+        'scheduledAtUtc': scheduledAtUtc!.toUtc().toIso8601String(),
+      if (executeAtUtc != null)
+        'executeAtUtc': executeAtUtc!.toUtc().toIso8601String(),
+      'remainingSeconds': remainingSeconds,
+      if (jobId != null) 'jobId': jobId,
+      if (requestedByDeviceId != null)
+        'requestedByDeviceId': requestedByDeviceId,
+      if (message != null) 'message': message,
+    };
+  }
+}
+
+class CancelScheduledPowerActionResult {
+  final bool success;
+  final bool cancelled;
+  final String? scheduleId;
+  final String? jobId;
+  final String? errorCode;
+  final String? errorMessage;
+  final String? message;
+  final ScheduledPowerAction? scheduledAction;
+
+  const CancelScheduledPowerActionResult({
+    required this.success,
+    required this.cancelled,
+    this.scheduleId,
+    this.jobId,
+    this.errorCode,
+    this.errorMessage,
+    this.message,
+    this.scheduledAction,
+  });
+
+  factory CancelScheduledPowerActionResult.fromJson(Map<String, dynamic> json) {
+    final rawSchedule = json['scheduledAction'] ?? json['ScheduledAction'];
+    return CancelScheduledPowerActionResult(
+      success: json['success'] == true || json['Success'] == true,
+      cancelled: json['cancelled'] == true || json['Cancelled'] == true,
+      scheduleId: (json['scheduleId'] ?? json['ScheduleId'])?.toString(),
+      jobId: (json['jobId'] ?? json['JobId'])?.toString(),
+      errorCode: (json['errorCode'] ?? json['ErrorCode'])?.toString(),
+      errorMessage: (json['errorMessage'] ?? json['ErrorMessage'])?.toString(),
+      message: (json['message'] ?? json['Message'])?.toString(),
+      scheduledAction: rawSchedule is Map
+          ? ScheduledPowerAction.fromJson(
+              Map<String, dynamic>.from(rawSchedule),
+            )
+          : null,
+    );
+  }
+}
+
 class PowerActionResult {
   final bool success;
   final String action;
@@ -304,6 +434,7 @@ class PowerActionResult {
   final String? errorCode;
   final String? errorMessage;
   final String? message;
+  final ScheduledPowerAction? scheduledAction;
 
   const PowerActionResult({
     required this.success,
@@ -313,9 +444,13 @@ class PowerActionResult {
     this.errorCode,
     this.errorMessage,
     this.message,
+    this.scheduledAction,
   });
 
+  bool get isScheduled => status == 'scheduled';
+
   factory PowerActionResult.fromJson(Map<String, dynamic> json) {
+    final rawSchedule = json['scheduledAction'] ?? json['ScheduledAction'];
     return PowerActionResult(
       success: json['success'] == true || json['Success'] == true,
       action: (json['action'] ?? json['Action'] ?? '').toString(),
@@ -325,6 +460,11 @@ class PowerActionResult {
       errorMessage:
           json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
       message: json['message']?.toString() ?? json['Message']?.toString(),
+      scheduledAction: rawSchedule is Map
+          ? ScheduledPowerAction.fromJson(
+              Map<String, dynamic>.from(rawSchedule),
+            )
+          : null,
     );
   }
 
@@ -337,6 +477,7 @@ class PowerActionResult {
       if (errorCode != null) 'errorCode': errorCode,
       if (errorMessage != null) 'errorMessage': errorMessage,
       if (message != null) 'message': message,
+      if (scheduledAction != null) 'scheduledAction': scheduledAction!.toJson(),
     };
   }
 }

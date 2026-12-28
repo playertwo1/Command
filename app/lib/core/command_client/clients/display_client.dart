@@ -72,4 +72,60 @@ class DisplayClient {
       rethrow;
     }
   }
+
+  /// Ajusta o contraste DDC/CI (0..100) de um monitor externo.
+  Future<DisplayControlResult> setContrast({
+    required String monitorId,
+    required int contrast,
+    String? requestId,
+  }) async {
+    try {
+      final response = await _transport.dio.put(
+        '/api/v1/display/contrast',
+        data: {
+          'monitorId': monitorId,
+          'contrast': contrast.clamp(0, 100),
+          if (requestId != null) 'requestId': requestId,
+        },
+      );
+      return DisplayControlResult.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map) {
+        return DisplayControlResult.fromJson(Map<String, dynamic>.from(data));
+      }
+      rethrow;
+    }
+  }
+
+  /// Altera a entrada de vídeo DDC/CI (MCCS VCP 0x60) de um monitor externo.
+  Future<DisplayControlResult> setInputSource({
+    required String monitorId,
+    String? inputSource,
+    int? inputCode,
+    String? requestId,
+  }) async {
+    try {
+      final response = await _transport.dio.put(
+        '/api/v1/display/input',
+        data: {
+          'monitorId': monitorId,
+          if (inputSource != null) 'inputSource': inputSource,
+          if (inputCode != null) 'inputCode': inputCode,
+          if (requestId != null) 'requestId': requestId,
+        },
+      );
+      return DisplayControlResult.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map) {
+        return DisplayControlResult.fromJson(Map<String, dynamic>.from(data));
+      }
+      rethrow;
+    }
+  }
 }

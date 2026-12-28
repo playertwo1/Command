@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,7 +19,7 @@ IconData destinationIconFor(String icon) => switch (icon) {
 IconData fileIconFor(String ext) => switch (ext.toLowerCase()) {
   '.pdf' => Icons.picture_as_pdf,
   '.csv' || '.xlsx' => Icons.table_chart_outlined,
-  '.png' || '.jpg' || '.jpeg' || '.webp' => Icons.image_outlined,
+  '.png' || '.jpg' || '.jpeg' || '.gif' || '.webp' => Icons.image_outlined,
   '.txt' || '.md' || '.json' => Icons.description_outlined,
   '.mp3' || '.wav' => Icons.audio_file_outlined,
   '.mp4' => Icons.video_file_outlined,
@@ -29,7 +31,7 @@ Color fileColorFor(String ext, CommandColors colors, ColorScheme scheme) =>
     switch (ext.toLowerCase()) {
       '.pdf' => colors.danger,
       '.csv' || '.xlsx' => colors.success,
-      '.png' || '.jpg' || '.jpeg' || '.webp' => colors.info,
+      '.png' || '.jpg' || '.jpeg' || '.gif' || '.webp' => colors.info,
       '.txt' || '.md' || '.json' => scheme.primary,
       '.mp3' || '.wav' => colors.warning,
       '.mp4' => scheme.tertiary,
@@ -40,6 +42,9 @@ Color fileColorFor(String ext, CommandColors colors, ColorScheme scheme) =>
 class RemoteFileItemActionsMenu extends StatelessWidget {
   const RemoteFileItemActionsMenu({
     super.key,
+    this.onOpenOnPc,
+    this.onCopy,
+    this.onCut,
     this.onDownloadZip,
     this.onShare,
     this.onRename,
@@ -47,6 +52,9 @@ class RemoteFileItemActionsMenu extends StatelessWidget {
     this.enabled = true,
   });
 
+  final VoidCallback? onOpenOnPc;
+  final VoidCallback? onCopy;
+  final VoidCallback? onCut;
   final VoidCallback? onDownloadZip;
   final VoidCallback? onShare;
   final VoidCallback? onRename;
@@ -61,7 +69,13 @@ class RemoteFileItemActionsMenu extends StatelessWidget {
       tooltip: tr('Mais ações'),
       icon: const Icon(Icons.more_vert, size: 20),
       onSelected: (action) {
-        if (action == 'download_zip') {
+        if (action == 'open_on_pc') {
+          onOpenOnPc?.call();
+        } else if (action == 'copy') {
+          onCopy?.call();
+        } else if (action == 'cut') {
+          onCut?.call();
+        } else if (action == 'download_zip') {
           onDownloadZip?.call();
         } else if (action == 'share') {
           onShare?.call();
@@ -72,6 +86,39 @@ class RemoteFileItemActionsMenu extends StatelessWidget {
         }
       },
       itemBuilder: (_) => [
+        if (onOpenOnPc != null)
+          PopupMenuItem<String>(
+            value: 'open_on_pc',
+            child: Row(
+              children: [
+                const Icon(Icons.open_in_new, size: 18),
+                const SizedBox(width: 8),
+                Text(tr('Abrir no PC')),
+              ],
+            ),
+          ),
+        if (onCopy != null)
+          PopupMenuItem<String>(
+            value: 'copy',
+            child: Row(
+              children: [
+                const Icon(Icons.content_copy_outlined, size: 18),
+                const SizedBox(width: 8),
+                Text(tr('Copiar')),
+              ],
+            ),
+          ),
+        if (onCut != null)
+          PopupMenuItem<String>(
+            value: 'cut',
+            child: Row(
+              children: [
+                const Icon(Icons.content_cut_outlined, size: 18),
+                const SizedBox(width: 8),
+                Text(tr('Recortar')),
+              ],
+            ),
+          ),
         if (onDownloadZip != null)
           PopupMenuItem<String>(
             value: 'download_zip',
@@ -117,6 +164,151 @@ class RemoteFileItemActionsMenu extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Indeterminate progress banner for active batch operations (ZIP/delete/paste).
+class RemoteFileBatchBanner extends StatelessWidget {
+  const RemoteFileBatchBanner({
+    super.key,
+    required this.operation,
+    required this.itemCount,
+  });
+
+  final RemoteBatchOperation operation;
+  final int itemCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final label = switch (operation) {
+      RemoteBatchOperation.downloadingZip => tr(
+        'Compactando ZIP ({count})...',
+        {'count': '$itemCount'},
+      ),
+      RemoteBatchOperation.deleting => tr('Excluindo {count} item(ns)...', {
+        'count': '$itemCount',
+      }),
+      RemoteBatchOperation.pasting => tr('Colando {count} item(ns)...', {
+        'count': '$itemCount',
+      }),
+    };
+
+    return AccessibleStatusRegion(
+      announcement: label,
+      assertiveness: Assertiveness.polite,
+      child: Container(
+        key: const ValueKey('remote_file_batch_banner'),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.45,
+          ),
+          border: Border(
+            bottom: BorderSide(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(4),
+              semanticsLabel: label,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Banner shown when items are copied or cut and ready to paste.
+class RemoteFileClipboardBanner extends StatelessWidget {
+  const RemoteFileClipboardBanner({
+    super.key,
+    required this.mode,
+    required this.itemCount,
+    required this.canPaste,
+    required this.onPaste,
+    required this.onClear,
+  });
+
+  final RemoteFileClipboardMode mode;
+  final int itemCount;
+  final bool canPaste;
+  final VoidCallback onPaste;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = CommandColors.of(context);
+    final label = mode == RemoteFileClipboardMode.cut
+        ? tr('{count} item(ns) pronto(s) para mover', {'count': '$itemCount'})
+        : tr('{count} item(ns) pronto(s) para copiar', {'count': '$itemCount'});
+
+    return Container(
+      key: const ValueKey('remote_file_clipboard_banner'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.35),
+        border: Border(
+          bottom: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.35),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            mode == RemoteFileClipboardMode.cut
+                ? Icons.content_cut_outlined
+                : Icons.content_copy_outlined,
+            size: 18,
+            color: scheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: colors.foreground,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
+            key: const ValueKey('remote_file_paste_button'),
+            onPressed: canPaste ? onPaste : null,
+            icon: const Icon(Icons.content_paste_outlined, size: 18),
+            label: Text(tr('Colar aqui')),
+          ),
+          IconButton(
+            key: const ValueKey('remote_file_clear_clipboard_button'),
+            icon: const Icon(Icons.close, size: 18),
+            tooltip: tr('Limpar área de transferência'),
+            onPressed: onClear,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -462,105 +654,118 @@ class RemoteFileSearchSortBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          PopupMenuButton<RemoteFileSortField>(
-            key: const ValueKey('remote_file_sort_button'),
-            tooltip: tr('Ordenar arquivos'),
-            onSelected: onSelectSortField,
-            itemBuilder: (_) => [
-              for (final field in RemoteFileSortField.values)
-                PopupMenuItem<RemoteFileSortField>(
-                  key: ValueKey('remote_file_sort_option_${field.name}'),
-                  value: field,
-                  child: Semantics(
-                    selected: field == sortField,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      decoration: field == sortField
-                          ? BoxDecoration(
-                              color: scheme.primary.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(8),
-                            )
-                          : null,
-                      child: Row(
-                        children: [
-                          Icon(
-                            field == sortField ? directionIcon : Icons.sort,
-                            size: 18,
-                            color: field == sortField
-                                ? scheme.primary
-                                : scheme.onSurfaceVariant,
+          Tooltip(
+            message: tr('Ordenar arquivos'),
+            excludeFromSemantics: true,
+            child: Semantics(
+              button: true,
+              label:
+                  '${tr('Ordenar arquivos')}: ${_menuLabelFor(sortField)}, $directionLabel',
+              child: PopupMenuButton<RemoteFileSortField>(
+                key: const ValueKey('remote_file_sort_button'),
+                tooltip: '',
+                onSelected: onSelectSortField,
+                itemBuilder: (_) => [
+                  for (final field in RemoteFileSortField.values)
+                    PopupMenuItem<RemoteFileSortField>(
+                      key: ValueKey('remote_file_sort_option_${field.name}'),
+                      value: field,
+                      child: Semantics(
+                        selected: field == sortField,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _menuLabelFor(field),
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontWeight: field == sortField
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
+                          decoration: field == sortField
+                              ? BoxDecoration(
+                                  color: scheme.primary.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(8),
+                                )
+                              : null,
+                          child: Row(
+                            children: [
+                              Icon(
+                                field == sortField ? directionIcon : Icons.sort,
+                                size: 18,
                                 color: field == sortField
-                                    ? scheme.onSurface
+                                    ? scheme.primary
                                     : scheme.onSurfaceVariant,
                               ),
-                            ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _menuLabelFor(field),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: field == sortField
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: field == sortField
+                                        ? scheme.onSurface
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              if (field == sortField) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  directionLabel,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          if (field == sortField) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              directionLabel,
+                        ),
+                      ),
+                    ),
+                ],
+                child: ExcludeSemantics(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: 44,
+                      minWidth: 48,
+                      maxWidth: 148,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest.withValues(
+                          alpha: 0.45,
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(directionIcon, size: 16, color: scheme.primary),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              _shortLabelFor(sortField),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.primary,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w500,
+                                color: colors.foreground,
                               ),
                             ),
-                          ],
+                          ),
                         ],
                       ),
                     ),
                   ),
-                ),
-            ],
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: 44,
-                minWidth: 48,
-                maxWidth: 148,
-              ),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.6),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(directionIcon, size: 16, color: scheme.primary),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        _shortLabelFor(sortField),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: colors.foreground,
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),
@@ -583,7 +788,12 @@ class RemoteFileRowTile extends StatelessWidget {
     this.isBusy = false,
     this.isSelectionMode = false,
     this.isSelected = false,
+    this.isCutPending = false,
+    this.thumbnailBytes,
     this.onToggleSelect,
+    this.onOpenOnPc,
+    this.onCopy,
+    this.onCut,
     this.onDownloadZip,
     required this.downloadProgress,
     required this.onOpenFolder,
@@ -601,7 +811,12 @@ class RemoteFileRowTile extends StatelessWidget {
   final bool isBusy;
   final bool isSelectionMode;
   final bool isSelected;
+  final bool isCutPending;
+  final Uint8List? thumbnailBytes;
   final VoidCallback? onToggleSelect;
+  final VoidCallback? onOpenOnPc;
+  final VoidCallback? onCopy;
+  final VoidCallback? onCut;
   final VoidCallback? onDownloadZip;
   final TransferProgressState? downloadProgress;
   final VoidCallback onOpenFolder;
@@ -611,6 +826,25 @@ class RemoteFileRowTile extends StatelessWidget {
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
+  Widget _buildSelectionCheckbox() => ExcludeSemantics(
+    child: ExcludeFocus(
+      child: IgnorePointer(
+        child: Checkbox(
+          value: isSelected,
+          onChanged: isBusy ? null : (_) => onToggleSelect?.call(),
+        ),
+      ),
+    ),
+  );
+
+  Widget _wrapSelectionSemantics(Widget tile) {
+    final content = isCutPending ? Opacity(opacity: 0.55, child: tile) : tile;
+    if (!isSelectionMode) return content;
+    return MergeSemantics(
+      child: Semantics(checked: isSelected, enabled: !isBusy, child: content),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -618,66 +852,70 @@ class RemoteFileRowTile extends StatelessWidget {
     final isCompactMobile = MediaQuery.sizeOf(context).width < 600;
 
     if (item.isDirectory) {
-      return ListTile(
-        enabled: !isBusy,
-        selected: isSelected,
-        leading: isSelectionMode
-            ? Checkbox(
-                value: isSelected,
-                onChanged: isBusy ? null : (_) => onToggleSelect?.call(),
-              )
-            : CircleAvatar(
-                backgroundColor: scheme.primary.withValues(alpha: 0.14),
-                child: Icon(Icons.folder, color: scheme.primary),
-              ),
-        title: Text(
-          item.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        subtitle: Text(
-          isBusy ? tr('Executando...') : tr('Pasta de arquivos'),
-          style: TextStyle(
-            fontSize: 12,
-            color: isBusy ? scheme.primary : colors.muted,
-            fontWeight: isBusy ? FontWeight.w500 : FontWeight.normal,
+      return _wrapSelectionSemantics(
+        ListTile(
+          enabled: !isBusy,
+          selected: isSelected,
+          leading: isSelectionMode
+              ? _buildSelectionCheckbox()
+              : CircleAvatar(
+                  backgroundColor: scheme.primary.withValues(alpha: 0.14),
+                  child: Icon(Icons.folder, color: scheme.primary),
+                ),
+          title: Text(
+            item.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
-        ),
-        trailing: isSelectionMode
-            ? null
-            : isBusy
-            ? SizedBox(
-                width: 48,
-                height: 48,
-                child: Center(
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: AccessibleProgressIndicator(
-                      strokeWidth: 2,
-                      semanticsLabel: tr('Processando...'),
+          subtitle: Text(
+            isBusy ? tr('Executando...') : tr('Pasta de arquivos'),
+            style: TextStyle(
+              fontSize: 12,
+              color: isBusy ? scheme.primary : colors.muted,
+              fontWeight: isBusy ? FontWeight.w500 : FontWeight.normal,
+            ),
+          ),
+          trailing: isSelectionMode
+              ? null
+              : isBusy
+              ? SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: AccessibleProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: tr('Processando...'),
+                      ),
                     ),
                   ),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onDownloadZip != null ||
+                        onCopy != null ||
+                        onCut != null ||
+                        canUpload)
+                      RemoteFileItemActionsMenu(
+                        onCopy: onCopy,
+                        onCut: canUpload ? onCut : null,
+                        onDownloadZip: onDownloadZip,
+                        onRename: canUpload ? onRename : null,
+                        onDelete: canUpload ? onDelete : null,
+                        enabled: !isBusy,
+                      ),
+                    Icon(Icons.chevron_right, color: colors.muted),
+                  ],
                 ),
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (onDownloadZip != null || canUpload)
-                    RemoteFileItemActionsMenu(
-                      onDownloadZip: onDownloadZip,
-                      onRename: canUpload ? onRename : null,
-                      onDelete: canUpload ? onDelete : null,
-                      enabled: !isBusy,
-                    ),
-                  Icon(Icons.chevron_right, color: colors.muted),
-                ],
-              ),
-        onTap: isBusy
-            ? null
-            : (isSelectionMode ? onToggleSelect : onOpenFolder),
-        onLongPress: isBusy ? null : onToggleSelect,
+          onTap: isBusy
+              ? null
+              : (isSelectionMode ? onToggleSelect : onOpenFolder),
+          onLongPress: isBusy ? null : onToggleSelect,
+        ),
       );
     }
 
@@ -714,6 +952,9 @@ class RemoteFileRowTile extends StatelessWidget {
       // Consolidate downloaded row trailing actions into a single <= 48dp overflow menu on narrow phones.
       trailing = RemoteFileItemActionsMenu(
         key: ValueKey('downloaded_row_overflow_${item.relativePath}'),
+        onOpenOnPc: onOpenOnPc,
+        onCopy: onCopy,
+        onCut: canUpload ? onCut : null,
         onShare: onShare,
         onRename: canUpload ? onRename : null,
         onDelete: canUpload ? onDelete : null,
@@ -728,107 +969,144 @@ class RemoteFileRowTile extends StatelessWidget {
               tooltip: tr('Compartilhar'),
               onPressed: onShare,
             ),
-            Icon(Icons.check_circle, color: colors.success, size: 20),
+            Tooltip(
+              message: tr('Baixado'),
+              excludeFromSemantics: true,
+              child: Icon(
+                Icons.check_circle,
+                color: colors.success,
+                size: 20,
+                semanticLabel: tr('Baixado'),
+              ),
+            ),
           ] else
             IconButton(
               icon: const Icon(Icons.download_outlined),
               tooltip: tr('Baixar'),
               onPressed: onDownload,
             ),
-          if (canUpload)
-            RemoteFileItemActionsMenu(onRename: onRename, onDelete: onDelete),
+          if (onOpenOnPc != null || onCopy != null || canUpload)
+            RemoteFileItemActionsMenu(
+              onOpenOnPc: onOpenOnPc,
+              onCopy: onCopy,
+              onCut: canUpload ? onCut : null,
+              onRename: canUpload ? onRename : null,
+              onDelete: canUpload ? onDelete : null,
+            ),
         ],
       );
     }
 
-    return ListTile(
-      enabled: !isBusy,
-      selected: isSelected,
-      leading: isSelectionMode
-          ? Checkbox(
-              value: isSelected,
-              onChanged: isBusy ? null : (_) => onToggleSelect?.call(),
-            )
-          : CircleAvatar(
-              backgroundColor: iconColor.withValues(alpha: 0.15),
-              child: Icon(iconData, color: iconColor),
-            ),
-      title: Text(
-        item.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w500),
-      ),
-      subtitle: isBusy
-          ? Text(
-              tr('Executando...'),
-              style: TextStyle(
-                fontSize: 12,
-                color: scheme.primary,
-                fontWeight: FontWeight.w500,
-              ),
-            )
-          : isDownloading
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 4),
-                LinearProgressIndicator(
-                  value: downloadProgress?.fraction,
-                  minHeight: 4,
-                  borderRadius: BorderRadius.circular(4),
-                  semanticsLabel: tr('Progresso do download de {name}', {
-                    'name': item.name,
-                  }),
-                  semanticsValue: dlPct != null ? '$dlPct%' : tr('Baixando...'),
+    final Widget leadingWidget;
+    if (isSelectionMode) {
+      leadingWidget = _buildSelectionCheckbox();
+    } else if (thumbnailBytes != null && thumbnailBytes!.isNotEmpty) {
+      leadingWidget = ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: AccessibleImage.memory(
+          thumbnailBytes!,
+          decorative: true,
+          width: 40,
+          height: 40,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => CircleAvatar(
+            backgroundColor: iconColor.withValues(alpha: 0.15),
+            child: Icon(iconData, color: iconColor),
+          ),
+        ),
+      );
+    } else {
+      leadingWidget = CircleAvatar(
+        backgroundColor: iconColor.withValues(alpha: 0.15),
+        child: Icon(iconData, color: iconColor),
+      );
+    }
+
+    return _wrapSelectionSemantics(
+      ListTile(
+        enabled: !isBusy,
+        selected: isSelected,
+        leading: leadingWidget,
+        title: Text(
+          item.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w500),
+        ),
+        subtitle: isBusy
+            ? Text(
+                tr('Executando...'),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w500,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    if (dlPct != null) '$dlPct%',
-                    if (dlSpeed.isNotEmpty) dlSpeed,
-                    if (dlPct == null && dlSpeed.isEmpty) tr('Baixando...'),
-                  ].join(' · '),
-                  style: TextStyle(fontSize: 12, color: colors.muted),
-                ),
-              ],
-            )
-          : isDownloaded && isCompactMobile
-          ? Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              )
+            : isDownloading
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 4),
+                  LinearProgressIndicator(
+                    value: downloadProgress?.fraction,
+                    minHeight: 4,
+                    borderRadius: BorderRadius.circular(4),
+                    semanticsLabel: tr('Progresso do download de {name}', {
+                      'name': item.name,
+                    }),
+                    semanticsValue: dlPct != null
+                        ? '$dlPct%'
+                        : tr('Baixando...'),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      if (dlPct != null) '$dlPct%',
+                      if (dlSpeed.isNotEmpty) dlSpeed,
+                      if (dlPct == null && dlSpeed.isEmpty) tr('Baixando...'),
+                    ].join(' · '),
                     style: TextStyle(fontSize: 12, color: colors.muted),
                   ),
-                ),
-                Text(
-                  ' · ',
-                  style: TextStyle(fontSize: 12, color: colors.muted),
-                ),
-                Icon(Icons.check_circle, color: colors.success, size: 14),
-                const SizedBox(width: 4),
-                Text(
-                  tr('Baixado'),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: colors.success,
+                ],
+              )
+            : isDownloaded && isCompactMobile
+            ? Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: colors.muted),
+                    ),
                   ),
-                ),
-              ],
-            )
-          : Text(
-              '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: colors.muted),
-            ),
-      trailing: isSelectionMode ? null : trailing,
-      onTap: isSelectionMode ? onToggleSelect : null,
-      onLongPress: isBusy ? null : onToggleSelect,
+                  Text(
+                    ' · ',
+                    style: TextStyle(fontSize: 12, color: colors.muted),
+                  ),
+                  Icon(Icons.check_circle, color: colors.success, size: 14),
+                  const SizedBox(width: 4),
+                  Text(
+                    tr('Baixado'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: colors.success,
+                    ),
+                  ),
+                ],
+              )
+            : Text(
+                '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: colors.muted),
+              ),
+        trailing: isSelectionMode ? null : trailing,
+        onTap: isBusy ? null : (isSelectionMode ? onToggleSelect : onOpenOnPc),
+        onLongPress: isBusy ? null : onToggleSelect,
+      ),
     );
   }
 }

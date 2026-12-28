@@ -65,12 +65,16 @@ class _DesktopFullScreenViewerPageState
       DesktopFullScreenInteractionMode.touch;
   String? _statusBannerMessage;
   bool _statusBannerIsError = true;
+  IconData? _statusBannerIcon;
+  Timer? _statusBannerTimer;
   bool _showDiagnosticsHud = false;
   bool _isPrivacyModeEnabled = false;
   bool _isTogglingPrivacyMode = false;
+  bool _privacyManualToggleStarted = false;
   final PcMicUplinkBridge _micUplinkBridge = PcMicUplinkBridge();
   bool _isMicUplinkActive = false;
   bool _isTogglingMicUplink = false;
+  bool _micManualToggleStarted = false;
   bool _sessionStarted = false;
   Future<void>? _sessionStartFuture;
 
@@ -125,7 +129,50 @@ class _DesktopFullScreenViewerPageState
 
     widget.controller.addListener(_handleStreamChanged);
     unawaited(_loadTrackpadSettings());
+    _syncHostToggleStates();
     _initSessionIfNeeded();
+  }
+
+  void _syncHostToggleStates() {
+    final client = widget.client;
+    if (client == null) return;
+    _privacyManualToggleStarted = false;
+    _micManualToggleStarted = false;
+    unawaited(_syncPrivacyModeState(client));
+    unawaited(_syncMicUplinkState(client));
+  }
+
+  Future<void> _syncPrivacyModeState(CommandClient client) async {
+    try {
+      final privacyEnabled = await client.getPrivacyMode();
+      if (mounted &&
+          widget.client == client &&
+          !_isTogglingPrivacyMode &&
+          !_privacyManualToggleStarted) {
+        setState(() {
+          _isPrivacyModeEnabled = privacyEnabled;
+        });
+      }
+    } catch (_) {
+      // Ignore sync errors on older or offline hosts.
+    }
+  }
+
+  Future<void> _syncMicUplinkState(CommandClient client) async {
+    try {
+      final micStatus = await client.getMicUplinkStatus();
+      final micActive = micStatus['active'] == true;
+      if (mounted &&
+          widget.client == client &&
+          !_isTogglingMicUplink &&
+          !_micManualToggleStarted) {
+        setState(() {
+          _isMicUplinkActive = micActive;
+        });
+      }
+    } catch (_) {
+      // Ignore sync errors on older or offline hosts.
+    }
   }
 
   Future<void> _loadTrackpadSettings() async {
@@ -150,6 +197,7 @@ class _DesktopFullScreenViewerPageState
       _pointerQueue.reset();
       _keyboardQueue.reset();
       _sessionStarted = false;
+      _syncHostToggleStates();
     }
   }
 
@@ -428,9 +476,9 @@ class _DesktopFullScreenViewerPageState
       );
       _clearStatusMessage();
     } on RemoteInputLockedException catch (e) {
-      _setStatusMessage(e.message, isError: true);
+      _setStatusMessage(e.message, isError: true, icon: Icons.lock_outline);
     } on RemoteInputForbiddenException catch (e) {
-      _setStatusMessage(e.message, isError: true);
+      _setStatusMessage(e.message, isError: true, icon: Icons.lock_outline);
     } on RemoteInputConflictException catch (e) {
       _setStatusMessage(e.message, isError: true);
     } catch (e) {
@@ -445,11 +493,11 @@ class _DesktopFullScreenViewerPageState
     if (error is RemoteInputLockedException) {
       _pointerQueue.reset();
       _gestureController.clearDragLockState();
-      _setStatusMessage(error.message, isError: true);
+      _setStatusMessage(error.message, isError: true, icon: Icons.lock_outline);
     } else if (error is RemoteInputForbiddenException) {
       _pointerQueue.reset();
       _gestureController.clearDragLockState();
-      _setStatusMessage(error.message, isError: true);
+      _setStatusMessage(error.message, isError: true, icon: Icons.lock_outline);
     } else if (error is RemoteInputConflictException) {
       _pointerQueue.reset();
       _gestureController.clearDragLockState();
@@ -477,10 +525,10 @@ class _DesktopFullScreenViewerPageState
   void _handleKeyboardError(Object error) {
     if (error is RemoteInputLockedException) {
       _keyboardQueue.reset();
-      _setStatusMessage(error.message, isError: true);
+      _setStatusMessage(error.message, isError: true, icon: Icons.lock_outline);
     } else if (error is RemoteInputForbiddenException) {
       _keyboardQueue.reset();
-      _setStatusMessage(error.message, isError: true);
+      _setStatusMessage(error.message, isError: true, icon: Icons.lock_outline);
     } else if (error is RemoteInputConflictException) {
       _keyboardQueue.reset();
       _setStatusMessage(error.message, isError: true);
@@ -505,19 +553,52 @@ class _DesktopFullScreenViewerPageState
     }
   }
 
-  void _setStatusMessage(String message, {bool isError = true}) {
+  void _setStatusMessage(
+    String message, {
+    bool isError = true,
+    IconData? icon,
+  }) {
+    _statusBannerTimer?.cancel();
+    _statusBannerTimer = null;
     if (!mounted) return;
     setState(() {
       _statusBannerMessage = message;
       _statusBannerIsError = isError;
+      _statusBannerIcon = icon;
     });
+    if (!isError) {
+      _statusBannerTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted && _statusBannerMessage == message) {
+          _clearStatusMessage();
+        }
+      });
+    }
   }
 
   void _clearStatusMessage() {
+    _statusBannerTimer?.cancel();
+    _statusBannerTimer = null;
     if (_statusBannerMessage != null && mounted) {
       setState(() {
         _statusBannerMessage = null;
+        _statusBannerIcon = null;
       });
+    }
+  }
+
+  void _handleToggleCursor() {
+    final wasH264 = widget.controller.isH264Active;
+    widget.controller.setShowCursor(!widget.controller.showCursor);
+    if (widget.controller.isPlaying && !wasH264) {
+      unawaited(
+        widget.controller.start(
+          baseUrl: widget.baseUrl,
+          apiKey: widget.apiKey,
+          bearerToken: widget.client?.bearerToken,
+          certificatePin: widget.client?.certificatePin,
+          displayId: widget.controller.displayId ?? widget.selectedDisplayId,
+        ),
+      );
     }
   }
 
@@ -710,7 +791,10 @@ class _DesktopFullScreenViewerPageState
       return;
     }
     if (_isTogglingPrivacyMode) return;
-    _isTogglingPrivacyMode = true;
+    _privacyManualToggleStarted = true;
+    setState(() {
+      _isTogglingPrivacyMode = true;
+    });
     try {
       final target = !_isPrivacyModeEnabled;
       if (target && !_sessionStarted) {
@@ -734,7 +818,13 @@ class _DesktopFullScreenViewerPageState
         isError: true,
       );
     } finally {
-      _isTogglingPrivacyMode = false;
+      if (mounted) {
+        setState(() {
+          _isTogglingPrivacyMode = false;
+        });
+      } else {
+        _isTogglingPrivacyMode = false;
+      }
     }
   }
 
@@ -748,7 +838,10 @@ class _DesktopFullScreenViewerPageState
       return;
     }
     if (_isTogglingMicUplink) return;
-    _isTogglingMicUplink = true;
+    _micManualToggleStarted = true;
+    setState(() {
+      _isTogglingMicUplink = true;
+    });
     try {
       if (_isMicUplinkActive) {
         await _micUplinkBridge.stop();
@@ -814,7 +907,13 @@ class _DesktopFullScreenViewerPageState
         isError: true,
       );
     } finally {
-      _isTogglingMicUplink = false;
+      if (mounted) {
+        setState(() {
+          _isTogglingMicUplink = false;
+        });
+      } else {
+        _isTogglingMicUplink = false;
+      }
     }
   }
 
@@ -911,6 +1010,8 @@ class _DesktopFullScreenViewerPageState
 
   @override
   void dispose() {
+    _statusBannerTimer?.cancel();
+    _statusBannerTimer = null;
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_handleStreamChanged);
     final wasDragLocked = _gestureController.isDragLocked;
@@ -1133,7 +1234,10 @@ class _DesktopFullScreenViewerPageState
                                   ),
                             ),
                             ListenableBuilder(
-                              listenable: _gestureController,
+                              listenable: Listenable.merge([
+                                _gestureController,
+                                widget.controller.controlStateListenable,
+                              ]),
                               builder: (context, _) => DesktopFullScreenTopBar(
                                 controller: widget.controller,
                                 viewportController: _viewportController,
@@ -1163,11 +1267,19 @@ class _DesktopFullScreenViewerPageState
                                 onToggleRecording: _handleToggleRecording,
                                 isPrivacyModeEnabled: _isPrivacyModeEnabled,
                                 isMicUplinkActive: _isMicUplinkActive,
+                                isTogglingPrivacyMode: _isTogglingPrivacyMode,
+                                isTogglingMicUplink: _isTogglingMicUplink,
+                                onTogglePrivacyMode: () =>
+                                    unawaited(_togglePrivacyMode()),
+                                onToggleMicUplink: () =>
+                                    unawaited(_handleToggleMicUplink()),
+                                showCursor: widget.controller.showCursor,
+                                onToggleCursor: _handleToggleCursor,
                               ),
                             ),
                             if (_showDiagnosticsHud)
                               Positioned(
-                                top: _statusBannerMessage != null ? 124 : 68,
+                                top: _statusBannerMessage != null ? 140 : 68,
                                 left: 12,
                                 child: DesktopStreamDiagnosticsHud(
                                   controller: widget.controller,
@@ -1177,13 +1289,17 @@ class _DesktopFullScreenViewerPageState
                               valueListenable:
                                   widget.controller.controlStateListenable,
                               builder: (context, state, _) {
-                                if (_statusBannerMessage != null) {
+                                final audioError = state.audioErrorMessage;
+                                if (_statusBannerMessage != null &&
+                                    (_statusBannerIsError ||
+                                        audioError == null)) {
                                   return DesktopFullScreenStatusBanner(
                                     message: _statusBannerMessage!,
                                     isError: _statusBannerIsError,
+                                    icon: _statusBannerIcon,
+                                    onDismiss: _clearStatusMessage,
                                   );
                                 }
-                                final audioError = state.audioErrorMessage;
                                 if (audioError != null) {
                                   return DesktopFullScreenStatusBanner(
                                     key: const ValueKey(

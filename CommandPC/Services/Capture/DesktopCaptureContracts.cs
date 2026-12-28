@@ -24,9 +24,18 @@ namespace Command.Services
         bool CloseDesktop(IntPtr hDesktop);
         CapturedFrame CaptureFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide);
 
+        CapturedFrame CaptureFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide, bool showCursor)
+            => CaptureFromBoundDesktop(logicalBounds, physicalBounds, scale, quality, maxShortSide);
+
         PooledCapturedFrame CapturePooledFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide)
         {
             var frame = CaptureFromBoundDesktop(logicalBounds, physicalBounds, scale, quality, maxShortSide);
+            return new PooledCapturedFrame(frame.Bytes, frame.Bytes.Length, frame.Width, frame.Height, ReturnToPool: false);
+        }
+
+        PooledCapturedFrame CapturePooledFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide, bool showCursor)
+        {
+            var frame = CaptureFromBoundDesktop(logicalBounds, physicalBounds, scale, quality, maxShortSide, showCursor);
             return new PooledCapturedFrame(frame.Bytes, frame.Bytes.Length, frame.Width, frame.Height, ReturnToPool: false);
         }
 

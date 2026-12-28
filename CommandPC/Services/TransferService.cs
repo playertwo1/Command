@@ -64,7 +64,11 @@ namespace Command.Services
             _legacyChunkUploads = new LegacyChunkUploadHandler(ResolveUploadRoot, _jobHistoryService, _logger);
             _outboundFiles = new OutboundFileHandler(_outboundRoot, rootId => ResolveAuthorizedRoot(rootId), _hashCache, _jobHistoryService);
             _singleShotUploads = new SingleShotUploadHandler(ResolveUploadRoot, _jobHistoryService, _logger);
-            _fileManagement = new FileManagementHandler(ResolveUploadRoot, _jobHistoryService, _logger);
+            _fileManagement = new FileManagementHandler(
+                ResolveUploadRoot,
+                _jobHistoryService,
+                _logger,
+                resolveAuthorizedRoot: rootId => ResolveAuthorizedRoot(rootId));
 
             TransferPathPolicy.EnsureDirectoryExists(_inboundRoot);
             TransferPathPolicy.EnsureDirectoryExists(_outboundRoot);
@@ -98,6 +102,12 @@ namespace Command.Services
 
         internal int ActiveSessionLockCount => _streamingSessions.ActiveSessionLockCount;
         internal int SessionReadCount => _streamingSessions.SessionReadCount;
+
+        internal Func<string, bool>? OpenFileLauncherOverride
+        {
+            get => _outboundFiles.OpenFileLauncherOverride;
+            set => _outboundFiles.OpenFileLauncherOverride = value;
+        }
 
         internal static Task<string> ComputeFileSha256Async(string filePath, CancellationToken cancellationToken = default) =>
             FileHashCache.ComputeFileSha256Async(filePath, cancellationToken);
@@ -159,6 +169,46 @@ namespace Command.Services
 
         public FileManagementResult DeleteItem(string rootId, string relativePath, string requestingDeviceId) =>
             _fileManagement.DeleteItem(rootId, relativePath, requestingDeviceId);
+
+        public FileOpenResult OpenFileOnPc(string rootId, string relativePath, string requestingDeviceId) =>
+            _outboundFiles.OpenFileOnPc(rootId, relativePath, requestingDeviceId);
+
+        public Task<FileThumbnailResult> GetThumbnailAsync(
+            string rootId,
+            string relativePath,
+            int maxDimension = 256,
+            CancellationToken cancellationToken = default) =>
+            _outboundFiles.GetThumbnailAsync(rootId, relativePath, maxDimension, cancellationToken);
+
+        public BatchTransferResult CopyBatch(
+            string destinationRootId,
+            string? sourceRootId,
+            IReadOnlyList<string> relativePaths,
+            string? destinationSubPath,
+            string? conflictPolicy,
+            string requestingDeviceId) =>
+            _fileManagement.CopyBatch(
+                destinationRootId,
+                sourceRootId,
+                relativePaths,
+                destinationSubPath,
+                conflictPolicy,
+                requestingDeviceId);
+
+        public BatchTransferResult MoveBatch(
+            string destinationRootId,
+            string? sourceRootId,
+            IReadOnlyList<string> relativePaths,
+            string? destinationSubPath,
+            string? conflictPolicy,
+            string requestingDeviceId) =>
+            _fileManagement.MoveBatch(
+                destinationRootId,
+                sourceRootId,
+                relativePaths,
+                destinationSubPath,
+                conflictPolicy,
+                requestingDeviceId);
 
         public ArchiveDownloadPlanResult PrepareArchiveDownload(
             string rootId,

@@ -27,7 +27,7 @@ namespace Command.Tests
 
             var disallowed = executor.ExecutePowerAction(new PowerActionRequest
             {
-                Action = "hibernate",
+                Action = "shell",
                 Confirmed = true
             });
             Assert.False(disallowed.Success);
@@ -181,6 +181,69 @@ namespace Command.Tests
             Assert.False(activated.AllowNativeExecution);
             activated.AllowNativeExecution = true;
             Assert.True(activated.AllowNativeExecution);
+        }
+
+        [Fact]
+        public void ExecutePowerAction_HibernateAndLogoff_UseInvokersAuditAndHandleFailure()
+        {
+            bool hibernateCalled = false;
+            bool logoffCalled = false;
+            var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
+            var executor = new PowerActionExecutor(
+                jobHistory: jobHistory,
+                hibernateInvoker: () => { hibernateCalled = true; return true; },
+                logoffInvoker: () => { logoffCalled = true; return false; },
+                logger: NullLogger.Instance);
+
+            var unconfirmedHibernate = executor.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "hibernate",
+                Confirmed = false
+            });
+            Assert.False(unconfirmedHibernate.Success);
+            Assert.Equal("CONFIRMATION_REQUIRED", unconfirmedHibernate.ErrorCode);
+
+            var hibernateRes = executor.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "hibernate",
+                Confirmed = true,
+                RequestId = "exec_hibernate_1"
+            }, deviceId: "dev_1");
+
+            Assert.True(hibernateCalled);
+            Assert.True(hibernateRes.Success);
+            Assert.Equal("succeeded", hibernateRes.Status);
+            var hibernateJob = jobHistory.GetJob(hibernateRes.JobId!);
+            Assert.NotNull(hibernateJob);
+            Assert.Equal("system.hibernate", hibernateJob.ActionType);
+            Assert.Equal("succeeded", hibernateJob.Status);
+
+            var logoffRes = executor.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "logoff",
+                Confirmed = true,
+                RequestId = "exec_logoff_1"
+            }, deviceId: "dev_1");
+
+            Assert.True(logoffCalled);
+            Assert.False(logoffRes.Success);
+            Assert.Equal("EXECUTION_FAILED", logoffRes.ErrorCode);
+            var logoffJob = jobHistory.GetJob(logoffRes.JobId!);
+            Assert.NotNull(logoffJob);
+            Assert.Equal("system.logoff", logoffJob.ActionType);
+            Assert.Equal("failed", logoffJob.Status);
+        }
+
+        [Fact]
+        public void WindowsProvider_NeedsConfirmation_IncludesHibernateAndLogoff()
+        {
+            var hibernate = new DeckAction { Type = "windows", Parameters = { ["operation"] = "hibernate" } };
+            var logoff = new DeckAction { Type = "windows", Parameters = { ["operation"] = "logoff" } };
+            var lockAction = new DeckAction { Type = "windows", Parameters = { ["operation"] = "lock" } };
+
+            Assert.True(Command.Actions.Providers.WindowsProvider.NeedsConfirmation(hibernate));
+            Assert.True(Command.Actions.Providers.WindowsProvider.NeedsConfirmation(logoff));
+            Assert.False(Command.Actions.Providers.WindowsProvider.NeedsConfirmation(lockAction));
         }
     }
 }

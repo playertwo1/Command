@@ -2034,4 +2034,62 @@ void main() {
       expect(appBar.actions!.length, lessThanOrEqualTo(2));
     },
   );
+
+  testWidgets(
+    'Sort button, desktop downloaded status icon, and selection rows expose complete accessibility semantics',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(900, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final semantics = tester.ensureSemantics();
+      try {
+        when(
+          () => mockClient.browseDirectory(
+            'inbound',
+            subPath: null,
+            deviceId: any(named: 'deviceId'),
+          ),
+        ).thenAnswer(
+          (_) async => DirectoryBrowseResult(
+            rootId: 'inbound',
+            currentPath: '',
+            items: testItemsRoot,
+          ),
+        );
+        when(() => mockClient.listDestinations()).thenAnswer((_) async => []);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: RemoteFileManagerPage(
+              client: mockClient,
+              initialRootId: 'inbound',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Sort button exposes combined label with field and direction
+        expect(
+          find.bySemanticsLabel(RegExp(r'Ordenar arquivos.*Nome.*Crescente')),
+          findsOneWidget,
+        );
+
+        // Enter selection mode via long-press on first file row
+        await tester.longPress(find.text('manual.pdf'));
+        await tester.pumpAndSettle();
+
+        final rowSemantics = tester.getSemantics(find.text('manual.pdf'));
+        expect(rowSemantics.flagsCollection.isChecked.name, equals('isTrue'));
+        expect(find.byKey(const ValueKey('batch_copy_button')), findsOneWidget);
+        expect(find.byKey(const ValueKey('batch_cut_button')), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 }

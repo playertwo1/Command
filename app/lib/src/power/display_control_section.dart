@@ -10,9 +10,14 @@ class DisplayControlSection extends StatelessWidget {
     required this.fetchError,
     required this.isUpdatingMode,
     required this.localBrightnessOverrides,
+    this.localContrastOverrides = const {},
+    this.updatingInputMonitorId,
     required this.onRetryLoad,
     required this.onBrightnessChanged,
     required this.onBrightnessChangeEnd,
+    this.onContrastChanged,
+    this.onContrastChangeEnd,
+    this.onSelectInputSource,
     required this.onSelectMode,
   });
 
@@ -22,9 +27,15 @@ class DisplayControlSection extends StatelessWidget {
   final String? fetchError;
   final bool isUpdatingMode;
   final Map<String, int> localBrightnessOverrides;
+  final Map<String, int> localContrastOverrides;
+  final String? updatingInputMonitorId;
   final VoidCallback onRetryLoad;
   final void Function(String monitorId, int brightness) onBrightnessChanged;
   final void Function(String monitorId, int brightness) onBrightnessChangeEnd;
+  final void Function(String monitorId, int contrast)? onContrastChanged;
+  final void Function(String monitorId, int contrast)? onContrastChangeEnd;
+  final void Function(String monitorId, DisplayInputSourceOption input)?
+  onSelectInputSource;
   final ValueChanged<String> onSelectMode;
 
   static const _modes = [
@@ -282,7 +293,9 @@ class DisplayControlSection extends StatelessWidget {
                             )
                           : null,
                     ),
-                    if (!monitor.supportsBrightness)
+                    if (!monitor.supportsBrightness &&
+                        !monitor.supportsContrast &&
+                        !monitor.supportsInputSource)
                       Text(
                         monitor.unsupportedReason ??
                             tr(
@@ -290,6 +303,132 @@ class DisplayControlSection extends StatelessWidget {
                             ),
                         style: TextStyle(color: cmd.muted, fontSize: 12),
                       ),
+                    if (monitor.supportsContrast) ...[
+                      const SizedBox(height: 6),
+                      Builder(
+                        builder: (_) {
+                          final contrastValue =
+                              (localContrastOverrides[monitor.monitorId] ??
+                                      monitor.contrast ??
+                                      50)
+                                  .clamp(0, 100);
+                          final contrastEnabled =
+                              current.canModify &&
+                              onContrastChanged != null &&
+                              onContrastChangeEnd != null;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.contrast,
+                                    size: 14,
+                                    color: contrastEnabled ? accent : cmd.muted,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      tr('Contraste'),
+                                      style: TextStyle(
+                                        color: cmd.muted,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '$contrastValue%',
+                                    style: TextStyle(
+                                      color: cmd.muted,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              LabeledSlider(
+                                sliderKey: ValueKey(
+                                  'display-contrast-slider-${monitor.monitorId}',
+                                ),
+                                label: tr('Contraste de {monitor}', {
+                                  'monitor': monitor.friendlyName,
+                                }),
+                                value: contrastValue.toDouble(),
+                                min: 0,
+                                max: 100,
+                                divisions: 100,
+                                valueLabel: '$contrastValue%',
+                                semanticFormatterCallback: (v) =>
+                                    '${v.round()}%',
+                                onChanged: contrastEnabled
+                                    ? (v) => onContrastChanged!(
+                                        monitor.monitorId,
+                                        v.round().clamp(0, 100),
+                                      )
+                                    : null,
+                                onChangeEnd: contrastEnabled
+                                    ? (v) => onContrastChangeEnd!(
+                                        monitor.monitorId,
+                                        v.round().clamp(0, 100),
+                                      )
+                                    : null,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                    if (monitor.supportsInputSource &&
+                        monitor.availableInputs.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        tr('Entrada de vídeo'),
+                        style: TextStyle(
+                          color: cmd.muted,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: monitor.availableInputs.map((input) {
+                          final isSelected =
+                              monitor.inputSource?.toLowerCase() ==
+                              input.name.toLowerCase();
+                          final isBusy =
+                              updatingInputMonitorId == monitor.monitorId;
+                          final chipEnabled =
+                              current.canModify &&
+                              !isBusy &&
+                              onSelectInputSource != null;
+                          return ChoiceChip(
+                            key: ValueKey(
+                              'display-input-${monitor.monitorId}-${input.name}',
+                            ),
+                            label: Text(
+                              input.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isSelected
+                                    ? scheme.onPrimary
+                                    : scheme.onSurface,
+                              ),
+                            ),
+                            selected: isSelected,
+                            selectedColor: accent,
+                            onSelected: chipEnabled
+                                ? (_) => onSelectInputSource!(
+                                    monitor.monitorId,
+                                    input,
+                                  )
+                                : null,
+                          );
+                        }).toList(),
+                      ),
+                    ],
                   ],
                 ),
               );

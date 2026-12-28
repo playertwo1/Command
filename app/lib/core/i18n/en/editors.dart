@@ -373,4 +373,14 @@ const Map<String, String> enEditors = {
   'Mensagem SMS': 'SMS message',
   'Enviar SMS': 'Send SMS',
   'Enviando SMS': 'Sending SMS',
+  'Informe um número de destino.': 'Enter a recipient number.',
+  'Digite uma mensagem SMS.': 'Enter an SMS message.',
+  'Nenhuma mensagem nesta conversa ainda.':
+      'No messages in this conversation yet.',
+  '1 mensagem não lida': '1 unread message',
+  '{count} mensagens não lidas': '{count} unread messages',
+  'Você': 'You',
+  'Contato': 'Contact',
+  'Recebida de {sender}: {body}': 'Received from {sender}: {body}',
+  'Enviada por {sender}: {body}': 'Sent by {sender}: {body}',
 };

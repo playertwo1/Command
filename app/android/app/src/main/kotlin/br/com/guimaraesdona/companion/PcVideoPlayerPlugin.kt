@@ -120,7 +120,8 @@ class PcVideoPlayerPlugin(
                 val bitrateKbps = call.argument<Int>("bitrateKbps")
                 val maxShortSide = call.argument<Int>("maxShortSide")
                 val displayId = call.argument<String>("displayId")
-                val sent = sendReconfigure(fps, bitrateKbps, maxShortSide, displayId)
+                val showCursor = call.argument<Boolean>("showCursor")
+                val sent = sendReconfigure(fps, bitrateKbps, maxShortSide, displayId, showCursor)
                 result.success(sent)
             }
             "requestIdr" -> {
@@ -483,12 +484,14 @@ class PcVideoPlayerPlugin(
         bitrateKbps: Int?,
         maxShortSide: Int?,
         displayId: String?,
+        showCursor: Boolean?,
     ): Boolean {
         val payload = JSONObject().put("type", "reconfigure")
         if (fps != null) payload.put("fps", fps)
         if (bitrateKbps != null) payload.put("bitrateKbps", bitrateKbps)
         if (maxShortSide != null) payload.put("maxShortSide", maxShortSide)
         if (displayId != null) payload.put("displayId", displayId)
+        if (showCursor != null) payload.put("showCursor", showCursor)
         return sendControlJson(payload)
     }
 

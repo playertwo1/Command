@@ -55,5 +55,35 @@ namespace Command.Interop
         internal static partial bool SetMonitorBrightness(
             IntPtr hMonitor,
             uint dwNewBrightness);
+
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool GetMonitorContrast(
+            IntPtr hMonitor,
+            out uint pdwMinimumContrast,
+            out uint pdwCurrentContrast,
+            out uint pdwMaximumContrast);
+
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool SetMonitorContrast(
+            IntPtr hMonitor,
+            uint dwNewContrast);
+
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool GetVCPFeatureAndVCPFeatureReply(
+            IntPtr hMonitor,
+            byte bVCPCode,
+            out uint pvct,
+            out uint pdwCurrentValue,
+            out uint pdwMaximumValue);
+
+        [LibraryImport("dxva2.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool SetVCPFeature(
+            IntPtr hMonitor,
+            byte bVCPCode,
+            uint dwNewValue);
     }
 }

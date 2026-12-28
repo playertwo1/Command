@@ -95,6 +95,8 @@ class TrackpadGestureController extends ChangeNotifier {
          pointerSensitivity: initialSettings.pointerSensitivity,
          scrollSpeed: initialSettings.scrollSpeed,
          invertScroll: initialSettings.invertScroll,
+         gyroMouseEnabled: initialSettings.gyroMouseEnabled,
+         gyroSensitivity: initialSettings.gyroSensitivity,
        );
 
   bool get directTouchMode => _directTouchMode;
@@ -110,6 +112,8 @@ class TrackpadGestureController extends ChangeNotifier {
       pointerSensitivity: value.pointerSensitivity,
       scrollSpeed: value.scrollSpeed,
       invertScroll: value.invertScroll,
+      gyroMouseEnabled: value.gyroMouseEnabled,
+      gyroSensitivity: value.gyroSensitivity,
     );
     if (_settings == sanitized) return;
     _settings = sanitized;

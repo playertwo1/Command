@@ -49,7 +49,12 @@ namespace Command.Tests
                     IsInternal = false,
                     ControlMethod = DisplayControlMethods.Ddcci,
                     SupportsBrightness = true,
-                    Brightness = 50
+                    Brightness = 50,
+                    SupportsContrast = true,
+                    Contrast = 50,
+                    SupportsInputSource = true,
+                    InputSource = "hdmi1",
+                    AvailableInputs = DisplayInputSources.StandardPresets
                 },
                 new DisplayMonitorStateDto
                 {
@@ -65,6 +70,8 @@ namespace Command.Tests
             };
 
             public List<(string MonitorId, int Brightness)> BrightnessCalls { get; } = new();
+            public List<(string MonitorId, int Contrast)> ContrastCalls { get; } = new();
+            public List<(string MonitorId, byte InputCode)> InputCalls { get; } = new();
             public List<string> ModeCalls { get; } = new();
             public int GetDisplaysCount => Volatile.Read(ref _getDisplaysCount);
             public int GetProjectionModeCount => Volatile.Read(ref _getProjectionModeCount);
@@ -127,6 +134,37 @@ namespace Command.Tests
                 errorMessage = null;
                 ProjectionMode = mode;
                 ModeCalls.Add(mode);
+                return true;
+            }
+
+            public bool TrySetContrast(string monitorId, int contrast, out int appliedContrast, out string? errorMessage)
+            {
+                appliedContrast = contrast;
+                errorMessage = null;
+                var target = Displays.FirstOrDefault(d => string.Equals(d.MonitorId, monitorId, StringComparison.OrdinalIgnoreCase));
+                if (target == null || !target.SupportsContrast)
+                {
+                    errorMessage = "Monitor não suporta contraste DDC/CI.";
+                    return false;
+                }
+
+                target.Contrast = contrast;
+                ContrastCalls.Add((monitorId, contrast));
+                return true;
+            }
+
+            public bool TrySetInputSource(string monitorId, byte vcpInputCode, out string? errorMessage)
+            {
+                errorMessage = null;
+                var target = Displays.FirstOrDefault(d => string.Equals(d.MonitorId, monitorId, StringComparison.OrdinalIgnoreCase));
+                if (target == null || !target.SupportsInputSource)
+                {
+                    errorMessage = "Monitor não suporta troca de entrada DDC/CI.";
+                    return false;
+                }
+
+                target.InputSource = DisplayInputSources.GetNameOrHex(vcpInputCode);
+                InputCalls.Add((monitorId, vcpInputCode));
                 return true;
             }
         }
@@ -1124,6 +1162,162 @@ namespace Command.Tests
                     System.IO.Directory.Delete(tempDir, recursive: true);
                 }
             }
+        }
+
+        [Fact]
+        public void DisplayController_EnforcesFullControlPolicyOnContrastAndInputEndpoints()
+        {
+            var setContrastAttr = typeof(DisplayController).GetMethod(nameof(DisplayController.SetContrast))!
+                .GetCustomAttribute<AuthorizeAttribute>();
+            Assert.NotNull(setContrastAttr);
+            Assert.Equal(AuthPolicies.FullControl, setContrastAttr!.Policy);
+
+            var setInputAttr = typeof(DisplayController).GetMethod(nameof(DisplayController.SetInputSource))!
+                .GetCustomAttribute<AuthorizeAttribute>();
+            Assert.NotNull(setInputAttr);
+            Assert.Equal(AuthPolicies.FullControl, setInputAttr!.Policy);
+        }
+
+        [Fact]
+        public async Task SetContrast_UpdatesDdcciMonitor_RejectsInternalAndOutOfRange_AndBroadcasts()
+        {
+            var adapter = new FakeDisplayAdapter();
+            var (hubMock, allClientsMock) = CreateHubMock();
+            var service = new DisplayControlService(adapter: adapter, hubContext: hubMock.Object);
+            var controller = CreateController(service);
+
+            var okRes = await controller.SetContrast(new SetDisplayContrastRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Contrast = 78
+            });
+            var ok = Assert.IsType<OkObjectResult>(okRes.Result);
+            var dto = Assert.IsType<DisplayControlResultDto>(ok.Value);
+            Assert.True(dto.Success);
+            Assert.Equal(78, adapter.Displays[1].Contrast);
+            Assert.Single(adapter.ContrastCalls, ("ddcci:DISPLAY2", 78));
+
+            allClientsMock.Verify(
+                c => c.SendCoreAsync(
+                    DisplayControlService.StateEvent,
+                    It.Is<object?[]>(args => args.Length == 1 && args[0] is DisplayStateDto),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+
+            // Internal WMI panel does not support DDC/CI contrast
+            var wmiRes = await controller.SetContrast(new SetDisplayContrastRequest
+            {
+                MonitorId = "wmi:laptop-panel",
+                Contrast = 60
+            });
+            var wmiBad = Assert.IsType<BadRequestObjectResult>(wmiRes.Result);
+            Assert.Equal("CONTRAST_UNSUPPORTED", Assert.IsType<DisplayControlResultDto>(wmiBad.Value).ErrorCode);
+
+            // Out-of-range rejected
+            var rangeRes = await controller.SetContrast(new SetDisplayContrastRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Contrast = 150
+            });
+            var rangeBad = Assert.IsType<BadRequestObjectResult>(rangeRes.Result);
+            Assert.Equal("INVALID_CONTRAST", Assert.IsType<DisplayControlResultDto>(rangeBad.Value).ErrorCode);
+        }
+
+        [Fact]
+        public async Task SetInputSource_SwitchesAllowlistedMccsInput_RejectsInvalidOrInternal_AndBroadcasts()
+        {
+            var adapter = new FakeDisplayAdapter();
+            var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
+            var (hubMock, allClientsMock) = CreateHubMock();
+            var service = new DisplayControlService(
+                adapter: adapter,
+                jobHistory: jobHistory,
+                hubContext: hubMock.Object);
+            var controller = CreateController(service);
+
+            var okRes = await controller.SetInputSource(new SetDisplayInputSourceRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                InputSource = "dp1"
+            });
+            var ok = Assert.IsType<OkObjectResult>(okRes.Result);
+            var dto = Assert.IsType<DisplayControlResultDto>(ok.Value);
+            Assert.True(dto.Success);
+            Assert.Equal("dp1", adapter.Displays[1].InputSource);
+            Assert.Single(adapter.InputCalls, ("ddcci:DISPLAY2", (byte)0x0F));
+            Assert.False(string.IsNullOrWhiteSpace(dto.JobId));
+
+            allClientsMock.Verify(
+                c => c.SendCoreAsync(
+                    DisplayControlService.StateEvent,
+                    It.Is<object?[]>(args => args.Length == 1 && args[0] is DisplayStateDto),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+
+            // Invalid input source rejected
+            var invalidRes = await controller.SetInputSource(new SetDisplayInputSourceRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                InputSource = "thunderbolt99"
+            });
+            var invalidBad = Assert.IsType<BadRequestObjectResult>(invalidRes.Result);
+            Assert.Equal("INVALID_INPUT_SOURCE", Assert.IsType<DisplayControlResultDto>(invalidBad.Value).ErrorCode);
+
+            // Internal WMI panel rejected
+            var internalRes = await controller.SetInputSource(new SetDisplayInputSourceRequest
+            {
+                MonitorId = "wmi:laptop-panel",
+                InputSource = "hdmi2"
+            });
+            var internalBad = Assert.IsType<BadRequestObjectResult>(internalRes.Result);
+            Assert.Equal("INPUT_SOURCE_UNSUPPORTED", Assert.IsType<DisplayControlResultDto>(internalBad.Value).ErrorCode);
+        }
+
+        [Fact]
+        public async Task DisplayProvider_SupportsContrastAndInputOperations()
+        {
+            var adapter = new FakeDisplayAdapter();
+            var service = new DisplayControlService(adapter: adapter);
+            var provider = new DisplayProvider(service);
+
+            var schema = provider.Describe();
+            var opField = schema.Fields.First(f => f.Key == "operation");
+            Assert.Contains(opField.Options, o => o.Value == "contrast");
+            Assert.Contains(opField.Options, o => o.Value == "input");
+
+            var contrastCtx = new Command.Actions.ActionContext(
+                new DeckAction
+                {
+                    Type = "display_projection",
+                    Parameters = new Dictionary<string, string>
+                    {
+                        ["operation"] = "contrast",
+                        ["monitorId"] = "ddcci:DISPLAY2",
+                        ["contrast"] = "64"
+                    }
+                },
+                null,
+                (_, _) => Task.CompletedTask);
+            await provider.ExecuteAsync(contrastCtx);
+            Assert.Null(contrastCtx.ReportedFailure);
+            Assert.Equal(64, adapter.Displays[1].Contrast);
+
+            var inputCtx = new Command.Actions.ActionContext(
+                new DeckAction
+                {
+                    Type = "display_projection",
+                    Parameters = new Dictionary<string, string>
+                    {
+                        ["operation"] = "input",
+                        ["monitorId"] = "ddcci:DISPLAY2",
+                        ["inputSource"] = "hdmi2"
+                    }
+                },
+                null,
+                (_, _) => Task.CompletedTask);
+            await provider.ExecuteAsync(inputCtx);
+            Assert.Null(inputCtx.ReportedFailure);
+            Assert.Equal("hdmi2", adapter.Displays[1].InputSource);
         }
     }
 }

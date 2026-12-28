@@ -94,25 +94,76 @@ namespace Command.Models
     public class PowerActionRequest
     {
         [JsonPropertyName("action")]
-        public string Action { get; set; } = string.Empty; // lock, sleep, shutdown, restart ou display_off
+        public string Action { get; set; } = string.Empty; // lock, sleep, hibernate, logoff, shutdown, restart ou display_off
 
         [JsonPropertyName("confirmed")]
         public bool Confirmed { get; set; }
 
         [JsonPropertyName("requestId")]
         public string? RequestId { get; set; }
+
+        [JsonPropertyName("delaySeconds")]
+        public int? DelaySeconds { get; set; }
+
+        [JsonPropertyName("replaceExisting")]
+        public bool ReplaceExisting { get; set; }
     }
 
-    public class PowerActionResultDto
+    public class ScheduledPowerActionDto
+    {
+        [JsonPropertyName("active")]
+        public bool Active { get; set; }
+
+        [JsonPropertyName("scheduleId")]
+        public string? ScheduleId { get; set; }
+
+        [JsonPropertyName("action")]
+        public string? Action { get; set; }
+
+        [JsonPropertyName("scheduledAtUtc")]
+        public DateTime? ScheduledAtUtc { get; set; }
+
+        [JsonPropertyName("executeAtUtc")]
+        public DateTime? ExecuteAtUtc { get; set; }
+
+        [JsonPropertyName("remainingSeconds")]
+        public int RemainingSeconds { get; set; }
+
+        [JsonPropertyName("jobId")]
+        public string? JobId { get; set; }
+
+        [JsonPropertyName("requestedByDeviceId")]
+        public string? RequestedByDeviceId { get; set; }
+
+        [JsonPropertyName("message")]
+        public string? Message { get; set; }
+
+        public static ScheduledPowerActionDto Inactive() => new()
+        {
+            Active = false,
+            RemainingSeconds = 0
+        };
+    }
+
+    public class CancelScheduledPowerActionRequest
+    {
+        [JsonPropertyName("scheduleId")]
+        public string? ScheduleId { get; set; }
+
+        [JsonPropertyName("requestId")]
+        public string? RequestId { get; set; }
+    }
+
+    public class CancelScheduledPowerActionResultDto
     {
         [JsonPropertyName("success")]
         public bool Success { get; set; }
 
-        [JsonPropertyName("action")]
-        public string Action { get; set; } = string.Empty;
+        [JsonPropertyName("cancelled")]
+        public bool Cancelled { get; set; }
 
-        [JsonPropertyName("status")]
-        public string Status { get; set; } = "aborted"; // "succeeded", "failed", "aborted"
+        [JsonPropertyName("scheduleId")]
+        public string? ScheduleId { get; set; }
 
         [JsonPropertyName("jobId")]
         public string? JobId { get; set; }
@@ -125,6 +176,36 @@ namespace Command.Models
 
         [JsonPropertyName("message")]
         public string? Message { get; set; }
+
+        [JsonPropertyName("scheduledAction")]
+        public ScheduledPowerActionDto? ScheduledAction { get; set; }
+    }
+
+    public class PowerActionResultDto
+    {
+        [JsonPropertyName("success")]
+        public bool Success { get; set; }
+
+        [JsonPropertyName("action")]
+        public string Action { get; set; } = string.Empty;
+
+        [JsonPropertyName("status")]
+        public string Status { get; set; } = "aborted"; // "succeeded", "scheduled", "failed", "aborted"
+
+        [JsonPropertyName("jobId")]
+        public string? JobId { get; set; }
+
+        [JsonPropertyName("errorCode")]
+        public string? ErrorCode { get; set; }
+
+        [JsonPropertyName("errorMessage")]
+        public string? ErrorMessage { get; set; }
+
+        [JsonPropertyName("message")]
+        public string? Message { get; set; }
+
+        [JsonPropertyName("scheduledAction")]
+        public ScheduledPowerActionDto? ScheduledAction { get; set; }
 
         [JsonPropertyName("timestampUtc")]
         public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;

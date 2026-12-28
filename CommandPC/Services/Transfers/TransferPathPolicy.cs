@@ -14,8 +14,37 @@ namespace Command.Services.Transfers
         internal static readonly HashSet<string> BlockedExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
             ".exe", ".bat", ".cmd", ".ps1", ".vbs", ".sh", ".msi", ".dll", ".com",
-            ".scr", ".pif", ".reg", ".jar", ".appx", ".sys", ".drv"
+            ".scr", ".pif", ".reg", ".jar", ".appx", ".sys", ".drv", ".lnk", ".hta",
+            ".docm", ".xlsm", ".pptm", ".js", ".jse", ".wsf", ".wsh"
         };
+
+        internal static readonly HashSet<string> AllowedOpenExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            // Documentos seguros (sem macros/scripts)
+            ".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".rtf", ".log",
+            ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp",
+            // Imagens
+            ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".tiff", ".tif",
+            // Áudio
+            ".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".wma",
+            // Vídeo
+            ".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv", ".m4v"
+        };
+
+        internal static readonly HashSet<string> ThumbnailExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".png", ".jpg", ".jpeg", ".gif", ".webp"
+        };
+
+        internal static bool IsAllowedOpenExtension(string? ext) =>
+            !string.IsNullOrWhiteSpace(ext) &&
+            !BlockedExtensions.Contains(ext) &&
+            AllowedOpenExtensions.Contains(ext);
+
+        internal static bool IsThumbnailSupportedExtension(string? ext) =>
+            !string.IsNullOrWhiteSpace(ext) &&
+            !BlockedExtensions.Contains(ext) &&
+            ThumbnailExtensions.Contains(ext);
 
         internal static readonly HashSet<string> ReservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
         {

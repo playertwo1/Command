@@ -119,6 +119,26 @@ void main() {
         expect((presetReconfig.arguments as Map)['fps'], 60);
         expect((presetReconfig.arguments as Map)['bitrateKbps'], 8000);
 
+        // Live showCursor toggle reconfigures H.264 over WebSocket without restarting
+        expect(controller.showCursor, isTrue);
+        controller.setShowCursor(false);
+        await Future<void>.delayed(Duration.zero);
+        expect(calls.where((c) => c.method == 'start').length, 1);
+        final cursorReconfig = calls.lastWhere(
+          (c) => c.method == 'reconfigure',
+        );
+        expect((cursorReconfig.arguments as Map)['showCursor'], isFalse);
+        expect(
+          DesktopStreamController.buildH264WebSocketUrl(
+            'https://192.168.1.50:5000',
+            fps: 30,
+            bitrateKbps: 4500,
+            maxShortSide: 720,
+            showCursor: false,
+          ),
+          contains('showCursor=false'),
+        );
+
         // Live monitor switch reconfigures displayId without dropping session
         controller.setDisplayId('DISPLAY2');
         await Future<void>.delayed(Duration.zero);

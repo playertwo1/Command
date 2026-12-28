@@ -68,6 +68,7 @@ namespace Command.Services.Video
             var stateLock = new object();
             string? activeDisplayId = clamped.DisplayId;
             int activeMaxShortSide = clamped.MaxShortSide;
+            bool activeShowCursor = clamped.ShowCursor;
             bool forceIdrPending = true;
 
             var sendGate = new SemaphoreSlim(1, 1);
@@ -81,7 +82,7 @@ namespace Command.Services.Video
             var receiveTask = ReceiveClientCommandsAsync(
                 webSocket,
                 linkedCts,
-                onReconfigure: (fps, bitrateKbps, maxShortSide, displayId) =>
+                onReconfigure: (fps, bitrateKbps, maxShortSide, displayId, showCursor) =>
                 {
                     lock (stateLock)
                     {
@@ -95,6 +96,10 @@ namespace Command.Services.Video
                         if (displayId != null)
                         {
                             activeDisplayId = string.IsNullOrWhiteSpace(displayId) ? null : displayId.Trim();
+                        }
+                        if (showCursor.HasValue)
+                        {
+                            activeShowCursor = showCursor.Value;
                         }
                         encoder.UpdateRateControl(adaptive.CurrentFps, adaptive.CurrentBitrateKbps);
                         forceIdrPending = true;
@@ -170,6 +175,7 @@ namespace Command.Services.Video
                         int currentBitrate;
                         int currentShortSide;
                         string? currentDisplay;
+                        bool currentShowCursor;
                         bool shouldForceIdr;
                         lock (stateLock)
                         {
@@ -177,16 +183,24 @@ namespace Command.Services.Video
                             currentBitrate = adaptive.CurrentBitrateKbps;
                             currentShortSide = activeMaxShortSide;
                             currentDisplay = activeDisplayId;
+                            currentShowCursor = activeShowCursor;
                             shouldForceIdr = forceIdrPending;
                             forceIdrPending = false;
                         }
 
                         int frameIntervalMs = Math.Max(1, (int)Math.Ceiling(1000.0 / Math.Max(1, currentFps)));
-                        var rawFrame = await captureSource.CaptureFrameAsync(
-                            currentDisplay,
-                            currentShortSide,
-                            Math.Min(frameIntervalMs, 50),
-                            ct).ConfigureAwait(false);
+                        var rawFrame = currentShowCursor
+                            ? await captureSource.CaptureFrameAsync(
+                                currentDisplay,
+                                currentShortSide,
+                                Math.Min(frameIntervalMs, 50),
+                                ct).ConfigureAwait(false)
+                            : await captureSource.CaptureFrameAsync(
+                                currentDisplay,
+                                currentShortSide,
+                                Math.Min(frameIntervalMs, 50),
+                                currentShowCursor,
+                                ct).ConfigureAwait(false);
 
                         if (rawFrame != null)
                         {
@@ -414,7 +428,7 @@ namespace Command.Services.Video
         private static async Task ReceiveClientCommandsAsync(
             WebSocket webSocket,
             CancellationTokenSource linkedCts,
-            Action<int?, int?, int?, string?> onReconfigure,
+            Action<int?, int?, int?, string?, bool?> onReconfigure,
             Action onRequestIdr)
         {
             var buffer = new byte[2048];
@@ -444,7 +458,7 @@ namespace Command.Services.Video
 
         private static void TryHandleClientCommand(
             ReadOnlySpan<byte> utf8Json,
-            Action<int?, int?, int?, string?> onReconfigure,
+            Action<int?, int?, int?, string?, bool?> onReconfigure,
             Action onRequestIdr)
         {
             try
@@ -470,7 +484,11 @@ namespace Command.Services.Video
                     string? displayId = doc.RootElement.TryGetProperty("displayId", out var dEl) && dEl.ValueKind == JsonValueKind.String
                         ? dEl.GetString()
                         : null;
-                    onReconfigure(fps, bitrate, shortSide, displayId);
+                    bool? showCursor = doc.RootElement.TryGetProperty("showCursor", out var scEl) &&
+                        (scEl.ValueKind == JsonValueKind.True || scEl.ValueKind == JsonValueKind.False)
+                        ? scEl.GetBoolean()
+                        : null;
+                    onReconfigure(fps, bitrate, shortSide, displayId, showCursor);
                 }
             }
             catch (JsonException)

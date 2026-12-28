@@ -9,6 +9,7 @@ Future<void> showTrackpadSettingsSheet({
   required TrackpadSettings initialSettings,
   required ValueChanged<TrackpadSettings> onChanged,
   required Future<void> Function() onReset,
+  bool gyroAvailable = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -18,6 +19,7 @@ Future<void> showTrackpadSettingsSheet({
       initialSettings: initialSettings,
       onChanged: onChanged,
       onReset: onReset,
+      gyroAvailable: gyroAvailable,
     ),
   );
 }
@@ -26,12 +28,14 @@ class TrackpadSettingsSheet extends StatefulWidget {
   final TrackpadSettings initialSettings;
   final ValueChanged<TrackpadSettings> onChanged;
   final Future<void> Function() onReset;
+  final bool gyroAvailable;
 
   const TrackpadSettingsSheet({
     super.key,
     required this.initialSettings,
     required this.onChanged,
     required this.onReset,
+    this.gyroAvailable = false,
   });
 
   @override
@@ -50,6 +54,8 @@ class _TrackpadSettingsSheetState extends State<TrackpadSettingsSheet> {
       pointerSensitivity: widget.initialSettings.pointerSensitivity,
       scrollSpeed: widget.initialSettings.scrollSpeed,
       invertScroll: widget.initialSettings.invertScroll,
+      gyroMouseEnabled: widget.initialSettings.gyroMouseEnabled,
+      gyroSensitivity: widget.initialSettings.gyroSensitivity,
     );
   }
 
@@ -58,6 +64,8 @@ class _TrackpadSettingsSheetState extends State<TrackpadSettingsSheet> {
       pointerSensitivity: updated.pointerSensitivity,
       scrollSpeed: updated.scrollSpeed,
       invertScroll: updated.invertScroll,
+      gyroMouseEnabled: updated.gyroMouseEnabled,
+      gyroSensitivity: updated.gyroSensitivity,
     );
     setState(() => _settings = sanitized);
     widget.onChanged(sanitized);
@@ -168,6 +176,55 @@ class _TrackpadSettingsSheetState extends State<TrackpadSettingsSheet> {
                         _apply(_settings.copyWith(invertScroll: value)),
                   ),
                 ),
+                if (widget.gyroAvailable) ...[
+                  const SizedBox(height: 12),
+                  Material(
+                    color: cmd.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: cmd.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SwitchListTile(
+                      key: const Key('trackpad-gyro-mouse-switch'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 2,
+                      ),
+                      title: Text(
+                        tr('Modo Air-Mouse (giroscópio)'),
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        tr(
+                          'Move o cursor inclinando o celular quando nenhum dedo toca no trackpad',
+                        ),
+                        style: TextStyle(color: cmd.muted, fontSize: 12),
+                      ),
+                      value: _settings.gyroMouseEnabled,
+                      onChanged: (value) =>
+                          _apply(_settings.copyWith(gyroMouseEnabled: value)),
+                    ),
+                  ),
+                  if (_settings.gyroMouseEnabled) ...[
+                    const SizedBox(height: 12),
+                    _MultiplierSliderSection(
+                      label: tr('Sensibilidade do Air-Mouse'),
+                      valueText: _formatMultiplier(_settings.gyroSensitivity),
+                      sliderKey: const Key('trackpad-gyro-sensitivity-slider'),
+                      value: _settings.gyroSensitivity,
+                      min: TrackpadSettings.minGyroSensitivity,
+                      max: TrackpadSettings.maxGyroSensitivity,
+                      divisions: _sliderDivisions,
+                      onChanged: (value) =>
+                          _apply(_settings.copyWith(gyroSensitivity: value)),
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerRight,

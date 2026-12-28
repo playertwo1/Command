@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 /// Caixa de entrada SMS sob demanda (web/desktop) e controle opt-in no Android.
 /// Nenhuma mensagem ou número é persistido em disco.
 class SmsInboxPage extends StatefulWidget {
-  const SmsInboxPage({super.key});
+  final CommandClient? client;
+
+  const SmsInboxPage({super.key, this.client});
 
   @override
   State<SmsInboxPage> createState() => _SmsInboxPageState();
@@ -23,9 +25,14 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
   bool _loading = true;
   bool _loadingMessages = false;
   bool _sending = false;
+  bool _togglingBridge = false;
   bool _bridgeConnected = false;
   bool _androidBridgeEnabled = false;
-  String? _error;
+  String? _pageError;
+  String? _threadError;
+  String? _recipientError;
+  String? _messageError;
+  int _threadLoadSeq = 0;
   List<SmsThread> _threads = const [];
   SmsThread? _selectedThread;
   List<SmsMessage> _messages = const [];
@@ -33,7 +40,13 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  bool get _canSend =>
+      !_sending &&
+      _recipientController.text.trim().isNotEmpty &&
+      _messageController.text.trim().isNotEmpty;
+
   CommandClient? get _client {
+    if (widget.client != null) return widget.client;
     try {
       return Injector.get<CommandClient>();
     } catch (_) {
@@ -44,21 +57,44 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
   @override
   void initState() {
     super.initState();
+    _recipientController.addListener(_handleRecipientChanged);
+    _messageController.addListener(_handleMessageChanged);
     unawaited(_refreshAll());
   }
 
   @override
   void dispose() {
+    _recipientController.removeListener(_handleRecipientChanged);
+    _messageController.removeListener(_handleMessageChanged);
     _recipientController.dispose();
     _messageController.dispose();
     super.dispose();
+  }
+
+  void _handleRecipientChanged() {
+    if (!mounted) return;
+    if (_recipientError != null &&
+        _recipientController.text.trim().isNotEmpty) {
+      setState(() => _recipientError = null);
+    } else {
+      setState(() {});
+    }
+  }
+
+  void _handleMessageChanged() {
+    if (!mounted) return;
+    if (_messageError != null && _messageController.text.trim().isNotEmpty) {
+      setState(() => _messageError = null);
+    } else {
+      setState(() {});
+    }
   }
 
   Future<void> _refreshAll() async {
     if (!mounted) return;
     setState(() {
       _loading = true;
-      _error = null;
+      _pageError = null;
     });
 
     if (_isAndroid) {
@@ -76,7 +112,7 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
         setState(() {
           _loading = false;
           _bridgeConnected = false;
-          _error = tr('Conecte-se ao PC para acessar as mensagens SMS.');
+          _pageError = tr('Conecte-se ao PC para acessar as mensagens SMS.');
         });
       }
       return;
@@ -89,31 +125,40 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
       if (status.connected) {
         final threads = await client.sms.listThreads();
         if (!mounted) return;
+        final currentSelected = _selectedThread;
         setState(() {
           _threads = threads;
           _loading = false;
+          _pageError = null;
         });
-        if (_selectedThread != null) {
-          await _selectThread(_selectedThread!);
+        if (currentSelected != null &&
+            _selectedThread?.threadId == currentSelected.threadId) {
+          await _selectThread(currentSelected);
         }
       } else {
+        _threadLoadSeq++;
         setState(() {
           _threads = const [];
           _messages = const [];
           _selectedThread = null;
+          _threadError = null;
+          _loadingMessages = false;
           _loading = false;
+          _pageError = null;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = tr('Não foi possível carregar as mensagens SMS.');
+        _pageError = tr('Não foi possível carregar as mensagens SMS.');
       });
     }
   }
 
   Future<void> _toggleAndroidBridge(bool enabled) async {
+    if (_togglingBridge) return;
+    setState(() => _togglingBridge = true);
     try {
       if (enabled) {
         final granted = await _androidChannel.invokeMethod<bool>(
@@ -146,41 +191,88 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
           content: Text(tr('Falha ao atualizar a configuração da ponte SMS.')),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _togglingBridge = false);
+      }
     }
   }
 
   Future<void> _selectThread(SmsThread thread) async {
     final client = _client;
     if (client == null) return;
+    final seq = ++_threadLoadSeq;
     setState(() {
       _selectedThread = thread;
       _recipientController.text = thread.address;
+      _recipientError = null;
+      _messages = const [];
+      _threadError = null;
       _loadingMessages = true;
-      _error = null;
     });
     try {
       final msgs = await client.sms.getMessages(thread.threadId);
-      if (!mounted) return;
+      if (!mounted ||
+          seq != _threadLoadSeq ||
+          _selectedThread?.threadId != thread.threadId) {
+        return;
+      }
       setState(() {
         _messages = msgs;
         _loadingMessages = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          seq != _threadLoadSeq ||
+          _selectedThread?.threadId != thread.threadId) {
+        return;
+      }
       setState(() {
         _loadingMessages = false;
-        _error = tr('Não foi possível carregar as mensagens desta conversa.');
+        _threadError = tr(
+          'Não foi possível carregar as mensagens desta conversa.',
+        );
       });
     }
   }
 
+  void _clearSelectedThreadOnNarrowBack() {
+    final previous = _selectedThread;
+    _threadLoadSeq++;
+    setState(() {
+      _selectedThread = null;
+      _messages = const [];
+      _threadError = null;
+      _loadingMessages = false;
+      if (previous != null &&
+          _recipientController.text.trim() == previous.address.trim()) {
+        _recipientController.clear();
+        _recipientError = null;
+      }
+    });
+  }
+
   Future<void> _sendMessage() async {
+    if (_sending) return;
     final client = _client;
     final address = _recipientController.text.trim();
     final body = _messageController.text.trim();
-    if (client == null || address.isEmpty || body.isEmpty || _sending) return;
+    if (address.isEmpty || body.isEmpty) {
+      setState(() {
+        _recipientError = address.isEmpty
+            ? tr('Informe um número de destino.')
+            : null;
+        _messageError = body.isEmpty ? tr('Digite uma mensagem SMS.') : null;
+      });
+      return;
+    }
+    if (client == null) return;
 
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _recipientError = null;
+      _messageError = null;
+    });
     try {
       await client.sms.sendSms(address: address, body: body);
       if (!mounted) return;
@@ -203,6 +295,46 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
         setState(() => _sending = false);
       }
     }
+  }
+
+  String _formatThreadSemanticLabel(SmsThread thread) {
+    final parts = <String>[thread.displayName];
+    final snippet = thread.snippet.trim();
+    if (snippet.isNotEmpty) {
+      parts.add(snippet);
+    }
+    if (thread.unreadCount == 1) {
+      parts.add(tr('1 mensagem não lida'));
+    } else if (thread.unreadCount > 1) {
+      parts.add(
+        tr('{count} mensagens não lidas', {'count': '${thread.unreadCount}'}),
+      );
+    }
+    return parts.join(', ');
+  }
+
+  String _senderLabelForMessage(SmsMessage msg) {
+    if (!msg.isIncoming) {
+      return tr('Você');
+    }
+    final threadName = _selectedThread?.displayName.trim() ?? '';
+    if (threadName.isNotEmpty) return threadName;
+    final address = msg.address.trim();
+    if (address.isNotEmpty) return address;
+    return tr('Contato');
+  }
+
+  String _messageSemanticLabel(SmsMessage msg, String sender) {
+    if (msg.isIncoming) {
+      return tr('Recebida de {sender}: {body}', {
+        'sender': sender,
+        'body': msg.body,
+      });
+    }
+    return tr('Enviada por {sender}: {body}', {
+      'sender': sender,
+      'body': msg.body,
+    });
   }
 
   @override
@@ -232,14 +364,19 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                 ),
               ),
               value: _androidBridgeEnabled,
-              onChanged: (v) => unawaited(_toggleAndroidBridge(v)),
+              onChanged: _togglingBridge
+                  ? null
+                  : (v) => unawaited(_toggleAndroidBridge(v)),
             ),
-          if (_error != null)
+          if (_pageError != null && _bridgeConnected)
             Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                _error!,
-                style: textTheme.bodyMedium?.copyWith(color: scheme.error),
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: StatusBanner(
+                tone: StatusBannerTone.error,
+                icon: Icons.error_outline,
+                liveRegion: true,
+                announcement: _pageError!,
+                child: Text(_pageError!),
               ),
             ),
           Expanded(
@@ -250,35 +387,28 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                       semanticsLabel: tr('Carregando mensagens SMS'),
                     ),
                   )
+                : _pageError != null && !_bridgeConnected
+                ? Center(
+                    child: SectionStateView(
+                      kind: SectionStateKind.error,
+                      title: _pageError!,
+                      actionLabel: tr('Tentar novamente'),
+                      actionIcon: Icons.refresh,
+                      onAction: () => unawaited(_refreshAll()),
+                    ),
+                  )
                 : !_bridgeConnected
                 ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.sms_failed_outlined,
-                            size: 40,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            tr('Ponte SMS offline'),
-                            style: textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            tr(
-                              'Ative a ponte SMS no app Android pareado para visualizar e responder mensagens aqui.',
-                            ),
-                            textAlign: TextAlign.center,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                    child: SectionStateView(
+                      kind: SectionStateKind.offline,
+                      icon: Icons.sms_failed_outlined,
+                      title: tr('Ponte SMS offline'),
+                      message: tr(
+                        'Ative a ponte SMS no app Android pareado para visualizar e responder mensagens aqui.',
                       ),
+                      actionLabel: tr('Tentar novamente'),
+                      actionIcon: Icons.refresh,
+                      onAction: () => unawaited(_refreshAll()),
                     ),
                   )
                 : _buildInboxBody(scheme, textTheme),
@@ -318,7 +448,7 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
               children: [
                 IconButton(
                   tooltip: tr('Voltar para conversas'),
-                  onPressed: () => setState(() => _selectedThread = null),
+                  onPressed: _clearSelectedThreadOnNarrowBack,
                   icon: const Icon(Icons.arrow_back),
                 ),
                 Expanded(
@@ -354,10 +484,20 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
         final thread = _threads[index];
         final selected = _selectedThread?.threadId == thread.threadId;
         return AccessibleSurface(
-          semanticLabel: '${thread.displayName}: ${thread.snippet}',
+          selected: selected,
+          excludeSemantics: true,
+          semanticLabel: _formatThreadSemanticLabel(thread),
           onTap: () => unawaited(_selectThread(thread)),
           child: Container(
-            color: selected ? scheme.secondaryContainer : scheme.surface,
+            decoration: BoxDecoration(
+              color: selected ? scheme.secondaryContainer : scheme.surface,
+              border: Border(
+                left: BorderSide(
+                  color: selected ? scheme.primary : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -367,7 +507,11 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                     Expanded(
                       child: Text(
                         thread.displayName,
-                        style: textTheme.titleSmall,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -420,10 +564,26 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                     semanticsLabel: tr('Carregando conversa'),
                   ),
                 )
+              : _threadError != null
+              ? Center(
+                  child: SectionStateView(
+                    kind: SectionStateKind.error,
+                    title: _threadError!,
+                    actionLabel: tr('Tentar novamente'),
+                    actionIcon: Icons.refresh,
+                    onAction: _selectedThread != null
+                        ? () => unawaited(_selectThread(_selectedThread!))
+                        : null,
+                  ),
+                )
               : _messages.isEmpty
               ? Center(
                   child: Text(
-                    tr('Selecione uma conversa ou digite um número abaixo.'),
+                    _selectedThread != null
+                        ? tr('Nenhuma mensagem nesta conversa ainda.')
+                        : tr(
+                            'Selecione uma conversa ou digite um número abaixo.',
+                          ),
                     style: textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -434,29 +594,51 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                   itemCount: _messages.length,
                   itemBuilder: (context, index) {
                     final msg = _messages[index];
+                    final sender = _senderLabelForMessage(msg);
+                    final fgColor = msg.isIncoming
+                        ? scheme.onSurface
+                        : scheme.onPrimaryContainer;
                     return Align(
                       alignment: msg.isIncoming
                           ? Alignment.centerLeft
                           : Alignment.centerRight,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        constraints: const BoxConstraints(maxWidth: 420),
-                        decoration: BoxDecoration(
-                          color: msg.isIncoming
-                              ? scheme.surfaceContainerHighest
-                              : scheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          msg.body,
-                          style: textTheme.bodyMedium?.copyWith(
+                      child: Semantics(
+                        container: true,
+                        excludeSemantics: true,
+                        label: _messageSemanticLabel(msg, sender),
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          decoration: BoxDecoration(
                             color: msg.isIncoming
-                                ? scheme.onSurface
-                                : scheme.onPrimaryContainer,
+                                ? scheme.surfaceContainerHighest
+                                : scheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                sender,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: fgColor.withValues(alpha: 0.8),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                msg.body,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: fgColor,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -482,6 +664,7 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
               controller: _recipientController,
               decoration: InputDecoration(
                 labelText: tr('Número de destino'),
+                errorText: _recipientError,
                 isDense: true,
               ),
               keyboardType: TextInputType.phone,
@@ -494,6 +677,7 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                     controller: _messageController,
                     decoration: InputDecoration(
                       labelText: tr('Mensagem SMS'),
+                      errorText: _messageError,
                       isDense: true,
                     ),
                     onSubmitted: (_) => unawaited(_sendMessage()),
@@ -502,7 +686,7 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                 const SizedBox(width: 8),
                 IconButton(
                   tooltip: tr('Enviar SMS'),
-                  onPressed: _sending ? null : () => unawaited(_sendMessage()),
+                  onPressed: _canSend ? () => unawaited(_sendMessage()) : null,
                   icon: _sending
                       ? SizedBox(
                           width: 18,
@@ -512,7 +696,12 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
                             semanticsLabel: tr('Enviando SMS'),
                           ),
                         )
-                      : Icon(Icons.send, color: scheme.primary),
+                      : Icon(
+                          Icons.send,
+                          color: _canSend
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
                 ),
               ],
             ),

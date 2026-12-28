@@ -15,6 +15,8 @@ namespace Command.Services
         bool AllowNativeExecution { get; set; }
         DisplayStateDto GetState(bool canModify = true);
         Task<DisplayControlResultDto> SetBrightnessAsync(SetDisplayBrightnessRequest? request, string? deviceId = null);
+        Task<DisplayControlResultDto> SetContrastAsync(SetDisplayContrastRequest? request, string? deviceId = null);
+        Task<DisplayControlResultDto> SetInputSourceAsync(SetDisplayInputSourceRequest? request, string? deviceId = null);
         Task<DisplayControlResultDto> SetDisplayModeAsync(SetDisplayModeRequest? request, string? deviceId = null);
     }
 
@@ -54,6 +56,8 @@ namespace Command.Services
         private readonly SemaphoreSlim _hardwareLock = new(1, 1);
         private readonly Dictionary<string, CoalescedBrightnessChannel> _brightnessChannels =
             new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, CoalescedBrightnessChannel> _contrastChannels =
+            new(StringComparer.OrdinalIgnoreCase);
 
         private CachedTopologySnapshot? _topologyCache;
         private long _topologyCacheVersion;
@@ -79,7 +83,12 @@ namespace Command.Services
                 IsInternal = false,
                 ControlMethod = DisplayControlMethods.Ddcci,
                 SupportsBrightness = true,
-                Brightness = 60
+                Brightness = 60,
+                SupportsContrast = true,
+                Contrast = 50,
+                SupportsInputSource = true,
+                InputSource = "hdmi1",
+                AvailableInputs = DisplayInputSources.StandardPresets
             }
         };
         private string _simulatedMode = DisplayProjectionModes.Extend;
@@ -232,6 +241,205 @@ namespace Command.Services
             }
 
             return await completionTask.ConfigureAwait(false);
+        }
+
+        public async Task<DisplayControlResultDto> SetContrastAsync(SetDisplayContrastRequest? request, string? deviceId = null)
+        {
+            var now = DateTime.UtcNow;
+            if (request == null)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "INVALID_REQUEST",
+                    ErrorMessage = "Corpo da requisição de contraste é obrigatório.",
+                    TimestampUtc = now
+                };
+            }
+
+            if (request.Contrast < 0 || request.Contrast > 100)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "INVALID_CONTRAST",
+                    ErrorMessage = "O contraste deve estar entre 0 e 100.",
+                    TimestampUtc = now
+                };
+            }
+
+            string targetId = string.IsNullOrWhiteSpace(request.MonitorId)
+                ? string.Empty
+                : request.MonitorId.Trim();
+
+            if (string.IsNullOrEmpty(targetId))
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "UNKNOWN_MONITOR",
+                    ErrorMessage = "Monitor inválido ou não informado.",
+                    TimestampUtc = now
+                };
+            }
+
+            var adapter = ResolveAdapter();
+            if (adapter == null)
+            {
+                DisplayControlResultDto simulatedResult;
+                lock (_syncLock)
+                {
+                    simulatedResult = ExecuteSimulatedContrastLocked(targetId, request.Contrast, now);
+                }
+
+                if (simulatedResult.Success && simulatedResult.DisplayState != null)
+                {
+                    await BroadcastStateAsync(simulatedResult.DisplayState).ConfigureAwait(false);
+                }
+
+                return simulatedResult;
+            }
+
+            Task<DisplayControlResultDto> completionTask;
+            CoalescedBrightnessChannel channel;
+            bool startRunner = false;
+
+            lock (_syncLock)
+            {
+                if (!_contrastChannels.TryGetValue(targetId, out channel!))
+                {
+                    channel = new CoalescedBrightnessChannel();
+                    _contrastChannels[targetId] = channel;
+                }
+
+                if (channel.Pending == null)
+                {
+                    channel.Pending = new PendingBrightnessWrite
+                    {
+                        Brightness = request.Contrast,
+                        TimestampUtc = now
+                    };
+                }
+                else
+                {
+                    channel.Pending.Brightness = request.Contrast;
+                    channel.Pending.TimestampUtc = now;
+                }
+
+                completionTask = channel.Pending.Completion.Task;
+                if (!channel.IsRunning)
+                {
+                    channel.IsRunning = true;
+                    startRunner = true;
+                }
+            }
+
+            if (startRunner)
+            {
+                _ = DrainContrastChannelAsync(targetId, channel, adapter);
+            }
+
+            return await completionTask.ConfigureAwait(false);
+        }
+
+        public async Task<DisplayControlResultDto> SetInputSourceAsync(SetDisplayInputSourceRequest? request, string? deviceId = null)
+        {
+            var now = DateTime.UtcNow;
+            if (request == null)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "INVALID_REQUEST",
+                    ErrorMessage = "Corpo da requisição de entrada é obrigatório.",
+                    TimestampUtc = now
+                };
+            }
+
+            string targetId = string.IsNullOrWhiteSpace(request.MonitorId)
+                ? string.Empty
+                : request.MonitorId.Trim();
+
+            if (string.IsNullOrEmpty(targetId))
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "UNKNOWN_MONITOR",
+                    ErrorMessage = "Monitor inválido ou não informado.",
+                    TimestampUtc = now
+                };
+            }
+
+            if (!DisplayInputSources.TryResolve(request.InputSource, request.InputCode, out var resolvedInput) || resolvedInput == null)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "INVALID_INPUT_SOURCE",
+                    ErrorMessage = "Entrada de vídeo inválida. Use: hdmi1, hdmi2, dp1, dp2, dvi1 ou vga1.",
+                    TimestampUtc = now
+                };
+            }
+
+            string reqId = string.IsNullOrWhiteSpace(request.RequestId)
+                ? Guid.NewGuid().ToString("N")
+                : request.RequestId.Trim();
+            CommandJob? job = null;
+
+            if (_jobHistory != null)
+            {
+                try
+                {
+                    job = _jobHistory.GetOrCreateJob(reqId, "display.set_input", $"{targetId}:{resolvedInput.Name}", deviceId, out _);
+                }
+#pragma warning disable CA1031 // Job history failure must not block display input switch
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "DisplayControl: falha ao criar job de histórico para entrada {Input}", resolvedInput.Name);
+                }
+#pragma warning restore CA1031
+            }
+
+            DisplayControlResultDto result;
+            var adapter = ResolveAdapter();
+            if (adapter == null)
+            {
+                lock (_syncLock)
+                {
+                    result = ExecuteSimulatedInputSourceLocked(targetId, resolvedInput, job?.Id, now);
+                }
+            }
+            else
+            {
+                await _hardwareLock.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    result = await ExecuteNativeInputSourceAsync(adapter, targetId, resolvedInput, job?.Id, now).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _hardwareLock.Release();
+                }
+            }
+
+            if (job != null)
+            {
+                TryUpdateJob(job.Id, result.Success ? "succeeded" : "failed", result.ErrorMessage ?? result.ErrorCode);
+            }
+
+            if (result.Success && result.DisplayState != null)
+            {
+                await BroadcastStateAsync(result.DisplayState).ConfigureAwait(false);
+            }
+
+            return result;
         }
 
         public async Task<DisplayControlResultDto> SetDisplayModeAsync(SetDisplayModeRequest? request, string? deviceId = null)
@@ -521,6 +729,344 @@ namespace Command.Services
             }
 
             return BuildStateFromSnapshot(updatedSnapshot, canModify: true, DateTime.UtcNow);
+        }
+
+        private DisplayStateDto UpdateCachedContrastAndBuildState(
+            CachedTopologySnapshot baseSnapshot,
+            long snapshotVersion,
+            string monitorId,
+            int appliedContrast)
+        {
+            var updatedDisplays = new List<DisplayMonitorStateDto>(baseSnapshot.Displays.Count);
+            foreach (var display in baseSnapshot.Displays)
+            {
+                var cloned = CloneDisplay(display);
+                if (string.Equals(cloned.MonitorId, monitorId, StringComparison.OrdinalIgnoreCase))
+                {
+                    cloned.Contrast = appliedContrast;
+                }
+
+                updatedDisplays.Add(cloned);
+            }
+
+            var updatedSnapshot = new CachedTopologySnapshot(
+                updatedDisplays,
+                baseSnapshot.ProjectionMode,
+                baseSnapshot.Timestamp);
+
+            if (updatedDisplays.Count > 0)
+            {
+                lock (_syncLock)
+                {
+                    if (_topologyCacheVersion == snapshotVersion)
+                    {
+                        Volatile.Write(ref _topologyCache, updatedSnapshot);
+                    }
+                }
+            }
+
+            return BuildStateFromSnapshot(updatedSnapshot, canModify: true, DateTime.UtcNow);
+        }
+
+        private DisplayStateDto UpdateCachedInputSourceAndBuildState(
+            CachedTopologySnapshot baseSnapshot,
+            long snapshotVersion,
+            string monitorId,
+            string inputSourceName)
+        {
+            var updatedDisplays = new List<DisplayMonitorStateDto>(baseSnapshot.Displays.Count);
+            foreach (var display in baseSnapshot.Displays)
+            {
+                var cloned = CloneDisplay(display);
+                if (string.Equals(cloned.MonitorId, monitorId, StringComparison.OrdinalIgnoreCase))
+                {
+                    cloned.InputSource = inputSourceName;
+                }
+
+                updatedDisplays.Add(cloned);
+            }
+
+            var updatedSnapshot = new CachedTopologySnapshot(
+                updatedDisplays,
+                baseSnapshot.ProjectionMode,
+                baseSnapshot.Timestamp);
+
+            if (updatedDisplays.Count > 0)
+            {
+                lock (_syncLock)
+                {
+                    if (_topologyCacheVersion == snapshotVersion)
+                    {
+                        Volatile.Write(ref _topologyCache, updatedSnapshot);
+                    }
+                }
+            }
+
+            return BuildStateFromSnapshot(updatedSnapshot, canModify: true, DateTime.UtcNow);
+        }
+
+        private async Task DrainContrastChannelAsync(
+            string targetId,
+            CoalescedBrightnessChannel channel,
+            IDisplayControlAdapter adapter)
+        {
+            while (true)
+            {
+                PendingBrightnessWrite current;
+                lock (_syncLock)
+                {
+                    if (channel.Pending == null)
+                    {
+                        channel.IsRunning = false;
+                        _contrastChannels.Remove(targetId);
+                        return;
+                    }
+
+                    current = channel.Pending;
+                    channel.Pending = null;
+                }
+
+                try
+                {
+                    DisplayControlResultDto result;
+                    await _hardwareLock.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        result = await ExecuteNativeContrastAsync(
+                            adapter,
+                            targetId,
+                            current.Brightness,
+                            current.TimestampUtc).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _hardwareLock.Release();
+                    }
+
+                    if (result.Success && result.DisplayState != null)
+                    {
+                        await BroadcastStateAsync(result.DisplayState).ConfigureAwait(false);
+                    }
+
+                    current.Completion.TrySetResult(result);
+                }
+#pragma warning disable CA1031 // Propagate operation failure to awaiting callers without crashing drain loop
+                catch (Exception ex)
+                {
+                    current.Completion.TrySetException(ex);
+                }
+#pragma warning restore CA1031
+            }
+        }
+
+        private async Task<DisplayControlResultDto> ExecuteNativeContrastAsync(
+            IDisplayControlAdapter adapter,
+            string targetId,
+            int contrast,
+            DateTime now)
+        {
+            bool hasSession = await HasValidInteractiveSessionAsync(adapter).ConfigureAwait(false);
+            if (!hasSession)
+            {
+                InvalidateTopologyCache();
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "NO_INTERACTIVE_SESSION",
+                    ErrorMessage = "Nenhuma sessão interativa válida disponível para ajustar o contraste.",
+                    TimestampUtc = now
+                };
+            }
+
+            var (snapshot, fromCache, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                adapter,
+                forceRefresh: false).ConfigureAwait(false);
+
+            var matched = FindMonitor(snapshot.Displays, targetId);
+            if (matched == null && fromCache)
+            {
+                (snapshot, fromCache, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                    adapter,
+                    forceRefresh: true).ConfigureAwait(false);
+                matched = FindMonitor(snapshot.Displays, targetId);
+            }
+
+            if (matched == null)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "UNKNOWN_MONITOR",
+                    ErrorMessage = $"Monitor '{targetId}' não encontrado.",
+                    TimestampUtc = now
+                };
+            }
+
+            if (!matched.SupportsContrast)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "CONTRAST_UNSUPPORTED",
+                    ErrorMessage = matched.UnsupportedReason ?? "Este monitor não suporta ajuste de contraste DDC/CI.",
+                    TimestampUtc = now
+                };
+            }
+
+            var (writeOk, appliedContrast, setError) = await TrySetContrastAsync(
+                adapter,
+                matched.MonitorId,
+                contrast).ConfigureAwait(false);
+
+            if (!writeOk && fromCache)
+            {
+                (snapshot, _, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                    adapter,
+                    forceRefresh: true).ConfigureAwait(false);
+                matched = FindMonitor(snapshot.Displays, targetId);
+                if (matched == null)
+                {
+                    return new DisplayControlResultDto
+                    {
+                        Success = false,
+                        Status = "failed",
+                        ErrorCode = "UNKNOWN_MONITOR",
+                        ErrorMessage = $"Monitor '{targetId}' não encontrado.",
+                        TimestampUtc = now
+                    };
+                }
+
+                if (!matched.SupportsContrast)
+                {
+                    return new DisplayControlResultDto
+                    {
+                        Success = false,
+                        Status = "failed",
+                        ErrorCode = "CONTRAST_UNSUPPORTED",
+                        ErrorMessage = matched.UnsupportedReason ?? "Este monitor não suporta ajuste de contraste DDC/CI.",
+                        TimestampUtc = now
+                    };
+                }
+
+                (writeOk, appliedContrast, setError) = await TrySetContrastAsync(
+                    adapter,
+                    matched.MonitorId,
+                    contrast).ConfigureAwait(false);
+            }
+
+            if (!writeOk)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "CONTRAST_FAILED",
+                    ErrorMessage = setError ?? "Falha ao ajustar o contraste do monitor.",
+                    TimestampUtc = now
+                };
+            }
+
+            var updatedState = UpdateCachedContrastAndBuildState(snapshot, snapshotVersion, matched.MonitorId, appliedContrast);
+            return new DisplayControlResultDto
+            {
+                Success = true,
+                Status = "executed",
+                DisplayState = updatedState,
+                TimestampUtc = updatedState.TimestampUtc
+            };
+        }
+
+        private async Task<DisplayControlResultDto> ExecuteNativeInputSourceAsync(
+            IDisplayControlAdapter adapter,
+            string targetId,
+            DisplayInputSourceOptionDto resolvedInput,
+            string? jobId,
+            DateTime now)
+        {
+            bool hasSession = await HasValidInteractiveSessionAsync(adapter).ConfigureAwait(false);
+            if (!hasSession)
+            {
+                InvalidateTopologyCache();
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    JobId = jobId,
+                    ErrorCode = "NO_INTERACTIVE_SESSION",
+                    ErrorMessage = "Nenhuma sessão interativa válida disponível para trocar a entrada de vídeo.",
+                    TimestampUtc = now
+                };
+            }
+
+            var (snapshot, fromCache, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                adapter,
+                forceRefresh: false).ConfigureAwait(false);
+
+            var matched = FindMonitor(snapshot.Displays, targetId);
+            if (matched == null && fromCache)
+            {
+                (snapshot, fromCache, snapshotVersion) = await GetOrRefreshTopologySnapshotAsync(
+                    adapter,
+                    forceRefresh: true).ConfigureAwait(false);
+                matched = FindMonitor(snapshot.Displays, targetId);
+            }
+
+            if (matched == null)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    JobId = jobId,
+                    ErrorCode = "UNKNOWN_MONITOR",
+                    ErrorMessage = $"Monitor '{targetId}' não encontrado.",
+                    TimestampUtc = now
+                };
+            }
+
+            if (!matched.SupportsInputSource)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    JobId = jobId,
+                    ErrorCode = "INPUT_SOURCE_UNSUPPORTED",
+                    ErrorMessage = matched.UnsupportedReason ?? "Este monitor não suporta troca de entrada DDC/CI.",
+                    TimestampUtc = now
+                };
+            }
+
+            var (writeOk, setError) = await TrySetInputSourceAsync(
+                adapter,
+                matched.MonitorId,
+                (byte)resolvedInput.Code).ConfigureAwait(false);
+
+            if (!writeOk)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    JobId = jobId,
+                    ErrorCode = "INPUT_SOURCE_FAILED",
+                    ErrorMessage = setError ?? "Falha ao alterar a entrada de vídeo do monitor.",
+                    TimestampUtc = now
+                };
+            }
+
+            var updatedState = UpdateCachedInputSourceAndBuildState(snapshot, snapshotVersion, matched.MonitorId, resolvedInput.Name);
+            return new DisplayControlResultDto
+            {
+                Success = true,
+                Status = "executed",
+                JobId = jobId,
+                DisplayState = updatedState,
+                TimestampUtc = updatedState.TimestampUtc
+            };
         }
 
         private async Task DrainBrightnessChannelAsync(
@@ -824,6 +1370,30 @@ namespace Command.Services
                     return (ok, applied, err);
                 });
 
+        private static Task<(bool Success, int AppliedContrast, string? ErrorMessage)> TrySetContrastAsync(
+            IDisplayControlAdapter adapter,
+            string monitorId,
+            int contrast) =>
+            adapter is IAsyncDisplayControlAdapter asyncAdapter
+                ? asyncAdapter.TrySetContrastAsync(monitorId, contrast)
+                : Task.Run(() =>
+                {
+                    bool ok = adapter.TrySetContrast(monitorId, contrast, out var applied, out var err);
+                    return (ok, applied, err);
+                });
+
+        private static Task<(bool Success, string? ErrorMessage)> TrySetInputSourceAsync(
+            IDisplayControlAdapter adapter,
+            string monitorId,
+            byte vcpInputCode) =>
+            adapter is IAsyncDisplayControlAdapter asyncAdapter
+                ? asyncAdapter.TrySetInputSourceAsync(monitorId, vcpInputCode)
+                : Task.Run(() =>
+                {
+                    bool ok = adapter.TrySetInputSource(monitorId, vcpInputCode, out var err);
+                    return (ok, err);
+                });
+
         private static Task<(bool Success, string? ErrorMessage)> TrySetProjectionModeAsync(
             IDisplayControlAdapter adapter,
             string mode) =>
@@ -944,6 +1514,91 @@ namespace Command.Services
             };
         }
 
+        private DisplayControlResultDto ExecuteSimulatedContrastLocked(string targetId, int contrast, DateTime now)
+        {
+            var matched = _simulatedDisplays.FirstOrDefault(
+                d => string.Equals(d.MonitorId, targetId, StringComparison.OrdinalIgnoreCase));
+
+            if (matched == null)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "UNKNOWN_MONITOR",
+                    ErrorMessage = $"Monitor '{targetId}' não encontrado.",
+                    TimestampUtc = now
+                };
+            }
+
+            if (!matched.SupportsContrast)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    ErrorCode = "CONTRAST_UNSUPPORTED",
+                    ErrorMessage = matched.UnsupportedReason ?? "Este monitor não suporta ajuste de contraste DDC/CI.",
+                    TimestampUtc = now
+                };
+            }
+
+            matched.Contrast = contrast;
+            return new DisplayControlResultDto
+            {
+                Success = true,
+                Status = "simulated",
+                DisplayState = BuildSimulatedStateLocked(canModify: true, DateTime.UtcNow),
+                TimestampUtc = DateTime.UtcNow
+            };
+        }
+
+        private DisplayControlResultDto ExecuteSimulatedInputSourceLocked(
+            string targetId,
+            DisplayInputSourceOptionDto resolvedInput,
+            string? jobId,
+            DateTime now)
+        {
+            var matched = _simulatedDisplays.FirstOrDefault(
+                d => string.Equals(d.MonitorId, targetId, StringComparison.OrdinalIgnoreCase));
+
+            if (matched == null)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    JobId = jobId,
+                    ErrorCode = "UNKNOWN_MONITOR",
+                    ErrorMessage = $"Monitor '{targetId}' não encontrado.",
+                    TimestampUtc = now
+                };
+            }
+
+            if (!matched.SupportsInputSource)
+            {
+                return new DisplayControlResultDto
+                {
+                    Success = false,
+                    Status = "failed",
+                    JobId = jobId,
+                    ErrorCode = "INPUT_SOURCE_UNSUPPORTED",
+                    ErrorMessage = matched.UnsupportedReason ?? "Este monitor não suporta troca de entrada DDC/CI.",
+                    TimestampUtc = now
+                };
+            }
+
+            matched.InputSource = resolvedInput.Name;
+            return new DisplayControlResultDto
+            {
+                Success = true,
+                Status = "simulated",
+                JobId = jobId,
+                DisplayState = BuildSimulatedStateLocked(canModify: true, DateTime.UtcNow),
+                TimestampUtc = DateTime.UtcNow
+            };
+        }
+
         private async Task BroadcastStateAsync(DisplayStateDto state)
         {
             if (_hubContext == null)
@@ -1002,6 +1657,11 @@ namespace Command.Services
             ControlMethod = source.ControlMethod,
             SupportsBrightness = source.SupportsBrightness,
             Brightness = source.Brightness,
+            SupportsContrast = source.SupportsContrast,
+            Contrast = source.Contrast,
+            SupportsInputSource = source.SupportsInputSource,
+            InputSource = source.InputSource,
+            AvailableInputs = source.AvailableInputs ?? Array.Empty<DisplayInputSourceOptionDto>(),
             UnsupportedReason = source.UnsupportedReason
         };
     }

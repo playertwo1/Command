@@ -33,6 +33,9 @@ class _FakeDisplayCommandClient extends CommandClient {
   DisplayControlState displayState;
   Completer<DisplayControlState>? pendingDisplayState;
   final List<_BrightnessWrite> brightnessWrites = [];
+  final List<_BrightnessWrite> contrastWrites = [];
+  final List<(String monitorId, String? inputSource, int? inputCode)>
+  inputWrites = [];
   final List<String> modeWrites = [];
   int closeCount = 0;
 
@@ -94,6 +97,49 @@ class _FakeDisplayCommandClient extends CommandClient {
   }) async {
     modeWrites.add(mode);
     displayState = displayState.copyWith(projectionMode: mode);
+    return DisplayControlResult(
+      success: true,
+      status: 'simulated',
+      displayState: displayState,
+    );
+  }
+
+  @override
+  Future<DisplayControlResult> setDisplayContrast({
+    required String monitorId,
+    required int contrast,
+    String? requestId,
+  }) async {
+    contrastWrites.add(_BrightnessWrite(monitorId, contrast));
+    final updatedDisplays = displayState.displays.map((d) {
+      if (d.monitorId == monitorId && d.supportsContrast) {
+        return d.copyWith(contrast: contrast);
+      }
+      return d;
+    }).toList();
+    displayState = displayState.copyWith(displays: updatedDisplays);
+    return DisplayControlResult(
+      success: true,
+      status: 'simulated',
+      displayState: displayState,
+    );
+  }
+
+  @override
+  Future<DisplayControlResult> setDisplayInputSource({
+    required String monitorId,
+    String? inputSource,
+    int? inputCode,
+    String? requestId,
+  }) async {
+    inputWrites.add((monitorId, inputSource, inputCode));
+    final updatedDisplays = displayState.displays.map((d) {
+      if (d.monitorId == monitorId && d.supportsInputSource) {
+        return d.copyWith(inputSource: inputSource);
+      }
+      return d;
+    }).toList();
+    displayState = displayState.copyWith(displays: updatedDisplays);
     return DisplayControlResult(
       success: true,
       status: 'simulated',
@@ -633,6 +679,103 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       expect(createdClients[1].closeCount, 1);
+    },
+  );
+
+  testWidgets(
+    'PowerControlCard renders DDC/CI contrast slider and input chips only for supported monitors and respects read-only mode',
+    (tester) async {
+      final client = _FakeDisplayCommandClient(
+        displayState: const DisplayControlState(
+          projectionMode: 'extend',
+          canModify: true,
+          displays: [
+            DisplayMonitorState(
+              monitorId: 'wmi:laptop',
+              friendlyName: 'Tela integrada',
+              isPrimary: true,
+              isInternal: true,
+              controlMethod: 'wmi',
+              supportsBrightness: true,
+              brightness: 70,
+              supportsContrast: false,
+              supportsInputSource: false,
+            ),
+            DisplayMonitorState(
+              monitorId: 'ddcci:DISPLAY2',
+              friendlyName: 'Dell U2720Q',
+              controlMethod: 'ddcci',
+              supportsBrightness: true,
+              brightness: 60,
+              supportsContrast: true,
+              contrast: 50,
+              supportsInputSource: true,
+              inputSource: 'hdmi1',
+              availableInputs: [
+                DisplayInputSourceOption(
+                  code: 0x11,
+                  name: 'hdmi1',
+                  label: 'HDMI-1',
+                ),
+                DisplayInputSourceOption(
+                  code: 0x0F,
+                  name: 'dp1',
+                  label: 'DisplayPort-1',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(_wrap(PowerControlCard(client: client)));
+      await tester.pumpAndSettle();
+
+      // Internal WMI monitor does NOT show contrast or input controls
+      expect(
+        find.byKey(const ValueKey('display-contrast-slider-wmi:laptop')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('display-input-wmi:laptop-hdmi1')),
+        findsNothing,
+      );
+
+      // External DDC/CI monitor shows contrast slider and input chips
+      final contrastFinder = find.byKey(
+        const ValueKey('display-contrast-slider-ddcci:DISPLAY2'),
+      );
+      expect(contrastFinder, findsOneWidget);
+      final dp1ChipFinder = find.byKey(
+        const ValueKey('display-input-ddcci:DISPLAY2-dp1'),
+      );
+      expect(dp1ChipFinder, findsOneWidget);
+
+      // Tap DisplayPort-1 chip
+      await tester.ensureVisible(dp1ChipFinder);
+      await tester.tap(dp1ChipFinder);
+      await tester.pumpAndSettle();
+      expect(client.inputWrites, [('ddcci:DISPLAY2', 'dp1', 0x0F)]);
+
+      // Drag contrast slider
+      await tester.ensureVisible(contrastFinder);
+      await tester.drag(contrastFinder, const Offset(300, 0));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+      expect(client.contrastWrites, isNotEmpty);
+      expect(client.contrastWrites.last.monitorId, 'ddcci:DISPLAY2');
+
+      // Read-only mode disables contrast slider and input chips
+      final readOnlyClient = _FakeDisplayCommandClient(
+        displayState: client.displayState.copyWith(canModify: false),
+      );
+      await tester.pumpWidget(_wrap(PowerControlCard(client: readOnlyClient)));
+      await tester.pumpAndSettle();
+
+      final roContrastSlider = tester.widget<Slider>(contrastFinder);
+      expect(roContrastSlider.onChanged, isNull);
+      final roDp1Chip = tester.widget<ChoiceChip>(dp1ChipFinder);
+      expect(roDp1Chip.onSelected, isNull);
     },
   );
 }

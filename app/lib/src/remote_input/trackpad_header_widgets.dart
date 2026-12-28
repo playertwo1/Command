@@ -21,6 +21,9 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback onToggleInputMode;
   final VoidCallback? onOpenPresenter;
   final VoidCallback? onOpenTrackpadSettings;
+  final bool gyroAvailable;
+  final bool gyroMouseEnabled;
+  final VoidCallback? onToggleGyroMouse;
   final ValueChanged<SavedPc> onSelectPc;
   final ValueChanged<DisplayInfo>? onSelectDisplay;
 
@@ -40,6 +43,9 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onToggleInputMode,
     this.onOpenPresenter,
     this.onOpenTrackpadSettings,
+    this.gyroAvailable = false,
+    this.gyroMouseEnabled = false,
+    this.onToggleGyroMouse,
     required this.onSelectPc,
     this.onSelectDisplay,
   });
@@ -95,6 +101,29 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           ],
         ),
       ),
+      if (gyroAvailable && onToggleGyroMouse != null)
+        PopupMenuItem<VoidCallback>(
+          key: const Key('toggle-gyro-mouse-overflow-item'),
+          value: onToggleGyroMouse,
+          child: Row(
+            children: [
+              Icon(
+                Icons.screen_rotation_alt,
+                size: 18,
+                color: gyroMouseEnabled ? cmd.success : scheme.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  gyroMouseEnabled
+                      ? tr('Desativar Air-Mouse')
+                      : tr('Ativar Air-Mouse'),
+                  style: TextStyle(color: scheme.onSurface, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
       if (onOpenPresenter != null)
         PopupMenuItem<VoidCallback>(
           key: const Key('open-presenter-overflow-item'),

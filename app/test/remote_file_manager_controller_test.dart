@@ -23,6 +23,21 @@ class _FakeFileManagerClient extends CommandClient {
   final List<String> createdFolders = [];
   final List<String> renamedItems = [];
   final List<String> deletedItems = [];
+  final List<String> openedOnPc = [];
+  final List<String> thumbnailRequests = [];
+  final List<String> copyBatchCalls = [];
+  final List<String> moveBatchCalls = [];
+  Future<Map<String, dynamic>> Function(String rootId, List<String> paths)?
+  onDeleteBatch;
+  Future<Map<String, dynamic>> Function(
+    String rootId,
+    String? sourceRootId,
+    List<String> paths,
+    String conflictPolicy,
+  )?
+  onCopyBatch;
+  Future<Uint8List?> Function(String rootId, String relativePath)?
+  onGetThumbnail;
 
   List<DirectoryBrowseItem> nextItems = const [];
   FileDownloadData Function(
@@ -135,6 +150,99 @@ class _FakeFileManagerClient extends CommandClient {
   Future<void> cancelStreamUpload(String sessionId, String deviceId) async {
     cancelledStreamSessions.add(sessionId);
     cancelledStreamDeviceIds.add(deviceId);
+  }
+
+  @override
+  Future<Map<String, dynamic>> openFileOnPc(
+    String rootId, {
+    required String relativePath,
+    String? deviceId,
+  }) async {
+    openedOnPc.add('$rootId::$relativePath');
+    return {'openedPath': relativePath};
+  }
+
+  @override
+  Future<Uint8List?> getFileThumbnail(
+    String rootId, {
+    required String relativePath,
+    int maxDimension = 128,
+    String? deviceId,
+    CancelToken? cancelToken,
+  }) async {
+    thumbnailRequests.add('$rootId::$relativePath');
+    if (onGetThumbnail != null) {
+      return onGetThumbnail!(rootId, relativePath);
+    }
+    return Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]);
+  }
+
+  @override
+  Future<Map<String, dynamic>> copyBatch(
+    String rootId, {
+    String? sourceRootId,
+    required List<String> paths,
+    String? destinationSubPath,
+    String conflictPolicy = 'fail',
+    String? deviceId,
+  }) async {
+    copyBatchCalls.add(
+      '$sourceRootId->$rootId:$conflictPolicy:${paths.join(",")}',
+    );
+    if (onCopyBatch != null) {
+      return onCopyBatch!(rootId, sourceRootId, paths, conflictPolicy);
+    }
+    return {
+      'total': paths.length,
+      'succeeded': paths.length,
+      'failed': 0,
+      'results': [
+        for (final p in paths)
+          {'sourcePath': p, 'destinationPath': p, 'success': true},
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> moveBatch(
+    String rootId, {
+    String? sourceRootId,
+    required List<String> paths,
+    String? destinationSubPath,
+    String conflictPolicy = 'fail',
+    String? deviceId,
+  }) async {
+    moveBatchCalls.add(
+      '$sourceRootId->$rootId:$conflictPolicy:${paths.join(",")}',
+    );
+    return {
+      'total': paths.length,
+      'succeeded': paths.length,
+      'failed': 0,
+      'results': [
+        for (final p in paths)
+          {'sourcePath': p, 'destinationPath': p, 'success': true},
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> deleteBatch(
+    String rootId, {
+    required List<String> paths,
+    String? deviceId,
+  }) async {
+    if (onDeleteBatch != null) {
+      return onDeleteBatch!(rootId, paths);
+    }
+    return {
+      'total': paths.length,
+      'deleted': paths.length,
+      'failed': 0,
+      'results': [
+        for (final p in paths) {'relativePath': p, 'success': true},
+      ],
+    };
   }
 
   @override
@@ -893,6 +1001,214 @@ void main() {
         await fallback.initialize();
         expect(fallback.sortField, RemoteFileSortField.name);
         expect(fallback.sortAscending, isTrue);
+      },
+    );
+
+    test(
+      'openFileOnPc works on outbound, and clipboard copy/paste detects ALREADY_EXISTS conflicts',
+      () async {
+        final client = _FakeFileManagerClient();
+        final file = DirectoryBrowseItem(
+          name: 'guide.pdf',
+          relativePath: 'guide.pdf',
+          isDirectory: false,
+          sizeBytes: 1024,
+          extension: '.pdf',
+          modifiedAtUtc: DateTime.utc(2026, 1, 1),
+        );
+        client.nextItems = [file];
+
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'outbound',
+        );
+        addTearDown(controller.dispose);
+        await controller.fetchDirectory();
+
+        final openRes = await controller.openFileOnPc(file);
+        expect(openRes.success, isTrue);
+        expect(client.openedOnPc, ['outbound::guide.pdf']);
+
+        controller.copyItems(['guide.pdf']);
+        expect(controller.hasClipboardItems, isTrue);
+        expect(controller.canPasteHere, isFalse); // outbound is read-only
+
+        await controller.selectRoot('inbound');
+        expect(controller.canPasteHere, isTrue);
+
+        client.onCopyBatch = (rootId, sourceRootId, paths, policy) async {
+          if (policy == 'fail') {
+            return {
+              'total': 1,
+              'succeeded': 0,
+              'failed': 1,
+              'results': [
+                {
+                  'sourcePath': 'guide.pdf',
+                  'success': false,
+                  'errorCode': 'ALREADY_EXISTS',
+                },
+              ],
+            };
+          }
+          return {
+            'total': 1,
+            'succeeded': 1,
+            'failed': 0,
+            'results': [
+              {
+                'sourcePath': 'guide.pdf',
+                'destinationPath': 'guide (1).pdf',
+                'success': true,
+              },
+            ],
+          };
+        };
+
+        final conflict = await controller.pasteHere(conflictPolicy: 'fail');
+        expect(conflict.hasConflicts, isTrue);
+        expect(controller.hasClipboardItems, isTrue);
+
+        final resolved = await controller.pasteHere(conflictPolicy: 'keepBoth');
+        expect(resolved.success, isTrue);
+        expect(resolved.succeededCount, 1);
+      },
+    );
+
+    test(
+      'selectAll scopes to visibleItems, search prunes hidden selection, and partial delete retains failed items for retry',
+      () async {
+        final client = _FakeFileManagerClient();
+        final alpha = DirectoryBrowseItem(
+          name: 'alpha.txt',
+          relativePath: 'alpha.txt',
+          isDirectory: false,
+          sizeBytes: 10,
+          extension: '.txt',
+          modifiedAtUtc: DateTime.utc(2026, 1, 1),
+        );
+        final beta = DirectoryBrowseItem(
+          name: 'beta.txt',
+          relativePath: 'beta.txt',
+          isDirectory: false,
+          sizeBytes: 20,
+          extension: '.txt',
+          modifiedAtUtc: DateTime.utc(2026, 1, 1),
+        );
+        client.nextItems = [alpha, beta];
+
+        final controller = RemoteFileManagerController(
+          client: client,
+          initialRootId: 'inbound',
+        );
+        addTearDown(controller.dispose);
+        await controller.fetchDirectory();
+
+        controller.setSearchQuery('alpha');
+        controller.selectAll();
+        expect(controller.selectedPaths, {'alpha.txt'});
+
+        controller.clearSearch();
+        controller.selectAll();
+        expect(controller.selectedPaths, {'alpha.txt', 'beta.txt'});
+
+        // Narrowing search prunes hidden beta.txt from selection
+        controller.setSearchQuery('alpha');
+        expect(controller.selectedPaths, {'alpha.txt'});
+
+        controller.clearSearch();
+        controller.selectAll();
+        int deleteCalls = 0;
+        client.onDeleteBatch = (rootId, paths) async {
+          deleteCalls++;
+          if (deleteCalls == 1) {
+            return {
+              'total': 2,
+              'deleted': 1,
+              'failed': 1,
+              'results': [
+                {'relativePath': 'alpha.txt', 'success': true},
+                {
+                  'relativePath': 'beta.txt',
+                  'success': false,
+                  'errorCode': 'ITEM_LOCKED',
+                },
+              ],
+            };
+          }
+          return {
+            'total': 1,
+            'deleted': 1,
+            'failed': 0,
+            'results': [
+              {'relativePath': 'beta.txt', 'success': true},
+            ],
+          };
+        };
+
+        final partial = await controller.deleteSelected();
+        expect(partial.hasPartialFailure, isTrue);
+        expect(partial.failedPaths, ['beta.txt']);
+        expect(controller.hasPendingDeleteRetry, isTrue);
+        expect(controller.selectedPaths, {'beta.txt'});
+
+        final retried = await controller.retryFailedDeletes();
+        expect(retried.success, isTrue);
+        expect(retried.hasPartialFailure, isFalse);
+        expect(controller.hasPendingDeleteRetry, isFalse);
+        expect(controller.selectedPaths, isEmpty);
+      },
+    );
+
+    test(
+      'lazy thumbnail loader enforces max 3 concurrent requests and caches results',
+      () async {
+        final client = _FakeFileManagerClient();
+        int inFlight = 0;
+        int peakInFlight = 0;
+        final completers = <Completer<Uint8List?>>[];
+        client.onGetThumbnail = (rootId, path) {
+          inFlight++;
+          if (inFlight > peakInFlight) peakInFlight = inFlight;
+          final c = Completer<Uint8List?>();
+          completers.add(c);
+          return c.future.whenComplete(() => inFlight--);
+        };
+
+        final controller = RemoteFileManagerController(client: client);
+        addTearDown(controller.dispose);
+
+        final images = [
+          for (int i = 0; i < 5; i++)
+            DirectoryBrowseItem(
+              name: 'img_$i.png',
+              relativePath: 'img_$i.png',
+              isDirectory: false,
+              sizeBytes: 100,
+              extension: '.png',
+              modifiedAtUtc: DateTime.utc(2026, 1, 1),
+            ),
+        ];
+
+        for (final img in images) {
+          controller.requestThumbnail(img);
+        }
+        await Future<void>.delayed(Duration.zero);
+        expect(peakInFlight, 3);
+        expect(completers.length, 3);
+
+        for (final c in completers.toList()) {
+          c.complete(Uint8List.fromList([1, 2, 3]));
+        }
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        for (final c in completers.skip(3)) {
+          c.complete(Uint8List.fromList([4, 5, 6]));
+        }
+        await Future<void>.delayed(Duration.zero);
+
+        expect(peakInFlight, 3);
+        expect(controller.thumbnailFor(images.first), isNotNull);
       },
     );
   });

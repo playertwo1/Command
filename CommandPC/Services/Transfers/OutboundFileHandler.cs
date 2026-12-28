@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Command.Models;
@@ -11,21 +14,49 @@ namespace Command.Services.Transfers
 {
     internal sealed class OutboundFileHandler
     {
+        public const long MaxThumbnailSourceBytes = 50L * 1024 * 1024; // 50 MiB
+        public const int MinThumbnailDimension = 64;
+        public const int MaxThumbnailDimension = 512;
+        private const int MaxThumbnailCacheEntries = 256;
+        private const long MaxThumbnailCacheBytes = 32L * 1024 * 1024; // 32 MiB
+
+        private sealed record ThumbnailCacheEntry(byte[] Bytes, string ContentType, string ETag);
+
         private readonly string _outboundRoot;
         private readonly Func<string, string?> _resolveAuthorizedRoot;
         private readonly FileHashCache _hashCache;
         private readonly IJobHistoryService _jobHistoryService;
+        private readonly Func<string, bool> _openFileLauncher;
+        private readonly object _thumbnailCacheLock = new();
+        private readonly Dictionary<string, LinkedListNode<(string Key, ThumbnailCacheEntry Value)>> _thumbnailCache = new(StringComparer.Ordinal);
+        private readonly LinkedList<(string Key, ThumbnailCacheEntry Value)> _thumbnailCacheLru = new();
+        private long _thumbnailCacheTotalBytes;
 
         public OutboundFileHandler(
             string outboundRoot,
             Func<string, string?> resolveAuthorizedRoot,
             FileHashCache hashCache,
-            IJobHistoryService jobHistoryService)
+            IJobHistoryService jobHistoryService,
+            Func<string, bool>? openFileLauncher = null)
         {
             _outboundRoot = outboundRoot;
             _resolveAuthorizedRoot = resolveAuthorizedRoot;
             _hashCache = hashCache;
             _jobHistoryService = jobHistoryService;
+            _openFileLauncher = openFileLauncher ?? DefaultLaunchFileOnPc;
+        }
+
+        internal Func<string, bool>? OpenFileLauncherOverride { get; set; }
+
+        private static bool DefaultLaunchFileOnPc(string fullPath)
+        {
+            var psi = new ProcessStartInfo(fullPath)
+            {
+                UseShellExecute = true,
+                Verb = "open"
+            };
+            using var _ = Process.Start(psi);
+            return true;
         }
 
         public async Task<IEnumerable<TransferItemDto>> ListFilesAsync(
@@ -234,6 +265,447 @@ namespace Command.Services.Transfers
                 ChunkLength = actualChunkLength,
                 IsChunked = offset.HasValue || length.HasValue
             };
+        }
+
+        public FileOpenResult OpenFileOnPc(
+            string rootId,
+            string relativePath,
+            string requestingDeviceId)
+        {
+            var baseRoot = _resolveAuthorizedRoot(rootId);
+            if (baseRoot == null)
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_ROOT",
+                    ErrorMessage = "Raiz inválida ou não autorizada."
+                };
+            }
+
+            if (string.IsNullOrWhiteSpace(relativePath))
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_PATH_PATTERN",
+                    ErrorMessage = "Caminho do arquivo é obrigatório."
+                };
+            }
+
+            var subValidation = TransferPathPolicy.ValidateSubPath(relativePath);
+            if (!subValidation.IsValid || string.IsNullOrEmpty(subValidation.NormalizedSubPath))
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = string.IsNullOrEmpty(subValidation.ErrorCode) ? "INVALID_PATH_PATTERN" : subValidation.ErrorCode,
+                    ErrorMessage = string.IsNullOrEmpty(subValidation.ErrorMessage) ? "Caminho inválido." : subValidation.ErrorMessage
+                };
+            }
+
+            string cleanName = Path.GetFileName(subValidation.NormalizedSubPath);
+            if (TransferPathPolicy.IsProtectedUploadTempName(cleanName))
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "ACCESS_DENIED",
+                    ErrorMessage = "Não é permitido abrir arquivos temporários de upload."
+                };
+            }
+
+            string targetPath = Path.GetFullPath(
+                Path.Combine(baseRoot, subValidation.NormalizedSubPath.Replace('/', Path.DirectorySeparatorChar)));
+
+            if (!TransferPathPolicy.IsPathWithinDirectory(targetPath, baseRoot))
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "PATH_TRAVERSAL",
+                    ErrorMessage = "Tentativa de acesso fora da raiz autorizada."
+                };
+            }
+
+            if (TransferPathPolicy.HasReparsePointInPath(baseRoot, Path.GetDirectoryName(targetPath) ?? baseRoot))
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "ACCESS_DENIED",
+                    ErrorMessage = "Links simbólicos e reparse points não são autorizados."
+                };
+            }
+
+            if (Directory.Exists(targetPath))
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "IS_DIRECTORY",
+                    ErrorMessage = "Não é possível abrir uma pasta como arquivo."
+                };
+            }
+
+            var fi = new FileInfo(targetPath);
+            if (!fi.Exists)
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "FILE_NOT_FOUND",
+                    ErrorMessage = $"O arquivo '{cleanName}' não foi encontrado na pasta autorizada."
+                };
+            }
+
+            if ((fi.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "ACCESS_DENIED",
+                    ErrorMessage = "Links simbólicos e reparse points não são autorizados."
+                };
+            }
+
+            string ext = Path.GetExtension(cleanName);
+            if (TransferPathPolicy.BlockedExtensions.Contains(ext))
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "BLOCKED_EXTENSION",
+                    ErrorMessage = $"A extensão '{ext}' é bloqueada por motivos de segurança."
+                };
+            }
+
+            if (!TransferPathPolicy.IsAllowedOpenExtension(ext))
+            {
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "EXTENSION_NOT_ALLOWED",
+                    ErrorMessage = $"A extensão '{ext}' não está na lista de formatos seguros para abertura no PC."
+                };
+            }
+
+            var job = _jobHistoryService.GetOrCreateJob(
+                Guid.NewGuid().ToString("N"),
+                "transfer.open_on_pc",
+                $"{rootId}/{subValidation.NormalizedSubPath}",
+                requestingDeviceId,
+                out _);
+
+            try
+            {
+                var launcher = OpenFileLauncherOverride ?? _openFileLauncher;
+                bool started = launcher(targetPath);
+                if (!started)
+                {
+                    _jobHistoryService.UpdateJob(job.Id, "failed", "Falha ao iniciar aplicativo associado.");
+                    return new FileOpenResult
+                    {
+                        Success = false,
+                        ErrorCode = "OPEN_FAILED",
+                        ErrorMessage = "Não foi possível abrir o arquivo no PC."
+                    };
+                }
+
+                _jobHistoryService.UpdateJob(job.Id, "succeeded");
+                return new FileOpenResult
+                {
+                    Success = true,
+                    OpenedPath = subValidation.NormalizedSubPath,
+                    FileName = cleanName
+                };
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                _jobHistoryService.UpdateJob(job.Id, "failed", ex.Message);
+                return new FileOpenResult
+                {
+                    Success = false,
+                    ErrorCode = "OPEN_FAILED",
+                    ErrorMessage = $"Falha ao abrir o arquivo no PC: {ex.Message}"
+                };
+            }
+        }
+
+        public async Task<FileThumbnailResult> GetThumbnailAsync(
+            string rootId,
+            string relativePath,
+            int maxDimension = 256,
+            CancellationToken cancellationToken = default)
+        {
+            var baseRoot = _resolveAuthorizedRoot(rootId);
+            if (baseRoot == null)
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_ROOT",
+                    ErrorMessage = "Raiz inválida ou não autorizada."
+                };
+            }
+
+            if (string.IsNullOrWhiteSpace(relativePath))
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_PATH_PATTERN",
+                    ErrorMessage = "Caminho da imagem é obrigatório."
+                };
+            }
+
+            var subValidation = TransferPathPolicy.ValidateSubPath(relativePath);
+            if (!subValidation.IsValid || string.IsNullOrEmpty(subValidation.NormalizedSubPath))
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = string.IsNullOrEmpty(subValidation.ErrorCode) ? "INVALID_PATH_PATTERN" : subValidation.ErrorCode,
+                    ErrorMessage = string.IsNullOrEmpty(subValidation.ErrorMessage) ? "Caminho inválido." : subValidation.ErrorMessage
+                };
+            }
+
+            string cleanName = Path.GetFileName(subValidation.NormalizedSubPath);
+            string ext = Path.GetExtension(cleanName);
+            if (TransferPathPolicy.BlockedExtensions.Contains(ext))
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "BLOCKED_EXTENSION",
+                    ErrorMessage = $"A extensão '{ext}' não é permitida."
+                };
+            }
+
+            if (!TransferPathPolicy.IsThumbnailSupportedExtension(ext))
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "UNSUPPORTED_IMAGE_FORMAT",
+                    ErrorMessage = $"Formato '{ext}' não suporta geração de miniatura."
+                };
+            }
+
+            string targetPath = Path.GetFullPath(
+                Path.Combine(baseRoot, subValidation.NormalizedSubPath.Replace('/', Path.DirectorySeparatorChar)));
+
+            if (!TransferPathPolicy.IsPathWithinDirectory(targetPath, baseRoot))
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "PATH_TRAVERSAL",
+                    ErrorMessage = "Tentativa de acesso fora da raiz autorizada."
+                };
+            }
+
+            if (TransferPathPolicy.HasReparsePointInPath(baseRoot, Path.GetDirectoryName(targetPath) ?? baseRoot))
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "ACCESS_DENIED",
+                    ErrorMessage = "Links simbólicos e reparse points não são autorizados."
+                };
+            }
+
+            var fi = new FileInfo(targetPath);
+            if (!fi.Exists)
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "FILE_NOT_FOUND",
+                    ErrorMessage = $"O arquivo '{cleanName}' não foi encontrado."
+                };
+            }
+
+            if ((fi.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "ACCESS_DENIED",
+                    ErrorMessage = "Links simbólicos e reparse points não são autorizados."
+                };
+            }
+
+            if (fi.Length == 0 || fi.Length > MaxThumbnailSourceBytes)
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = fi.Length == 0 ? "INVALID_IMAGE" : "FILE_TOO_LARGE",
+                    ErrorMessage = fi.Length == 0
+                        ? "Arquivo de imagem vazio."
+                        : "Arquivo excede o limite de 50 MiB para geração de miniatura."
+                };
+            }
+
+            int clampedDimension = Math.Clamp(maxDimension, MinThumbnailDimension, MaxThumbnailDimension);
+            string cacheKey = $"{targetPath}|{fi.LastWriteTimeUtc.Ticks}|{fi.Length}|{clampedDimension}";
+
+            if (TryGetCachedThumbnail(cacheKey, out var cached) && cached != null)
+            {
+                return new FileThumbnailResult
+                {
+                    Success = true,
+                    Bytes = cached.Bytes,
+                    ContentType = cached.ContentType,
+                    ETag = cached.ETag,
+                    FromCache = true
+                };
+            }
+
+            byte[] sourceBytes;
+            try
+            {
+                sourceBytes = await File.ReadAllBytesAsync(targetPath, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "READ_FAILED",
+                    ErrorMessage = $"Não foi possível ler a imagem: {ex.Message}"
+                };
+            }
+
+            if (!HasSupportedImageSignature(sourceBytes))
+            {
+                return new FileThumbnailResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_IMAGE",
+                    ErrorMessage = "Arquivo não contém cabeçalho de imagem válido."
+                };
+            }
+
+            string sourceMime = TransferPathPolicy.GetMimeType(cleanName);
+            byte[] thumbBytes;
+            string thumbMime;
+            if (OperatingSystem.IsWindows())
+            {
+                (_, thumbBytes, thumbMime) = await Task.Run(
+                    () => GenerateThumbnailWindows(sourceBytes, sourceMime, clampedDimension),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                thumbBytes = sourceBytes;
+                thumbMime = sourceMime;
+            }
+
+            string etag = $"\"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cacheKey)))[..16]}\"";
+            StoreCachedThumbnail(cacheKey, new ThumbnailCacheEntry(thumbBytes, thumbMime, etag));
+
+            return new FileThumbnailResult
+            {
+                Success = true,
+                Bytes = thumbBytes,
+                ContentType = thumbMime,
+                ETag = etag,
+                FromCache = false
+            };
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static (bool Resized, byte[] Bytes, string MimeType) GenerateThumbnailWindows(
+            byte[] sourceBytes,
+            string sourceMime,
+            int maxDimension) =>
+            ClipboardImageCodec.TryGenerateThumbnail(sourceBytes, sourceMime, maxDimension);
+
+        private bool TryGetCachedThumbnail(string key, out ThumbnailCacheEntry? entry)
+        {
+            lock (_thumbnailCacheLock)
+            {
+                if (_thumbnailCache.TryGetValue(key, out var node))
+                {
+                    _thumbnailCacheLru.Remove(node);
+                    _thumbnailCacheLru.AddFirst(node);
+                    entry = node.Value.Value;
+                    return true;
+                }
+            }
+
+            entry = null;
+            return false;
+        }
+
+        private void StoreCachedThumbnail(string key, ThumbnailCacheEntry entry)
+        {
+            if (entry.Bytes.Length > MaxThumbnailCacheBytes / 4)
+            {
+                return;
+            }
+
+            lock (_thumbnailCacheLock)
+            {
+                if (_thumbnailCache.TryGetValue(key, out var existing))
+                {
+                    _thumbnailCacheTotalBytes -= existing.Value.Value.Bytes.Length;
+                    _thumbnailCacheLru.Remove(existing);
+                    _thumbnailCache.Remove(key);
+                }
+
+                var node = new LinkedListNode<(string Key, ThumbnailCacheEntry Value)>((key, entry));
+                _thumbnailCacheLru.AddFirst(node);
+                _thumbnailCache[key] = node;
+                _thumbnailCacheTotalBytes += entry.Bytes.Length;
+
+                while ((_thumbnailCache.Count > MaxThumbnailCacheEntries || _thumbnailCacheTotalBytes > MaxThumbnailCacheBytes) &&
+                       _thumbnailCacheLru.Last != null)
+                {
+                    var oldest = _thumbnailCacheLru.Last;
+                    _thumbnailCacheLru.RemoveLast();
+                    _thumbnailCache.Remove(oldest.Value.Key);
+                    _thumbnailCacheTotalBytes -= oldest.Value.Value.Bytes.Length;
+                }
+            }
+        }
+
+        private static bool HasSupportedImageSignature(ReadOnlySpan<byte> data)
+        {
+            // PNG: 89 50 4E 47 0D 0A 1A 0A
+            if (data.Length >= 8 &&
+                data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 &&
+                data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A)
+            {
+                return true;
+            }
+
+            // JPEG: FF D8 FF
+            if (data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF)
+            {
+                return true;
+            }
+
+            // GIF: GIF87a / GIF89a
+            if (data.Length >= 6 &&
+                data[0] == (byte)'G' && data[1] == (byte)'I' && data[2] == (byte)'F' &&
+                data[3] == (byte)'8' && (data[4] == (byte)'7' || data[4] == (byte)'9') &&
+                data[5] == (byte)'a')
+            {
+                return true;
+            }
+
+            // WebP: RIFF....WEBP
+            if (data.Length >= 12 &&
+                data[0] == (byte)'R' && data[1] == (byte)'I' && data[2] == (byte)'F' && data[3] == (byte)'F' &&
+                data[8] == (byte)'W' && data[9] == (byte)'E' && data[10] == (byte)'B' && data[11] == (byte)'P')
+            {
+                return true;
+            }
+
+            return false;
         }
 
         public const int MaxArchiveFiles = 1000;

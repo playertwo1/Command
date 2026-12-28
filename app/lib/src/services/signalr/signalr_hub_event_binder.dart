@@ -18,6 +18,7 @@ class SignalRHubEventBinder {
     required Signal<Map<String, dynamic>?> mediaStateUpdates,
     required Signal<CallAudioPolicyState?> callAudioState,
     Signal<DisplayControlState?>? displayState,
+    Signal<ScheduledPowerAction?>? powerSchedule,
     required Signal<int> deckUpdated,
     Signal<int>? iconPacksUpdated,
     required Signal<Map<String, bool>> muteStates,
@@ -45,6 +46,7 @@ class SignalRHubEventBinder {
        _mediaStateUpdates = mediaStateUpdates,
        _callAudioState = callAudioState,
        _displayState = displayState,
+       _powerSchedule = powerSchedule,
        _deckUpdated = deckUpdated,
        _iconPacksUpdated = iconPacksUpdated,
        _muteStates = muteStates,
@@ -72,6 +74,7 @@ class SignalRHubEventBinder {
   final Signal<Map<String, dynamic>?> _mediaStateUpdates;
   final Signal<CallAudioPolicyState?> _callAudioState;
   final Signal<DisplayControlState?>? _displayState;
+  final Signal<ScheduledPowerAction?>? _powerSchedule;
   final Signal<int> _deckUpdated;
   final Signal<int>? _iconPacksUpdated;
   final Signal<Map<String, bool>> _muteStates;
@@ -187,6 +190,22 @@ class SignalRHubEventBinder {
           target.value = DisplayControlState.fromJson(map);
         } catch (e) {
           _logger.warning('Error parsing ReceiveDisplayState: $e');
+        }
+      }
+    });
+
+    // Agendamento de ação de energia (timer de desligamento/suspensão/reinício).
+    onEvent('ReceivePowerSchedule', (arguments) {
+      final target = _powerSchedule;
+      if (target != null &&
+          arguments != null &&
+          arguments.isNotEmpty &&
+          arguments[0] is Map) {
+        try {
+          final map = Map<String, dynamic>.from(arguments[0] as Map);
+          target.value = ScheduledPowerAction.fromJson(map);
+        } catch (e) {
+          _logger.warning('Error parsing ReceivePowerSchedule: $e');
         }
       }
     });
