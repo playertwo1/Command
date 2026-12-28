@@ -5,8 +5,11 @@ import 'package:command/src/config/discord_settings_page.dart';
 import 'package:command/src/config/integration_settings_widgets.dart';
 import 'package:command/src/config/obs_settings_page.dart';
 import 'package:command/src/config/saved_pcs_section.dart';
+import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/desktop_stream/desktop_stream_video_surface.dart';
 import 'package:command/src/home/audio_page.dart';
 import 'package:command/src/home/home_controller.dart';
+import 'package:command/src/messages/sms_inbox_page.dart';
 import 'package:command/src/routines/routine_builder_page.dart';
 import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/security/security_center_card.dart';
@@ -14,6 +17,8 @@ import 'package:command/src/services/call_audio_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:command/src/stream_deck/actions/schema_action_form.dart';
+import 'package:command/src/stream_deck/buttons/icon_pack_store.dart';
+import 'package:command/src/stream_deck/widgets/editor/icon_library_picker.dart';
 import 'package:command/src/stream_deck/widgets/editor/info_section.dart';
 import 'package:command/src/transfers/share_receiver_sheet.dart';
 import 'package:flutter/semantics.dart';
@@ -1228,6 +1233,152 @@ void main() {
             ),
             isTrue,
           );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'DesktopStreamVideoSurface announces sessionStateMessage assertively once across repeated frames',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final announcements = _captureAnnouncements(tester);
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+
+        try {
+          controller.setStreamStateForTesting(
+            textureId: 1,
+            videoWidth: 1280,
+            videoHeight: 720,
+            sessionStateMessage: 'Sessão do Windows bloqueada.',
+          );
+
+          await tester.pumpWidget(
+            _wrap(
+              SizedBox(
+                width: 320,
+                height: 180,
+                child: DesktopStreamVideoSurface(controller: controller),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(find.byType(AccessibleStatusRegion), findsOneWidget);
+          final matching = announcements
+              .where(
+                (a) =>
+                    a['message'] == 'Sessão do Windows bloqueada.' &&
+                    a['assertiveness'] == 1,
+              )
+              .toList();
+          expect(matching, hasLength(1));
+
+          // Repeated frame update with identical sessionStateMessage must deduplicate.
+          controller.setStreamStateForTesting(
+            textureId: 1,
+            videoWidth: 1280,
+            videoHeight: 720,
+            sessionStateMessage: 'Sessão do Windows bloqueada.',
+          );
+          await tester.pump();
+
+          final afterSecondFrame = announcements
+              .where((a) => a['message'] == 'Sessão do Windows bloqueada.')
+              .toList();
+          expect(afterSecondFrame, hasLength(1));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'IconLibraryPicker announces storeError assertively and empty search politely without stealing focus',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final announcements = _captureAnnouncements(tester);
+        IconPackStore.instance.resetForTesting();
+        addTearDown(IconPackStore.instance.resetForTesting);
+
+        try {
+          IconPackStore.instance.error.value =
+              'Falha ao carregar pacotes de ícones.';
+
+          await tester.pumpWidget(
+            _wrap(
+              SingleChildScrollView(
+                child: IconLibraryPicker(
+                  selectedBuiltIn: null,
+                  onSelectBuiltIn: (_) {},
+                  onSelectBase64: (_) {},
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(
+            announcements.any(
+              (a) =>
+                  a['message'] == 'Falha ao carregar pacotes de ícones.' &&
+                  a['assertiveness'] == 1,
+            ),
+            isTrue,
+          );
+
+          // Type non-matching query -> polite empty search announcement while focus stays on TextField.
+          final searchField = find.byKey(const ValueKey('icon-library-search'));
+          await tester.tap(searchField);
+          await tester.enterText(searchField, 'zzznomatch999');
+          await tester.pump();
+
+          expect(
+            announcements.any(
+              (a) =>
+                  (a['message'] as String).contains('zzznomatch999') &&
+                  a['assertiveness'] == null,
+            ),
+            isTrue,
+          );
+          final editable = tester.widget<EditableText>(
+            find.descendant(
+              of: searchField,
+              matching: find.byType(EditableText),
+            ),
+          );
+          expect(editable.focusNode.hasFocus, isTrue);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'SmsInboxPage announces _error assertively via StatusBanner(liveRegion: true)',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final announcements = _captureAnnouncements(tester);
+        const smsChannel = MethodChannel('command/sms_bridge');
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          smsChannel,
+          (call) async => false,
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            smsChannel,
+            null,
+          );
+        });
+
+        try {
+          await tester.pumpWidget(_wrap(const SmsInboxPage()));
+          await tester.pumpAndSettle();
+
+          expect(find.byType(StatusBanner), findsOneWidget);
+          expect(announcements.any((a) => a['assertiveness'] == 1), isTrue);
         } finally {
           handle.dispose();
         }

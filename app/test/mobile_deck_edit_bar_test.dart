@@ -221,4 +221,158 @@ void main() {
 
     verify(() => client.saveProfile(any())).called(1);
   });
+
+  testWidgets(
+    'Docked edit banner does not overlap row 0 tiles in portrait or landscape and keeps saveLayout invariant',
+    (tester) async {
+      final row0Btn = DeckButton(
+        id: 'b0',
+        label: 'Top Left',
+        row: 0,
+        column: 0,
+        action: DeckAction(type: 'none'),
+      );
+      final profile = DeckProfile(
+        id: 'p1',
+        name: 'Main',
+        revision: 'rev-1',
+        buttons: [row0Btn],
+      );
+
+      final reportedLayouts = <(int, int)>[];
+      when(() => client.getProfiles()).thenAnswer((_) async => [profile]);
+      when(() => client.saveLayout(any(), any())).thenAnswer((inv) async {
+        reportedLayouts.add((
+          inv.positionalArguments[0] as int,
+          inv.positionalArguments[1] as int,
+        ));
+      });
+
+      Future<void> verifyViewport(Size size) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        reportedLayouts.clear();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: StreamDeckPage(
+              key: UniqueKey(),
+              onToggleFullscreen: () {},
+              isFullscreen: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final beforeEditCount = reportedLayouts.length;
+
+        await tester.tap(find.byIcon(Icons.edit));
+        await tester.pumpAndSettle();
+
+        final bannerFinder = find.byKey(
+          const ValueKey('deck_edit_mode_banner'),
+        );
+        expect(bannerFinder, findsOneWidget);
+        final bannerRect = tester.getRect(bannerFinder);
+        final topTileRect = tester.getRect(find.text('Top Left'));
+        expect(
+          topTileRect.top,
+          greaterThanOrEqualTo(bannerRect.bottom - 0.5),
+          reason: 'Row 0 tile must sit below the docked edit banner at $size',
+        );
+
+        // Entering edit mode must not report a reduced row count to saveLayout.
+        expect(reportedLayouts.length, beforeEditCount);
+      }
+
+      await verifyViewport(const Size(390, 844));
+      await verifyViewport(const Size(844, 390));
+    },
+  );
+
+  testWidgets(
+    'Docked edit banner stays above folder overlay and scrollable custom grid without overlap',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final folderBtn = DeckButton(
+        id: 'f1',
+        label: 'Pasta Apps',
+        row: 0,
+        column: 0,
+        action: DeckAction(
+          type: 'open_profile',
+          parameters: const {'profileId': 'p_folder'},
+        ),
+      );
+      final rootProfile = DeckProfile(
+        id: 'p1',
+        name: 'Main',
+        revision: 'rev-1',
+        rows: 8,
+        columns: 4,
+        useCustomGrid: true,
+        buttons: [folderBtn],
+      );
+      final folderProfile = DeckProfile(
+        id: 'p_folder',
+        name: 'Apps',
+        isFolder: true,
+        revision: 'rev-2',
+        buttons: [
+          DeckButton(
+            id: 'fb1',
+            label: 'Inside Folder',
+            row: 0,
+            column: 0,
+            action: DeckAction(type: 'none'),
+          ),
+        ],
+      );
+
+      when(
+        () => client.getProfiles(),
+      ).thenAnswer((_) async => [rootProfile, folderProfile]);
+      when(() => client.saveLayout(any(), any())).thenAnswer((_) async {});
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: StreamDeckPage(onToggleFullscreen: () {}, isFullscreen: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scrollable custom grid in edit mode: banner does not overlap row 0.
+      await tester.tap(find.byIcon(Icons.edit));
+      await tester.pumpAndSettle();
+
+      var bannerRect = tester.getRect(
+        find.byKey(const ValueKey('deck_edit_mode_banner')),
+      );
+      var tileRect = tester.getRect(find.text('Pasta Apps'));
+      expect(tileRect.top, greaterThanOrEqualTo(bannerRect.bottom - 0.5));
+
+      // Exit edit mode, enter folder, re-enter edit mode: banner does not overlap folder row 0.
+      await tester.tap(find.byIcon(Icons.check));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pasta Apps'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inside Folder'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.edit));
+      await tester.pumpAndSettle();
+
+      bannerRect = tester.getRect(
+        find.byKey(const ValueKey('deck_edit_mode_banner')),
+      );
+      tileRect = tester.getRect(find.text('Inside Folder'));
+      expect(tileRect.top, greaterThanOrEqualTo(bannerRect.bottom - 0.5));
+    },
+  );
 }

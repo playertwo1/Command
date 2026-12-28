@@ -42,6 +42,10 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter build apk --release --no-pub
 
+      - name: Run Android unit tests (Kotlin/Gradle)
+        working-directory: app/android
+        run: ./gradlew :app:testReleaseUnitTest
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:

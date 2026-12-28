@@ -64,6 +64,7 @@ class HomeController {
   Signal<List<MixerEntity>> get inputs => _mixer.inputs;
   Signal<String?> get defaultOutputId => _mixer.defaultOutputId;
   Signal<String?> get defaultInputId => _mixer.defaultInputId;
+  Signal<String?> get pendingDefaultDeviceId => _mixer.pendingDefaultDeviceId;
   Signal<bool> get isLoading => _mixer.isLoading;
   Signal<String?> get error => _mixer.error;
 
@@ -116,7 +117,7 @@ class HomeController {
 
   Future<void> fetchDefaultDevices() => _mixer.fetchDefaultDevices();
 
-  Future<void> setDefaultDevice(String id) => _mixer.setDefaultDevice(id);
+  Future<bool> setDefaultDevice(String id) => _mixer.setDefaultDevice(id);
 
   Future<bool> setAppOutputDevice(int pid, String? deviceId) =>
       _mixer.setAppOutputDevice(pid, deviceId);

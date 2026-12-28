@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Hubs;
 using Command.Lib;
@@ -63,13 +64,14 @@ namespace Command.Controllers
         }
 
         [HttpGet("{packId}/icons/{iconId}")]
-        public IActionResult GetIconAsset(string packId, string iconId)
+        public async Task<IActionResult> GetIconAsset(string packId, string iconId, CancellationToken ct)
         {
-            if (!_iconPacks.TryReadIconAsset(packId, iconId, out var bytes, out var contentType))
+            var asset = await _iconPacks.ReadIconAssetAsync(packId, iconId, ct);
+            if (asset == null)
                 return NotFound(new { error = L.T("Ícone não encontrado.") });
 
             Response.Headers.CacheControl = "private, max-age=3600";
-            return File(bytes, contentType);
+            return File(asset.Value.Bytes, asset.Value.ContentType);
         }
 
         [HttpPost("import")]

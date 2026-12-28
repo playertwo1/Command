@@ -176,8 +176,8 @@ void main() {
         final dismissSize = tester.getSize(
           find.byKey(const Key('btn_dismiss_audio_command_error')),
         );
-        expect(dismissSize.width, greaterThanOrEqualTo(24.0));
-        expect(dismissSize.height, greaterThanOrEqualTo(24.0));
+        expect(dismissSize.width, greaterThanOrEqualTo(48.0));
+        expect(dismissSize.height, greaterThanOrEqualTo(48.0));
 
         await tester.tap(
           find.byKey(const Key('btn_dismiss_audio_command_error')),

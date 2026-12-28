@@ -269,11 +269,31 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     command = CommandTheme(
       surface: cardSurface,
       elevated: preset.elevated,
-      border: preset.border,
-      muted: mutedText,
-      success: const Color(0xFF34D5A0),
-      warning: const Color(0xFFF0B65F),
-      danger: const Color(0xFFF87171),
+      border: ensureMinContrast(
+        preset.border,
+        darkReferenceSurface,
+        minRatio: kWcagMinNonTextContrast,
+      ),
+      muted: ensureMinContrast(
+        mutedText,
+        darkReferenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
+      success: ensureMinContrast(
+        const Color(0xFF34D5A0),
+        darkReferenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
+      warning: ensureMinContrast(
+        const Color(0xFFF0B65F),
+        darkReferenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
+      danger: ensureMinContrast(
+        const Color(0xFFF87171),
+        darkReferenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
       telemetryStyle: const TextStyle(
         fontFamily: kTelemetryFontFamily,
         fontWeight: FontWeight.w500,
@@ -322,11 +342,31 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     command = CommandTheme(
       surface: scheme.surfaceContainerLowest,
       elevated: scheme.surfaceContainerLow,
-      border: scheme.outlineVariant,
-      muted: scheme.onSurfaceVariant,
-      success: const Color(0xFF006C49),
-      warning: const Color(0xFF9A6100),
-      danger: const Color(0xFFBA1A1A),
+      border: ensureMinContrast(
+        scheme.outlineVariant,
+        lightReferenceSurface,
+        minRatio: kWcagMinNonTextContrast,
+      ),
+      muted: ensureMinContrast(
+        scheme.onSurfaceVariant,
+        lightReferenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
+      success: ensureMinContrast(
+        const Color(0xFF006C49),
+        lightReferenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
+      warning: ensureMinContrast(
+        const Color(0xFF9A6100),
+        lightReferenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
+      danger: ensureMinContrast(
+        const Color(0xFFBA1A1A),
+        lightReferenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
       telemetryStyle: const TextStyle(
         fontFamily: kTelemetryFontFamily,
         fontWeight: FontWeight.w500,

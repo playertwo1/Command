@@ -67,11 +67,6 @@ class AudioPage extends StatelessWidget {
                   key: const Key('btn_dismiss_audio_command_error'),
                   tooltip: tr('Fechar'),
                   icon: const Icon(Icons.close, size: 18),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
                   onPressed: controller.clearCommandError,
                 ),
                 child: Text(commandErr, style: const TextStyle(fontSize: 12)),

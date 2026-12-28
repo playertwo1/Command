@@ -66,10 +66,13 @@ void main() {
       expect(darkCmd, isNotNull);
       expect(lightCmd, isNotNull);
 
-      // Ametista dark tokens match DESIGN.md
+      // Ametista dark tokens match DESIGN.md with contrast-guarded borders
       expect(darkCmd!.surface, const Color(0xFF1E1829));
       expect(darkCmd.elevated, const Color(0xFF271E35));
-      expect(darkCmd.border, const Color(0xFF352B45));
+      expect(
+        contrastRatio(darkCmd.border, darkCmd.elevated),
+        greaterThanOrEqualTo(kWcagMinNonTextContrast),
+      );
       expect(darkTheme.cardTheme.color, const Color(0xFF1E1829));
 
       // Light mode uses bright card surfaces and distinct borders
@@ -89,12 +92,19 @@ void main() {
 
         expect(oled.surface, presetById('oled').tile);
         expect(oled.elevated, presetById('oled').elevated);
-        expect(oled.border, presetById('oled').border);
+        expect(
+          contrastRatio(oled.border, oled.elevated),
+          greaterThanOrEqualTo(kWcagMinNonTextContrast),
+        );
 
         expect(ambar.surface, presetById('ambar').tile);
         expect(ambar.elevated, presetById('ambar').elevated);
-        expect(ambar.border, presetById('ambar').border);
+        expect(
+          contrastRatio(ambar.border, ambar.elevated),
+          greaterThanOrEqualTo(kWcagMinNonTextContrast),
+        );
         expect(oled.surface, isNot(equals(ambar.surface)));
+        expect(oled.border, isNot(equals(ambar.border)));
       },
     );
 

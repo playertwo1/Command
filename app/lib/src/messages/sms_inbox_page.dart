@@ -237,9 +237,12 @@ class _SmsInboxPageState extends State<SmsInboxPage> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(
-                _error!,
-                style: textTheme.bodyMedium?.copyWith(color: scheme.error),
+              child: StatusBanner(
+                tone: StatusBannerTone.error,
+                icon: Icons.error_outline,
+                liveRegion: true,
+                announcement: _error!,
+                child: Text(_error!),
               ),
             ),
           Expanded(

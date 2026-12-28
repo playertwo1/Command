@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Services.Video
@@ -10,16 +12,26 @@ namespace Command.Services.Video
     /// </summary>
     public sealed partial class MediaFoundationH264Encoder : IH264VideoEncoder
     {
+        private const int InputSampleRingSize = 3;
+
         private readonly ILogger _logger;
         private IntPtr _transform;
         private IntPtr _codecApi;
+        private readonly IntPtr[] _inputSamples = new IntPtr[InputSampleRingSize];
+        private readonly IntPtr[] _inputBuffers = new IntPtr[InputSampleRingSize];
+        private int _inputRingIndex;
+        private int _allocatedInputNv12Size;
+        private bool _outputStreamInfoCached;
+        private bool _mftProvidesOutputSamples;
+        private uint _cachedOutputBufferSize;
+        private IntPtr _outputSample;
+        private IntPtr _outputBuffer;
         private bool _mfStarted;
         private bool _streamingStarted;
         private int _width;
         private int _height;
         private int _fps;
         private int _bitrateKbps;
-        private byte[] _nv12Buffer = Array.Empty<byte>();
         private bool _disposed;
 
         public MediaFoundationH264Encoder(ILogger logger)
@@ -123,6 +135,8 @@ namespace Command.Services.Video
 
             Marshal.ThrowExceptionForHR(MfNative.ProcessMessage(_transform, MfNative.MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, IntPtr.Zero));
             Marshal.ThrowExceptionForHR(MfNative.ProcessMessage(_transform, MfNative.MFT_MESSAGE_NOTIFY_START_OF_STREAM, IntPtr.Zero));
+            RefreshOutputStreamInfo();
+            EnsureInputSampleRing(width * height * 3 / 2);
             _streamingStarted = true;
 
             _logger.LogInformation(
@@ -167,151 +181,208 @@ namespace Command.Services.Video
             }
 
             int nv12Size = _width * _height * 3 / 2;
-            if (_nv12Buffer.Length < nv12Size)
-            {
-                _nv12Buffer = new byte[nv12Size];
-            }
+            EnsureInputSampleRing(nv12Size);
 
-            ConvertBgraToNv12(frame.BgraPixels, frame.Stride, _width, _height, _nv12Buffer);
+            int slot = _inputRingIndex;
+            _inputRingIndex = (_inputRingIndex + 1) % InputSampleRingSize;
+            IntPtr inputSample = _inputSamples[slot];
+            IntPtr inputBuffer = _inputBuffers[slot];
 
-            IntPtr inputSample = IntPtr.Zero;
-            IntPtr inputBuffer = IntPtr.Zero;
+            Marshal.ThrowExceptionForHR(MfNative.BufferLock(inputBuffer, out IntPtr destPtr, out _, out _));
             try
             {
-                Marshal.ThrowExceptionForHR(MfNative.MFCreateSample(out inputSample));
-                Marshal.ThrowExceptionForHR(MfNative.MFCreateMemoryBuffer((uint)nv12Size, out inputBuffer));
-
-                Marshal.ThrowExceptionForHR(MfNative.BufferLock(inputBuffer, out IntPtr destPtr, out _, out _));
-                try
+                unsafe
                 {
-                    Marshal.Copy(_nv12Buffer, 0, destPtr, nv12Size);
-                }
-                finally
-                {
-                    MfNative.BufferUnlock(inputBuffer);
-                }
-
-                Marshal.ThrowExceptionForHR(MfNative.BufferSetCurrentLength(inputBuffer, (uint)nv12Size));
-                Marshal.ThrowExceptionForHR(MfNative.SampleAddBuffer(inputSample, inputBuffer));
-                long hnsTime = frame.TimestampUs * 10L;
-                long hnsDuration = 10_000_000L / Math.Max(1, _fps);
-                MfNative.SampleSetSampleTime(inputSample, hnsTime);
-                MfNative.SampleSetSampleDuration(inputSample, hnsDuration);
-
-                int hr = MfNative.ProcessInput(_transform, 0, inputSample, 0);
-                if (hr < 0 && hr != MfNative.MF_E_NOTACCEPTING)
-                {
-                    Marshal.ThrowExceptionForHR(hr);
+                    fixed (byte* bgraPtr = frame.BgraPixels)
+                    {
+                        ConvertBgraToNv12(bgraPtr, frame.Stride, _width, _height, (byte*)destPtr);
+                    }
                 }
             }
             finally
             {
-                if (inputBuffer != IntPtr.Zero) Marshal.Release(inputBuffer);
-                if (inputSample != IntPtr.Zero) Marshal.Release(inputSample);
+                MfNative.BufferUnlock(inputBuffer);
+            }
+
+            Marshal.ThrowExceptionForHR(MfNative.BufferSetCurrentLength(inputBuffer, (uint)nv12Size));
+            long hnsTime = frame.TimestampUs * 10L;
+            long hnsDuration = 10_000_000L / Math.Max(1, _fps);
+            MfNative.SampleSetSampleTime(inputSample, hnsTime);
+            MfNative.SampleSetSampleDuration(inputSample, hnsDuration);
+
+            int hr = MfNative.ProcessInput(_transform, 0, inputSample, 0);
+            if (hr < 0 && hr != MfNative.MF_E_NOTACCEPTING)
+            {
+                Marshal.ThrowExceptionForHR(hr);
             }
 
             return DrainOutputSample(frame.TimestampUs);
         }
 
-        private H264EncodedFrame? DrainOutputSample(long fallbackTimestampUs)
+        private void EnsureInputSampleRing(int nv12Size)
         {
-            Marshal.ThrowExceptionForHR(MfNative.GetOutputStreamInfo(_transform, 0, out var streamInfo));
-            bool mftProvidesSample = (streamInfo.dwFlags & MfNative.MFT_OUTPUT_STREAM_PROVIDES_SAMPLES) != 0;
-
-            IntPtr outputSample = IntPtr.Zero;
-            IntPtr outputBuffer = IntPtr.Zero;
-            try
+            if (_allocatedInputNv12Size >= nv12Size && _inputSamples[0] != IntPtr.Zero)
             {
-                if (!mftProvidesSample)
-                {
-                    uint allocSize = Math.Max(streamInfo.cbSize, (uint)(_width * _height));
-                    Marshal.ThrowExceptionForHR(MfNative.MFCreateSample(out outputSample));
-                    Marshal.ThrowExceptionForHR(MfNative.MFCreateMemoryBuffer(allocSize, out outputBuffer));
-                    Marshal.ThrowExceptionForHR(MfNative.SampleAddBuffer(outputSample, outputBuffer));
-                }
+                return;
+            }
 
-                var outputDataBuffer = new MfNative.MFT_OUTPUT_DATA_BUFFER
-                {
-                    dwStreamID = 0,
-                    pSample = outputSample,
-                    dwStatus = 0,
-                    pEvents = IntPtr.Zero
-                };
-
-                int hr = MfNative.ProcessOutput(_transform, 0, 1, ref outputDataBuffer, out _);
-                if (outputDataBuffer.pEvents != IntPtr.Zero)
-                {
-                    Marshal.Release(outputDataBuffer.pEvents);
-                }
-
-                if (hr == MfNative.MF_E_TRANSFORM_NEED_MORE_INPUT)
-                {
-                    return null;
-                }
-
-                if (hr == MfNative.MF_E_TRANSFORM_STREAM_CHANGE)
-                {
-                    ConfigureOutputType(_width, _height, _fps, _bitrateKbps);
-                    return null;
-                }
-
-                if (hr < 0)
-                {
-                    Marshal.ThrowExceptionForHR(hr);
-                }
-
-                IntPtr sampleToRead = outputDataBuffer.pSample;
-                if (sampleToRead == IntPtr.Zero)
-                {
-                    return null;
-                }
-
+            ReleaseInputSampleRing();
+            for (int i = 0; i < InputSampleRingSize; i++)
+            {
+                IntPtr sample = IntPtr.Zero;
+                IntPtr buffer = IntPtr.Zero;
                 try
                 {
-                    Marshal.ThrowExceptionForHR(MfNative.SampleConvertToContiguousBuffer(sampleToRead, out IntPtr contiguous));
+                    Marshal.ThrowExceptionForHR(MfNative.MFCreateSample(out sample));
+                    Marshal.ThrowExceptionForHR(MfNative.MFCreateMemoryBuffer((uint)nv12Size, out buffer));
+                    Marshal.ThrowExceptionForHR(MfNative.SampleAddBuffer(sample, buffer));
+                    _inputSamples[i] = sample;
+                    _inputBuffers[i] = buffer;
+                    sample = IntPtr.Zero;
+                    buffer = IntPtr.Zero;
+                }
+                finally
+                {
+                    if (buffer != IntPtr.Zero) Marshal.Release(buffer);
+                    if (sample != IntPtr.Zero) Marshal.Release(sample);
+                }
+            }
+
+            _allocatedInputNv12Size = nv12Size;
+            _inputRingIndex = 0;
+        }
+
+        private void RefreshOutputStreamInfo()
+        {
+            Marshal.ThrowExceptionForHR(MfNative.GetOutputStreamInfo(_transform, 0, out var streamInfo));
+            _mftProvidesOutputSamples = (streamInfo.dwFlags & MfNative.MFT_OUTPUT_STREAM_PROVIDES_SAMPLES) != 0;
+            uint requiredSize = Math.Max(streamInfo.cbSize, (uint)(_width * _height));
+            _outputStreamInfoCached = true;
+
+            if (_mftProvidesOutputSamples)
+            {
+                ReleaseOutputSample();
+                _cachedOutputBufferSize = 0;
+                return;
+            }
+
+            if (_outputSample != IntPtr.Zero && _cachedOutputBufferSize >= requiredSize)
+            {
+                return;
+            }
+
+            ReleaseOutputSample();
+            IntPtr sample = IntPtr.Zero;
+            IntPtr buffer = IntPtr.Zero;
+            try
+            {
+                Marshal.ThrowExceptionForHR(MfNative.MFCreateSample(out sample));
+                Marshal.ThrowExceptionForHR(MfNative.MFCreateMemoryBuffer(requiredSize, out buffer));
+                Marshal.ThrowExceptionForHR(MfNative.SampleAddBuffer(sample, buffer));
+                _outputSample = sample;
+                _outputBuffer = buffer;
+                _cachedOutputBufferSize = requiredSize;
+                sample = IntPtr.Zero;
+                buffer = IntPtr.Zero;
+            }
+            finally
+            {
+                if (buffer != IntPtr.Zero) Marshal.Release(buffer);
+                if (sample != IntPtr.Zero) Marshal.Release(sample);
+            }
+        }
+
+        private H264EncodedFrame? DrainOutputSample(long fallbackTimestampUs)
+        {
+            if (!_outputStreamInfoCached)
+            {
+                RefreshOutputStreamInfo();
+            }
+
+            bool mftProvidesSample = _mftProvidesOutputSamples;
+            IntPtr outputSample = mftProvidesSample ? IntPtr.Zero : _outputSample;
+            if (!mftProvidesSample && _outputBuffer != IntPtr.Zero)
+            {
+                MfNative.BufferSetCurrentLength(_outputBuffer, 0);
+            }
+
+            var outputDataBuffer = new MfNative.MFT_OUTPUT_DATA_BUFFER
+            {
+                dwStreamID = 0,
+                pSample = outputSample,
+                dwStatus = 0,
+                pEvents = IntPtr.Zero
+            };
+
+            int hr = MfNative.ProcessOutput(_transform, 0, 1, ref outputDataBuffer, out _);
+            if (outputDataBuffer.pEvents != IntPtr.Zero)
+            {
+                Marshal.Release(outputDataBuffer.pEvents);
+            }
+
+            if (hr == MfNative.MF_E_TRANSFORM_NEED_MORE_INPUT)
+            {
+                return null;
+            }
+
+            if (hr == MfNative.MF_E_TRANSFORM_STREAM_CHANGE)
+            {
+                ConfigureOutputType(_width, _height, _fps, _bitrateKbps);
+                RefreshOutputStreamInfo();
+                return null;
+            }
+
+            if (hr < 0)
+            {
+                Marshal.ThrowExceptionForHR(hr);
+            }
+
+            IntPtr sampleToRead = outputDataBuffer.pSample;
+            if (sampleToRead == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            try
+            {
+                Marshal.ThrowExceptionForHR(MfNative.SampleConvertToContiguousBuffer(sampleToRead, out IntPtr contiguous));
+                try
+                {
+                    Marshal.ThrowExceptionForHR(MfNative.BufferLock(contiguous, out IntPtr dataPtr, out _, out uint currentLen));
                     try
                     {
-                        Marshal.ThrowExceptionForHR(MfNative.BufferLock(contiguous, out IntPtr dataPtr, out _, out uint currentLen));
-                        try
+                        if (currentLen == 0)
                         {
-                            if (currentLen == 0)
-                            {
-                                return null;
-                            }
+                            return null;
+                        }
 
-                            var bytes = new byte[currentLen];
-                            Marshal.Copy(dataPtr, bytes, 0, (int)currentLen);
-                            var flags = H264PacketFraming.DetectFlags(bytes);
-                            return new H264EncodedFrame(
-                                AnnexBData: bytes,
-                                IsKeyFrame: (flags & H264PacketFlags.KeyFrame) != 0,
-                                IsConfig: (flags & H264PacketFlags.Config) != 0,
-                                TimestampUs: fallbackTimestampUs,
-                                Width: _width,
-                                Height: _height);
-                        }
-                        finally
-                        {
-                            MfNative.BufferUnlock(contiguous);
-                        }
+                        var bytes = new byte[currentLen];
+                        Marshal.Copy(dataPtr, bytes, 0, (int)currentLen);
+                        var flags = H264PacketFraming.DetectFlags(bytes);
+                        return new H264EncodedFrame(
+                            AnnexBData: bytes,
+                            IsKeyFrame: (flags & H264PacketFlags.KeyFrame) != 0,
+                            IsConfig: (flags & H264PacketFlags.Config) != 0,
+                            TimestampUs: fallbackTimestampUs,
+                            Width: _width,
+                            Height: _height);
                     }
                     finally
                     {
-                        Marshal.Release(contiguous);
+                        MfNative.BufferUnlock(contiguous);
                     }
                 }
                 finally
                 {
-                    if (mftProvidesSample && sampleToRead != IntPtr.Zero)
-                    {
-                        Marshal.Release(sampleToRead);
-                    }
+                    Marshal.Release(contiguous);
                 }
             }
             finally
             {
-                if (outputBuffer != IntPtr.Zero) Marshal.Release(outputBuffer);
-                if (outputSample != IntPtr.Zero) Marshal.Release(outputSample);
+                if (mftProvidesSample && sampleToRead != IntPtr.Zero)
+                {
+                    Marshal.Release(sampleToRead);
+                }
             }
         }
 
@@ -405,19 +476,52 @@ namespace Command.Services.Video
 
             try
             {
+                bool foundSynchronous = false;
                 for (int i = 0; i < count; i++)
                 {
                     IntPtr activate = Marshal.ReadIntPtr(activatesPtr, i * IntPtr.Size);
-                    if (activate != IntPtr.Zero)
+                    if (activate == IntPtr.Zero) continue;
+                    try
+                    {
+                        if (!foundSynchronous && !IsAsyncMftAttributes(activate))
+                        {
+                            foundSynchronous = true;
+                        }
+                    }
+                    finally
                     {
                         Marshal.Release(activate);
                     }
                 }
-                return count > 0;
+                return foundSynchronous;
             }
             finally
             {
                 Marshal.FreeCoTaskMem(activatesPtr);
+            }
+        }
+
+        private static bool IsAsyncMftAttributes(IntPtr attributes)
+        {
+            int hr = MfNative.AttributesGetUINT32(attributes, ref MfNative.MF_TRANSFORM_ASYNC, out uint isAsync);
+            return hr >= 0 && isAsync != 0;
+        }
+
+        private static bool IsAsyncTransform(IntPtr transform)
+        {
+            int hr = MfNative.TransformGetAttributes(transform, out IntPtr attrs);
+            if (hr < 0 || attrs == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            try
+            {
+                return IsAsyncMftAttributes(attrs);
+            }
+            finally
+            {
+                Marshal.Release(attrs);
             }
         }
 
@@ -452,12 +556,19 @@ namespace Command.Services.Video
                     if (activate == IntPtr.Zero) continue;
                     try
                     {
-                        if (transform == IntPtr.Zero)
+                        if (transform == IntPtr.Zero && !IsAsyncMftAttributes(activate))
                         {
                             int actHr = MfNative.ActivateObject(activate, ref MfNative.IID_IMFTransform, out IntPtr candidate);
                             if (actHr >= 0 && candidate != IntPtr.Zero)
                             {
-                                transform = candidate;
+                                if (IsAsyncTransform(candidate))
+                                {
+                                    Marshal.Release(candidate);
+                                }
+                                else
+                                {
+                                    transform = candidate;
+                                }
                             }
                         }
                     }
@@ -475,38 +586,249 @@ namespace Command.Services.Video
             }
         }
 
-        internal static void ConvertBgraToNv12(byte[] bgra, int stride, int width, int height, byte[] nv12)
+        internal static unsafe void ConvertBgraToNv12(byte[] bgra, int stride, int width, int height, byte[] nv12)
+        {
+            fixed (byte* bgraPtr = bgra)
+            fixed (byte* nv12Ptr = nv12)
+            {
+                ConvertBgraToNv12(bgraPtr, stride, width, height, nv12Ptr);
+            }
+        }
+
+        internal static unsafe void ConvertBgraToNv12(byte* bgra, int stride, int width, int height, byte* nv12)
         {
             int yPlaneSize = width * height;
+            byte* uvPlane = nv12 + yPlaneSize;
+
+            if (Avx2.IsSupported && width >= 8)
+            {
+                ConvertBgraToNv12Avx2(bgra, stride, width, height, nv12, uvPlane);
+                return;
+            }
+
+            if (Vector128.IsHardwareAccelerated && width >= 4)
+            {
+                ConvertBgraToNv12Vector128(bgra, stride, width, height, nv12, uvPlane);
+                return;
+            }
+
+            ConvertBgraToNv12Scalar(bgra, stride, width, height, nv12, uvPlane);
+        }
+
+        private static unsafe void ConvertBgraToNv12Avx2(byte* bgra, int stride, int width, int height, byte* yPlane, byte* uvPlane)
+        {
+            var c66 = Vector256.Create(66);
+            var c129 = Vector256.Create(129);
+            var c25 = Vector256.Create(25);
+            var c128 = Vector256.Create(128);
+            var c16 = Vector256.Create(16);
+            var cNeg38 = Vector128.Create(-38);
+            var cNeg74 = Vector128.Create(-74);
+            var c112 = Vector128.Create(112);
+            var cNeg94 = Vector128.Create(-94);
+            var cNeg18 = Vector128.Create(-18);
+            var c128_128 = Vector128.Create(128);
+            var maskByte = Vector256.Create(0xFF);
+            var maskByte128 = Vector128.Create(0xFF);
+
+            int vecEnd = width & ~7;
             for (int y = 0; y < height; y++)
             {
-                int rowOffset = y * stride;
-                int yRowOffset = y * width;
-                int uvRowOffset = yPlaneSize + ((y >> 1) * width);
+                byte* srcRow = bgra + ((long)y * stride);
+                byte* yRow = yPlane + ((long)y * width);
                 bool writeUvRow = (y & 1) == 0;
+                byte* uvRow = uvPlane + ((long)(y >> 1) * width);
 
-                for (int x = 0; x < width; x++)
+                int x = 0;
+                for (; x < vecEnd; x += 8)
                 {
-                    int px = rowOffset + (x * 4);
-                    int b = bgra[px];
-                    int g = bgra[px + 1];
-                    int r = bgra[px + 2];
+                    var pixels = Avx.LoadVector256((int*)(srcRow + (x * 4)));
+                    var b = Avx2.And(pixels, maskByte);
+                    var g = Avx2.And(Avx2.ShiftRightLogical(pixels, 8), maskByte);
+                    var r = Avx2.And(Avx2.ShiftRightLogical(pixels, 16), maskByte);
 
-                    int yVal = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
-                    nv12[yRowOffset + x] = (byte)Math.Clamp(yVal, 0, 255);
+                    var yVec = Avx2.Add(
+                        Avx2.ShiftRightArithmetic(
+                            Avx2.Add(
+                                Avx2.Add(Avx2.MultiplyLow(c66, r), Avx2.MultiplyLow(c129, g)),
+                                Avx2.Add(Avx2.MultiplyLow(c25, b), c128)),
+                            8),
+                        c16);
 
-                    if (writeUvRow && (x & 1) == 0)
+                    yRow[x] = (byte)yVec.GetElement(0);
+                    yRow[x + 1] = (byte)yVec.GetElement(1);
+                    yRow[x + 2] = (byte)yVec.GetElement(2);
+                    yRow[x + 3] = (byte)yVec.GetElement(3);
+                    yRow[x + 4] = (byte)yVec.GetElement(4);
+                    yRow[x + 5] = (byte)yVec.GetElement(5);
+                    yRow[x + 6] = (byte)yVec.GetElement(6);
+                    yRow[x + 7] = (byte)yVec.GetElement(7);
+
+                    if (writeUvRow)
                     {
-                        int uVal = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
-                        int vVal = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
-                        nv12[uvRowOffset + x] = (byte)Math.Clamp(uVal, 0, 255);
-                        nv12[uvRowOffset + x + 1] = (byte)Math.Clamp(vVal, 0, 255);
+                        var evenPixels = Vector128.Create(
+                            pixels.GetElement(0),
+                            pixels.GetElement(2),
+                            pixels.GetElement(4),
+                            pixels.GetElement(6));
+                        var eb = Vector128.BitwiseAnd(evenPixels, maskByte128);
+                        var eg = Vector128.BitwiseAnd(Vector128.ShiftRightLogical(evenPixels, 8), maskByte128);
+                        var er = Vector128.BitwiseAnd(Vector128.ShiftRightLogical(evenPixels, 16), maskByte128);
+
+                        var uVec = Vector128.Add(
+                            Vector128.ShiftRightArithmetic(
+                                Vector128.Add(
+                                    Vector128.Add(Vector128.Multiply(cNeg38, er), Vector128.Multiply(cNeg74, eg)),
+                                    Vector128.Add(Vector128.Multiply(c112, eb), c128_128)),
+                                8),
+                            c128_128);
+
+                        var vVec = Vector128.Add(
+                            Vector128.ShiftRightArithmetic(
+                                Vector128.Add(
+                                    Vector128.Add(Vector128.Multiply(c112, er), Vector128.Multiply(cNeg94, eg)),
+                                    Vector128.Add(Vector128.Multiply(cNeg18, eb), c128_128)),
+                                8),
+                            c128_128);
+
+                        uvRow[x] = (byte)uVec.GetElement(0);
+                        uvRow[x + 1] = (byte)vVec.GetElement(0);
+                        uvRow[x + 2] = (byte)uVec.GetElement(1);
+                        uvRow[x + 3] = (byte)vVec.GetElement(1);
+                        uvRow[x + 4] = (byte)uVec.GetElement(2);
+                        uvRow[x + 5] = (byte)vVec.GetElement(2);
+                        uvRow[x + 6] = (byte)uVec.GetElement(3);
+                        uvRow[x + 7] = (byte)vVec.GetElement(3);
                     }
+                }
+
+                ConvertRowTailScalar(srcRow, yRow, uvRow, writeUvRow, x, width);
+            }
+        }
+
+        private static unsafe void ConvertBgraToNv12Vector128(byte* bgra, int stride, int width, int height, byte* yPlane, byte* uvPlane)
+        {
+            var c66 = Vector128.Create(66);
+            var c129 = Vector128.Create(129);
+            var c25 = Vector128.Create(25);
+            var c128 = Vector128.Create(128);
+            var c16 = Vector128.Create(16);
+            var maskByte = Vector128.Create(0xFF);
+
+            int vecEnd = width & ~3;
+            for (int y = 0; y < height; y++)
+            {
+                byte* srcRow = bgra + ((long)y * stride);
+                byte* yRow = yPlane + ((long)y * width);
+                bool writeUvRow = (y & 1) == 0;
+                byte* uvRow = uvPlane + ((long)(y >> 1) * width);
+
+                int x = 0;
+                for (; x < vecEnd; x += 4)
+                {
+                    var pixels = Vector128.Load((int*)(srcRow + (x * 4)));
+                    var b = Vector128.BitwiseAnd(pixels, maskByte);
+                    var g = Vector128.BitwiseAnd(Vector128.ShiftRightLogical(pixels, 8), maskByte);
+                    var r = Vector128.BitwiseAnd(Vector128.ShiftRightLogical(pixels, 16), maskByte);
+
+                    var yVec = Vector128.Add(
+                        Vector128.ShiftRightArithmetic(
+                            Vector128.Add(
+                                Vector128.Add(Vector128.Multiply(c66, r), Vector128.Multiply(c129, g)),
+                                Vector128.Add(Vector128.Multiply(c25, b), c128)),
+                            8),
+                        c16);
+
+                    yRow[x] = (byte)yVec.GetElement(0);
+                    yRow[x + 1] = (byte)yVec.GetElement(1);
+                    yRow[x + 2] = (byte)yVec.GetElement(2);
+                    yRow[x + 3] = (byte)yVec.GetElement(3);
+
+                    if (writeUvRow)
+                    {
+                        int b0 = b.GetElement(0), g0 = g.GetElement(0), r0 = r.GetElement(0);
+                        uvRow[x] = (byte)Math.Clamp(((-38 * r0 - 74 * g0 + 112 * b0 + 128) >> 8) + 128, 0, 255);
+                        uvRow[x + 1] = (byte)Math.Clamp(((112 * r0 - 94 * g0 - 18 * b0 + 128) >> 8) + 128, 0, 255);
+
+                        int b2 = b.GetElement(2), g2 = g.GetElement(2), r2 = r.GetElement(2);
+                        uvRow[x + 2] = (byte)Math.Clamp(((-38 * r2 - 74 * g2 + 112 * b2 + 128) >> 8) + 128, 0, 255);
+                        uvRow[x + 3] = (byte)Math.Clamp(((112 * r2 - 94 * g2 - 18 * b2 + 128) >> 8) + 128, 0, 255);
+                    }
+                }
+
+                ConvertRowTailScalar(srcRow, yRow, uvRow, writeUvRow, x, width);
+            }
+        }
+
+        private static unsafe void ConvertBgraToNv12Scalar(byte* bgra, int stride, int width, int height, byte* yPlane, byte* uvPlane)
+        {
+            for (int y = 0; y < height; y++)
+            {
+                byte* srcRow = bgra + ((long)y * stride);
+                byte* yRow = yPlane + ((long)y * width);
+                bool writeUvRow = (y & 1) == 0;
+                byte* uvRow = uvPlane + ((long)(y >> 1) * width);
+                ConvertRowTailScalar(srcRow, yRow, uvRow, writeUvRow, 0, width);
+            }
+        }
+
+        private static unsafe void ConvertRowTailScalar(byte* srcRow, byte* yRow, byte* uvRow, bool writeUvRow, int startX, int width)
+        {
+            for (int x = startX; x < width; x++)
+            {
+                byte* px = srcRow + (x * 4);
+                int b = px[0];
+                int g = px[1];
+                int r = px[2];
+
+                int yVal = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
+                yRow[x] = (byte)Math.Clamp(yVal, 0, 255);
+
+                if (writeUvRow && (x & 1) == 0)
+                {
+                    int uVal = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
+                    int vVal = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
+                    uvRow[x] = (byte)Math.Clamp(uVal, 0, 255);
+                    uvRow[x + 1] = (byte)Math.Clamp(vVal, 0, 255);
                 }
             }
         }
 
         private static ulong PackUInt64(uint high, uint low) => ((ulong)high << 32) | low;
+
+        private void ReleaseInputSampleRing()
+        {
+            for (int i = 0; i < InputSampleRingSize; i++)
+            {
+                if (_inputBuffers[i] != IntPtr.Zero)
+                {
+                    Marshal.Release(_inputBuffers[i]);
+                    _inputBuffers[i] = IntPtr.Zero;
+                }
+                if (_inputSamples[i] != IntPtr.Zero)
+                {
+                    Marshal.Release(_inputSamples[i]);
+                    _inputSamples[i] = IntPtr.Zero;
+                }
+            }
+            _allocatedInputNv12Size = 0;
+            _inputRingIndex = 0;
+        }
+
+        private void ReleaseOutputSample()
+        {
+            if (_outputBuffer != IntPtr.Zero)
+            {
+                Marshal.Release(_outputBuffer);
+                _outputBuffer = IntPtr.Zero;
+            }
+            if (_outputSample != IntPtr.Zero)
+            {
+                Marshal.Release(_outputSample);
+                _outputSample = IntPtr.Zero;
+            }
+            _cachedOutputBufferSize = 0;
+        }
 
         private void ReleaseTransform()
         {
@@ -516,6 +838,11 @@ namespace Command.Services.Video
                 MfNative.ProcessMessage(_transform, MfNative.MFT_MESSAGE_NOTIFY_END_STREAMING, IntPtr.Zero);
                 _streamingStarted = false;
             }
+
+            ReleaseInputSampleRing();
+            ReleaseOutputSample();
+            _outputStreamInfoCached = false;
+            _mftProvidesOutputSamples = false;
 
             if (_codecApi != IntPtr.Zero)
             {
@@ -542,8 +869,30 @@ namespace Command.Services.Video
             }
         }
 
-        private static partial class MfNative
+        internal static partial class MfNative
         {
+            // COM vtable slot indices verified against Windows SDK headers (mfobjects.h, mftransform.h, icodecapi.h)
+            internal const int SlotActivateObject = 33;              // IMFActivate::ActivateObject (IUnknown 3 + IMFAttributes 30)
+            internal const int SlotAttributesGetUINT32 = 7;          // IMFAttributes::GetUINT32
+            internal const int SlotAttributesSetUINT32 = 21;         // IMFAttributes::SetUINT32
+            internal const int SlotAttributesSetUINT64 = 22;         // IMFAttributes::SetUINT64
+            internal const int SlotAttributesSetGUID = 24;           // IMFAttributes::SetGUID
+            internal const int SlotTransformGetOutputStreamInfo = 7; // IMFTransform::GetOutputStreamInfo
+            internal const int SlotTransformGetAttributes = 8;       // IMFTransform::GetAttributes
+            internal const int SlotTransformSetInputType = 15;       // IMFTransform::SetInputType
+            internal const int SlotTransformSetOutputType = 16;      // IMFTransform::SetOutputType
+            internal const int SlotTransformProcessMessage = 23;     // IMFTransform::ProcessMessage
+            internal const int SlotTransformProcessInput = 24;       // IMFTransform::ProcessInput
+            internal const int SlotTransformProcessOutput = 25;      // IMFTransform::ProcessOutput
+            internal const int SlotCodecApiSetValue = 9;             // ICodecAPI::SetValue
+            internal const int SlotBufferLock = 3;                   // IMFMediaBuffer::Lock
+            internal const int SlotBufferUnlock = 4;                 // IMFMediaBuffer::Unlock
+            internal const int SlotBufferSetCurrentLength = 6;       // IMFMediaBuffer::SetCurrentLength
+            internal const int SlotSampleSetSampleTime = 36;         // IMFSample::SetSampleTime
+            internal const int SlotSampleSetSampleDuration = 38;     // IMFSample::SetSampleDuration
+            internal const int SlotSampleConvertToContiguousBuffer = 41; // IMFSample::ConvertToContiguousBuffer
+            internal const int SlotSampleAddBuffer = 42;             // IMFSample::AddBuffer
+
             public const uint MF_VERSION = 0x00020070;
             public const uint MFSTARTUP_LITE = 1;
             public const uint MFT_ENUM_FLAG_SYNCMFT = 0x00000001;
@@ -565,6 +914,7 @@ namespace Command.Services.Video
             public const int MF_E_TRANSFORM_STREAM_CHANGE = unchecked((int)0xC00D6D61);
 
             public static readonly Guid MFT_CATEGORY_VIDEO_ENCODER = new("f79eac7d-e545-4387-bdee-d647d7bde42a");
+            public static Guid MF_TRANSFORM_ASYNC = new("f81a699a-649a-497d-8c73-29f8fed6ad7a");
             public static Guid IID_IMFTransform = new("bf94c121-5b05-4e6f-8000-ba598961414d");
             public static Guid IID_ICodecAPI = new("901db4c7-31ce-41a2-85dc-8fa0bf41b8da");
 
@@ -650,6 +1000,9 @@ namespace Command.Services.Video
             private delegate int ActivateObjectDelegate(IntPtr activate, ref Guid riid, out IntPtr ppv);
 
             [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+            private delegate int AttributesGetUINT32Delegate(IntPtr attrs, ref Guid key, out uint value);
+
+            [UnmanagedFunctionPointer(CallingConvention.StdCall)]
             private delegate int AttributesSetUINT32Delegate(IntPtr attrs, ref Guid key, uint value);
 
             [UnmanagedFunctionPointer(CallingConvention.StdCall)]
@@ -663,6 +1016,9 @@ namespace Command.Services.Video
 
             [UnmanagedFunctionPointer(CallingConvention.StdCall)]
             private delegate int GetOutputStreamInfoDelegate(IntPtr mft, uint streamId, out MFT_OUTPUT_STREAM_INFO info);
+
+            [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+            private delegate int TransformGetAttributesDelegate(IntPtr mft, out IntPtr attributes);
 
             [UnmanagedFunctionPointer(CallingConvention.StdCall)]
             private delegate int ProcessMessageDelegate(IntPtr mft, uint message, IntPtr param);
@@ -703,65 +1059,71 @@ namespace Command.Services.Video
 
             // IMFActivate::ActivateObject is vtable slot 33 (IUnknown 3 + IMFAttributes 30)
             public static int ActivateObject(IntPtr activate, ref Guid riid, out IntPtr ppv)
-                => GetVTableDelegate<ActivateObjectDelegate>(activate, 33)(activate, ref riid, out ppv);
+                => GetVTableDelegate<ActivateObjectDelegate>(activate, SlotActivateObject)(activate, ref riid, out ppv);
 
-            // IMFAttributes: SetUINT32 = 21, SetUINT64 = 22, SetGUID = 24
+            // IMFAttributes: GetUINT32 = 7, SetUINT32 = 21, SetUINT64 = 22, SetGUID = 24
+            public static int AttributesGetUINT32(IntPtr attrs, ref Guid key, out uint value)
+                => GetVTableDelegate<AttributesGetUINT32Delegate>(attrs, SlotAttributesGetUINT32)(attrs, ref key, out value);
+
             public static int AttributesSetUINT32(IntPtr attrs, ref Guid key, uint value)
-                => GetVTableDelegate<AttributesSetUINT32Delegate>(attrs, 21)(attrs, ref key, value);
+                => GetVTableDelegate<AttributesSetUINT32Delegate>(attrs, SlotAttributesSetUINT32)(attrs, ref key, value);
 
             public static int AttributesSetUINT64(IntPtr attrs, ref Guid key, ulong value)
-                => GetVTableDelegate<AttributesSetUINT64Delegate>(attrs, 22)(attrs, ref key, value);
+                => GetVTableDelegate<AttributesSetUINT64Delegate>(attrs, SlotAttributesSetUINT64)(attrs, ref key, value);
 
             public static int AttributesSetGUID(IntPtr attrs, ref Guid key, ref Guid value)
-                => GetVTableDelegate<AttributesSetGUIDDelegate>(attrs, 24)(attrs, ref key, ref value);
+                => GetVTableDelegate<AttributesSetGUIDDelegate>(attrs, SlotAttributesSetGUID)(attrs, ref key, ref value);
 
-            // IMFTransform: GetOutputStreamInfo = 10, SetInputType = 15, SetOutputType = 16,
+            // IMFTransform: GetOutputStreamInfo = 7, GetAttributes = 8, SetInputType = 15, SetOutputType = 16,
             // ProcessMessage = 23, ProcessInput = 24, ProcessOutput = 25
             public static int GetOutputStreamInfo(IntPtr mft, uint streamId, out MFT_OUTPUT_STREAM_INFO info)
-                => GetVTableDelegate<GetOutputStreamInfoDelegate>(mft, 10)(mft, streamId, out info);
+                => GetVTableDelegate<GetOutputStreamInfoDelegate>(mft, SlotTransformGetOutputStreamInfo)(mft, streamId, out info);
+
+            public static int TransformGetAttributes(IntPtr mft, out IntPtr attributes)
+                => GetVTableDelegate<TransformGetAttributesDelegate>(mft, SlotTransformGetAttributes)(mft, out attributes);
 
             public static int SetInputType(IntPtr mft, uint streamId, IntPtr type, uint flags)
-                => GetVTableDelegate<SetTypeDelegate>(mft, 15)(mft, streamId, type, flags);
+                => GetVTableDelegate<SetTypeDelegate>(mft, SlotTransformSetInputType)(mft, streamId, type, flags);
 
             public static int SetOutputType(IntPtr mft, uint streamId, IntPtr type, uint flags)
-                => GetVTableDelegate<SetTypeDelegate>(mft, 16)(mft, streamId, type, flags);
+                => GetVTableDelegate<SetTypeDelegate>(mft, SlotTransformSetOutputType)(mft, streamId, type, flags);
 
             public static int ProcessMessage(IntPtr mft, uint message, IntPtr param)
-                => GetVTableDelegate<ProcessMessageDelegate>(mft, 23)(mft, message, param);
+                => GetVTableDelegate<ProcessMessageDelegate>(mft, SlotTransformProcessMessage)(mft, message, param);
 
             public static int ProcessInput(IntPtr mft, uint streamId, IntPtr sample, uint flags)
-                => GetVTableDelegate<ProcessInputDelegate>(mft, 24)(mft, streamId, sample, flags);
+                => GetVTableDelegate<ProcessInputDelegate>(mft, SlotTransformProcessInput)(mft, streamId, sample, flags);
 
             public static int ProcessOutput(IntPtr mft, uint flags, uint bufferCount, ref MFT_OUTPUT_DATA_BUFFER buffers, out uint status)
-                => GetVTableDelegate<ProcessOutputDelegate>(mft, 25)(mft, flags, bufferCount, ref buffers, out status);
+                => GetVTableDelegate<ProcessOutputDelegate>(mft, SlotTransformProcessOutput)(mft, flags, bufferCount, ref buffers, out status);
 
-            // ICodecAPI::SetValue is vtable slot 8
+            // ICodecAPI::SetValue is vtable slot 9
             public static int CodecApiSetValue(IntPtr codecApi, ref Guid api, ref PROPVARIANT value)
-                => GetVTableDelegate<CodecApiSetValueDelegate>(codecApi, 8)(codecApi, ref api, ref value);
+                => GetVTableDelegate<CodecApiSetValueDelegate>(codecApi, SlotCodecApiSetValue)(codecApi, ref api, ref value);
 
             // IMFMediaBuffer: Lock = 3, Unlock = 4, SetCurrentLength = 6
             public static int BufferLock(IntPtr buffer, out IntPtr ptr, out uint maxLen, out uint curLen)
-                => GetVTableDelegate<BufferLockDelegate>(buffer, 3)(buffer, out ptr, out maxLen, out curLen);
+                => GetVTableDelegate<BufferLockDelegate>(buffer, SlotBufferLock)(buffer, out ptr, out maxLen, out curLen);
 
             public static int BufferUnlock(IntPtr buffer)
-                => GetVTableDelegate<BufferUnlockDelegate>(buffer, 4)(buffer);
+                => GetVTableDelegate<BufferUnlockDelegate>(buffer, SlotBufferUnlock)(buffer);
 
             public static int BufferSetCurrentLength(IntPtr buffer, uint len)
-                => GetVTableDelegate<BufferSetCurrentLengthDelegate>(buffer, 6)(buffer, len);
+                => GetVTableDelegate<BufferSetCurrentLengthDelegate>(buffer, SlotBufferSetCurrentLength)(buffer, len);
 
             // IMFSample (IUnknown 3 + IMFAttributes 30): SetSampleTime = 36, SetSampleDuration = 38,
-            // AddBuffer = 42, ConvertToContiguousBuffer = 46
+            // ConvertToContiguousBuffer = 41, AddBuffer = 42
             public static int SampleSetSampleTime(IntPtr sample, long hnsTime)
-                => GetVTableDelegate<SampleSetLongDelegate>(sample, 36)(sample, hnsTime);
+                => GetVTableDelegate<SampleSetLongDelegate>(sample, SlotSampleSetSampleTime)(sample, hnsTime);
 
             public static int SampleSetSampleDuration(IntPtr sample, long hnsDuration)
-                => GetVTableDelegate<SampleSetLongDelegate>(sample, 38)(sample, hnsDuration);
+                => GetVTableDelegate<SampleSetLongDelegate>(sample, SlotSampleSetSampleDuration)(sample, hnsDuration);
 
             public static int SampleAddBuffer(IntPtr sample, IntPtr buffer)
-                => GetVTableDelegate<SampleAddBufferDelegate>(sample, 42)(sample, buffer);
+                => GetVTableDelegate<SampleAddBufferDelegate>(sample, SlotSampleAddBuffer)(sample, buffer);
 
             public static int SampleConvertToContiguousBuffer(IntPtr sample, out IntPtr buffer)
-                => GetVTableDelegate<SampleConvertToContiguousBufferDelegate>(sample, 46)(sample, out buffer);
+                => GetVTableDelegate<SampleConvertToContiguousBufferDelegate>(sample, SlotSampleConvertToContiguousBuffer)(sample, out buffer);
         }
     }
 }

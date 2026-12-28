@@ -231,6 +231,47 @@ namespace Command.Tests
             Assert.All(broadcasts, method => Assert.Equal(DeckHub.IconPacksUpdateEvent, method));
         }
 
+        [Fact]
+        public async Task ReadIconAssetAsync_AndControllerGetIconAsset_SupportConcurrentReadsAnd404AfterDelete()
+        {
+            var entries = Enumerable.Range(0, 24)
+                .Select(i => ($"icons/ic_{i:D2}.png", ValidPng))
+                .ToArray();
+            using var zipStream = BuildZip(entries);
+            var detail = _service.ImportZipArchive(zipStream, "Concurrent.zip");
+
+            var hubMock = CreateHubMock(out _);
+            var controller = CreateController(hubMock.Object, deviceId: "viewer-1", deviceRole: "ViewerOnly");
+
+            // Concurrent async service reads across all icons succeed with exact bytes
+            var readTasks = detail.Icons.Select(icon => _service.ReadIconAssetAsync(detail.Id, icon.IconId)).ToArray();
+            var readResults = await Task.WhenAll(readTasks);
+            Assert.All(readResults, asset =>
+            {
+                Assert.NotNull(asset);
+                Assert.Equal("image/png", asset!.Value.ContentType);
+                Assert.Equal(ValidPng, asset.Value.Bytes);
+            });
+
+            // Controller returns FileContentResult with Cache-Control header
+            var firstIcon = detail.Icons[0];
+            var actionResult = await controller.GetIconAsset(detail.Id, firstIcon.IconId, CancellationToken.None);
+            var fileResult = Assert.IsType<FileContentResult>(actionResult);
+            Assert.Equal("image/png", fileResult.ContentType);
+            Assert.Equal(ValidPng, fileResult.FileContents);
+            Assert.Equal("private, max-age=3600", controller.Response.Headers.CacheControl.ToString());
+
+            // Missing icon returns 404
+            var missingResult = await controller.GetIconAsset(detail.Id, "does_not_exist", CancellationToken.None);
+            Assert.IsType<NotFoundObjectResult>(missingResult);
+
+            // Deleted icon returns 404 and null from ReadIconAssetAsync
+            Assert.True(_service.DeleteIcon(detail.Id, firstIcon.IconId));
+            Assert.Null(await _service.ReadIconAssetAsync(detail.Id, firstIcon.IconId));
+            var deletedResult = await controller.GetIconAsset(detail.Id, firstIcon.IconId, CancellationToken.None);
+            Assert.IsType<NotFoundObjectResult>(deletedResult);
+        }
+
         private IconPacksController CreateController(IHubContext<DeckHub> hub, string? deviceId, string? deviceRole)
         {
             var claims = new List<Claim>();

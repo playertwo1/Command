@@ -970,12 +970,6 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               icon: Icon(Icons.close, color: cmd.muted),
               iconSize: 18,
               tooltip: tr('Fechar aviso'),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
               onPressed: () => setState(() => _feedback = null),
             ),
           ],

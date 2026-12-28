@@ -188,5 +188,39 @@ namespace Command.Tests
             appSession.Verify(s => s.Dispose(), Times.Once);
             device.Verify(d => d.Dispose(), Times.Once);
         }
+
+        [Fact]
+        public void GetMuteStateAndVolume_StopOnFirstMatchAndDisposeVisitedComProxies()
+        {
+            var currentProc = Process.GetCurrentProcess();
+
+            var firstSession = new Mock<IAudioSession>();
+            firstSession.Setup(s => s.GetProcessID()).Returns((uint)currentProc.Id);
+            firstSession.SetupGet(s => s.Mute).Returns(true);
+            firstSession.SetupGet(s => s.Volume).Returns(0.42f);
+
+            var secondSession = new Mock<IAudioSession>();
+            secondSession.Setup(s => s.GetProcessID()).Returns((uint)currentProc.Id);
+            secondSession.SetupGet(s => s.Mute).Returns(false);
+            secondSession.SetupGet(s => s.Volume).Returns(0.99f);
+
+            var device = new Mock<IAudioDevice>();
+            device.SetupGet(d => d.Sessions).Returns(new[] { firstSession.Object, secondSession.Object });
+
+            var enumerator = new Mock<IAudioDeviceEnumerator>();
+            enumerator
+                .Setup(e => e.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+                .Returns(() => new[] { device.Object });
+
+            var service = new AudioControlService(enumerator.Object, new RecordingLogger<AudioControlService>());
+
+            Assert.True(service.GetMuteStateByProcessName(currentProc.ProcessName));
+            Assert.Equal(42.0, service.GetVolumeByProcessName(currentProc.ProcessName));
+
+            firstSession.Verify(s => s.Dispose(), Times.Exactly(2));
+            secondSession.Verify(s => s.GetProcessID(), Times.Never);
+            secondSession.Verify(s => s.Dispose(), Times.Never);
+            device.Verify(d => d.Dispose(), Times.Exactly(2));
+        }
     }
 }

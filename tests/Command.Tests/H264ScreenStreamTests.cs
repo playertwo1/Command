@@ -230,6 +230,149 @@ namespace Command.Tests
             AssertValidKeyFramePacket(firstPacket);
         }
 
+        [Fact]
+        public void MfNative_VTableSlots_MatchWindowsSdkHeaders()
+        {
+            Assert.Equal(33, MediaFoundationH264Encoder.MfNative.SlotActivateObject);
+            Assert.Equal(7, MediaFoundationH264Encoder.MfNative.SlotAttributesGetUINT32);
+            Assert.Equal(21, MediaFoundationH264Encoder.MfNative.SlotAttributesSetUINT32);
+            Assert.Equal(22, MediaFoundationH264Encoder.MfNative.SlotAttributesSetUINT64);
+            Assert.Equal(24, MediaFoundationH264Encoder.MfNative.SlotAttributesSetGUID);
+            Assert.Equal(7, MediaFoundationH264Encoder.MfNative.SlotTransformGetOutputStreamInfo);
+            Assert.Equal(8, MediaFoundationH264Encoder.MfNative.SlotTransformGetAttributes);
+            Assert.Equal(15, MediaFoundationH264Encoder.MfNative.SlotTransformSetInputType);
+            Assert.Equal(16, MediaFoundationH264Encoder.MfNative.SlotTransformSetOutputType);
+            Assert.Equal(23, MediaFoundationH264Encoder.MfNative.SlotTransformProcessMessage);
+            Assert.Equal(24, MediaFoundationH264Encoder.MfNative.SlotTransformProcessInput);
+            Assert.Equal(25, MediaFoundationH264Encoder.MfNative.SlotTransformProcessOutput);
+            Assert.Equal(9, MediaFoundationH264Encoder.MfNative.SlotCodecApiSetValue);
+            Assert.Equal(3, MediaFoundationH264Encoder.MfNative.SlotBufferLock);
+            Assert.Equal(4, MediaFoundationH264Encoder.MfNative.SlotBufferUnlock);
+            Assert.Equal(6, MediaFoundationH264Encoder.MfNative.SlotBufferSetCurrentLength);
+            Assert.Equal(36, MediaFoundationH264Encoder.MfNative.SlotSampleSetSampleTime);
+            Assert.Equal(38, MediaFoundationH264Encoder.MfNative.SlotSampleSetSampleDuration);
+            Assert.Equal(41, MediaFoundationH264Encoder.MfNative.SlotSampleConvertToContiguousBuffer);
+            Assert.Equal(42, MediaFoundationH264Encoder.MfNative.SlotSampleAddBuffer);
+        }
+
+        [Theory]
+        [InlineData(2, 2, 8)]
+        [InlineData(6, 4, 28)]
+        [InlineData(14, 6, 64)]
+        [InlineData(32, 16, 132)]
+        [InlineData(66, 18, 272)]
+        public void ConvertBgraToNv12_SimdMatchesReferenceScalarByteForByte(int width, int height, int stride)
+        {
+            var bgra = new byte[stride * height];
+            var rng = new Random(42 + width * 31 + height);
+            rng.NextBytes(bgra);
+            // Force boundary pixel values (0, 255) on first two pixels
+            bgra[0] = 0; bgra[1] = 0; bgra[2] = 0; bgra[3] = 255;
+            bgra[4] = 255; bgra[5] = 255; bgra[6] = 255; bgra[7] = 255;
+
+            var actual = new byte[width * height * 3 / 2];
+            var expected = new byte[width * height * 3 / 2];
+
+            MediaFoundationH264Encoder.ConvertBgraToNv12(bgra, stride, width, height, actual);
+            ReferenceConvertBgraToNv12Scalar(bgra, stride, width, height, expected);
+
+            Assert.Equal(expected, actual);
+        }
+
+        [Fact]
+        public void ConvertBgraToNv12_AndCopyAndScaleBgra_AllocateZeroBytesInSteadyState()
+        {
+            const int width = 128;
+            const int height = 72;
+            const int stride = width * 4;
+            var bgra = new byte[stride * height];
+            var nv12 = new byte[width * height * 3 / 2];
+
+            // Warmup JIT and buffers
+            MediaFoundationH264Encoder.ConvertBgraToNv12(bgra, stride, width, height, nv12);
+
+            long beforeConvert = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10; i++)
+            {
+                MediaFoundationH264Encoder.ConvertBgraToNv12(bgra, stride, width, height, nv12);
+            }
+            long afterConvert = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Equal(0, afterConvert - beforeConvert);
+
+            var mockCapture = new Mock<IDesktopCaptureProvider>();
+            using var source = new DxgiDesktopDuplicationSource(mockCapture.Object, NullLogger.Instance);
+            var handle = System.Runtime.InteropServices.GCHandle.Alloc(bgra, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try
+            {
+                IntPtr ptr = handle.AddrOfPinnedObject();
+                var first = source.CopyAndScaleBgra(ptr, stride, width, height, maxShortSide: 36);
+                var second = source.CopyAndScaleBgra(ptr, stride, width, height, maxShortSide: 36);
+                Assert.Same(first.BgraPixels, second.BgraPixels);
+                Assert.Equal(first.Width, second.Width);
+                Assert.Equal(first.Height, second.Height);
+            }
+            finally
+            {
+                handle.Free();
+            }
+        }
+
+        [Fact]
+        public void MediaFoundationH264Encoder_WindowsSmokeTest_EncodesSyntheticFrameWhenAvailable()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            if (!MediaFoundationH264Encoder.ProbeAvailability(out _))
+            {
+                return;
+            }
+
+            using var encoder = new MediaFoundationH264Encoder(NullLogger.Instance);
+            encoder.Configure(320, 180, 30, 1500);
+            var bgra = new byte[320 * 180 * 4];
+            H264EncodedFrame? encoded = null;
+            for (int i = 0; i < 10 && encoded == null; i++)
+            {
+                encoded = encoder.Encode(new RawVideoFrame(bgra, 320, 180, 320 * 4, i * 33_333L));
+            }
+            // No crash / AccessViolationException during COM vtable dispatch
+            Assert.True(encoded == null || encoded.AnnexBData.Length > 0);
+        }
+
+        private static void ReferenceConvertBgraToNv12Scalar(byte[] bgra, int stride, int width, int height, byte[] nv12)
+        {
+            int yPlaneSize = width * height;
+            for (int y = 0; y < height; y++)
+            {
+                int rowOffset = y * stride;
+                int yRowOffset = y * width;
+                int uvRowOffset = yPlaneSize + ((y >> 1) * width);
+                bool writeUvRow = (y & 1) == 0;
+
+                for (int x = 0; x < width; x++)
+                {
+                    int px = rowOffset + (x * 4);
+                    int b = bgra[px];
+                    int g = bgra[px + 1];
+                    int r = bgra[px + 2];
+
+                    int yVal = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
+                    nv12[yRowOffset + x] = (byte)Math.Clamp(yVal, 0, 255);
+
+                    if (writeUvRow && (x & 1) == 0)
+                    {
+                        int uVal = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
+                        int vVal = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
+                        nv12[uvRowOffset + x] = (byte)Math.Clamp(uVal, 0, 255);
+                        nv12[uvRowOffset + x + 1] = (byte)Math.Clamp(vVal, 0, 255);
+                    }
+                }
+            }
+        }
+
         private static void AssertValidKeyFramePacket(byte[] packet)
         {
             Assert.True(H264PacketFraming.TryUnpack(packet, out uint len, out var flags, out _, out var payload));

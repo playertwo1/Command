@@ -245,9 +245,12 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
             ),
             if (_validationError != null) ...[
               const SizedBox(height: 8),
-              Text(
-                _validationError!,
-                style: TextStyle(color: cmd.danger, fontSize: 12),
+              StatusBanner(
+                tone: StatusBannerTone.error,
+                icon: Icons.error_outline,
+                liveRegion: true,
+                announcement: _validationError!,
+                child: Text(_validationError!),
               ),
             ],
           ],

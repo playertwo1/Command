@@ -309,8 +309,9 @@ namespace Command.Services
                             InvalidateTopologyCache();
                             _captureProvider?.InvalidateDisplayCache();
 
-                            var freshDisplays = CloneDisplays(await GetDisplaysAsync(adapter).ConfigureAwait(false));
-                            var freshMode = NormalizeProjectionMode(await GetProjectionModeAsync(adapter).ConfigureAwait(false));
+                            var (rawDisplays, rawMode) = await GetTopologySnapshotAsync(adapter).ConfigureAwait(false);
+                            var freshDisplays = CloneDisplays(rawDisplays);
+                            var freshMode = NormalizeProjectionMode(rawMode);
                             var stateNow = DateTime.UtcNow;
 
                             result = new DisplayControlResultDto
@@ -430,8 +431,9 @@ namespace Command.Services
                 versionBefore = _topologyCacheVersion;
             }
 
-            var displays = CloneDisplays(adapter.GetDisplays());
-            var mode = NormalizeProjectionMode(adapter.GetProjectionMode());
+            var (rawDisplays, rawMode) = GetTopologySnapshotSync(adapter);
+            var displays = CloneDisplays(rawDisplays);
+            var mode = NormalizeProjectionMode(rawMode);
             var snapshot = new CachedTopologySnapshot(displays, mode, _timeProvider.GetTimestamp());
 
             if (displays.Length > 0)
@@ -469,8 +471,9 @@ namespace Command.Services
                 versionBefore = _topologyCacheVersion;
             }
 
-            var displays = CloneDisplays(await GetDisplaysAsync(adapter).ConfigureAwait(false));
-            var mode = NormalizeProjectionMode(await GetProjectionModeAsync(adapter).ConfigureAwait(false));
+            var (rawDisplays, rawMode) = await GetTopologySnapshotAsync(adapter).ConfigureAwait(false);
+            var displays = CloneDisplays(rawDisplays);
+            var mode = NormalizeProjectionMode(rawMode);
             var snapshot = new CachedTopologySnapshot(displays, mode, _timeProvider.GetTimestamp());
 
             if (displays.Length > 0)
@@ -802,15 +805,23 @@ namespace Command.Services
         private static Task<bool> HasValidInteractiveSessionAsync(IDisplayControlAdapter adapter) =>
             Task.Run(adapter.HasValidInteractiveSession);
 
-        private static Task<IReadOnlyList<DisplayMonitorStateDto>> GetDisplaysAsync(IDisplayControlAdapter adapter) =>
+        private static (IReadOnlyList<DisplayMonitorStateDto> Displays, string ProjectionMode) GetTopologySnapshotSync(IDisplayControlAdapter adapter) =>
             adapter is IAsyncDisplayControlAdapter asyncAdapter
-                ? asyncAdapter.GetDisplaysAsync()
-                : Task.Run(adapter.GetDisplays);
+                ? asyncAdapter.GetTopologySnapshot()
+                : (adapter.GetDisplays(), adapter.GetProjectionMode());
 
-        private static Task<string> GetProjectionModeAsync(IDisplayControlAdapter adapter) =>
-            adapter is IAsyncDisplayControlAdapter asyncAdapter
-                ? asyncAdapter.GetProjectionModeAsync()
-                : Task.Run(adapter.GetProjectionMode);
+        private static async Task<(IReadOnlyList<DisplayMonitorStateDto> Displays, string ProjectionMode)> GetTopologySnapshotAsync(
+            IDisplayControlAdapter adapter)
+        {
+            if (adapter is IAsyncDisplayControlAdapter asyncAdapter)
+            {
+                return await asyncAdapter.GetTopologySnapshotAsync().ConfigureAwait(false);
+            }
+
+            var displays = await Task.Run(adapter.GetDisplays).ConfigureAwait(false);
+            var mode = await Task.Run(adapter.GetProjectionMode).ConfigureAwait(false);
+            return (displays, mode);
+        }
 
         private static Task<(bool Success, int AppliedBrightness, string? ErrorMessage)> TrySetBrightnessAsync(
             IDisplayControlAdapter adapter,

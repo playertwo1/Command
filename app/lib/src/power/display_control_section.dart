@@ -345,15 +345,9 @@ class DisplayControlSection extends StatelessWidget {
                         ),
                       if (isConnected) ...[
                         const SizedBox(width: 4),
-                        IconButton(
+                        AccessibleIconButton(
                           key: const ValueKey('display-refresh-button'),
                           tooltip: tr('Atualizar monitores'),
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(
-                            minWidth: 36,
-                            minHeight: 36,
-                          ),
-                          padding: EdgeInsets.zero,
                           onPressed: isLoading ? null : onRetryLoad,
                           icon: isLoading
                               ? SizedBox(
@@ -366,7 +360,7 @@ class DisplayControlSection extends StatelessWidget {
                                     ),
                                   ),
                                 )
-                              : const Icon(Icons.refresh, size: 16),
+                              : const Icon(Icons.refresh, size: 18),
                         ),
                       ],
                     ],

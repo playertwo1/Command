@@ -828,7 +828,7 @@ namespace Command.Tests
                 await Task.Delay(10);
                 return 42;
             });
-            var (fastCompleted, fastValue) = await WindowsDisplayControlAdapter.WaitWithTimeoutAsync(
+            var (fastCompleted, fastValue) = await DdcciBrightnessController.WaitWithTimeoutAsync(
                 fastTask,
                 TimeSpan.FromSeconds(2));
             Assert.True(fastCompleted);
@@ -836,7 +836,7 @@ namespace Command.Tests
 
             var slowTcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
             var sw = Stopwatch.StartNew();
-            var (slowCompleted, slowValue) = await WindowsDisplayControlAdapter.WaitWithTimeoutAsync(
+            var (slowCompleted, slowValue) = await DdcciBrightnessController.WaitWithTimeoutAsync(
                 slowTcs.Task,
                 TimeSpan.FromMilliseconds(40));
             sw.Stop();
@@ -934,7 +934,7 @@ namespace Command.Tests
                 }
             };
 
-            var hMonitors = new List<WindowsDisplayControlAdapter.EnumeratedMonitorInfo>
+            var hMonitors = new List<DisplayReconciler.EnumeratedMonitorInfo>
             {
                 new("DISPLAY1", null, IsPrimary: false, DdcciProbed: false, DdcciSupported: false, DdcciBrightness: 0),
                 new("DISPLAY2", "Monitor HDMI", IsPrimary: true, DdcciProbed: true, DdcciSupported: false, DdcciBrightness: 0)
@@ -946,7 +946,7 @@ namespace Command.Tests
                 ["DISPLAY2"] = false
             };
 
-            var reconciled = WindowsDisplayControlAdapter.ReconcileDisplays(wmiDisplays, hMonitors, deviceInternalMap);
+            var reconciled = DisplayReconciler.ReconcileDisplays(wmiDisplays, hMonitors, deviceInternalMap);
 
             Assert.Equal(2, reconciled.Count);
             var internalPanel = Assert.Single(reconciled, d => d.MonitorId == "wmi:ACPI\\PANEL0");
@@ -967,47 +967,47 @@ namespace Command.Tests
 
             Assert.Equal(
                 DisplayProjectionModes.Unknown,
-                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(Array.Empty<WindowsDisplayControlAdapter.ActiveDisplayPathSummary>()));
+                DisplayTopologyController.InferProjectionModeFromActivePaths(Array.Empty<DisplayTopologyController.ActiveDisplayPathSummary>()));
 
             Assert.Equal(
                 DisplayProjectionModes.Internal,
-                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(new[]
+                DisplayTopologyController.InferProjectionModeFromActivePaths(new[]
                 {
-                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal)
+                    new DisplayTopologyController.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal)
                 }));
 
             Assert.Equal(
                 DisplayProjectionModes.External,
-                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(new[]
+                DisplayTopologyController.InferProjectionModeFromActivePaths(new[]
                 {
-                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 20, OutputTechnology: outputHdmi)
+                    new DisplayTopologyController.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 20, OutputTechnology: outputHdmi)
                 }));
 
             Assert.Equal(
                 DisplayProjectionModes.Extend,
-                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(new[]
+                DisplayTopologyController.InferProjectionModeFromActivePaths(new[]
                 {
-                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal),
-                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 1, TargetId: 20, OutputTechnology: outputHdmi)
+                    new DisplayTopologyController.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal),
+                    new DisplayTopologyController.ActiveDisplayPathSummary(1, 0, SourceId: 1, TargetId: 20, OutputTechnology: outputHdmi)
                 }));
 
             Assert.Equal(
                 DisplayProjectionModes.Clone,
-                WindowsDisplayControlAdapter.InferProjectionModeFromActivePaths(new[]
+                DisplayTopologyController.InferProjectionModeFromActivePaths(new[]
                 {
-                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal),
-                    new WindowsDisplayControlAdapter.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 20, OutputTechnology: outputHdmi)
+                    new DisplayTopologyController.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 10, OutputTechnology: outputInternal),
+                    new DisplayTopologyController.ActiveDisplayPathSummary(1, 0, SourceId: 0, TargetId: 20, OutputTechnology: outputHdmi)
                 }));
         }
 
         [Fact]
         public void TryRunDdcciOperationForHandle_BlocksConcurrentCallAfterTimeoutUntilInFlightExits()
         {
-            using var adapter = new WindowsDisplayControlAdapter(ddcciTimeout: TimeSpan.FromMilliseconds(40));
+            var ddcci = new DdcciBrightnessController(ddcciTimeout: TimeSpan.FromMilliseconds(40));
             using var releaseGate = new ManualResetEventSlim(false);
             var handle = new IntPtr(12345);
 
-            bool firstOk = adapter.TryRunDdcciOperationForHandle(
+            bool firstOk = ddcci.TryRunDdcciOperationForHandle(
                 handle,
                 () =>
                 {
@@ -1024,7 +1024,7 @@ namespace Command.Tests
 
             // Second call on same handle while first is still running must be rejected as busy
             bool secondExecuted = false;
-            bool secondOk = adapter.TryRunDdcciOperationForHandle(
+            bool secondOk = ddcci.TryRunDdcciOperationForHandle(
                 handle,
                 () =>
                 {
@@ -1046,7 +1046,7 @@ namespace Command.Tests
             int thirdResult = 0;
             for (int attempt = 0; attempt < 25; attempt++)
             {
-                if (adapter.TryRunDdcciOperationForHandle(handle, () => 77, out thirdResult, out _, out bool busy))
+                if (ddcci.TryRunDdcciOperationForHandle(handle, () => 77, out thirdResult, out _, out bool busy))
                 {
                     thirdOk = true;
                     break;
@@ -1059,6 +1059,284 @@ namespace Command.Tests
 
             Assert.True(thirdOk);
             Assert.Equal(77, thirdResult);
+        }
+
+        [Fact]
+        public async Task ProbeAndReconcileAsync_ProbesSlowExternalMonitorsInParallel()
+        {
+            var monitors = new List<(IntPtr Handle, string DeviceName, bool IsPrimary)>
+            {
+                (new IntPtr(1), @"\\.\DISPLAY1", true),
+                (new IntPtr(2), @"\\.\DISPLAY2", false),
+                (new IntPtr(3), @"\\.\DISPLAY3", false)
+            };
+            var deviceInternalMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["DISPLAY1"] = false,
+                ["DISPLAY2"] = false,
+                ["DISPLAY3"] = false
+            };
+
+            var sw = Stopwatch.StartNew();
+            var displays = await DisplayReconciler.ProbeAndReconcileAsync(
+                Array.Empty<DisplayMonitorStateDto>(),
+                monitors,
+                deviceInternalMap,
+                async (handle, ct) =>
+                {
+                    await Task.Delay(100, ct);
+                    return (true, true, (int)handle * 20, $"Monitor {handle}");
+                });
+            sw.Stop();
+
+            Assert.Equal(3, displays.Count);
+            Assert.Equal("ddcci:DISPLAY1", displays[0].MonitorId);
+            Assert.Equal("ddcci:DISPLAY2", displays[1].MonitorId);
+            Assert.Equal("ddcci:DISPLAY3", displays[2].MonitorId);
+            Assert.True(sw.ElapsedMilliseconds < 250, $"Expected parallel probes < 250ms, took {sw.ElapsedMilliseconds}ms");
+        }
+
+        [Fact]
+        public async Task DdcciBrightnessController_AllowsMonitorBWriteWhileMonitorAProbes_AndRejectsConcurrentMonitorAAsBusy()
+        {
+            var ddcci = new DdcciBrightnessController(ddcciTimeout: TimeSpan.FromSeconds(2));
+            var handleA = new IntPtr(1001);
+            var handleB = new IntPtr(1002);
+            using var monitorAStarted = new ManualResetEventSlim(false);
+            using var releaseMonitorA = new ManualResetEventSlim(false);
+
+            var probeATask = ddcci.TryRunDdcciOperationForHandleAsync(
+                handleA,
+                () =>
+                {
+                    monitorAStarted.Set();
+                    releaseMonitorA.Wait(TimeSpan.FromSeconds(5));
+                    return 55;
+                },
+                CancellationToken.None);
+
+            Assert.True(monitorAStarted.Wait(TimeSpan.FromSeconds(2)));
+
+            // Concurrent write on monitor B must complete immediately without waiting for monitor A.
+            var writeB = await ddcci.TryRunDdcciOperationForHandleAsync(
+                handleB,
+                () => 80,
+                CancellationToken.None);
+            Assert.True(writeB.Completed);
+            Assert.False(writeB.Busy);
+            Assert.Equal(80, writeB.Result);
+
+            // Concurrent call on monitor A must be rejected atomically as busy.
+            var concurrentA = await ddcci.TryRunDdcciOperationForHandleAsync(
+                handleA,
+                () => 99,
+                CancellationToken.None);
+            Assert.False(concurrentA.Completed);
+            Assert.True(concurrentA.Busy);
+
+            releaseMonitorA.Set();
+            var resultA = await probeATask;
+            Assert.True(resultA.Completed);
+            Assert.Equal(55, resultA.Result);
+        }
+
+        [Fact]
+        public async Task ProbeAndReconcileAsync_SkipsDdcciProbeForInternalPanelWhenWmiExists()
+        {
+            var wmiDisplays = new List<DisplayMonitorStateDto>
+            {
+                new()
+                {
+                    MonitorId = "wmi:ACPI\\PANEL0",
+                    FriendlyName = "Tela integrada",
+                    IsPrimary = true,
+                    IsInternal = true,
+                    ControlMethod = DisplayControlMethods.Wmi,
+                    SupportsBrightness = true,
+                    Brightness = 75
+                }
+            };
+            var monitors = new List<(IntPtr Handle, string DeviceName, bool IsPrimary)>
+            {
+                (new IntPtr(10), @"\\.\DISPLAY1", false),
+                (new IntPtr(20), @"\\.\DISPLAY2", true)
+            };
+            var deviceInternalMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["DISPLAY1"] = true,
+                ["DISPLAY2"] = false
+            };
+
+            var probedHandles = new List<IntPtr>();
+            var displays = await DisplayReconciler.ProbeAndReconcileAsync(
+                wmiDisplays,
+                monitors,
+                deviceInternalMap,
+                (handle, _) =>
+                {
+                    lock (probedHandles)
+                    {
+                        probedHandles.Add(handle);
+                    }
+                    return Task.FromResult((true, true, 65, (string?)"Dell U2720Q"));
+                });
+
+            Assert.Single(probedHandles, new IntPtr(20));
+            Assert.Equal(2, displays.Count);
+            Assert.Equal("wmi:ACPI\\PANEL0", displays[0].MonitorId);
+            Assert.False(displays[0].IsPrimary);
+            Assert.Equal("ddcci:DISPLAY2", displays[1].MonitorId);
+            Assert.True(displays[1].IsPrimary);
+            Assert.Equal(65, displays[1].Brightness);
+        }
+
+        private sealed class SnapshotTrackingAsyncAdapter : IAsyncDisplayControlAdapter
+        {
+            private readonly List<DisplayMonitorStateDto> _displays = new()
+            {
+                new DisplayMonitorStateDto
+                {
+                    MonitorId = "ddcci:DISPLAY2",
+                    FriendlyName = "Dell U2720Q",
+                    IsPrimary = true,
+                    IsInternal = false,
+                    ControlMethod = DisplayControlMethods.Ddcci,
+                    SupportsBrightness = true,
+                    Brightness = 50
+                }
+            };
+
+            public string ProjectionMode { get; set; } = DisplayProjectionModes.Extend;
+            public int GetDisplaysCalls;
+            public int GetProjectionModeCalls;
+            public int GetTopologySnapshotCalls;
+            public int GetTopologySnapshotAsyncCalls;
+
+            public bool HasValidInteractiveSession() => true;
+
+            public IReadOnlyList<DisplayMonitorStateDto> GetDisplays()
+            {
+                Interlocked.Increment(ref GetDisplaysCalls);
+                return _displays.ToList();
+            }
+
+            public Task<IReadOnlyList<DisplayMonitorStateDto>> GetDisplaysAsync(CancellationToken cancellationToken = default) =>
+                Task.FromResult(GetDisplays());
+
+            public string GetProjectionMode()
+            {
+                Interlocked.Increment(ref GetProjectionModeCalls);
+                return ProjectionMode;
+            }
+
+            public Task<string> GetProjectionModeAsync(CancellationToken cancellationToken = default) =>
+                Task.FromResult(GetProjectionMode());
+
+            public (IReadOnlyList<DisplayMonitorStateDto> Displays, string ProjectionMode) GetTopologySnapshot()
+            {
+                Interlocked.Increment(ref GetTopologySnapshotCalls);
+                return (_displays.ToList(), ProjectionMode);
+            }
+
+            public Task<(IReadOnlyList<DisplayMonitorStateDto> Displays, string ProjectionMode)> GetTopologySnapshotAsync(CancellationToken cancellationToken = default)
+            {
+                Interlocked.Increment(ref GetTopologySnapshotAsyncCalls);
+                return Task.FromResult<(IReadOnlyList<DisplayMonitorStateDto>, string)>((_displays.ToList(), ProjectionMode));
+            }
+
+            public bool TrySetBrightness(string monitorId, int brightness, out int appliedBrightness, out string? errorMessage)
+            {
+                appliedBrightness = brightness;
+                errorMessage = null;
+                _displays[0].Brightness = brightness;
+                return true;
+            }
+
+            public Task<(bool Success, int AppliedBrightness, string? ErrorMessage)> TrySetBrightnessAsync(string monitorId, int brightness, CancellationToken cancellationToken = default)
+            {
+                _displays[0].Brightness = brightness;
+                return Task.FromResult<(bool, int, string?)>((true, brightness, null));
+            }
+
+            public bool TrySetProjectionMode(string mode, out string? errorMessage)
+            {
+                errorMessage = null;
+                ProjectionMode = mode;
+                return true;
+            }
+
+            public Task<(bool Success, string? ErrorMessage)> TrySetProjectionModeAsync(string mode, CancellationToken cancellationToken = default)
+            {
+                ProjectionMode = mode;
+                return Task.FromResult<(bool, string?)>((true, null));
+            }
+        }
+
+        [Fact]
+        public async Task DisplayControlService_UsesCombinedTopologySnapshot_InsteadOfSequentialGetDisplaysAndGetProjectionMode()
+        {
+            var adapter = new SnapshotTrackingAsyncAdapter();
+            using var service = new DisplayControlService(adapter: adapter);
+
+            var brightnessRes = await service.SetBrightnessAsync(new SetDisplayBrightnessRequest
+            {
+                MonitorId = "ddcci:DISPLAY2",
+                Brightness = 65
+            });
+            Assert.True(brightnessRes.Success);
+            Assert.Equal(1, adapter.GetTopologySnapshotAsyncCalls);
+            Assert.Equal(0, adapter.GetDisplaysCalls);
+            Assert.Equal(0, adapter.GetProjectionModeCalls);
+
+            var modeRes = await service.SetDisplayModeAsync(new SetDisplayModeRequest { Mode = "external" });
+            Assert.True(modeRes.Success);
+            Assert.Equal(2, adapter.GetTopologySnapshotAsyncCalls);
+            Assert.Equal(0, adapter.GetDisplaysCalls);
+            Assert.Equal(0, adapter.GetProjectionModeCalls);
+        }
+
+        [Fact]
+        public async Task Benchmark_ParallelExternalDdcciProbes_OutperformsSequentialBaseline()
+        {
+            const int perMonitorDelayMs = 80;
+            var monitors = new List<(IntPtr Handle, string DeviceName, bool IsPrimary)>
+            {
+                (new IntPtr(1), @"\\.\DISPLAY1", true),
+                (new IntPtr(2), @"\\.\DISPLAY2", false),
+                (new IntPtr(3), @"\\.\DISPLAY3", false)
+            };
+            var deviceInternalMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["DISPLAY1"] = false,
+                ["DISPLAY2"] = false,
+                ["DISPLAY3"] = false
+            };
+
+            // Sequential baseline
+            var seqSw = Stopwatch.StartNew();
+            foreach (var mon in monitors)
+            {
+                await Task.Delay(perMonitorDelayMs);
+            }
+            seqSw.Stop();
+
+            // Parallel post-fix
+            var parSw = Stopwatch.StartNew();
+            var displays = await DisplayReconciler.ProbeAndReconcileAsync(
+                Array.Empty<DisplayMonitorStateDto>(),
+                monitors,
+                deviceInternalMap,
+                async (handle, ct) =>
+                {
+                    await Task.Delay(perMonitorDelayMs, ct);
+                    return (true, true, 50, $"External {handle}");
+                });
+            parSw.Stop();
+
+            Assert.Equal(3, displays.Count);
+            Assert.True(
+                parSw.ElapsedMilliseconds < seqSw.ElapsedMilliseconds * 0.75,
+                $"Expected parallel ({parSw.ElapsedMilliseconds}ms) to beat sequential ({seqSw.ElapsedMilliseconds}ms)");
         }
 
         [Fact]
