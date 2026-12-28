@@ -102,10 +102,10 @@ class CommandQuickTileService : TileService() {
         }
 
         fun subtitleForAction(context: Context, action: String): String = when (action) {
-            ACTION_CAPTURE_SCREEN -> context.getString(R.string.qs_tile_action_capture)
-            ACTION_WORK_MODE -> context.getString(R.string.qs_tile_action_work_mode)
-            ACTION_SEND_CLIPBOARD -> context.getString(R.string.qs_tile_action_send_clipboard)
-            else -> context.getString(R.string.qs_tile_action_wol)
+            ACTION_CAPTURE_SCREEN -> context.resources.getString(R.string.qs_tile_action_capture)
+            ACTION_WORK_MODE -> context.resources.getString(R.string.qs_tile_action_work_mode)
+            ACTION_SEND_CLIPBOARD -> context.resources.getString(R.string.qs_tile_action_send_clipboard)
+            else -> context.resources.getString(R.string.qs_tile_action_wol)
         }
 
         fun subtitleForBinding(context: Context, binding: TileBinding): String {

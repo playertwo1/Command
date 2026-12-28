@@ -3,6 +3,7 @@ package br.com.guimaraesdona.companion
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import android.content.res.Resources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -128,18 +129,24 @@ class CommandQuickTileServiceTest {
         ) {}
     }
 
-    private class FakeTileContext : ContextWrapper(null) {
-        private val prefs = InMemorySharedPreferences()
-
-        override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
-
-        override fun getString(resId: Int): String = when (resId) {
+    @Suppress("DEPRECATION")
+    private class FakeTileResources : Resources(null, null, null) {
+        override fun getString(id: Int): String = when (id) {
             R.string.qs_tile_action_send_clipboard -> "Send Clipboard"
             R.string.qs_tile_action_capture -> "Take Screenshot"
             R.string.qs_tile_action_work_mode -> "Work Mode"
             R.string.qs_tile_action_wol -> "Wake-on-LAN"
-            else -> "res:$resId"
+            else -> "res:$id"
         }
+    }
+
+    private class FakeTileContext : ContextWrapper(null) {
+        private val prefs = InMemorySharedPreferences()
+        private val fakeResources = FakeTileResources()
+
+        override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
+
+        override fun getResources(): Resources = fakeResources
     }
 
     @Test
