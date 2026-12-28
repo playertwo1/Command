@@ -111,6 +111,8 @@ namespace Command
             services.AddHostedSingleton<TimerService>();
             services.AddSingleton<ISmsBridgeService, SmsBridgeService>();
             services.AddSingleton<IMicUplinkService, MicUplinkService>();
+            services.AddSingleton<IRemoteKeyboardService, RemoteKeyboardService>();
+            services.AddSingleton<IPhoneMediaBridgeService, PhoneMediaBridgeService>();
             services.AddSingleton<Command.Audio.IAudioPolicyConfigService, Command.Audio.AudioPolicyConfigService>();
             services.AddSingleton<IGlobalHotkeyRegistrar, WindowsGlobalHotkeyListener>();
             services.AddHostedSingleton<TriggerService>();

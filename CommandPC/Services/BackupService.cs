@@ -61,15 +61,69 @@ namespace Command.Services
         public static List<DeckProfile> Read(Stream stream) => ReadWithReport(stream).Profiles;
 
         /// <summary>
-        /// Le os perfis de um backup (.command, .droiddeck) ou perfil Elgato (.streamDeckProfile),
+        /// Le os perfis de um backup (.command, .droiddeck), perfil Elgato (.streamDeckProfile),
+        /// Macro Deck (.zip) ou Bitfocus Companion (.companionconfig em JSON ou gzip),
         /// devolvendo um relatorio estruturado com contagem de botoes convertidos e acoes ignoradas.
         /// </summary>
         public static BackupReadResult ReadWithReport(Stream stream)
         {
+            ArgumentNullException.ThrowIfNull(stream);
+
+            // Buffer into a bounded MemoryStream so we can safely inspect magic bytes on any stream.
+            using var buffered = new MemoryStream();
+            var copyBuf = new byte[16 * 1024];
+            long totalRead = 0;
+            int n;
+            while ((n = stream.Read(copyBuf, 0, copyBuf.Length)) > 0)
+            {
+                totalRead += n;
+                if (totalRead > MaxSize)
+                    throw new InvalidDataException("O arquivo excede o limite máximo de 50 MB.");
+                buffered.Write(copyBuf, 0, n);
+            }
+
+            var rawBytes = buffered.ToArray();
+            if (rawBytes.Length < 2)
+                throw new InvalidDataException("O arquivo não é um backup válido do Command.");
+
+            // Gzip magic bytes (0x1F 0x8B): Bitfocus Companion gzip-compressed export.
+            if (rawBytes[0] == 0x1F && rawBytes[1] == 0x8B)
+            {
+                buffered.Position = 0;
+                byte[] decompressed;
+                try
+                {
+                    decompressed = CompanionProfileImporter.DecompressGzipBounded(buffered, MaxSize);
+                }
+                catch (InvalidDataException)
+                {
+                    throw;
+                }
+                catch (IOException ex)
+                {
+                    throw new InvalidDataException("Arquivo Companion gzip corrompido.", ex);
+                }
+
+                return CompanionProfileImporter.ReadJson(decompressed);
+            }
+
+            // Plain JSON object ('{'): Bitfocus Companion JSON export.
+            if (CompanionProfileImporter.LooksLikeJsonObject(rawBytes))
+                return CompanionProfileImporter.ReadJson(rawBytes);
+
+            // Companion v4+ YAML export: fail fast with a clear, actionable message.
+            if (CompanionProfileImporter.LooksLikeYaml(rawBytes))
+                throw new InvalidDataException("Exportação Companion em YAML não é suportada; exporte no formato JSON (.companionconfig).");
+
+            // ZIP magic bytes ('PK' = 0x50 0x4B): .command, .droiddeck, .streamDeckProfile, Macro Deck .zip
+            if (rawBytes[0] != 0x50 || rawBytes[1] != 0x4B)
+                throw new InvalidDataException("O arquivo não é um backup válido do Command.");
+
+            buffered.Position = 0;
             ZipArchive zip;
             try
             {
-                zip = new ZipArchive(stream, ZipArchiveMode.Read);
+                zip = new ZipArchive(buffered, ZipArchiveMode.Read);
             }
             catch (InvalidDataException)
             {
@@ -153,7 +207,7 @@ namespace Command.Services
             foreach (var profile in profiles)
             {
                 var saved = getSaved(profile.Id);
-                foreach (var button in profile.Buttons ?? new List<DeckButton>())
+                foreach (var button in profile.AllButtons())
                 {
                     if (HasRemoteViolation(button, saved))
                     {
@@ -184,71 +238,77 @@ namespace Command.Services
             foreach (var profile in profiles)
             {
                 var saved = getSaved(profile.Id);
-                var keptButtons = new List<DeckButton>();
-
-                foreach (var button in profile.Buttons ?? new List<DeckButton>())
+                profile.EnsurePagesNormalized();
+                foreach (var page in profile.Pages!)
                 {
-                    var before = saved?.Buttons?.FirstOrDefault(b => b.Id == button.Id);
+                    var keptButtons = new List<DeckButton>();
 
-                    if (ActionPolicy.IsPrivilegedInfo(button) &&
-                        (before == null || !SameDynamicInfo(before, button)))
+                    foreach (var button in page.Buttons ?? new List<DeckButton>())
                     {
-                        strippedCount++;
-                        skippedOut?.Add(new SkippedImportItem
+                        var before = saved?.AllButtons().FirstOrDefault(b => b.Id == button.Id);
+
+                        if (ActionPolicy.IsPrivilegedInfo(button) &&
+                            (before == null || !SameDynamicInfo(before, button)))
                         {
-                            ProfileName = profile.Name,
-                            ButtonLabel = button.Label ?? "",
-                            ActionType = button.DynamicType ?? "info",
-                            Reason = "privileged_remote_stripped",
-                        });
-                        continue;
+                            strippedCount++;
+                            skippedOut?.Add(new SkippedImportItem
+                            {
+                                ProfileName = profile.Name,
+                                ButtonLabel = button.Label ?? "",
+                                ActionType = button.DynamicType ?? "info",
+                                Reason = "privileged_remote_stripped",
+                            });
+                            continue;
+                        }
+
+                        var hadPrimary = button.Action != null;
+                        var strippedPrimary = false;
+                        var strippedAnySlot = false;
+
+                        if (IsSlotRemoteViolation(button.Action, before?.Action))
+                        {
+                            strippedPrimary = true;
+                            strippedAnySlot = true;
+                            RecordStripped(skippedOut, profile.Name, button.Label, button.Action?.Type);
+                            button.Action = null;
+                        }
+                        if (IsSlotRemoteViolation(button.LongPressAction, before?.LongPressAction))
+                        {
+                            strippedAnySlot = true;
+                            RecordStripped(skippedOut, profile.Name, button.Label, button.LongPressAction?.Type);
+                            button.LongPressAction = null;
+                        }
+                        if (IsSlotRemoteViolation(button.DoubleTapAction, before?.DoubleTapAction))
+                        {
+                            strippedAnySlot = true;
+                            RecordStripped(skippedOut, profile.Name, button.Label, button.DoubleTapAction?.Type);
+                            button.DoubleTapAction = null;
+                        }
+                        if (IsSlotRemoteViolation(button.ActiveAction, before?.ActiveAction))
+                        {
+                            strippedAnySlot = true;
+                            RecordStripped(skippedOut, profile.Name, button.Label, button.ActiveAction?.Type);
+                            button.ActiveAction = null;
+                        }
+
+                        if (strippedAnySlot) strippedCount++;
+
+                        var hasRemainingBehavior = button.Action != null ||
+                            button.LongPressAction != null ||
+                            button.DoubleTapAction != null ||
+                            button.ActiveAction != null ||
+                            !string.IsNullOrEmpty(button.DynamicType);
+
+                        if (hadPrimary && strippedPrimary && !hasRemainingBehavior)
+                            continue;
+
+                        keptButtons.Add(button);
                     }
 
-                    var hadPrimary = button.Action != null;
-                    var strippedPrimary = false;
-                    var strippedAnySlot = false;
-
-                    if (IsSlotRemoteViolation(button.Action, before?.Action))
-                    {
-                        strippedPrimary = true;
-                        strippedAnySlot = true;
-                        RecordStripped(skippedOut, profile.Name, button.Label, button.Action?.Type);
-                        button.Action = null;
-                    }
-                    if (IsSlotRemoteViolation(button.LongPressAction, before?.LongPressAction))
-                    {
-                        strippedAnySlot = true;
-                        RecordStripped(skippedOut, profile.Name, button.Label, button.LongPressAction?.Type);
-                        button.LongPressAction = null;
-                    }
-                    if (IsSlotRemoteViolation(button.DoubleTapAction, before?.DoubleTapAction))
-                    {
-                        strippedAnySlot = true;
-                        RecordStripped(skippedOut, profile.Name, button.Label, button.DoubleTapAction?.Type);
-                        button.DoubleTapAction = null;
-                    }
-                    if (IsSlotRemoteViolation(button.ActiveAction, before?.ActiveAction))
-                    {
-                        strippedAnySlot = true;
-                        RecordStripped(skippedOut, profile.Name, button.Label, button.ActiveAction?.Type);
-                        button.ActiveAction = null;
-                    }
-
-                    if (strippedAnySlot) strippedCount++;
-
-                    var hasRemainingBehavior = button.Action != null ||
-                        button.LongPressAction != null ||
-                        button.DoubleTapAction != null ||
-                        button.ActiveAction != null ||
-                        !string.IsNullOrEmpty(button.DynamicType);
-
-                    if (hadPrimary && strippedPrimary && !hasRemainingBehavior)
-                        continue;
-
-                    keptButtons.Add(button);
+                    page.Buttons = keptButtons;
                 }
 
-                profile.Buttons = keptButtons;
+                profile.Buttons = profile.Pages[0].Buttons;
             }
 
             return strippedCount;
@@ -256,7 +316,7 @@ namespace Command.Services
 
         private static bool HasRemoteViolation(DeckButton button, DeckProfile? saved)
         {
-            var before = saved?.Buttons?.FirstOrDefault(b => b.Id == button.Id);
+            var before = saved?.AllButtons().FirstOrDefault(b => b.Id == button.Id);
             foreach (var slot in DeckButton.ActionSlots)
             {
                 if (IsSlotRemoteViolation(button.ActionFor(slot), before?.ActionFor(slot)))

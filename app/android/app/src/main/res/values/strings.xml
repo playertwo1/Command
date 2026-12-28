@@ -70,4 +70,10 @@
     <string name="device_controls_status_not_found">Removed</string>
     <string name="device_controls_status_confirm">Open Command to confirm</string>
     <string name="qs_tile_deck_option_format">%1$s (%2$s)</string>
+    <string name="command_ime_label">Command Remote Keyboard</string>
+    <string name="command_ime_subtype_label">PC Keyboard</string>
+    <string name="command_ime_status_connected">Connected to PC — type on your PC</string>
+    <string name="command_ime_status_connecting">Connecting to PC…</string>
+    <string name="command_ime_status_unconfigured">Open Command and pair a PC first</string>
+    <string name="command_ime_switch_keyboard">Switch keyboard</string>
 </resources>

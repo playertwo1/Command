@@ -140,9 +140,16 @@ namespace Command.Services
         public static DeckButton? FindRemoteViolation(DeckProfile incoming, DeckProfile? saved,
             Func<DeckAction, bool>? allowedRemote = null)
         {
-            foreach (var button in incoming.Buttons ?? new List<DeckButton>())
+            var savedById = saved?.AllButtons()
+                .Where(b => !string.IsNullOrEmpty(b.Id))
+                .GroupBy(b => b.Id)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+            foreach (var button in incoming.AllButtons())
             {
-                var before = saved?.Buttons?.FirstOrDefault(b => b.Id == button.Id);
+                DeckButton? before = null;
+                if (savedById != null && !string.IsNullOrEmpty(button.Id))
+                    savedById.TryGetValue(button.Id, out before);
                 // Toque, toque longo, toque duplo e a acao do estado ligado.
                 foreach (var slot in DeckButton.ActionSlots)
                 {

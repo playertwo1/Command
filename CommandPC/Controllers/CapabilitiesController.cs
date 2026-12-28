@@ -20,13 +20,16 @@ namespace Command.Controllers
         private const int DefaultTtlSeconds = 60;
         private readonly IMicUplinkService? _micUplinkService;
         private readonly ISmsBridgeService? _smsBridgeService;
+        private readonly IRemoteKeyboardService? _remoteKeyboardService;
 
         public CapabilitiesController(
             IMicUplinkService? micUplinkService = null,
-            ISmsBridgeService? smsBridgeService = null)
+            ISmsBridgeService? smsBridgeService = null,
+            IRemoteKeyboardService? remoteKeyboardService = null)
         {
             _micUplinkService = micUplinkService;
             _smsBridgeService = smsBridgeService;
+            _remoteKeyboardService = remoteKeyboardService;
         }
 
         [HttpGet]
@@ -46,6 +49,7 @@ namespace Command.Controllers
             var micStatus = _micUplinkService?.GetStatus();
             var micReady = micStatus?.Ready ?? false;
             var smsConnected = _smsBridgeService?.IsPhoneConnected ?? false;
+            var remoteKeyboardConnected = _remoteKeyboardService?.GetStatus().Connected ?? false;
 
             var capabilities = new Dictionary<string, CapabilityEntry>(StringComparer.Ordinal)
             {
@@ -118,6 +122,15 @@ namespace Command.Controllers
                     !isFullControl
                         ? CommandErrorCodes.PermissionDenied
                         : (smsConnected ? null : "SMS_BRIDGE_OFFLINE")),
+                ["remote.keyboard"] = new(
+                    "remote.keyboard",
+                    true,
+                    isFullControl && remoteKeyboardConnected,
+                    "1.18.0",
+                    "FullControl",
+                    !isFullControl
+                        ? CommandErrorCodes.PermissionDenied
+                        : (remoteKeyboardConnected ? null : "REMOTE_KEYBOARD_OFFLINE")),
                 ["alerts.history"] = new("alerts.history", true, true, "1.16.0", "ViewerOnly"),
             };
 

@@ -30,6 +30,10 @@ namespace Command
         private ToolStripMenuItem _usbToggleItem = null!;
         private ToolStripMenuItem _usbStatusItem = null!;
         private Services.IUsbBridgeService? _usbBridgeSubscribed;
+        private RemoteKeyboardTypingForm? _remoteKeyboardForm;
+        private ToolStripMenuItem _phoneMediaMenu = null!;
+        private ToolStripMenuItem _phoneMediaNowPlayingItem = null!;
+        private Services.IPhoneMediaBridgeService? _phoneMediaSubscribed;
 
         public frmPrincipal()
         {
@@ -98,6 +102,7 @@ namespace Command
             Services.ConnectedDeviceRegistry.Shared.StateChanged += OnConnectedDevicesChanged;
             UpdatePhoneStatusUi();
             AttachUsbBridgeService();
+            AttachPhoneMediaBridgeService();
         }
 
         private void OnConnectedDevicesChanged()
@@ -262,6 +267,31 @@ namespace Command
             f.ShowDialog();
         }
 
+        private void ShowRemoteKeyboardTypingWindow()
+        {
+            if (_remoteKeyboardForm != null && !_remoteKeyboardForm.IsDisposed)
+            {
+                _remoteKeyboardForm.BringToFront();
+                _remoteKeyboardForm.Activate();
+                return;
+            }
+
+            var service = Program.HostServices?.GetService(typeof(Services.IRemoteKeyboardService))
+                as Services.IRemoteKeyboardService;
+            if (service == null)
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("Serviço de teclado remoto ainda está inicializando. Tente novamente em instantes."),
+                    ToolTipIcon.Warning);
+                return;
+            }
+
+            _remoteKeyboardForm = new RemoteKeyboardTypingForm(service);
+            _remoteKeyboardForm.FormClosed += (_, _) => _remoteKeyboardForm = null;
+            _remoteKeyboardForm.Show();
+            _remoteKeyboardForm.Activate();
+        }
+
         private void PromptLegacyMigrationIfAvailable(bool showWhenNoData)
         {
             try
@@ -391,6 +421,30 @@ namespace Command
             _ringPhoneItem = new ToolStripMenuItem(L.Ui("Tocar celular"));
             _ringPhoneItem.Click += (_, _) => OnRingPhoneClick();
 
+            var remoteKeyboardItem = new ToolStripMenuItem(L.Ui("Digitar no celular (Teclado remoto)…"));
+            remoteKeyboardItem.Click += (_, _) => ShowRemoteKeyboardTypingWindow();
+
+            _phoneMediaMenu = new ToolStripMenuItem(L.Ui("Mídia do celular"))
+            {
+                Visible = false,
+            };
+            _phoneMediaNowPlayingItem = new ToolStripMenuItem(L.Ui("Nenhuma mídia ativa no celular"))
+            {
+                Enabled = false,
+            };
+            var phoneMediaPlayPause = new ToolStripMenuItem(L.Ui("Reproduzir / Pausar"));
+            phoneMediaPlayPause.Click += (_, _) => _ = SendPhoneMediaCommandFromTrayAsync("play_pause");
+            var phoneMediaNext = new ToolStripMenuItem(L.Ui("Próxima faixa"));
+            phoneMediaNext.Click += (_, _) => _ = SendPhoneMediaCommandFromTrayAsync("next");
+            var phoneMediaPrev = new ToolStripMenuItem(L.Ui("Faixa anterior"));
+            phoneMediaPrev.Click += (_, _) => _ = SendPhoneMediaCommandFromTrayAsync("previous");
+            _phoneMediaMenu.DropDownItems.Add(_phoneMediaNowPlayingItem);
+            _phoneMediaMenu.DropDownItems.Add(new ToolStripSeparator());
+            _phoneMediaMenu.DropDownItems.Add(phoneMediaPlayPause);
+            _phoneMediaMenu.DropDownItems.Add(phoneMediaNext);
+            _phoneMediaMenu.DropDownItems.Add(phoneMediaPrev);
+            _phoneMediaMenu.DropDownOpening += (_, _) => AttachPhoneMediaBridgeService();
+
             var foldersItem = new ToolStripMenuItem(L.Ui("Pastas de destino…"));
             foldersItem.Click += (_, _) =>
             {
@@ -508,6 +562,8 @@ namespace Command
             menu.Items.Add(pairedDevicesItem);
             menu.Items.Add(_phoneBatteryItem);
             menu.Items.Add(_ringPhoneItem);
+            menu.Items.Add(_phoneMediaMenu);
+            menu.Items.Add(remoteKeyboardItem);
             menu.Items.Add(foldersItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(sendFileItem);
@@ -552,6 +608,80 @@ namespace Command
             }
 
             UpdateUsbBridgeUi(service.GetStatus());
+        }
+
+        private void AttachPhoneMediaBridgeService()
+        {
+            if (IsDisposed) return;
+
+            var service = Program.HostServices?.GetService(typeof(Services.IPhoneMediaBridgeService))
+                as Services.IPhoneMediaBridgeService;
+            if (service == null) return;
+
+            if (!ReferenceEquals(_phoneMediaSubscribed, service))
+            {
+                if (_phoneMediaSubscribed != null)
+                {
+                    _phoneMediaSubscribed.StateChanged -= OnPhoneMediaStateChanged;
+                }
+
+                _phoneMediaSubscribed = service;
+                _phoneMediaSubscribed.StateChanged += OnPhoneMediaStateChanged;
+            }
+
+            UpdatePhoneMediaUi(service.GetCurrentState());
+        }
+
+        private void OnPhoneMediaStateChanged(Models.PhoneMediaStateDto? state)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke(() => UpdatePhoneMediaUi(state));
+            }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Tray: falha ao atualizar mídia do celular na UI");
+            }
+#pragma warning restore CA1031
+        }
+
+        private void UpdatePhoneMediaUi(Models.PhoneMediaStateDto? state)
+        {
+            if (IsDisposed || _phoneMediaMenu == null || _phoneMediaNowPlayingItem == null) return;
+
+            if (state == null)
+            {
+                _phoneMediaMenu.Visible = false;
+                _phoneMediaNowPlayingItem.Text = L.Ui("Nenhuma mídia ativa no celular");
+                return;
+            }
+
+            var label = string.IsNullOrWhiteSpace(state.Artist)
+                ? (state.Title ?? state.AppName ?? L.Ui("Mídia do celular"))
+                : $"{state.Title ?? state.AppName} — {state.Artist}";
+            if (label.Length > 56) label = string.Concat(label.AsSpan(0, 55), "…");
+
+            _phoneMediaNowPlayingItem.Text = label;
+            _phoneMediaMenu.Visible = true;
+        }
+
+        private async System.Threading.Tasks.Task SendPhoneMediaCommandFromTrayAsync(string command)
+        {
+            AttachPhoneMediaBridgeService();
+            var service = _phoneMediaSubscribed;
+            if (service == null) return;
+            try
+            {
+                await service.SendCommandAsync(command);
+            }
+#pragma warning disable CA1031 // Best-effort tray click boundary for phone media command
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Tray: falha ao enviar comando de mídia do celular");
+            }
+#pragma warning restore CA1031
         }
 
         private void OnUsbBridgeStateChanged(Services.UsbBridgeStatus status)

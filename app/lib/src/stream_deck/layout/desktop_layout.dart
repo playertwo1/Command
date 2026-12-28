@@ -200,6 +200,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
   Widget build(BuildContext context) {
     final profiles = widget.controller.profiles.watch(context);
     final currentProfile = widget.controller.currentProfile.watch(context);
+    final currentPageIndex = widget.controller.currentPageIndex.watch(context);
     final isLoading = widget.controller.isLoading.watch(context);
     final canUndo = widget.controller.canUndo.watch(context);
     final canRedo = widget.controller.canRedo.watch(context);
@@ -501,6 +502,12 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                           canUndo: canUndo,
                           canRedo: canRedo,
                         ),
+                        if (currentProfile != null)
+                          _buildPageTabStrip(
+                            context,
+                            currentProfile,
+                            currentPageIndex,
+                          ),
                         if (editFailure case final failure?)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -557,7 +564,20 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                           child: Center(
                             child: currentProfile == null
                                 ? Text(tr('Nenhum perfil selecionado'))
-                                : _buildDeckGrid(currentProfile),
+                                : _buildDeckGrid(
+                                    currentProfile.copyWith(
+                                      buttons: currentProfile
+                                          .effectivePages[currentPageIndex
+                                              .clamp(
+                                                0,
+                                                currentProfile
+                                                        .effectivePages
+                                                        .length -
+                                                    1,
+                                              )]
+                                          .buttons,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
@@ -714,6 +734,171 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         ),
       ),
     );
+  }
+
+  Widget _buildPageTabStrip(
+    BuildContext context,
+    DeckProfile profile,
+    int rawPageIndex,
+  ) {
+    final pages = profile.effectivePages;
+    final activeIdx = rawPageIndex.clamp(0, pages.length - 1);
+    final cs = Theme.of(context).colorScheme;
+
+    return Container(
+      key: const Key('desktop_page_tab_strip'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        border: Border(bottom: BorderSide(color: cs.outlineVariant)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (int i = 0; i < pages.length; i++) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AccessibleSurface(
+                          key: Key('desktop_page_tab_$i'),
+                          selected: i == activeIdx,
+                          semanticLabel: pages[i].name,
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _guardDirty(() {
+                            widget.controller.setPageIndex(i);
+                            setState(() => _selectedButton = null);
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: i == activeIdx
+                                  ? cs.primaryContainer
+                                  : cs.surfaceContainer,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: i == activeIdx
+                                    ? cs.primary
+                                    : cs.outlineVariant,
+                              ),
+                            ),
+                            child: Text(
+                              pages[i].name,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: i == activeIdx
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: i == activeIdx
+                                    ? cs.onPrimaryContainer
+                                    : cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          key: Key('desktop_page_menu_$i'),
+                          tooltip: tr('Opções da página {name}', {
+                            'name': pages[i].name,
+                          }),
+                          icon: const Icon(Icons.more_vert, size: 16),
+                          onSelected: (action) async {
+                            if (action == 'rename') {
+                              await _promptRenamePage(pages[i]);
+                            } else if (action == 'move_left' && i > 0) {
+                              await widget.controller.reorderPage(i, i - 1);
+                            } else if (action == 'move_right' &&
+                                i < pages.length - 1) {
+                              await widget.controller.reorderPage(i, i + 1);
+                            } else if (action == 'delete' && pages.length > 1) {
+                              await widget.controller.deletePage(pages[i].id);
+                              if (mounted) {
+                                setState(() => _selectedButton = null);
+                              }
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'rename',
+                              child: Text(tr('Renomear página')),
+                            ),
+                            PopupMenuItem(
+                              value: 'move_left',
+                              enabled: i > 0,
+                              child: Text(tr('Mover página para a esquerda')),
+                            ),
+                            PopupMenuItem(
+                              value: 'move_right',
+                              enabled: i < pages.length - 1,
+                              child: Text(tr('Mover página para a direita')),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              enabled: pages.length > 1,
+                              child: Text(tr('Excluir página')),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          AccessibleIconButton(
+            key: const Key('desktop_add_page_btn'),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            tooltip: tr('Adicionar página'),
+            onPressed: () => _guardDirty(() async {
+              await widget.controller.addPage();
+              if (mounted) {
+                setState(() => _selectedButton = null);
+              }
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _promptRenamePage(DeckPage page) async {
+    final textController = TextEditingController(text: page.name);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Renomear página')),
+        content: TextField(
+          controller: textController,
+          autofocus: true,
+          decoration: InputDecoration(labelText: tr('Nome da página')),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, textController.text),
+            child: Text(tr('Salvar')),
+          ),
+        ],
+      ),
+    );
+    textController.dispose();
+    if (newName != null && newName.trim().isNotEmpty) {
+      await widget.controller.renamePage(page.id, newName.trim());
+    }
   }
 
   Widget _buildTopBar(

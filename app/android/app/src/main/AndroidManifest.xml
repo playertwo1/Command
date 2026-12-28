@@ -179,6 +179,20 @@
             </intent-filter>
         </service>
 
+        <!-- Teclado remoto (InputMethodService) para digitar no celular pelo teclado do PC -->
+        <service
+            android:name=".CommandRemoteKeyboardService"
+            android:exported="true"
+            android:label="@string/command_ime_label"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/command_ime_method"/>
+        </service>
+
         <!-- Receptor opt-in de estado de ligação para pausar/mutar áudio do PC em segundo plano -->
         <receiver
             android:name=".CommandPhoneStateReceiver"

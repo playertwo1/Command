@@ -37,10 +37,83 @@ namespace Command.Models
         public List<DeckButton> Buttons { get; set; } = new List<DeckButton>();
 
         /// <summary>
+        /// Páginas de botões do perfil. Quando ausente ou vazia, é migrada automaticamente
+        /// a partir de <see cref="Buttons"/> para a Página 1.
+        /// </summary>
+        public List<DeckPage>? Pages { get; set; }
+
+        /// <summary>
         /// Processos (sem .exe) que trazem este perfil para a frente quando a janela deles
         /// ganha o foco no PC. Vazio = sem troca automatica.
         /// </summary>
         public List<string>? AutoSwitchApps { get; set; }
+
+        /// <summary>
+        /// Garante que <see cref="Pages"/> contenha ao menos uma página e mantém
+        /// <see cref="Buttons"/> sincronizado com a primeira página para compatibilidade.
+        /// </summary>
+        public void EnsurePagesNormalized()
+        {
+            if (Pages == null || Pages.Count == 0)
+            {
+                Buttons ??= new List<DeckButton>();
+                Pages = new List<DeckPage>
+                {
+                    new DeckPage
+                    {
+                        Id = "page-1",
+                        Name = "Page 1",
+                        Buttons = Buttons,
+                    },
+                };
+                return;
+            }
+
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < Pages.Count; i++)
+            {
+                var page = Pages[i] ?? new DeckPage();
+                if (string.IsNullOrWhiteSpace(page.Id) || !seenIds.Add(page.Id))
+                    page.Id = $"page-{i + 1}";
+                if (string.IsNullOrWhiteSpace(page.Name))
+                    page.Name = $"Page {i + 1}";
+                page.Buttons ??= new List<DeckButton>();
+                Pages[i] = page;
+            }
+
+            // Keep flat Buttons synced with page 0 for legacy consumers.
+            Buttons = Pages[0].Buttons;
+        }
+
+        /// <summary>Itera todos os botões de todas as páginas do perfil.</summary>
+        public IEnumerable<DeckButton> AllButtons()
+        {
+            if (Pages != null && Pages.Count > 0)
+            {
+                foreach (var page in Pages)
+                {
+                    if (page?.Buttons == null) continue;
+                    foreach (var btn in page.Buttons)
+                    {
+                        if (btn != null) yield return btn;
+                    }
+                }
+                yield break;
+            }
+
+            if (Buttons == null) yield break;
+            foreach (var btn in Buttons)
+            {
+                if (btn != null) yield return btn;
+            }
+        }
+    }
+
+    public class DeckPage
+    {
+        public string Id { get; set; } = "page-1";
+        public string Name { get; set; } = "Page 1";
+        public List<DeckButton> Buttons { get; set; } = new List<DeckButton>();
     }
 
     public class DeckButton
@@ -125,7 +198,8 @@ namespace Command.Models
 
     public sealed record DeckTransfer(
         string Operation, string SourceProfileId, string ButtonId, string SourceRevision,
-        string TargetProfileId, string TargetRevision, int Row, int Column);
+        string TargetProfileId, string TargetRevision, int Row, int Column,
+        string? SourcePageId = null, string? TargetPageId = null);
 
     public sealed class ReorderProfilesRequest
     {

@@ -33,6 +33,127 @@ class StreamDeckController {
   final error = signal<String?>(null);
   final profiles = signal<List<DeckProfile>>([]);
   final currentProfile = signal<DeckProfile?>(null);
+  final currentPageIndex = signal<int>(0);
+
+  DeckPage? get activePage {
+    final profile = currentProfile.value;
+    if (profile == null) return null;
+    final pages = profile.effectivePages;
+    final idx = currentPageIndex.value.clamp(0, pages.length - 1);
+    return pages[idx];
+  }
+
+  void setPageIndex(int index) {
+    final profile = currentProfile.value;
+    if (profile == null) {
+      currentPageIndex.value = 0;
+      return;
+    }
+    final pages = profile.effectivePages;
+    currentPageIndex.value = index.clamp(0, pages.length - 1);
+  }
+
+  void nextPage() {
+    final profile = currentProfile.value;
+    if (profile == null) return;
+    final count = profile.effectivePages.length;
+    if (count <= 1) return;
+    currentPageIndex.value = (currentPageIndex.value + 1) % count;
+  }
+
+  void prevPage() {
+    final profile = currentProfile.value;
+    if (profile == null) return;
+    final count = profile.effectivePages.length;
+    if (count <= 1) return;
+    currentPageIndex.value = (currentPageIndex.value - 1 + count) % count;
+  }
+
+  void goToPage(String target) {
+    final profile = currentProfile.value;
+    if (profile == null) return;
+    final pages = profile.effectivePages;
+    final byId = pages.indexWhere((p) => p.id == target);
+    if (byId != -1) {
+      currentPageIndex.value = byId;
+      return;
+    }
+    final parsed = int.tryParse(target.trim());
+    if (parsed != null) {
+      // 1-based page number from Companion/user config
+      currentPageIndex.value = (parsed - 1).clamp(0, pages.length - 1);
+    }
+  }
+
+  Future<String?> addPage({String? name}) async {
+    final profile = currentProfile.value;
+    if (profile == null) return null;
+    final pages = List<DeckPage>.from(profile.effectivePages);
+    final nextNum = pages.length + 1;
+    final newPage = DeckPage(
+      id: 'page_${DateTime.now().microsecondsSinceEpoch}',
+      name: (name?.trim().isNotEmpty == true)
+          ? name!.trim()
+          : tr('Página {n}', {'n': nextNum}),
+    );
+    pages.add(newPage);
+    await updateProfileFull(profile.withPages(pages));
+    if (editFailure.value == null) {
+      currentPageIndex.value = pages.length - 1;
+    }
+    return editFailure.value?.message;
+  }
+
+  Future<String?> renamePage(String pageId, String newName) async {
+    final profile = currentProfile.value;
+    final trimmed = newName.trim();
+    if (profile == null || trimmed.isEmpty) return null;
+    final pages = profile.effectivePages
+        .map((p) => p.id == pageId ? p.copyWith(name: trimmed) : p)
+        .toList();
+    await updateProfileFull(profile.withPages(pages));
+    return editFailure.value?.message;
+  }
+
+  Future<String?> deletePage(String pageId) async {
+    final profile = currentProfile.value;
+    if (profile == null) return null;
+    final pages = List<DeckPage>.from(profile.effectivePages);
+    if (pages.length <= 1) {
+      return tr('Mantenha pelo menos uma página no perfil.');
+    }
+    final removedIdx = pages.indexWhere((p) => p.id == pageId);
+    if (removedIdx == -1) return null;
+    pages.removeAt(removedIdx);
+    await updateProfileFull(profile.withPages(pages));
+    if (editFailure.value == null) {
+      currentPageIndex.value = currentPageIndex.value.clamp(
+        0,
+        pages.length - 1,
+      );
+    }
+    return editFailure.value?.message;
+  }
+
+  Future<String?> reorderPage(int oldIndex, int newIndex) async {
+    final profile = currentProfile.value;
+    if (profile == null) return null;
+    final pages = List<DeckPage>.from(profile.effectivePages);
+    if (oldIndex < 0 ||
+        oldIndex >= pages.length ||
+        newIndex < 0 ||
+        newIndex >= pages.length ||
+        oldIndex == newIndex) {
+      return null;
+    }
+    final moved = pages.removeAt(oldIndex);
+    pages.insert(newIndex, moved);
+    await updateProfileFull(profile.withPages(pages));
+    if (editFailure.value == null) {
+      currentPageIndex.value = newIndex;
+    }
+    return editFailure.value?.message;
+  }
 
   /// Mostrando o último deck salvo no aparelho porque o PC não respondeu.
   final offline = signal(false);
@@ -469,30 +590,31 @@ class StreamDeckController {
       clearEditFailure();
       final previous = _cloneProfile(profile);
 
-      // Update local state first (optimistic)
-      final updatedButtons = List<DeckButton>.from(profile.buttons);
+      // Update local state first (optimistic) on active page
+      final pages = List<DeckPage>.from(profile.effectivePages);
+      final pageIdx = currentPageIndex.value.clamp(0, pages.length - 1);
+      final activePg = pages[pageIdx];
+      final updatedButtons = List<DeckButton>.from(activePg.buttons);
       final index = updatedButtons.indexWhere(
         (b) => b.row == newButton.row && b.column == newButton.column,
       );
 
       if (index != -1) {
-        // If button is "empty/cleared" (id empty), we could remove it or just update it
-        // If it's a clearing operation, best to keep the object but reset props, OR remove from list if sparse.
-        // Given we use sparse list in frontend now:
         if (newButton.id.isEmpty && index != -1) {
-          // It's a clear operation
           updatedButtons.removeAt(index);
         } else {
           updatedButtons[index] = newButton;
         }
       } else if (newButton.id.isNotEmpty) {
-        // New button
         updatedButtons.add(newButton);
       }
 
-      final updatedProfile = await _client.saveProfile(
-        profile.copyWith(buttons: updatedButtons),
-      );
+      pages[pageIdx] = activePg.copyWith(buttons: updatedButtons);
+      final nextProfile = profile.pages != null && profile.pages!.isNotEmpty
+          ? profile.withPages(pages)
+          : profile.copyWith(buttons: updatedButtons);
+
+      final updatedProfile = await _client.saveProfile(nextProfile);
 
       // Update signal
       currentProfile.value = updatedProfile;

@@ -114,6 +114,20 @@ class StreamDeckActionCoordinator {
       sync.goBack(profiles);
       return;
     }
+    if (type == 'page_next') {
+      controller.nextPage();
+      return;
+    }
+    if (type == 'page_prev') {
+      controller.prevPage();
+      return;
+    }
+    if (type == 'page_goto') {
+      final pageTarget =
+          action!.parameters['page'] ?? action.parameters['pageId'] ?? '1';
+      controller.goToPage(pageTarget);
+      return;
+    }
     // Dois estados vai ao PC mesmo sem ação: o toque alterna o estado lá.
     if (action == null && !(gesture == 'tap' && button.toggle)) return;
     if (needsPowerConfirm(action)) {

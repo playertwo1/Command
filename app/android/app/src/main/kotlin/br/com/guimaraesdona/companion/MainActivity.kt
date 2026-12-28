@@ -15,6 +15,7 @@ import android.system.Os
 import android.system.OsConstants
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -34,6 +35,8 @@ class MainActivity : FlutterFragmentActivity() {
         const val NOTIFICATION_MIRROR_CHANNEL = "command/notification_mirror"
         const val CALL_AUDIO_CHANNEL = "command/call_audio"
         const val CLIPBOARD_MEDIA_CHANNEL = "command/clipboard_media"
+        const val REMOTE_KEYBOARD_IME_CHANNEL = "command/remote_keyboard_ime"
+        const val PHONE_MEDIA_BRIDGE_CHANNEL = "command/phone_media_bridge"
     }
 
     private sealed class PendingShare {
@@ -61,6 +64,9 @@ class MainActivity : FlutterFragmentActivity() {
     private var notificationMirrorChannel: MethodChannel? = null
     private var callAudioChannel: MethodChannel? = null
     private var clipboardMediaChannel: MethodChannel? = null
+    private var remoteKeyboardImeChannel: MethodChannel? = null
+    private var phoneMediaBridgeChannel: MethodChannel? = null
+    private var phoneMediaObserver: PhoneMediaSessionObserver? = null
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
     private var pendingPhoneStatePermissionResult: MethodChannel.Result? = null
@@ -189,6 +195,66 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CLIPBOARD_MEDIA_CHANNEL,
         )
+        remoteKeyboardImeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            REMOTE_KEYBOARD_IME_CHANNEL,
+        )
+        remoteKeyboardImeChannel?.setMethodCallHandler { call, result ->
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            val imeComponent = ComponentName(this, CommandRemoteKeyboardService::class.java).flattenToShortString()
+            when (call.method) {
+                "isImeEnabled" -> {
+                    val enabled = imm?.enabledInputMethodList?.any {
+                        it.id == imeComponent || it.serviceName == CommandRemoteKeyboardService::class.java.name
+                    } == true
+                    result.success(enabled)
+                }
+                "isImeSelected" -> {
+                    val current = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty()
+                    val selected = current == imeComponent ||
+                        current.endsWith(CommandRemoteKeyboardService::class.java.simpleName)
+                    result.success(selected)
+                }
+                "openImeSettings" -> {
+                    try {
+                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) {
+                        // Best-effort settings launch.
+                    }
+                    result.success(null)
+                }
+                "showImePicker" -> {
+                    runOnUiThread { imm?.showInputMethodPicker() }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        phoneMediaBridgeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            PHONE_MEDIA_BRIDGE_CHANNEL,
+        )
+        phoneMediaObserver?.stop()
+        phoneMediaObserver = PhoneMediaSessionObserver(this) { snapshot ->
+            runOnUiThread {
+                phoneMediaBridgeChannel?.invokeMethod("onMediaStateChanged", snapshot)
+            }
+        }
+        phoneMediaBridgeChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> result.success(phoneMediaObserver?.start() == true)
+                "stop" -> {
+                    phoneMediaObserver?.stop()
+                    result.success(null)
+                }
+                "getCurrentMedia" -> result.success(phoneMediaObserver?.getCurrentSnapshot())
+                "sendMediaCommand" -> {
+                    val command = call.argument<String>("command").orEmpty()
+                    result.success(phoneMediaObserver?.sendCommand(command) == true)
+                }
+                else -> result.notImplemented()
+            }
+        }
         clipboardMediaChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "readClipboardImage" -> {
@@ -676,6 +742,10 @@ class MainActivity : FlutterFragmentActivity() {
         notificationMirrorChannel?.setMethodCallHandler(null)
         callAudioChannel?.setMethodCallHandler(null)
         clipboardMediaChannel?.setMethodCallHandler(null)
+        remoteKeyboardImeChannel?.setMethodCallHandler(null)
+        phoneMediaBridgeChannel?.setMethodCallHandler(null)
+        phoneMediaObserver?.stop()
+        phoneMediaObserver = null
         worker.execute {
             descriptors.keys.toList().forEach(::closeDescriptor)
         }

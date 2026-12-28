@@ -701,6 +701,20 @@ namespace Command.Lib
             ["1 arquivo enviado para o celular, mas {failed} item(ns) não pôde(puderam) ser enviado(s):"] = "1 file sent to phone, but {failed} item(s) could not be sent:",
             ["{sent} arquivos enviados para o celular, mas {failed} item(ns) não pôde(puderam) ser enviado(s):"] = "{sent} files sent to phone, but {failed} item(s) could not be sent:",
             ["… e mais {more} item(ns)."] = "… and {more} more item(s).",
+
+            // ---- Teclado remoto (Android IME) ----
+            ["Digitar no celular (Teclado remoto)…"] = "Type on phone (Remote keyboard)…",
+            ["Serviço de teclado remoto ainda está inicializando. Tente novamente em instantes."] = "Remote keyboard service is still starting. Please try again in a moment.",
+            ["Teclado remoto (digitar no celular)"] = "Remote keyboard (type on phone)",
+            ["Digite abaixo para enviar teclas ao celular em tempo real. Ative o Teclado Remoto Command no Android."] = "Type below to send keystrokes to your phone in real time. Enable Command Remote Keyboard on Android.",
+            ["Enviar área de transferência"] = "Send clipboard",
+            ["Teclado remoto conectado ({count})"] = "Remote keyboard connected ({count})",
+            ["Aguardando conexão do teclado remoto no celular…"] = "Waiting for remote keyboard connection from phone…",
+
+            // ---- Mídia do celular (SignalR) ----
+            ["Mídia do celular"] = "Phone media",
+            ["Nenhuma mídia ativa no celular"] = "No active media on phone",
+            ["Reproduzir / Pausar"] = "Play / Pause",
         };
     }
 }

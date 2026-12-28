@@ -115,6 +115,9 @@ class StreamDeckSyncCoordinator {
   void onPageChanged(int index, List<DeckProfile> topLevel) {
     if (index < 0 || index >= topLevel.length) return;
     if (_navStack.isEmpty) {
+      if (controller.currentProfile.value?.id != topLevel[index].id) {
+        controller.currentPageIndex.value = 0;
+      }
       controller.currentProfile.value = topLevel[index];
     }
     if (!_jumping) {
@@ -155,6 +158,7 @@ class StreamDeckSyncCoordinator {
   void openFolder(DeckProfile target) {
     _rootProfile ??= controller.currentProfile.value;
     _navStack.add(target.id);
+    controller.currentPageIndex.value = 0;
     controller.currentProfile.value = target;
     onNavigationChanged();
   }
@@ -200,6 +204,7 @@ class StreamDeckSyncCoordinator {
       _navStack.clear();
       _rootProfile = null;
       onNavigationChanged();
+      controller.currentPageIndex.value = 0;
       controller.currentProfile.value = profile;
       controller.rememberProfile(profile.id);
     }

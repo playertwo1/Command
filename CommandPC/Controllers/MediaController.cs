@@ -1,8 +1,10 @@
+using Command.Models;
 using Command.Services;
 using Command.Hubs;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Command.Controllers
@@ -15,17 +17,20 @@ namespace Command.Controllers
         private readonly ILogger<MediaController> _logger;
         private readonly IHubContext<DeckHub> _hubContext;
         private readonly ICallAudioPolicyService? _callAudioPolicy;
+        private readonly IPhoneMediaBridgeService? _phoneMediaBridge;
 
         public MediaController(
             MediaControlService mediaService,
             ILogger<MediaController> logger,
             IHubContext<DeckHub> hubContext,
-            ICallAudioPolicyService? callAudioPolicy = null)
+            ICallAudioPolicyService? callAudioPolicy = null,
+            IPhoneMediaBridgeService? phoneMediaBridge = null)
         {
             _mediaService = mediaService;
             _logger = logger;
             _hubContext = hubContext;
             _callAudioPolicy = callAudioPolicy;
+            _phoneMediaBridge = phoneMediaBridge;
         }
 
         [HttpGet("sessions")]
@@ -205,6 +210,43 @@ namespace Command.Controllers
             }
 
             return MapError(result);
+        }
+
+        [HttpGet("phone")]
+        public IActionResult GetPhoneMediaState()
+        {
+            var state = _phoneMediaBridge?.GetCurrentState();
+            return Ok(new { active = state != null, state });
+        }
+
+        [HttpPost("phone/command")]
+        public async Task<IActionResult> SendPhoneMediaCommand(
+            [FromBody] PhoneMediaCommandRequest? request,
+            CancellationToken ct)
+        {
+            if (_phoneMediaBridge == null)
+            {
+                return StatusCode(503, new { error = "PHONE_MEDIA_UNAVAILABLE" });
+            }
+
+            if (request == null || string.IsNullOrWhiteSpace(request.Command))
+            {
+                return BadRequest(new { error = "UNKNOWN_COMMAND" });
+            }
+
+            var result = await _phoneMediaBridge.SendCommandAsync(request.Command, request.DeviceId, ct);
+            if (result.Dispatched)
+            {
+                return Ok(new { dispatched = true, deviceId = result.DeviceId });
+            }
+
+            return result.Error switch
+            {
+                "UNKNOWN_COMMAND" => BadRequest(new { error = result.Error }),
+                "PHONE_MEDIA_UNAVAILABLE" => NotFound(new { error = result.Error }),
+                "PHONE_DEVICE_MISMATCH" => Conflict(new { error = result.Error, deviceId = result.DeviceId }),
+                _ => StatusCode(503, new { error = result.Error ?? "DISPATCH_FAILED" }),
+            };
         }
 
         private IActionResult MapError(MediaCommandResult result)

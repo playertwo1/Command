@@ -324,8 +324,8 @@ const Map<String, String> enEditors = {
   'Atalho (ex.: Ctrl+Alt+F8)': 'Shortcut (e.g., Ctrl+Alt+F8)',
   'Use modificador (Ctrl, Alt, Shift, Win) ou F1-F12':
       'Use a modifier (Ctrl, Alt, Shift, Win) or F1-F12',
-  'Aceita backups do Command (.command), DroidDeck (.droiddeck), perfis Elgato (.streamDeckProfile) e Macro Deck (.zip). Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.':
-      'Accepts Command (.command), DroidDeck (.droiddeck), Elgato (.streamDeckProfile), and Macro Deck (.zip) profiles. An existing profile with the same ID will be replaced by the file version.',
+  'Aceita backups do Command (.command), DroidDeck (.droiddeck), perfis Elgato (.streamDeckProfile), Macro Deck (.zip) e Companion (.companionconfig). Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.':
+      'Accepts Command (.command), DroidDeck (.droiddeck), Elgato (.streamDeckProfile), Macro Deck (.zip), and Companion (.companionconfig) profiles. An existing profile with the same ID will be replaced by the file version.',
   'Alterar saída de áudio de {name}': 'Change audio output for {name}',
   'Saída de áudio para {name}': 'Audio output for {name}',
   'Padrão do sistema': 'System default',

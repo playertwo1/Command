@@ -576,4 +576,21 @@ const Map<String, String> enConfig = {
   'Execução de scripts': 'Script execution',
   'Ativada no PC': 'Enabled on PC',
   'Desativada no PC': 'Disabled on PC',
+
+  // Remote Keyboard (Android IME)
+  'Teclado Remoto (Android IME)': 'Remote Keyboard (Android IME)',
+  'Digitar diretamente no celular usando o teclado do PC':
+      'Type directly on your phone using your PC keyboard',
+  'Use o teclado físico do PC para digitar diretamente em qualquer aplicativo do celular.':
+      'Use your PC\'s physical keyboard to type directly into any app on your phone.',
+  'Teclado habilitado no Android': 'Keyboard enabled in Android',
+  'Passo 1: Habilitar teclado no sistema': 'Step 1: Enable keyboard in Android',
+  'Ative "Teclado Remoto Command" nas configurações de idioma e entrada do Android.':
+      'Turn on "Command Remote Keyboard" in Android language & input settings.',
+  'Abrir configurações de teclado': 'Open keyboard settings',
+  'Teclado remoto selecionado': 'Remote keyboard selected',
+  'Passo 2: Selecionar como teclado ativo': 'Step 2: Select as active keyboard',
+  'Depois, clique em "Digitar no celular (Teclado remoto)…" no ícone da bandeja do Windows.':
+      'Then click "Type on phone (Remote keyboard)…" from the Windows tray icon.',
+  'Escolher teclado ativo': 'Choose active keyboard',
 };

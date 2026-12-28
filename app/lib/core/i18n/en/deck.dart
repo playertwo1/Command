@@ -643,4 +643,19 @@ const Map<String, String> enDeck = {
   'O perfil foi alterado em outro dispositivo. Os perfis foram recarregados e o histórico de desfazer foi reiniciado.':
       'The profile was changed on another device. Profiles were reloaded and undo history was reset.',
   'Dispensar aviso': 'Dismiss notice',
+
+  // Multi-page DeckProfile UI
+  'Página {n}': 'Page {n}',
+  'Mantenha pelo menos uma página no perfil.':
+      'Keep at least one page in the profile.',
+  'Página {current} de {total}': 'Page {current} of {total}',
+  'Página anterior': 'Previous page',
+  'Próxima página': 'Next page',
+  'Opções da página {name}': 'Options for page {name}',
+  'Renomear página': 'Rename page',
+  'Mover página para a esquerda': 'Move page left',
+  'Mover página para a direita': 'Move page right',
+  'Excluir página': 'Delete page',
+  'Adicionar página': 'Add page',
+  'Nome da página': 'Page name',
 };

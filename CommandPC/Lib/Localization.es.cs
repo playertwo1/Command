@@ -226,6 +226,22 @@ namespace Command.Lib
             ["Operação de variável desconhecida: {operation}."] = "Operación de variable desconocida: {operation}.",
             ["Valor da variável excede o limite de {max} caracteres."] = "El valor de la variable excede el límite de {max} caracteres.",
             ["Variável \"{name}\" não encontrada."] = "Variable \"{name}\" no encontrada.",
+
+            // ---- Teclado remoto (Android IME) ----
+            ["Digitar no celular (Teclado remoto)…"] = "Escribir en el teléfono (Teclado remoto)…",
+            ["Serviço de teclado remoto ainda está inicializando. Tente novamente em instantes."] = "El servicio de teclado remoto aún se está iniciando. Inténtalo de nuevo en un momento.",
+            ["Teclado remoto (digitar no celular)"] = "Teclado remoto (escribir en el teléfono)",
+            ["Digite abaixo para enviar teclas ao celular em tempo real. Ative o Teclado Remoto Command no Android."] = "Escribe abajo para enviar teclas al teléfono en tiempo real. Activa el Teclado Remoto Command en Android.",
+            ["Enviar área de transferência"] = "Enviar portapapeles",
+            ["Teclado remoto conectado ({count})"] = "Teclado remoto conectado ({count})",
+            ["Aguardando conexão do teclado remoto no celular…"] = "Esperando conexión del teclado remoto en el teléfono…",
+
+            // ---- Mídia do celular (SignalR) ----
+            ["Mídia do celular"] = "Multimedia del teléfono",
+            ["Nenhuma mídia ativa no celular"] = "No hay multimedia activa en el teléfono",
+            ["Reproduzir / Pausar"] = "Reproducir / Pausar",
+            ["Próxima faixa"] = "Pista siguiente",
+            ["Faixa anterior"] = "Pista anterior",
         };
     }
 }

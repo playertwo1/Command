@@ -50,7 +50,7 @@ Future<BackupImportResult?> runBackupImportFlow(
         children: [
           Text(
             tr(
-              'Aceita backups do Command (.command), DroidDeck (.droiddeck), perfis Elgato (.streamDeckProfile) e Macro Deck (.zip). '
+              'Aceita backups do Command (.command), DroidDeck (.droiddeck), perfis Elgato (.streamDeckProfile), Macro Deck (.zip) e Companion (.companionconfig). '
               'Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.',
             ),
           ),
@@ -170,7 +170,8 @@ Future<BackupImportResult?> runBackupImportFlow(
   if (result.skippedActions.isNotEmpty ||
       result.strippedPrivileged > 0 ||
       result.format == 'elgato' ||
-      result.format == 'macrodeck') {
+      result.format == 'macrodeck' ||
+      result.format == 'companion') {
     await _showImportReportDialog(
       context,
       result,

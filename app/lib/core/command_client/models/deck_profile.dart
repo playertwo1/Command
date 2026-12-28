@@ -4,6 +4,36 @@ import 'deck_button.dart';
 part 'deck_profile.g.dart';
 
 @JsonSerializable()
+class DeckPage {
+  @JsonKey(name: 'id')
+  final String id;
+
+  @JsonKey(name: 'name')
+  final String name;
+
+  @JsonKey(name: 'buttons', defaultValue: <DeckButton>[])
+  final List<DeckButton> buttons;
+
+  const DeckPage({
+    required this.id,
+    this.name = 'Page 1',
+    this.buttons = const [],
+  });
+
+  DeckPage copyWith({String? id, String? name, List<DeckButton>? buttons}) =>
+      DeckPage(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        buttons: buttons ?? this.buttons,
+      );
+
+  factory DeckPage.fromJson(Map<String, dynamic> json) =>
+      _$DeckPageFromJson(json);
+
+  Map<String, dynamic> toJson() => _$DeckPageToJson(this);
+}
+
+@JsonSerializable()
 class DeckProfile {
   @JsonKey(name: 'id')
   final String id;
@@ -48,6 +78,10 @@ class DeckProfile {
   @JsonKey(name: 'buttons')
   final List<DeckButton> buttons;
 
+  /// Páginas de botões deste perfil. Quando ausente ou vazia, usa [buttons] como Página 1.
+  @JsonKey(name: 'pages')
+  final List<DeckPage>? pages;
+
   /// Processos (sem .exe) que trazem este perfil para a frente quando ganham o foco no PC.
   @JsonKey(name: 'autoSwitchApps')
   final List<String>? autoSwitchApps;
@@ -67,9 +101,32 @@ class DeckProfile {
     this.isDefault = false,
     this.isFolder = false,
     this.buttons = const [],
+    this.pages,
     this.autoSwitchApps,
   }) : gap = gap.clamp(4, 24).toInt(),
        margin = margin.clamp(0, 32).toInt();
+
+  /// Páginas efetivas do perfil (migra [buttons] para Página 1 quando [pages] é nulo/vazio).
+  List<DeckPage> get effectivePages {
+    final p = pages;
+    if (p != null && p.isNotEmpty) return p;
+    return [DeckPage(id: 'page-1', name: 'Page 1', buttons: buttons)];
+  }
+
+  /// Todos os botões de todas as páginas do perfil.
+  List<DeckButton> get allButtons {
+    final p = pages;
+    if (p == null || p.isEmpty) return buttons;
+    return [for (final page in p) ...page.buttons];
+  }
+
+  /// Retorna uma cópia do perfil com a lista de páginas atualizada (sincronizando [buttons] com a Página 1).
+  DeckProfile withPages(List<DeckPage> nextPages) {
+    final normalized = nextPages.isEmpty
+        ? [const DeckPage(id: 'page-1', name: 'Page 1')]
+        : nextPages;
+    return copyWith(pages: normalized, buttons: normalized.first.buttons);
+  }
 
   /// Cópia com campos trocados, preservando os demais.
   DeckProfile copyWith({
@@ -85,6 +142,7 @@ class DeckProfile {
     bool clearBackgroundImage = false,
     bool? isFolder,
     List<DeckButton>? buttons,
+    List<DeckPage>? pages,
     List<String>? autoSwitchApps,
   }) => DeckProfile(
     id: id,
@@ -103,6 +161,7 @@ class DeckProfile {
     isDefault: isDefault,
     isFolder: isFolder ?? this.isFolder,
     buttons: buttons ?? this.buttons,
+    pages: pages ?? this.pages,
     autoSwitchApps: autoSwitchApps ?? this.autoSwitchApps,
   );
 

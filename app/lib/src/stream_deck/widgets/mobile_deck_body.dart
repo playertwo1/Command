@@ -118,9 +118,23 @@ class _MobileDeckBodyState extends State<MobileDeckBody> {
     });
   }
 
-  Widget _buildDeckGrid(DeckProfile profile, DeckGridFit grid) {
-    return MobileDeckGrid(
-      profile: profile,
+  Widget _buildDeckGrid(
+    DeckProfile profile,
+    DeckGridFit grid,
+    int currentPageIndex,
+  ) {
+    final pages = profile.effectivePages;
+    final isCurrent = widget.currentProfile?.id == profile.id;
+    final pageIndex = isCurrent
+        ? currentPageIndex.clamp(0, pages.length - 1)
+        : 0;
+    final activePage = pages[pageIndex];
+    final effectiveProfile = pages.length > 1
+        ? profile.copyWith(buttons: activePage.buttons)
+        : profile;
+
+    final gridWidget = MobileDeckGrid(
+      profile: effectiveProfile,
       grid: grid,
       editMode: widget.editMode,
       offline: widget.controller.offline.value,
@@ -141,6 +155,113 @@ class _MobileDeckBodyState extends State<MobileDeckBody> {
       onMoveDraggedButton: widget.onMoveDraggedButton,
       onSwapDraggedButtons: widget.onSwapDraggedButtons,
     );
+
+    if (pages.length <= 1) return gridWidget;
+
+    return Column(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+              if (velocity < -250) {
+                widget.controller.nextPage();
+              } else if (velocity > 250) {
+                widget.controller.prevPage();
+              }
+            },
+            child: gridWidget,
+          ),
+        ),
+        _buildMobilePageIndicator(context, pages, pageIndex),
+      ],
+    );
+  }
+
+  Widget _buildMobilePageIndicator(
+    BuildContext context,
+    List<DeckPage> pages,
+    int activeIndex,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      label: tr('Página {current} de {total}', {
+        'current': activeIndex + 1,
+        'total': pages.length,
+      }),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 2),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AccessibleIconButton(
+              key: const Key('mobile_deck_prev_page'),
+              icon: const Icon(Icons.chevron_left_rounded, size: 20),
+              tooltip: tr('Página anterior'),
+              onPressed: widget.controller.prevPage,
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < pages.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: AccessibleSurface(
+                          key: Key('mobile_deck_page_pill_$i'),
+                          selected: i == activeIndex,
+                          semanticLabel: pages[i].name,
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => widget.controller.setPageIndex(i),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: i == activeIndex
+                                  ? cs.primaryContainer
+                                  : cs.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: i == activeIndex
+                                    ? cs.primary
+                                    : cs.outlineVariant,
+                              ),
+                            ),
+                            child: Text(
+                              pages[i].name,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: i == activeIndex
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: i == activeIndex
+                                    ? cs.onPrimaryContainer
+                                    : cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            AccessibleIconButton(
+              key: const Key('mobile_deck_next_page'),
+              icon: const Icon(Icons.chevron_right_rounded, size: 20),
+              tooltip: tr('Próxima página'),
+              onPressed: widget.controller.nextPage,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -148,6 +269,7 @@ class _MobileDeckBodyState extends State<MobileDeckBody> {
     final currentProfile = widget.currentProfile;
     final profiles = widget.profiles;
     final topLevelProfiles = widget.topLevelProfiles;
+    final currentPageIndex = widget.controller.currentPageIndex.watch(context);
 
     return SafeArea(
       child: LayoutBuilder(
@@ -194,13 +316,17 @@ class _MobileDeckBodyState extends State<MobileDeckBody> {
                         itemCount: topLevelProfiles.length,
                         onPageChanged: widget.onPageChanged,
                         itemBuilder: (context, pageIndex) {
-                          return _buildDeckGrid(topLevelProfiles[pageIndex], g);
+                          return _buildDeckGrid(
+                            topLevelProfiles[pageIndex],
+                            g,
+                            currentPageIndex,
+                          );
                         },
                       ),
                     if (widget.error == null &&
                         profiles.isNotEmpty &&
                         currentProfile != null &&
-                        profiles.every((profile) => profile.buttons.isEmpty))
+                        profiles.every((profile) => profile.allButtons.isEmpty))
                       Positioned(
                         bottom: 88,
                         left: 16,
@@ -238,7 +364,11 @@ class _MobileDeckBodyState extends State<MobileDeckBody> {
                       Positioned.fill(
                         child: Container(
                           color: DeckTheme.of(context).background,
-                          child: _buildDeckGrid(widget.folderProfile!, g),
+                          child: _buildDeckGrid(
+                            widget.folderProfile!,
+                            g,
+                            currentPageIndex,
+                          ),
                         ),
                       ),
                     if (widget.editMode && widget.activeProfile != null)

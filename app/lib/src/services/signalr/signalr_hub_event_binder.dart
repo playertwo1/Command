@@ -37,6 +37,8 @@ class SignalRHubEventBinder {
     onReceiveClipboardImageUpdate,
     Future<void> Function(List<Object?>? arguments)?
     onReceiveNotificationAction,
+    void Function(List<Object?>? arguments)? onReceivePhoneMediaState,
+    Future<void> Function(List<Object?>? arguments)? onPhoneMediaCommand,
     int Function()? nowMs,
     Logger? logger,
   }) : _onReceiveSystemStats = onReceiveSystemStats,
@@ -62,6 +64,8 @@ class SignalRHubEventBinder {
        _onReceiveClipboardUpdate = onReceiveClipboardUpdate,
        _onReceiveClipboardImageUpdate = onReceiveClipboardImageUpdate,
        _onReceiveNotificationAction = onReceiveNotificationAction,
+       _onReceivePhoneMediaState = onReceivePhoneMediaState,
+       _onPhoneMediaCommand = onPhoneMediaCommand,
        _nowMs = nowMs ?? _defaultNowMs,
        _logger = logger ?? Logger('SignalRHubEventBinder');
 
@@ -93,6 +97,8 @@ class SignalRHubEventBinder {
   _onReceiveClipboardImageUpdate;
   final Future<void> Function(List<Object?>? arguments)?
   _onReceiveNotificationAction;
+  final void Function(List<Object?>? arguments)? _onReceivePhoneMediaState;
+  final Future<void> Function(List<Object?>? arguments)? _onPhoneMediaCommand;
   final int Function() _nowMs;
   final Logger _logger;
 
@@ -336,6 +342,14 @@ class SignalRHubEventBinder {
     if (_onReceiveNotificationAction != null) {
       onEvent('ReceiveNotificationAction', (arguments) {
         unawaited(_onReceiveNotificationAction(arguments));
+      });
+    }
+    if (_onReceivePhoneMediaState != null) {
+      onEvent('ReceivePhoneMediaState', _onReceivePhoneMediaState);
+    }
+    if (_onPhoneMediaCommand != null) {
+      onEvent('PhoneMediaCommand', (arguments) {
+        unawaited(_onPhoneMediaCommand(arguments));
       });
     }
   }

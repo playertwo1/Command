@@ -5,6 +5,7 @@ import 'package:command/src/config/call_audio_settings_page.dart';
 import 'package:command/src/config/health_alert_settings_page.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/src/config/notification_mirroring_settings_page.dart';
+import 'package:command/src/config/remote_keyboard_ime_settings_page.dart';
 import 'package:command/src/stream_deck/triggers/triggers_page.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
@@ -170,6 +171,22 @@ class ConfigSettingsSections extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const CallAudioSettingsPage()),
+            ),
+          ),
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+          ListTile(
+            key: const Key('config_remote_keyboard_ime_tile'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.keyboard_alt_outlined),
+            title: Text(tr('Teclado Remoto (Android IME)')),
+            subtitle: Text(
+              tr('Digitar diretamente no celular usando o teclado do PC'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const RemoteKeyboardImeSettingsPage(),
+              ),
             ),
           ),
         if (!kIsWeb)

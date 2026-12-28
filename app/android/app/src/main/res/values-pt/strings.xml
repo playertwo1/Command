@@ -70,4 +70,10 @@
     <string name="device_controls_status_not_found">Removido</string>
     <string name="device_controls_status_confirm">Abra o Command para confirmar</string>
     <string name="qs_tile_deck_option_format">%1$s (%2$s)</string>
+    <string name="command_ime_label">Teclado Remoto Command</string>
+    <string name="command_ime_subtype_label">Teclado do PC</string>
+    <string name="command_ime_status_connected">Conectado ao PC — digite no computador</string>
+    <string name="command_ime_status_connecting">Conectando ao PC…</string>
+    <string name="command_ime_status_unconfigured">Abra o Command e pareie um PC primeiro</string>
+    <string name="command_ime_switch_keyboard">Trocar teclado</string>
 </resources>

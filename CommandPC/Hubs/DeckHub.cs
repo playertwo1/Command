@@ -302,6 +302,21 @@ namespace Command.Hubs
 #pragma warning restore CA1031
                 }
             }
+            if (_services.GetService(typeof(Services.IPhoneMediaBridgeService)) is Services.IPhoneMediaBridgeService phoneMedia)
+            {
+                try
+                {
+                    await Clients.Caller.SendAsync(
+                        Services.PhoneMediaBridgeService.ReceivePhoneMediaStateEvent,
+                        phoneMedia.GetCurrentState());
+                }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Falha ao enviar estado inicial de mídia do celular para cliente {ConnectionId}", connectionId);
+                }
+#pragma warning restore CA1031
+            }
             await base.OnConnectedAsync();
         }
 
@@ -315,6 +330,20 @@ namespace Command.Hubs
 
             GetDeviceRegistry().UpdateBattery(connectionId, percent, isCharging);
             return Task.CompletedTask;
+        }
+
+        public async Task ReportPhoneMediaState(Models.PhoneMediaStateDto? state)
+        {
+            var connectionId = Context?.ConnectionId;
+            if (string.IsNullOrWhiteSpace(connectionId))
+            {
+                return;
+            }
+
+            if (_services.GetService(typeof(Services.IPhoneMediaBridgeService)) is Services.IPhoneMediaBridgeService phoneMedia)
+            {
+                await phoneMedia.UpdateStateAsync(connectionId, ResolveDeviceId(), state);
+            }
         }
 
         private string? ResolveHoldOwner()
@@ -416,6 +445,10 @@ namespace Command.Hubs
                 if (_services.GetService(typeof(Services.ISmsBridgeService)) is Services.ISmsBridgeService sms)
                 {
                     sms.UnregisterPhoneBridge(Context.ConnectionId);
+                }
+                if (_services.GetService(typeof(Services.IPhoneMediaBridgeService)) is Services.IPhoneMediaBridgeService phoneMedia)
+                {
+                    await phoneMedia.ClearConnectionAsync(Context.ConnectionId);
                 }
                 if (_services.GetService(typeof(Services.HeldKeyTracker)) is Services.HeldKeyTracker tracker)
                 {

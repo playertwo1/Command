@@ -6,6 +6,22 @@ part of 'deck_profile.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
+DeckPage _$DeckPageFromJson(Map<String, dynamic> json) => DeckPage(
+  id: json['id'] as String? ?? 'page-1',
+  name: json['name'] as String? ?? 'Page 1',
+  buttons:
+      (json['buttons'] as List<dynamic>?)
+          ?.map((e) => DeckButton.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
+);
+
+Map<String, dynamic> _$DeckPageToJson(DeckPage instance) => <String, dynamic>{
+  'id': instance.id,
+  'name': instance.name,
+  'buttons': instance.buttons,
+};
+
 DeckProfile _$DeckProfileFromJson(Map<String, dynamic> json) => DeckProfile(
   id: json['id'] as String,
   revision: json['revision'] as String?,
@@ -25,6 +41,9 @@ DeckProfile _$DeckProfileFromJson(Map<String, dynamic> json) => DeckProfile(
           ?.map((e) => DeckButton.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const [],
+  pages: (json['pages'] as List<dynamic>?)
+      ?.map((e) => DeckPage.fromJson(e as Map<String, dynamic>))
+      .toList(),
   autoSwitchApps: (json['autoSwitchApps'] as List<dynamic>?)
       ?.map((e) => e as String)
       .toList(),
@@ -46,5 +65,6 @@ Map<String, dynamic> _$DeckProfileToJson(DeckProfile instance) =>
       'isDefault': instance.isDefault,
       'isFolder': instance.isFolder,
       'buttons': instance.buttons,
+      if (instance.pages != null) 'pages': instance.pages,
       'autoSwitchApps': instance.autoSwitchApps,
     };

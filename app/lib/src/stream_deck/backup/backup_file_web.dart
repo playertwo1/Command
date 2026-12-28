@@ -32,7 +32,8 @@ Future<List<int>?> pickBackupFile() {
   final completer = Completer<List<int>?>();
   final input = web.HTMLInputElement()
     ..type = 'file'
-    ..accept = '.command,.droiddeck,.zip,.streamDeckProfile,.json';
+    ..accept =
+        '.command,.droiddeck,.zip,.streamDeckProfile,.json,.companionconfig,.gz';
   input.onchange = (web.Event _) {
     final file = input.files?.item(0);
     if (file == null) {

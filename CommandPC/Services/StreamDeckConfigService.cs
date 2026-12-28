@@ -192,6 +192,7 @@ namespace Command.Services
                     throw PrivilegedButton();
 
                 var updated = Clone(profile);
+                updated.EnsurePagesNormalized();
                 updated.Revision = NewRevision();
                 var next = new List<DeckProfile>(_cache);
                 if (index < 0) next.Add(updated);
@@ -227,13 +228,15 @@ namespace Command.Services
                 copy.IsDefault = false;
                 copy.Name = $"{source.Name} ({L.Ui("cópia")})";
                 copy.Revision = NewRevision();
-                if (copy.Buttons != null)
+                copy.EnsurePagesNormalized();
+                foreach (var page in copy.Pages!)
                 {
-                    foreach (var btn in copy.Buttons)
+                    foreach (var btn in page.Buttons)
                     {
                         btn.Id = Guid.NewGuid().ToString();
                     }
                 }
+                copy.Buttons = copy.Pages[0].Buttons;
 
                 var next = new List<DeckProfile>(_cache) { copy };
                 Commit(next);
@@ -256,11 +259,15 @@ namespace Command.Services
                 copy.IsDefault = false;
                 copy.Name = string.IsNullOrWhiteSpace(copy.Name) ? "Imported Profile" : copy.Name.Trim();
                 copy.Revision = NewRevision();
-                copy.Buttons ??= new List<DeckButton>();
-                foreach (var btn in copy.Buttons)
+                copy.EnsurePagesNormalized();
+                foreach (var page in copy.Pages!)
                 {
-                    btn.Id = Guid.NewGuid().ToString();
+                    foreach (var btn in page.Buttons)
+                    {
+                        btn.Id = Guid.NewGuid().ToString();
+                    }
                 }
+                copy.Buttons = copy.Pages[0].Buttons;
 
                 var next = new List<DeckProfile>(_cache) { copy };
                 Commit(next);
@@ -299,8 +306,29 @@ namespace Command.Services
             {
                 var source = _cache.Find(p => p.Id == request.SourceProfileId);
                 var target = _cache.Find(p => p.Id == request.TargetProfileId);
-                var button = source?.Buttons.Find(b => b.Id == request.ButtonId);
-                if (source == null || target == null || button == null)
+                if (source == null || target == null)
+                    throw new DeckEditException(404, "O perfil ou botão foi removido. Reabra a edição.");
+
+                DeckPage? FindSourcePage(DeckProfile p)
+                {
+                    if (p.Pages == null || p.Pages.Count == 0) return null;
+                    if (!string.IsNullOrWhiteSpace(request.SourcePageId))
+                        return p.Pages.Find(pg => pg.Id == request.SourcePageId);
+                    return p.Pages.Find(pg => pg.Buttons.Exists(b => b.Id == request.ButtonId));
+                }
+
+                DeckPage? FindTargetPage(DeckProfile p)
+                {
+                    if (p.Pages == null || p.Pages.Count == 0) return null;
+                    if (!string.IsNullOrWhiteSpace(request.TargetPageId))
+                        return p.Pages.Find(pg => pg.Id == request.TargetPageId);
+                    return p.Pages[0];
+                }
+
+                var sourcePage = FindSourcePage(source);
+                var targetPage = FindTargetPage(target);
+                var button = sourcePage?.Buttons.Find(b => b.Id == request.ButtonId);
+                if (sourcePage == null || targetPage == null || button == null)
                     throw new DeckEditException(404, "O perfil ou botão foi removido. Reabra a edição.");
                 if (source.Revision != request.SourceRevision || target.Revision != request.TargetRevision)
                     throw StaleRevision();
@@ -308,6 +336,7 @@ namespace Command.Services
                     throw new DeckEditException(400, "Operação inválida.");
 
                 var duplicate = request.Operation == "duplicate";
+                var sameProfileAndPage = ReferenceEquals(source, target) && string.Equals(sourcePage.Id, targetPage.Id, StringComparison.Ordinal);
                 var actions = DeckButton.ActionSlots.Select(button.ActionFor).OfType<DeckAction>().ToArray();
                 if (remote && (ActionPolicy.IsPrivilegedInfo(button) ||
                     actions.Any(a => ActionPolicy.IsPrivileged(a) && allowedRemote?.Invoke(a) != true)))
@@ -320,7 +349,7 @@ namespace Command.Services
                          folder == target.Id || !_cache.Any(p => p.Id == folder)))
                         throw new DeckEditException(409, "A pasta de destino do botão foi removida ou apontaria para o próprio perfil.");
                 }
-                if (!duplicate && source != target && target.Buttons.Exists(b => b.Id == button.Id))
+                if (!duplicate && !ReferenceEquals(source, target) && target.AllButtons().Any(b => b.Id == button.Id))
                     throw new DeckEditException(409, "O perfil de destino já tem um botão com esse ID.");
 
                 var rows = target.UseCustomGrid ? Math.Clamp(target.Rows, 2, 6) : _layout.Rows;
@@ -328,8 +357,8 @@ namespace Command.Services
                 if (request.Row < 0 || request.Column < 0 || request.Row > rows - button.RowSpan ||
                     request.Column > columns - button.ColumnSpan)
                     throw new DeckEditException(409, "O botão não cabe nessa posição.");
-                if (target.Buttons.Any(b =>
-                    (duplicate || source != target || b.Id != button.Id) &&
+                if (targetPage.Buttons.Any(b =>
+                    (duplicate || !sameProfileAndPage || b.Id != button.Id) &&
                     b.Row < request.Row + button.RowSpan && (long)b.Row + b.RowSpan > request.Row &&
                     b.Column < request.Column + button.ColumnSpan && (long)b.Column + b.ColumnSpan > request.Column))
                     throw new DeckEditException(409, "A área de destino está ocupada.");
@@ -337,18 +366,24 @@ namespace Command.Services
                 var next = Clone(_cache);
                 var sourceEdit = next.Find(p => p.Id == source.Id)!;
                 var targetEdit = next.Find(p => p.Id == target.Id)!;
-                var buttonIndex = sourceEdit.Buttons.FindIndex(b => b.Id == button.Id);
+                sourceEdit.EnsurePagesNormalized();
+                targetEdit.EnsurePagesNormalized();
+                var sourcePageEdit = sourceEdit.Pages!.Find(pg => pg.Id == sourcePage.Id)!;
+                var targetPageEdit = targetEdit.Pages!.Find(pg => pg.Id == targetPage.Id)!;
+                var buttonIndex = sourcePageEdit.Buttons.FindIndex(b => b.Id == button.Id);
                 var edited = Clone(button);
                 edited.Row = request.Row;
                 edited.Column = request.Column;
                 if (duplicate) edited.Id = Guid.NewGuid().ToString();
-                if (!duplicate && source == target)
-                    sourceEdit.Buttons[buttonIndex] = edited;
+                if (!duplicate && sameProfileAndPage)
+                    sourcePageEdit.Buttons[buttonIndex] = edited;
                 else
                 {
-                    if (!duplicate) sourceEdit.Buttons.RemoveAt(buttonIndex);
-                    targetEdit.Buttons.Add(edited);
+                    if (!duplicate) sourcePageEdit.Buttons.RemoveAt(buttonIndex);
+                    targetPageEdit.Buttons.Add(edited);
                 }
+                sourceEdit.Buttons = sourceEdit.Pages![0].Buttons;
+                targetEdit.Buttons = targetEdit.Pages![0].Buttons;
                 if (!duplicate) sourceEdit.Revision = NewRevision();
                 targetEdit.Revision = NewRevision();
                 Commit(next);
@@ -410,7 +445,11 @@ namespace Command.Services
                 }
             }
             // Revisões emitidas por este processo não se confundem com backups ou outro PC.
-            foreach (var profile in _cache) profile.Revision = NewRevision();
+            foreach (var profile in _cache)
+            {
+                profile.EnsurePagesNormalized();
+                profile.Revision = NewRevision();
+            }
             PublishSnapshot(_cache);
         }
 
@@ -446,7 +485,7 @@ namespace Command.Services
                 var buttonCount = 0;
                 foreach (var profile in source)
                 {
-                    if (profile.Buttons != null) buttonCount += profile.Buttons.Count;
+                    if (profile != null) buttonCount += profile.AllButtons().Count();
                 }
                 var buttonsByKey = new Dictionary<(string ProfileId, string ButtonId), DeckButton>(buttonCount);
 
@@ -454,8 +493,7 @@ namespace Command.Services
                 {
                     if (profile == null || string.IsNullOrEmpty(profile.Id)) continue;
                     profilesById.TryAdd(profile.Id, profile);
-                    if (profile.Buttons == null) continue;
-                    foreach (var button in profile.Buttons)
+                    foreach (var button in profile.AllButtons())
                     {
                         if (button == null || string.IsNullOrEmpty(button.Id)) continue;
                         buttonsByKey.TryAdd((profile.Id, button.Id), button);

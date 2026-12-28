@@ -7,6 +7,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/phone_companion_service.dart';
+import 'package:command/src/services/phone_media_bridge_service.dart';
 import 'package:command/src/services/pinned_signalr_transport.dart';
 import 'package:command/src/services/signalr/signalr_clipboard_sync_bridge.dart';
 import 'package:command/src/services/signalr/signalr_hub_event_binder.dart';
@@ -80,6 +81,7 @@ class SignalRService {
   final autoProfile = signal<Map<String, dynamic>>({});
   final isPhoneRinging = signal<bool>(false);
   final phoneBattery = signal<PhoneBatteryState?>(null);
+  final phoneMediaState = signal<PhoneMediaState?>(null);
   final latestSharePush = signal<SharePushPayload?>(null);
   final autoClipboardSyncEnabled = signal<bool>(false);
   final lastClipboardUpdate = signal<ClipboardUpdatePayload?>(null);
@@ -164,6 +166,10 @@ class SignalRService {
     onReceiveClipboardUpdate: handleReceiveClipboardUpdate,
     onReceiveClipboardImageUpdate: handleReceiveClipboardImageUpdate,
     onReceiveNotificationAction: handleReceiveNotificationAction,
+    onReceivePhoneMediaState: (args) =>
+        _phoneCompanionBridge.handleReceivePhoneMediaState(args),
+    onPhoneMediaCommand: (args) =>
+        _phoneCompanionBridge.handlePhoneMediaCommand(args),
     logger: _logger,
   );
 
@@ -206,6 +212,7 @@ class SignalRService {
       phoneCompanion: phoneCompanion ?? PhoneCompanionService.instance,
       isPhoneRinging: isPhoneRinging,
       phoneBattery: phoneBattery,
+      phoneMediaState: phoneMediaState,
       isHubConnected: () => _isHubConnected,
       invokeHub: _invokeHub,
       logger: _logger,
@@ -487,6 +494,7 @@ class SignalRService {
     _retryCount = 0;
     _recordConnectionEvent(ConnectionEventLevel.info, eventMessage);
     unawaited(syncPhoneBattery(force: true));
+    unawaited(_phoneCompanionBridge.syncPhoneMedia(force: true));
     unawaited(_syncAutoClipboardSyncToHub());
   }
 
