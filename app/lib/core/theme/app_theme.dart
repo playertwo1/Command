@@ -266,11 +266,23 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       accent: accent,
       activeColor: const Color(0xFFB71C1C),
     );
+    final darkInputHint = ensureMinContrast(
+      Color.alphaBlend(mutedText.withValues(alpha: 0.70), darkReferenceSurface),
+      darkReferenceSurface,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final darkStaleIndicator = ensureMinContrast(
+      Color.alphaBlend(mutedText.withValues(alpha: 0.55), darkReferenceSurface),
+      darkReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     command = CommandTheme(
       surface: cardSurface,
       elevated: preset.elevated,
       border: preset.border,
       muted: mutedText,
+      inputHint: darkInputHint,
+      staleIndicator: darkStaleIndicator,
       success: const Color(0xFF34D5A0),
       warning: const Color(0xFFF0B65F),
       danger: const Color(0xFFF87171),
@@ -319,11 +331,29 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       elevated: scheme.surfaceContainerLow,
     );
     deck = DeckTheme.fromScheme(scheme, style: style);
+    final lightInputHint = ensureMinContrast(
+      Color.alphaBlend(
+        scheme.onSurfaceVariant.withValues(alpha: 0.70),
+        lightReferenceSurface,
+      ),
+      lightReferenceSurface,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final lightStaleIndicator = ensureMinContrast(
+      Color.alphaBlend(
+        scheme.onSurfaceVariant.withValues(alpha: 0.55),
+        lightReferenceSurface,
+      ),
+      lightReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     command = CommandTheme(
       surface: scheme.surfaceContainerLowest,
       elevated: scheme.surfaceContainerLow,
       border: scheme.outlineVariant,
       muted: scheme.onSurfaceVariant,
+      inputHint: lightInputHint,
+      staleIndicator: lightStaleIndicator,
       success: const Color(0xFF006C49),
       warning: const Color(0xFF9A6100),
       danger: const Color(0xFFBA1A1A),

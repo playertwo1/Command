@@ -128,6 +128,21 @@ const Map<String, String> enScreens = {
   'Restaurar padrões': 'Restore defaults',
   'Configure os limites para disparo de alertas visuais no painel móvel.':
       'Set the limits that trigger visual alerts on the mobile dashboard.',
+  'Uso de CPU': 'CPU Usage',
+  'Uso de Memória RAM': 'RAM Memory Usage',
+  'Temperatura Máxima (CPU/GPU)': 'Maximum Temperature (CPU/GPU)',
+  'Uso de Armazenamento': 'Storage Usage',
+  'Bateria Restante Baixa': 'Low Battery Remaining',
+  'Tempo de Cooldown': 'Cooldown Time',
+  'Restaurar valores padrão?': 'Restore default values?',
+  'Os limiares serão redefinidos para os valores padrão. Salve para aplicar as alterações.':
+      'Thresholds will be reset to default values. Save to apply changes.',
+  'Valores padrão restaurados. Toque em Salvar Limiares para aplicar.':
+      'Defaults restored. Tap Save Thresholds to apply.',
+  'Os limiares já estão nos valores padrão.':
+      'Thresholds are already at default values.',
+  'Os limiares de alerta têm mudanças que ainda não foram salvas.':
+      'Alert thresholds have unsaved changes.',
   'Salvar Limiares': 'Save Thresholds',
   'Sair do Dock': 'Exit Dock',
   'Bloquear PC': 'Lock PC',

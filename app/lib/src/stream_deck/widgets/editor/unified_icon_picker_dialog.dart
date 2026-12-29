@@ -9,6 +9,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../buttons/button_icons.dart';
+import 'icon_picker_primitives.dart';
 
 typedef IconPackFilePicker =
     Future<({String fileName, Uint8List bytes})?> Function();
@@ -426,65 +427,41 @@ class _UnifiedIconPickerDialogState extends State<UnifiedIconPickerDialog> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        AccessibleSurface(
+                        IconPickerTile(
                           key: const ValueKey('icon_picker_clear_tile'),
-                          minWidth: 48,
-                          minHeight: 48,
+                          selected: widget.selectedIconName == null,
+                          semanticLabel: tr('Sem ícone'),
+                          tooltip: tr('Sem ícone'),
+                          size: 48,
+                          minSize: 48,
+                          borderRadius: 8,
+                          selectedFillAlpha: 0.25,
                           onTap: () => Navigator.of(
                             context,
                           ).pop(const IconPickerSelection()),
-                          semanticLabel: tr('Sem ícone'),
-                          tooltip: tr('Sem ícone'),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            width: 48,
-                            height: 48,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: scheme.outlineVariant),
-                            ),
-                            child: Icon(
-                              Icons.block,
-                              color: scheme.onSurfaceVariant,
-                            ),
+                          child: Icon(
+                            Icons.block,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                         for (final name in builtIn)
-                          AccessibleSurface(
+                          IconPickerTile(
                             key: ValueKey('icon_picker_builtin_$name'),
-                            minWidth: 48,
-                            minHeight: 48,
-                            onTap: () => Navigator.of(
-                              context,
-                            ).pop(IconPickerSelection(iconName: name)),
+                            selected: widget.selectedIconName == name,
                             semanticLabel: tr('Ícone {name}', {
                               'name': buttonIconLabel(name),
                             }),
                             tooltip: buttonIconLabel(name),
-                            selected: widget.selectedIconName == name,
-                            excludeSemantics: true,
-                            borderRadius: BorderRadius.circular(8),
-                            child: Container(
-                              width: 48,
-                              height: 48,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: widget.selectedIconName == name
-                                    ? scheme.primary.withValues(alpha: 0.25)
-                                    : scheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: widget.selectedIconName == name
-                                      ? scheme.primary
-                                      : scheme.outlineVariant,
-                                ),
-                              ),
-                              child: Icon(
-                                buttonIconData(name),
-                                color: scheme.onSurface,
-                              ),
+                            size: 48,
+                            minSize: 48,
+                            borderRadius: 8,
+                            selectedFillAlpha: 0.25,
+                            onTap: () => Navigator.of(
+                              context,
+                            ).pop(IconPickerSelection(iconName: name)),
+                            child: Icon(
+                              buttonIconData(name),
+                              color: scheme.onSurface,
                             ),
                           ),
                       ],

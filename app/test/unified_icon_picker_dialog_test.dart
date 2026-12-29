@@ -384,4 +384,61 @@ void main() {
     expect(fakePacks.importedFileNames, ['custom.streamDeckIconPack']);
     expect(find.textContaining('32 MB'), findsOneWidget);
   });
+
+  testWidgets(
+    'clear-icon tile exposes selected semantics when no icon is selected',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          _wrap(
+            UnifiedIconPickerDialog(client: client, selectedIconName: null),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final clearFinder = find.byKey(
+          const ValueKey('icon_picker_clear_tile'),
+        );
+        expect(
+          tester.getSemantics(clearFinder),
+          matchesSemantics(
+            label: 'Sem ícone',
+            isButton: true,
+            isSelected: true,
+            hasTapAction: true,
+            hasFocusAction: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasSelectedState: true,
+            isFocusable: true,
+          ),
+        );
+
+        await tester.pumpWidget(
+          _wrap(
+            UnifiedIconPickerDialog(client: client, selectedIconName: 'mic'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.getSemantics(clearFinder),
+          matchesSemantics(
+            label: 'Sem ícone',
+            isButton: true,
+            isSelected: false,
+            hasTapAction: true,
+            hasFocusAction: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasSelectedState: true,
+            isFocusable: true,
+          ),
+        );
+      } finally {
+        handle.dispose();
+      }
+    },
+  );
 }
