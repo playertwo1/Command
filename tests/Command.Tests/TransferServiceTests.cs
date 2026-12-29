@@ -1436,6 +1436,144 @@ namespace Command.Tests
         }
 
         [Fact]
+        public void MoveBatch_CrossVolumeFolderWithBlockedExtension_PreservesSourceAndExistingDestination()
+        {
+            string sourceDir = Path.Combine(_testInbound, "pkg");
+            Directory.CreateDirectory(Path.Combine(sourceDir, "bin"));
+            File.WriteAllText(Path.Combine(sourceDir, "readme.txt"), "keep-me");
+            File.WriteAllText(Path.Combine(sourceDir, "bin", "tool.exe"), "blocked-binary");
+
+            string destParent = Path.Combine(_testInbound, "dest");
+            Directory.CreateDirectory(destParent);
+
+            _service.MoveDirectoryOverride = (_, _) => throw new IOException("Simulated cross-volume move");
+
+            var res = _service.MoveBatch("inbound", "inbound", new[] { "pkg" }, "dest", "fail", "pixel9");
+            Assert.Equal(0, res.Succeeded);
+            Assert.Equal(1, res.Failed);
+            Assert.Equal("BLOCKED_EXTENSION", res.Results[0].ErrorCode);
+
+            // Source and all its contents must remain untouched; no partial destination created.
+            Assert.True(Directory.Exists(sourceDir));
+            Assert.Equal("keep-me", File.ReadAllText(Path.Combine(sourceDir, "readme.txt")));
+            Assert.Equal("blocked-binary", File.ReadAllText(Path.Combine(sourceDir, "bin", "tool.exe")));
+            Assert.False(Directory.Exists(Path.Combine(destParent, "pkg")));
+
+            // With conflict policy 'replace', existing destination must also be preserved when move is rejected.
+            string existingDest = Path.Combine(destParent, "pkg");
+            Directory.CreateDirectory(existingDest);
+            File.WriteAllText(Path.Combine(existingDest, "existing.txt"), "original-dest");
+
+            var replaceRes = _service.MoveBatch("inbound", "inbound", new[] { "pkg" }, "dest", "replace", "pixel9");
+            Assert.Equal(0, replaceRes.Succeeded);
+            Assert.Equal(1, replaceRes.Failed);
+            Assert.Equal("BLOCKED_EXTENSION", replaceRes.Results[0].ErrorCode);
+            Assert.True(Directory.Exists(sourceDir));
+            Assert.True(File.Exists(Path.Combine(sourceDir, "bin", "tool.exe")));
+            Assert.Equal("original-dest", File.ReadAllText(Path.Combine(existingDest, "existing.txt")));
+        }
+
+        [Fact]
+        public void MoveBatch_CrossVolumeFolderWithTempFileOrSymlink_PreservesSourceWithoutDeleting()
+        {
+            string tempFolder = Path.Combine(_testInbound, "with_temp");
+            Directory.CreateDirectory(tempFolder);
+            File.WriteAllText(Path.Combine(tempFolder, "doc.txt"), "important");
+            File.WriteAllText(Path.Combine(tempFolder, "upload.part"), "in-progress");
+
+            string destParent = Path.Combine(_testInbound, "dest");
+            Directory.CreateDirectory(destParent);
+
+            _service.MoveDirectoryOverride = (_, _) => throw new IOException("Simulated cross-volume move");
+
+            var tempRes = _service.MoveBatch("inbound", "inbound", new[] { "with_temp" }, "dest", "fail", "pixel9");
+            Assert.Equal(0, tempRes.Succeeded);
+            Assert.Equal(1, tempRes.Failed);
+            Assert.Equal("ACCESS_DENIED", tempRes.Results[0].ErrorCode);
+            Assert.True(File.Exists(Path.Combine(tempFolder, "doc.txt")));
+            Assert.True(File.Exists(Path.Combine(tempFolder, "upload.part")));
+            Assert.False(Directory.Exists(Path.Combine(destParent, "with_temp")));
+
+            // Also verify symlinks (reparse points) inside the folder are never deleted on cross-volume move.
+            string linkFolder = Path.Combine(_testInbound, "with_link");
+            Directory.CreateDirectory(linkFolder);
+            string targetFile = Path.Combine(_testBaseDir, "outside.txt");
+            File.WriteAllText(targetFile, "outside-content");
+            File.WriteAllText(Path.Combine(linkFolder, "normal.txt"), "normal-content");
+
+            string symlinkPath = Path.Combine(linkFolder, "shortcut.txt");
+            bool symlinkCreated = false;
+            try
+            {
+                File.CreateSymbolicLink(symlinkPath, targetFile);
+                symlinkCreated = true;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+
+            if (symlinkCreated)
+            {
+                var linkRes = _service.MoveBatch("inbound", "inbound", new[] { "with_link" }, "dest", "fail", "pixel9");
+                Assert.Equal(0, linkRes.Succeeded);
+                Assert.Equal(1, linkRes.Failed);
+                Assert.Equal("ACCESS_DENIED", linkRes.Results[0].ErrorCode);
+                Assert.True(File.Exists(Path.Combine(linkFolder, "normal.txt")));
+                Assert.True(File.Exists(symlinkPath));
+                Assert.False(Directory.Exists(Path.Combine(destParent, "with_link")));
+            }
+
+            string dirLinkFolder = Path.Combine(_testInbound, "with_dir_link");
+            Directory.CreateDirectory(dirLinkFolder);
+            string outsideDir = Path.Combine(_testBaseDir, "outside_dir");
+            Directory.CreateDirectory(outsideDir);
+            File.WriteAllText(Path.Combine(outsideDir, "secret.txt"), "outside-dir");
+            File.WriteAllText(Path.Combine(dirLinkFolder, "keep.txt"), "keep-content");
+
+            string dirSymlinkPath = Path.Combine(dirLinkFolder, "linked_sub");
+            bool dirSymlinkCreated = false;
+            try
+            {
+                Directory.CreateSymbolicLink(dirSymlinkPath, outsideDir);
+                dirSymlinkCreated = true;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+
+            if (dirSymlinkCreated)
+            {
+                var dirLinkRes = _service.MoveBatch("inbound", "inbound", new[] { "with_dir_link" }, "dest", "fail", "pixel9");
+                Assert.Equal(0, dirLinkRes.Succeeded);
+                Assert.Equal(1, dirLinkRes.Failed);
+                Assert.Equal("ACCESS_DENIED", dirLinkRes.Results[0].ErrorCode);
+                Assert.True(File.Exists(Path.Combine(dirLinkFolder, "keep.txt")));
+                Assert.True(Directory.Exists(dirSymlinkPath));
+                Assert.False(Directory.Exists(Path.Combine(destParent, "with_dir_link")));
+            }
+        }
+
+        [Fact]
+        public void MoveBatch_CrossVolumeCleanFolder_CopiesAllFilesAndRemovesSource()
+        {
+            string sourceDir = Path.Combine(_testInbound, "clean_dir");
+            Directory.CreateDirectory(Path.Combine(sourceDir, "nested", "empty_sub"));
+            File.WriteAllText(Path.Combine(sourceDir, "a.txt"), "alpha");
+            File.WriteAllText(Path.Combine(sourceDir, "nested", "b.txt"), "beta");
+
+            string destParent = Path.Combine(_testInbound, "dest");
+            Directory.CreateDirectory(destParent);
+
+            _service.MoveDirectoryOverride = (_, _) => throw new IOException("Simulated cross-volume move");
+
+            var res = _service.MoveBatch("inbound", "inbound", new[] { "clean_dir" }, "dest", "fail", "pixel9");
+            Assert.Equal(1, res.Succeeded);
+            Assert.Equal(0, res.Failed);
+            Assert.False(Directory.Exists(sourceDir));
+            Assert.Equal("alpha", File.ReadAllText(Path.Combine(destParent, "clean_dir", "a.txt")));
+            Assert.Equal("beta", File.ReadAllText(Path.Combine(destParent, "clean_dir", "nested", "b.txt")));
+            Assert.True(Directory.Exists(Path.Combine(destParent, "clean_dir", "nested", "empty_sub")));
+        }
+
+        [Fact]
         public void TransfersController_MutatingNewEndpoints_RequireFullControlPolicy()
         {
             var type = typeof(TransfersController);

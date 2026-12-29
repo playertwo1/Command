@@ -109,6 +109,12 @@ namespace Command.Services
             set => _outboundFiles.OpenFileLauncherOverride = value;
         }
 
+        internal Action<string, string>? MoveDirectoryOverride
+        {
+            get => _fileManagement.MoveDirectoryOverride;
+            set => _fileManagement.MoveDirectoryOverride = value;
+        }
+
         internal static Task<string> ComputeFileSha256Async(string filePath, CancellationToken cancellationToken = default) =>
             FileHashCache.ComputeFileSha256Async(filePath, cancellationToken);
 

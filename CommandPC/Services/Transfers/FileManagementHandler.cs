@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Command.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualBasic.FileIO;
@@ -18,6 +19,8 @@ namespace Command.Services.Transfers
         private readonly IJobHistoryService _jobHistoryService;
         private readonly ILogger _logger;
         private readonly Action<string, bool>? _deleteActionOverride;
+
+        internal Action<string, string>? MoveDirectoryOverride { get; set; }
 
         public FileManagementHandler(
             Func<string, string?> resolveUploadRoot,
@@ -587,24 +590,24 @@ namespace Command.Services.Transfers
                 }
                 else
                 {
-                    if (policy == "replace")
-                    {
-                        if (File.Exists(finalTargetPath))
-                        {
-                            File.Delete(finalTargetPath);
-                        }
-                        else if (Directory.Exists(finalTargetPath))
-                        {
-                            Directory.Delete(finalTargetPath, recursive: true);
-                        }
-                    }
-
                     if (isMove)
                     {
-                        MoveDirectorySafe(sourcePath, finalTargetPath);
+                        MoveDirectorySafe(sourcePath, finalTargetPath, replaceExisting: policy == "replace");
                     }
                     else
                     {
+                        if (policy == "replace")
+                        {
+                            if (File.Exists(finalTargetPath))
+                            {
+                                File.Delete(finalTargetPath);
+                            }
+                            else if (Directory.Exists(finalTargetPath))
+                            {
+                                Directory.Delete(finalTargetPath, recursive: true);
+                            }
+                        }
+
                         int copiedCount = 0;
                         CopyDirectoryRecursive(sourcePath, finalTargetPath, depth: 0, ref copiedCount);
                     }
@@ -622,9 +625,9 @@ namespace Command.Services.Transfers
 
                 return new BatchTransferItemResult(rawSourcePath, destRel, true);
             }
-            catch (InvalidOperationException ex) when (ex.Message.StartsWith("LIMIT:", StringComparison.Ordinal))
+            catch (TransferPolicyException ex)
             {
-                return new BatchTransferItemResult(rawSourcePath, null, false, "TRANSFER_LIMIT_EXCEEDED", ex.Message["LIMIT:".Length..]);
+                return new BatchTransferItemResult(rawSourcePath, null, false, ex.ErrorCode, ex.Message);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -651,66 +654,346 @@ namespace Command.Services.Transfers
             }
         }
 
-        private static void MoveDirectorySafe(string sourcePath, string destinationPath)
+        private void MoveDirectorySafe(string sourcePath, string destinationPath, bool replaceExisting)
         {
+            string? backupPath = null;
+            bool destinationWasFile = false;
+
+            if (replaceExisting && (File.Exists(destinationPath) || Directory.Exists(destinationPath)))
+            {
+                destinationWasFile = File.Exists(destinationPath);
+                backupPath = $"{destinationPath}.cmd-replace-{Guid.NewGuid():N}.bak";
+                if (destinationWasFile)
+                {
+                    File.Move(destinationPath, backupPath);
+                }
+                else
+                {
+                    Directory.Move(destinationPath, backupPath);
+                }
+            }
+
             try
             {
-                Directory.Move(sourcePath, destinationPath);
-            }
-            catch (IOException)
-            {
+                try
+                {
+                    (MoveDirectoryOverride ?? Directory.Move)(sourcePath, destinationPath);
+                    DeleteReplaceBackup(backupPath, destinationWasFile);
+                    return;
+                }
+                catch (IOException)
+                {
+                    // Fallback entre volumes: valida toda a árvore antes de copiar ou remover a origem,
+                    // garantindo que nenhum arquivo bloqueado, link simbólico ou temporário seja perdido.
+                }
+
+                int validatedFiles = 0;
+                ValidateDirectoryForCrossVolumeMove(sourcePath, depth: 0, ref validatedFiles);
+
+                var copiedSourceFiles = new List<string>();
+                var visitedSourceDirs = new List<string>();
                 int copiedCount = 0;
-                CopyDirectoryRecursive(sourcePath, destinationPath, depth: 0, ref copiedCount);
-                Directory.Delete(sourcePath, recursive: true);
+                try
+                {
+                    CopyDirectoryRecursive(
+                        sourcePath,
+                        destinationPath,
+                        depth: 0,
+                        ref copiedCount,
+                        rejectUnmovableEntries: true,
+                        copiedSourceFiles: copiedSourceFiles,
+                        visitedSourceDirs: visitedSourceDirs);
+                }
+                catch
+                {
+                    TryDeleteDirectory(destinationPath);
+                    throw;
+                }
+
+                DeleteReplaceBackup(backupPath, destinationWasFile);
+                backupPath = null;
+
+                DeleteCopiedSourceEntries(copiedSourceFiles, visitedSourceDirs);
+            }
+            catch
+            {
+                RestoreReplaceBackup(backupPath, destinationPath, destinationWasFile);
+                throw;
             }
         }
 
-        private static void CopyDirectoryRecursive(string sourceDir, string destDir, int depth, ref int copiedFiles)
+        private static void ValidateDirectoryForCrossVolumeMove(string sourceDir, int depth, ref int fileCount)
         {
             if (depth > MaxRecursiveDepth)
             {
-                throw new InvalidOperationException($"LIMIT:Profundidade máxima de pastas ({MaxRecursiveDepth}) excedida.");
+                throw new TransferPolicyException(
+                    "TRANSFER_LIMIT_EXCEEDED",
+                    $"Profundidade máxima de pastas ({MaxRecursiveDepth}) excedida.");
             }
 
             if (IsReparsePoint(sourceDir))
             {
-                return;
+                throw new TransferPolicyException(
+                    "ACCESS_DENIED",
+                    "A pasta contém links simbólicos ou junctions e não pode ser movida entre volumes.");
             }
-
-            Directory.CreateDirectory(destDir);
 
             foreach (var file in Directory.EnumerateFiles(sourceDir))
             {
                 string fileName = Path.GetFileName(file);
-                if (TransferPathPolicy.IsProtectedUploadTempName(fileName) || IsReparsePoint(file))
+                if (TransferPathPolicy.IsProtectedUploadTempName(fileName))
                 {
-                    continue;
+                    throw new TransferPolicyException(
+                        "ACCESS_DENIED",
+                        "A pasta contém arquivos temporários de upload em andamento e não pode ser movida entre volumes.");
+                }
+
+                if (IsReparsePoint(file))
+                {
+                    throw new TransferPolicyException(
+                        "ACCESS_DENIED",
+                        "A pasta contém links simbólicos ou junctions e não pode ser movida entre volumes.");
                 }
 
                 string ext = Path.GetExtension(file);
                 if (TransferPathPolicy.BlockedExtensions.Contains(ext))
                 {
-                    continue;
+                    throw new TransferPolicyException(
+                        "BLOCKED_EXTENSION",
+                        $"A pasta contém arquivos com extensão bloqueada ('{ext}') e não pode ser movida entre volumes sem perda de dados.");
                 }
 
-                copiedFiles++;
-                if (copiedFiles > MaxRecursiveFiles)
+                fileCount++;
+                if (fileCount > MaxRecursiveFiles)
                 {
-                    throw new InvalidOperationException($"LIMIT:Limite máximo de {MaxRecursiveFiles} arquivos por pasta excedido.");
+                    throw new TransferPolicyException(
+                        "TRANSFER_LIMIT_EXCEEDED",
+                        $"Limite máximo de {MaxRecursiveFiles} arquivos por pasta excedido.");
                 }
-
-                File.Copy(file, Path.Combine(destDir, fileName), overwrite: true);
             }
 
             foreach (var subDir in Directory.EnumerateDirectories(sourceDir))
             {
                 if (IsReparsePoint(subDir))
                 {
+                    throw new TransferPolicyException(
+                        "ACCESS_DENIED",
+                        "A pasta contém links simbólicos ou junctions e não pode ser movida entre volumes.");
+                }
+
+                ValidateDirectoryForCrossVolumeMove(subDir, depth + 1, ref fileCount);
+            }
+        }
+
+        private static void CopyDirectoryRecursive(
+            string sourceDir,
+            string destDir,
+            int depth,
+            ref int copiedFiles,
+            bool rejectUnmovableEntries = false,
+            List<string>? copiedSourceFiles = null,
+            List<string>? visitedSourceDirs = null)
+        {
+            if (depth > MaxRecursiveDepth)
+            {
+                throw new TransferPolicyException(
+                    "TRANSFER_LIMIT_EXCEEDED",
+                    $"Profundidade máxima de pastas ({MaxRecursiveDepth}) excedida.");
+            }
+
+            if (IsReparsePoint(sourceDir))
+            {
+                if (rejectUnmovableEntries)
+                {
+                    throw new TransferPolicyException(
+                        "ACCESS_DENIED",
+                        "A pasta contém links simbólicos ou junctions e não pode ser movida entre volumes.");
+                }
+
+                return;
+            }
+
+            Directory.CreateDirectory(destDir);
+            visitedSourceDirs?.Add(sourceDir);
+
+            foreach (var file in Directory.EnumerateFiles(sourceDir))
+            {
+                string fileName = Path.GetFileName(file);
+                if (TransferPathPolicy.IsProtectedUploadTempName(fileName))
+                {
+                    if (rejectUnmovableEntries)
+                    {
+                        throw new TransferPolicyException(
+                            "ACCESS_DENIED",
+                            "A pasta contém arquivos temporários de upload em andamento e não pode ser movida entre volumes.");
+                    }
+
+                    continue;
+                }
+
+                if (IsReparsePoint(file))
+                {
+                    if (rejectUnmovableEntries)
+                    {
+                        throw new TransferPolicyException(
+                            "ACCESS_DENIED",
+                            "A pasta contém links simbólicos ou junctions e não pode ser movida entre volumes.");
+                    }
+
+                    continue;
+                }
+
+                string ext = Path.GetExtension(file);
+                if (TransferPathPolicy.BlockedExtensions.Contains(ext))
+                {
+                    if (rejectUnmovableEntries)
+                    {
+                        throw new TransferPolicyException(
+                            "BLOCKED_EXTENSION",
+                            $"A pasta contém arquivos com extensão bloqueada ('{ext}') e não pode ser movida entre volumes sem perda de dados.");
+                    }
+
+                    continue;
+                }
+
+                copiedFiles++;
+                if (copiedFiles > MaxRecursiveFiles)
+                {
+                    throw new TransferPolicyException(
+                        "TRANSFER_LIMIT_EXCEEDED",
+                        $"Limite máximo de {MaxRecursiveFiles} arquivos por pasta excedido.");
+                }
+
+                File.Copy(file, Path.Combine(destDir, fileName), overwrite: true);
+                copiedSourceFiles?.Add(file);
+            }
+
+            foreach (var subDir in Directory.EnumerateDirectories(sourceDir))
+            {
+                if (IsReparsePoint(subDir))
+                {
+                    if (rejectUnmovableEntries)
+                    {
+                        throw new TransferPolicyException(
+                            "ACCESS_DENIED",
+                            "A pasta contém links simbólicos ou junctions e não pode ser movida entre volumes.");
+                    }
+
                     continue;
                 }
 
                 string subName = Path.GetFileName(subDir);
-                CopyDirectoryRecursive(subDir, Path.Combine(destDir, subName), depth + 1, ref copiedFiles);
+                CopyDirectoryRecursive(
+                    subDir,
+                    Path.Combine(destDir, subName),
+                    depth + 1,
+                    ref copiedFiles,
+                    rejectUnmovableEntries,
+                    copiedSourceFiles,
+                    visitedSourceDirs);
+            }
+        }
+
+        private static void DeleteCopiedSourceEntries(
+            List<string> copiedSourceFiles,
+            List<string> visitedSourceDirs)
+        {
+            foreach (var file in copiedSourceFiles)
+            {
+                if (File.Exists(file))
+                {
+                    File.Delete(file);
+                }
+            }
+
+            for (int i = visitedSourceDirs.Count - 1; i >= 0; i--)
+            {
+                string dir = visitedSourceDirs[i];
+                if (Directory.Exists(dir) &&
+                    !IsReparsePoint(dir) &&
+                    !Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir, recursive: false);
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                {
+                    Directory.Delete(path, recursive: true);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void DeleteReplaceBackup(string? backupPath, bool wasFile)
+        {
+            if (string.IsNullOrEmpty(backupPath))
+            {
+                return;
+            }
+
+            try
+            {
+                if (wasFile)
+                {
+                    if (File.Exists(backupPath))
+                    {
+                        File.Delete(backupPath);
+                    }
+                }
+                else if (Directory.Exists(backupPath))
+                {
+                    Directory.Delete(backupPath, recursive: true);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void RestoreReplaceBackup(string? backupPath, string destinationPath, bool wasFile)
+        {
+            if (string.IsNullOrEmpty(backupPath))
+            {
+                return;
+            }
+
+            try
+            {
+                if (File.Exists(destinationPath) || Directory.Exists(destinationPath))
+                {
+                    return;
+                }
+
+                if (wasFile)
+                {
+                    if (File.Exists(backupPath))
+                    {
+                        File.Move(backupPath, destinationPath);
+                    }
+                }
+                else if (Directory.Exists(backupPath))
+                {
+                    Directory.Move(backupPath, destinationPath);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private sealed class TransferPolicyException : Exception
+        {
+            public string ErrorCode { get; }
+
+            public TransferPolicyException(string errorCode, string message)
+                : base(message)
+            {
+                ErrorCode = errorCode;
             }
         }
 
