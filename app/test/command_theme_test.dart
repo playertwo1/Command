@@ -132,13 +132,24 @@ void main() {
       final a = _oledDarkTheme().extension<CommandTheme>()!;
       final b = _lightTheme().extension<CommandTheme>()!;
 
-      final copied = a.copyWith(surface: const Color(0xFF123456));
+      final copied = a.copyWith(
+        surface: const Color(0xFF123456),
+        inputHint: const Color(0xFFABCDEF),
+        staleIndicator: const Color(0xFF778899),
+      );
       expect(copied.surface, const Color(0xFF123456));
       expect(copied.elevated, a.elevated);
+      expect(copied.inputHint, const Color(0xFFABCDEF));
+      expect(copied.staleIndicator, const Color(0xFF778899));
 
       final mid = a.lerp(b, 0.5);
       expect(mid.surface, Color.lerp(a.surface, b.surface, 0.5));
       expect(mid.border, Color.lerp(a.border, b.border, 0.5));
+      expect(mid.inputHint, Color.lerp(a.inputHint, b.inputHint, 0.5));
+      expect(
+        mid.staleIndicator,
+        Color.lerp(a.staleIndicator, b.staleIndicator, 0.5),
+      );
       expect(a.lerp(null, 0.5), same(a));
     });
 
@@ -157,6 +168,16 @@ void main() {
           ),
         );
         expect(resolved, isNotNull);
+        expect(resolved!.inputHint.a, 1.0);
+        expect(resolved!.staleIndicator.a, 1.0);
+        expect(
+          contrastRatio(resolved!.inputHint, resolved!.elevated),
+          greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+        );
+        expect(
+          contrastRatio(resolved!.staleIndicator, resolved!.elevated),
+          greaterThanOrEqualTo(kWcagMinNonTextContrast),
+        );
         expect(resolved!.telemetryStyle.fontFamily, kTelemetryFontFamily);
         expect(
           resolved!.telemetryStyle.fontFeatures,

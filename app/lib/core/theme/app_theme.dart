@@ -266,6 +266,16 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       accent: accent,
       activeColor: const Color(0xFFB71C1C),
     );
+    final darkInputHint = ensureMinContrast(
+      Color.alphaBlend(mutedText.withValues(alpha: 0.70), darkReferenceSurface),
+      darkReferenceSurface,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final darkStaleIndicator = ensureMinContrast(
+      Color.alphaBlend(mutedText.withValues(alpha: 0.55), darkReferenceSurface),
+      darkReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     command = CommandTheme(
       surface: cardSurface,
       elevated: preset.elevated,
@@ -279,6 +289,8 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
         darkReferenceSurface,
         minRatio: kWcagMinNormalTextContrast,
       ),
+      inputHint: darkInputHint,
+      staleIndicator: darkStaleIndicator,
       success: ensureMinContrast(
         const Color(0xFF34D5A0),
         darkReferenceSurface,
@@ -339,6 +351,22 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       elevated: scheme.surfaceContainerLow,
     );
     deck = DeckTheme.fromScheme(scheme, style: style);
+    final lightInputHint = ensureMinContrast(
+      Color.alphaBlend(
+        scheme.onSurfaceVariant.withValues(alpha: 0.70),
+        lightReferenceSurface,
+      ),
+      lightReferenceSurface,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final lightStaleIndicator = ensureMinContrast(
+      Color.alphaBlend(
+        scheme.onSurfaceVariant.withValues(alpha: 0.55),
+        lightReferenceSurface,
+      ),
+      lightReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     command = CommandTheme(
       surface: scheme.surfaceContainerLowest,
       elevated: scheme.surfaceContainerLow,
@@ -352,6 +380,8 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
         lightReferenceSurface,
         minRatio: kWcagMinNormalTextContrast,
       ),
+      inputHint: lightInputHint,
+      staleIndicator: lightStaleIndicator,
       success: ensureMinContrast(
         const Color(0xFF006C49),
         lightReferenceSurface,

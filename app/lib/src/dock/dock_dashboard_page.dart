@@ -1029,16 +1029,14 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
     final scheme = Theme.of(context).colorScheme;
 
     final Color barColor = isStale
-        ? cmd.muted.withValues(alpha: 0.4)
+        ? cmd.staleIndicator
         : ratio > 0.85
         ? cmd.danger
         : ratio > 0.7
         ? cmd.warning
         : scheme.primary;
 
-    final Color iconColor = isStale
-        ? cmd.muted.withValues(alpha: 0.55)
-        : scheme.primary;
+    final Color iconColor = isStale ? cmd.staleIndicator : scheme.primary;
 
     final Color valueColor = isStale ? cmd.muted : scheme.onSurface;
 
@@ -1111,7 +1109,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: cmd.telemetryStyle.copyWith(
-              color: isStale ? cmd.muted.withValues(alpha: 0.7) : cmd.muted,
+              color: isStale ? cmd.inputHint : cmd.muted,
               fontSize: 12,
             ),
           ),

@@ -8,6 +8,7 @@ import 'package:command/src/stream_deck/buttons/button_icons.dart';
 import 'package:command/src/stream_deck/buttons/icon_pack_store.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
 import 'package:command/src/stream_deck/widgets/editor/icon_library_picker.dart';
+import 'package:command/src/stream_deck/widgets/editor/icon_picker_primitives.dart';
 import 'package:command/src/stream_deck/widgets/editor/two_state_section.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -473,6 +474,119 @@ void main() {
         adapter.listPacksGate!.complete();
         adapter.searchIconsGate!.complete();
         await refreshFuture;
+      },
+    );
+
+    testWidgets(
+      'exposes selected semantics on pack icon tile and header semantics on all section titles',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          String? selectedBuiltIn;
+          String? selectedBase64;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) => SingleChildScrollView(
+                    child: IconLibraryPicker(
+                      selectedBuiltIn: selectedBuiltIn,
+                      selectedBase64: selectedBase64,
+                      client: client,
+                      signalR: signalR,
+                      onSelectBuiltIn: (name) => setState(() {
+                        selectedBuiltIn = name;
+                        selectedBase64 = null;
+                      }),
+                      onSelectBase64: (b64) => setState(() {
+                        selectedBuiltIn = null;
+                        selectedBase64 = b64;
+                      }),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Pack name and built-in category titles in "All" view expose isHeader.
+          expect(
+            tester.getSemantics(find.text('Neon Stream')),
+            matchesSemantics(label: 'Neon Stream', isHeader: true),
+          );
+          final firstCategory = tr(iconCategories.keys.first);
+          final categoryHeaderFinder = find.descendant(
+            of: find.byType(IconPickerSectionHeader),
+            matching: find.text(firstCategory),
+          );
+          expect(
+            tester.getSemantics(categoryHeaderFinder),
+            matchesSemantics(label: firstCategory, isHeader: true),
+          );
+
+          // Pack tile is initially unselected.
+          final packTileFinder = find.bySemanticsLabel('Ícone OBS Live Badge');
+          expect(
+            tester.getSemantics(packTileFinder),
+            matchesSemantics(
+              label: 'Ícone OBS Live Badge',
+              isButton: true,
+              isSelected: false,
+              hasTapAction: true,
+              hasFocusAction: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              hasSelectedState: true,
+              isFocusable: true,
+            ),
+          );
+
+          // Tapping the pack tile selects it and updates semantics.
+          await tester.tap(packTileFinder);
+          await tester.pumpAndSettle();
+          expect(selectedBase64, equals(base64Encode(sampleSvg)));
+          expect(
+            tester.getSemantics(packTileFinder),
+            matchesSemantics(
+              label: 'Ícone OBS Live Badge',
+              isButton: true,
+              isSelected: true,
+              hasTapAction: true,
+              hasFocusAction: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              hasSelectedState: true,
+              isFocusable: true,
+            ),
+          );
+
+          // Search results headers also expose isHeader.
+          await tester.enterText(
+            find.byKey(const ValueKey('icon-library-search')),
+            'obs',
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(find.text('Pacotes instalados (1)')),
+            matchesSemantics(label: 'Pacotes instalados (1)', isHeader: true),
+          );
+
+          await tester.enterText(
+            find.byKey(const ValueKey('icon-library-search')),
+            'mic',
+          );
+          await tester.pumpAndSettle();
+          final builtInHeader = find.textContaining('Ícones embutidos (');
+          expect(builtInHeader, findsOneWidget);
+          expect(
+            tester.getSemantics(builtInHeader),
+            matchesSemantics(isHeader: true),
+          );
+        } finally {
+          handle.dispose();
+        }
       },
     );
   });

@@ -17,9 +17,7 @@ InputDecoration _pinInputDecoration(
         ? TextStyle(color: cmd.muted, fontSize: 13)
         : null,
     hintText: hintText,
-    hintStyle: hintText != null
-        ? TextStyle(color: cmd.muted.withValues(alpha: 0.6))
-        : null,
+    hintStyle: hintText != null ? TextStyle(color: cmd.inputHint) : null,
     filled: true,
     fillColor: cmd.elevated,
     counterText: counterText,
