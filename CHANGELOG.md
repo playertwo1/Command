@@ -1,3 +1,10 @@
+## [1.20.1](https://github.com/playertwo1/Command/compare/command-v1.20.0...command-v1.20.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* replace audio WinRT ComImport, harden UI a11y, and refactor routine builder ([#269](https://github.com/playertwo1/Command/issues/269)) ([a180803](https://github.com/playertwo1/Command/commit/a1808031cd57d286108b3d45d5d64c53d173c9ad))
+
 # [1.20.0](https://github.com/playertwo1/Command/compare/command-v1.19.0...command-v1.20.0) (2026-12-27)
 
 
