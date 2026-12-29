@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'color_contrast.dart';
+
 /// Família tipográfica principal da interface (DESIGN.md).
 const String kUiFontFamily = 'Roboto Flex';
 
@@ -15,6 +17,8 @@ class CommandTheme extends ThemeExtension<CommandTheme> {
     required this.elevated,
     required this.border,
     required this.muted,
+    required this.inputHint,
+    required this.staleIndicator,
     required this.success,
     required this.warning,
     required this.danger,
@@ -32,6 +36,14 @@ class CommandTheme extends ThemeExtension<CommandTheme> {
 
   /// Texto secundário / descritivo de menor ênfase.
   final Color muted;
+
+  /// Cor opaca com contraste mínimo 4.5:1 (WCAG 2.2 SC 1.4.3) para placeholders
+  /// de entrada e textos secundários atenuados (ex.: rodapé de telemetria stale).
+  final Color inputHint;
+
+  /// Cor opaca com contraste mínimo 3.0:1 (WCAG 2.2 SC 1.4.11) para indicadores
+  /// gráficos e ícones atenuados (ex.: barras de progresso e ícones stale).
+  final Color staleIndicator;
 
   /// Estado positivo / online / íntegro (sempre pareado com texto ou ícone).
   final Color success;
@@ -55,11 +67,37 @@ class CommandTheme extends ThemeExtension<CommandTheme> {
   /// Deriva tokens coerentes a partir de um [ColorScheme] quando a extensão não está registrada.
   factory CommandTheme.fromScheme(ColorScheme scheme) {
     final dark = scheme.brightness == Brightness.dark;
+    final surface = dark
+        ? scheme.surfaceContainer
+        : scheme.surfaceContainerLowest;
+    final elevated = dark
+        ? scheme.surfaceContainerHigh
+        : scheme.surfaceContainerLow;
+    final muted = scheme.onSurfaceVariant;
+    final referenceSurface = dark
+        ? (surface.computeLuminance() >= elevated.computeLuminance()
+              ? surface
+              : elevated)
+        : (surface.computeLuminance() <= elevated.computeLuminance()
+              ? surface
+              : elevated);
+    final inputHint = ensureMinContrast(
+      Color.alphaBlend(muted.withValues(alpha: 0.70), referenceSurface),
+      referenceSurface,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final staleIndicator = ensureMinContrast(
+      Color.alphaBlend(muted.withValues(alpha: 0.55), referenceSurface),
+      referenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     return CommandTheme(
-      surface: dark ? scheme.surfaceContainer : scheme.surfaceContainerLowest,
-      elevated: dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
+      surface: surface,
+      elevated: elevated,
       border: scheme.outlineVariant,
-      muted: scheme.onSurfaceVariant,
+      muted: muted,
+      inputHint: inputHint,
+      staleIndicator: staleIndicator,
       success: dark ? const Color(0xFF34D5A0) : const Color(0xFF006C49),
       warning: dark ? const Color(0xFFF0B65F) : const Color(0xFF9A6100),
       danger: dark ? const Color(0xFFF87171) : const Color(0xFFBA1A1A),
@@ -77,6 +115,8 @@ class CommandTheme extends ThemeExtension<CommandTheme> {
     Color? elevated,
     Color? border,
     Color? muted,
+    Color? inputHint,
+    Color? staleIndicator,
     Color? success,
     Color? warning,
     Color? danger,
@@ -87,6 +127,8 @@ class CommandTheme extends ThemeExtension<CommandTheme> {
       elevated: elevated ?? this.elevated,
       border: border ?? this.border,
       muted: muted ?? this.muted,
+      inputHint: inputHint ?? this.inputHint,
+      staleIndicator: staleIndicator ?? this.staleIndicator,
       success: success ?? this.success,
       warning: warning ?? this.warning,
       danger: danger ?? this.danger,
@@ -102,6 +144,8 @@ class CommandTheme extends ThemeExtension<CommandTheme> {
       elevated: Color.lerp(elevated, other.elevated, t)!,
       border: Color.lerp(border, other.border, t)!,
       muted: Color.lerp(muted, other.muted, t)!,
+      inputHint: Color.lerp(inputHint, other.inputHint, t)!,
+      staleIndicator: Color.lerp(staleIndicator, other.staleIndicator, t)!,
       success: Color.lerp(success, other.success, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
       danger: Color.lerp(danger, other.danger, t)!,

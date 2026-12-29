@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../buttons/button_icons.dart';
 import '../../buttons/button_look.dart';
 import '../../buttons/icon_pack_store.dart';
+import 'icon_picker_primitives.dart';
 
 /// Seletor unificado de ícones: busca em tempo real nos 70 ícones embutidos (PT/EN)
 /// e nos pacotes gerenciados pelo host (.streamDeckIconPack, ZIPs e pacote pessoal).
@@ -458,18 +459,16 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (builtInMatches.isNotEmpty) ...[
-          Text(
-            tr('Ícones embutidos ({n})', {'n': builtInMatches.length}),
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          IconPickerSectionHeader(
+            title: tr('Ícones embutidos ({n})', {'n': builtInMatches.length}),
           ),
           const SizedBox(height: 4),
           _buildBuiltInWrap(context, builtInMatches, includeClear: false),
         ],
         if (packMatches.isNotEmpty) ...[
           if (builtInMatches.isNotEmpty) const SizedBox(height: 10),
-          Text(
-            tr('Pacotes instalados ({n})', {'n': packMatches.length}),
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          IconPickerSectionHeader(
+            title: tr('Pacotes instalados ({n})', {'n': packMatches.length}),
           ),
           const SizedBox(height: 4),
           Wrap(
@@ -482,6 +481,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
                     store: _store,
                     client: widget.client,
                     compact: widget.compact,
+                    selectedBase64: widget.selectedBase64,
                     onTap: () => _selectPackIcon(icon),
                   ),
                 )
@@ -517,6 +517,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
               store: _store,
               client: widget.client,
               compact: widget.compact,
+              selectedBase64: widget.selectedBase64,
               onTap: () => _selectPackIcon(icon),
             ),
           )
@@ -529,7 +530,6 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
     List<IconPackSummary> packs,
     List<IconPackIcon> packIcons,
   ) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -541,10 +541,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
         for (final pack in packs) ...[
           if (packIcons.any((i) => i.packId == pack.id)) ...[
             const SizedBox(height: 8),
-            Text(
-              pack.name,
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-            ),
+            IconPickerSectionHeader(title: pack.name),
             const SizedBox(height: 4),
             Wrap(
               spacing: widget.spacing,
@@ -557,6 +554,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
                       store: _store,
                       client: widget.client,
                       compact: widget.compact,
+                      selectedBase64: widget.selectedBase64,
                       onTap: () => _selectPackIcon(icon),
                     ),
                   )
@@ -566,10 +564,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
         ],
         for (final entry in iconCategories.entries) ...[
           const SizedBox(height: 8),
-          Text(
-            tr(entry.key),
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-          ),
+          IconPickerSectionHeader(title: tr(entry.key)),
           const SizedBox(height: 4),
           _buildBuiltInWrap(context, entry.value, includeClear: false),
         ],
@@ -601,30 +596,16 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
         ? tr('Sem ícone')
         : tr('Ícone {name}', {'name': buttonIconLabel(name)});
     final tileSize = widget.compact ? 38.0 : 40.0;
-    return AccessibleSurface(
-      onTap: () => widget.onSelectBuiltIn(name),
+    return IconPickerTile(
+      selected: isSelected,
       semanticLabel: label,
       tooltip: label,
-      selected: isSelected,
-      excludeSemantics: true,
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        width: tileSize,
-        height: tileSize,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isSelected
-              ? scheme.primary.withValues(alpha: 0.3)
-              : scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: isSelected ? scheme.primary : scheme.outlineVariant,
-          ),
-        ),
-        child: name == null
-            ? Icon(Icons.block, color: scheme.onSurfaceVariant)
-            : Icon(buttonIconData(name), color: scheme.onSurface),
-      ),
+      size: tileSize,
+      borderRadius: 4,
+      onTap: () => widget.onSelectBuiltIn(name),
+      child: name == null
+          ? Icon(Icons.block, color: scheme.onSurfaceVariant)
+          : Icon(buttonIconData(name), color: scheme.onSurface),
     );
   }
 }
@@ -634,6 +615,7 @@ class _PackIconTile extends StatefulWidget {
   final IconPackStore store;
   final CommandClient? client;
   final bool compact;
+  final String? selectedBase64;
   final VoidCallback onTap;
 
   const _PackIconTile({
@@ -641,6 +623,7 @@ class _PackIconTile extends StatefulWidget {
     required this.store,
     required this.client,
     required this.compact,
+    required this.selectedBase64,
     required this.onTap,
   });
 
@@ -650,6 +633,7 @@ class _PackIconTile extends StatefulWidget {
 
 class _PackIconTileState extends State<_PackIconTile> {
   Uint8List? _bytes;
+  String? _cachedBase64;
 
   @override
   void initState() {
@@ -662,6 +646,12 @@ class _PackIconTileState extends State<_PackIconTile> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.icon.cacheKey != widget.icon.cacheKey) {
       _load();
+    } else if (_bytes == null) {
+      final cached = widget.store.cachedBytes(widget.icon);
+      if (cached != null) {
+        _bytes = cached;
+        _cachedBase64 = base64Encode(cached);
+      }
     }
   }
 
@@ -669,15 +659,20 @@ class _PackIconTileState extends State<_PackIconTile> {
     final cached = widget.store.cachedBytes(widget.icon);
     if (cached != null) {
       _bytes = cached;
+      _cachedBase64 = base64Encode(cached);
       return;
     }
     _bytes = null;
+    _cachedBase64 = null;
     unawaited(
       widget.store.loadIconBytes(widget.icon, client: widget.client).then((
         data,
       ) {
         if (mounted && data != null) {
-          setState(() => _bytes = data);
+          setState(() {
+            _bytes = data;
+            _cachedBase64 = base64Encode(data);
+          });
         }
       }),
     );
@@ -688,6 +683,10 @@ class _PackIconTileState extends State<_PackIconTile> {
     final scheme = Theme.of(context).colorScheme;
     final tileSize = widget.compact ? 38.0 : 40.0;
     final label = tr('Ícone {name}', {'name': widget.icon.name});
+    final isSelected =
+        widget.selectedBase64 != null &&
+        _cachedBase64 != null &&
+        widget.selectedBase64 == _cachedBase64;
 
     Widget content;
     final bytes = _bytes;
@@ -720,24 +719,15 @@ class _PackIconTileState extends State<_PackIconTile> {
       );
     }
 
-    return AccessibleSurface(
-      onTap: widget.onTap,
+    return IconPickerTile(
+      selected: isSelected,
       semanticLabel: label,
       tooltip: '${widget.icon.name} · ${widget.icon.packName}',
-      excludeSemantics: true,
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        width: tileSize,
-        height: tileSize,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: content,
-      ),
+      size: tileSize,
+      borderRadius: 4,
+      padding: const EdgeInsets.all(4),
+      onTap: widget.onTap,
+      child: content,
     );
   }
 }

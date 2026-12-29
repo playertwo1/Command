@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../buttons/button_icons.dart';
 import '../../buttons/button_look.dart';
 import '../../buttons/colors.dart';
+import 'icon_picker_primitives.dart';
 import 'unified_icon_picker_dialog.dart';
 
 export 'unified_icon_picker_dialog.dart';
@@ -50,30 +51,16 @@ class IconGrid extends StatelessWidget {
       final label = name == null
           ? tr('Sem ícone')
           : tr('Ícone {name}', {'name': buttonIconLabel(name)});
-      return AccessibleSurface(
-        onTap: () => onSelect(name),
+      return IconPickerTile(
+        selected: isSelected,
         semanticLabel: label,
         tooltip: label,
-        selected: isSelected,
-        excludeSemantics: true,
-        borderRadius: BorderRadius.circular(4),
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected
-                ? scheme.primary.withValues(alpha: 0.3)
-                : scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(
-              color: isSelected ? scheme.primary : scheme.outlineVariant,
-            ),
-          ),
-          child: name == null
-              ? Icon(Icons.block, color: scheme.onSurfaceVariant)
-              : Icon(buttonIconData(name), color: scheme.onSurface),
-        ),
+        size: 40,
+        borderRadius: 4,
+        onTap: () => onSelect(name),
+        child: name == null
+            ? Icon(Icons.block, color: scheme.onSurfaceVariant)
+            : Icon(buttonIconData(name), color: scheme.onSurface),
       );
     }
 
@@ -106,10 +93,7 @@ class IconGrid extends StatelessWidget {
         ),
         for (final entry in iconCategories.entries) ...[
           const SizedBox(height: 8),
-          Text(
-            tr(entry.key),
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-          ),
+          IconPickerSectionHeader(title: tr(entry.key)),
           const SizedBox(height: 4),
           Wrap(
             spacing: spacing,

@@ -4,10 +4,12 @@ import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_fullscreen_overlays.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
+import 'package:command/src/dock/dock_dashboard_page.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
 import 'package:command/src/home/status_transfer_card.dart';
 import 'package:command/src/home/thermal_color.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
+import 'package:command/src/security/pin_guard_dialogs.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
@@ -1984,6 +1986,149 @@ void main() {
           );
           expect(
             contrastRatio(selectedTile.selectedColor!, effectiveBg),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+        },
+      );
+    }
+  });
+
+  group('WCAG 2.2 — CommandTheme.inputHint and staleIndicator across all presets', () {
+    for (final preset in kThemePresets) {
+      for (final brightness in [Brightness.dark, Brightness.light]) {
+        test(
+          '${preset.id} (${brightness.name}) exposes opaque inputHint (>= 4.5:1) and staleIndicator (>= 3.0:1)',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final cmd = theme.extension<CommandTheme>()!;
+            final staleBg = Color.alphaBlend(
+              cmd.surface.withValues(alpha: 0.55),
+              theme.scaffoldBackgroundColor,
+            );
+
+            expect(cmd.inputHint.a, 1.0);
+            expect(cmd.staleIndicator.a, 1.0);
+
+            for (final bg in [
+              cmd.elevated,
+              cmd.surface,
+              staleBg,
+              theme.scaffoldBackgroundColor,
+            ]) {
+              expect(
+                contrastRatio(cmd.inputHint, bg),
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name}: inputHint ${cmd.inputHint} vs $bg',
+              );
+              expect(
+                contrastRatio(cmd.staleIndicator, bg),
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name}: staleIndicator ${cmd.staleIndicator} vs $bg',
+              );
+            }
+          },
+        );
+      }
+    }
+
+    for (final brightness in [Brightness.dark, Brightness.light]) {
+      testWidgets(
+        'stale DockDashboardPage tile and PIN recovery hint meet WCAG 2.2 AA (${brightness.name})',
+        (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final cmd = theme.extension<CommandTheme>()!;
+          final staleTileBg = Color.alphaBlend(
+            cmd.surface.withValues(alpha: 0.55),
+            theme.scaffoldBackgroundColor,
+          );
+
+          final signalR = SignalRService()
+            ..connectionStatus.value = 'Disconnected'
+            ..systemStats.value = SystemStats(
+              cpuUsage: 42.0,
+              ramUsage: 50.0,
+              ramTotal: 16384,
+              ramAvailable: 8192,
+              diskUsage: 60.0,
+              diskAvailableGb: 400,
+              diskTotalGb: 1000,
+            );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: DockDashboardPage(
+                signalRService: signalR,
+                pcName: 'PC-Test',
+                onCaptureScreen: () async {},
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final cpuTileFinder = find.byKey(const ValueKey('dock_tile_cpu'));
+          final progress = tester.widget<LinearProgressIndicator>(
+            find.descendant(
+              of: cpuTileFinder,
+              matching: find.byType(LinearProgressIndicator),
+            ),
+          );
+          expect(progress.color, cmd.staleIndicator);
+          expect(
+            contrastRatio(progress.color!, cmd.elevated),
+            greaterThanOrEqualTo(kWcagMinNonTextContrast),
+          );
+
+          final cpuIcon = tester.widget<Icon>(
+            find.descendant(
+              of: cpuTileFinder,
+              matching: find.byIcon(Icons.memory),
+            ),
+          );
+          expect(cpuIcon.color, cmd.staleIndicator);
+          expect(
+            contrastRatio(cpuIcon.color!, staleTileBg),
+            greaterThanOrEqualTo(kWcagMinNonTextContrast),
+          );
+
+          final footerText = tester.widget<Text>(
+            find
+                .descendant(of: cpuTileFinder, matching: find.byType(Text))
+                .last,
+          );
+          expect(footerText.style?.color, cmd.inputHint);
+          expect(
+            contrastRatio(footerText.style!.color!, staleTileBg),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+
+          // PIN recovery code input hint contrast
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: PinRecoveryDialog(
+                  hasRecoveryCode: true,
+                  onSubmitRecoveryCode: (_) async => true,
+                  onResetGuard: () async {},
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final recoveryField = tester.widget<TextField>(
+            find.byKey(const Key('field_recovery_code')),
+          );
+          final hintColor = recoveryField.decoration?.hintStyle?.color;
+          expect(hintColor, cmd.inputHint);
+          expect(
+            contrastRatio(hintColor!, cmd.elevated),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
         },
