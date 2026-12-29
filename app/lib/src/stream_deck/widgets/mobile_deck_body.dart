@@ -155,7 +155,7 @@ class _MobileDeckBodyState extends State<MobileDeckBody> {
           final margin = (currentProfile?.margin ?? 0).clamp(0, 32).toDouble();
           final gap = (currentProfile?.gap ?? 8).clamp(4, 24).toDouble();
           final customGrid = currentProfile?.useCustomGrid == true;
-          final g = fitDeckGrid(
+          final fullGrid = fitDeckGrid(
             width: (constraints.maxWidth - margin * 2)
                 .clamp(1, double.infinity)
                 .toDouble(),
@@ -166,96 +166,128 @@ class _MobileDeckBodyState extends State<MobileDeckBody> {
             customRows: customGrid ? currentProfile!.rows : null,
             spacing: gap,
           );
-          _maybeReportLayout(g);
+          _maybeReportLayout(fullGrid);
+          final showEditBanner =
+              widget.editMode && widget.activeProfile != null;
           return Stack(
             children: [
               Positioned.fill(child: ProfileBackdrop(profile: currentProfile)),
               Padding(
                 padding: EdgeInsets.all(margin),
-                child: Stack(
+                child: Column(
                   children: [
-                    if (widget.isLoading && profiles.isEmpty)
-                      DeckSkeletonGrid(grid: g)
-                    else if (!widget.isLoading &&
-                        profiles.isEmpty &&
-                        widget.error == null)
-                      ZeroProfilesCard(
-                        onChooseTemplate: widget.onChooseTemplate,
-                        onImport: widget.canImportBackup
-                            ? widget.onImportProfile
-                            : null,
-                        onCreateProfile: widget.onCreateProfile,
-                        onRefresh: widget.controller.loadProfiles,
-                        importing: widget.importingBackup,
-                      )
-                    else
-                      PageView.builder(
-                        controller: widget.pageController,
-                        itemCount: topLevelProfiles.length,
-                        onPageChanged: widget.onPageChanged,
-                        itemBuilder: (context, pageIndex) {
-                          return _buildDeckGrid(topLevelProfiles[pageIndex], g);
+                    if (showEditBanner)
+                      DeckEditModeBanner(
+                        savingDrag: widget.savingDrag,
+                        canUndo: widget.canUndo,
+                        canRedo: widget.canRedo,
+                        onUndo: widget.onUndo,
+                        onRedo: widget.onRedo,
+                        clipboardButton: widget.clipboardButton,
+                        onClearClipboard: widget.onClearClipboard,
+                      ),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, gridConstraints) {
+                          final g = showEditBanner
+                              ? fitDeckGrid(
+                                  width: gridConstraints.maxWidth
+                                      .clamp(1, double.infinity)
+                                      .toDouble(),
+                                  height: gridConstraints.maxHeight
+                                      .clamp(1, double.infinity)
+                                      .toDouble(),
+                                  customColumns: customGrid
+                                      ? currentProfile!.columns
+                                      : null,
+                                  customRows: customGrid
+                                      ? currentProfile!.rows
+                                      : null,
+                                  spacing: gap,
+                                )
+                              : fullGrid;
+                          return Stack(
+                            children: [
+                              if (widget.isLoading && profiles.isEmpty)
+                                DeckSkeletonGrid(grid: g)
+                              else if (!widget.isLoading &&
+                                  profiles.isEmpty &&
+                                  widget.error == null)
+                                ZeroProfilesCard(
+                                  onChooseTemplate: widget.onChooseTemplate,
+                                  onImport: widget.canImportBackup
+                                      ? widget.onImportProfile
+                                      : null,
+                                  onCreateProfile: widget.onCreateProfile,
+                                  onRefresh: widget.controller.loadProfiles,
+                                  importing: widget.importingBackup,
+                                )
+                              else
+                                PageView.builder(
+                                  controller: widget.pageController,
+                                  itemCount: topLevelProfiles.length,
+                                  onPageChanged: widget.onPageChanged,
+                                  itemBuilder: (context, pageIndex) {
+                                    return _buildDeckGrid(
+                                      topLevelProfiles[pageIndex],
+                                      g,
+                                    );
+                                  },
+                                ),
+                              if (widget.error == null &&
+                                  profiles.isNotEmpty &&
+                                  currentProfile != null &&
+                                  profiles.every(
+                                    (profile) => profile.buttons.isEmpty,
+                                  ))
+                                Positioned(
+                                  bottom: 88,
+                                  left: 16,
+                                  right: 16,
+                                  child: EmptyDeckHint(
+                                    onEdit: widget.onEnableEditMode,
+                                    onChooseTemplate: widget.onChooseTemplate,
+                                    onImport: widget.canImportBackup
+                                        ? widget.onImportProfile
+                                        : null,
+                                    importing: widget.importingBackup,
+                                    editing: widget.editMode,
+                                  ),
+                                ),
+                              if (widget.error != null)
+                                Positioned(
+                                  bottom: 88,
+                                  left: 16,
+                                  right: 16,
+                                  child: DeckErrorBanner(
+                                    offline: widget.controller.offline.value,
+                                    onTroubleshoot: widget.onTroubleshoot,
+                                    onRefresh: widget.controller.loadProfiles,
+                                  ),
+                                ),
+                              if (widget.isLoading && profiles.isNotEmpty)
+                                Container(
+                                  color: CommandColors.of(context).scrim,
+                                  child: SectionStateView(
+                                    kind: SectionStateKind.loading,
+                                    title: tr('Carregando...'),
+                                  ),
+                                ),
+                              if (widget.folderProfile != null)
+                                Positioned.fill(
+                                  child: Container(
+                                    color: DeckTheme.of(context).background,
+                                    child: _buildDeckGrid(
+                                      widget.folderProfile!,
+                                      g,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
                         },
                       ),
-                    if (widget.error == null &&
-                        profiles.isNotEmpty &&
-                        currentProfile != null &&
-                        profiles.every((profile) => profile.buttons.isEmpty))
-                      Positioned(
-                        bottom: 88,
-                        left: 16,
-                        right: 16,
-                        child: EmptyDeckHint(
-                          onEdit: widget.onEnableEditMode,
-                          onChooseTemplate: widget.onChooseTemplate,
-                          onImport: widget.canImportBackup
-                              ? widget.onImportProfile
-                              : null,
-                          importing: widget.importingBackup,
-                          editing: widget.editMode,
-                        ),
-                      ),
-                    if (widget.error != null)
-                      Positioned(
-                        bottom: 88,
-                        left: 16,
-                        right: 16,
-                        child: DeckErrorBanner(
-                          offline: widget.controller.offline.value,
-                          onTroubleshoot: widget.onTroubleshoot,
-                          onRefresh: widget.controller.loadProfiles,
-                        ),
-                      ),
-                    if (widget.isLoading && profiles.isNotEmpty)
-                      Container(
-                        color: CommandColors.of(context).scrim,
-                        child: SectionStateView(
-                          kind: SectionStateKind.loading,
-                          title: tr('Carregando...'),
-                        ),
-                      ),
-                    if (widget.folderProfile != null)
-                      Positioned.fill(
-                        child: Container(
-                          color: DeckTheme.of(context).background,
-                          child: _buildDeckGrid(widget.folderProfile!, g),
-                        ),
-                      ),
-                    if (widget.editMode && widget.activeProfile != null)
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: DeckEditModeBanner(
-                          savingDrag: widget.savingDrag,
-                          canUndo: widget.canUndo,
-                          canRedo: widget.canRedo,
-                          onUndo: widget.onUndo,
-                          onRedo: widget.onRedo,
-                          clipboardButton: widget.clipboardButton,
-                          onClearClipboard: widget.onClearClipboard,
-                        ),
-                      ),
+                    ),
                   ],
                 ),
               ),

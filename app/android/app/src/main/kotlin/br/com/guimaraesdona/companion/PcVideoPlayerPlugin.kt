@@ -87,6 +87,8 @@ class PcVideoPlayerPlugin(
     private var waitingForRecordingKeyframe = false
     private var recordingOutputPath: String? = null
     private var recordingStartUs = 0L
+    private var cachedSps: ByteArray? = null
+    private var cachedPps: ByteArray? = null
 
     init {
         channel.setMethodCallHandler(this)
@@ -223,16 +225,19 @@ class PcVideoPlayerPlugin(
 
         webSocket = okHttp.newWebSocket(requestBuilder.build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                if (!H264RecordingHelper.isActiveSocket(this@PcVideoPlayerPlugin.webSocket, webSocket)) return
                 if (!playing.get()) return
                 handleBinaryPacket(bytes.toByteArray())
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (!H264RecordingHelper.isActiveSocket(this@PcVideoPlayerPlugin.webSocket, webSocket)) return
                 if (!playing.get()) return
                 handleControlText(text)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (!H264RecordingHelper.isActiveSocket(this@PcVideoPlayerPlugin.webSocket, webSocket)) return
                 val code = response?.code
                 if (!playing.get()) return
                 stopStream()
@@ -254,6 +259,7 @@ class PcVideoPlayerPlugin(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (!H264RecordingHelper.isActiveSocket(this@PcVideoPlayerPlugin.webSocket, webSocket)) return
                 if (playing.get()) {
                     stopStream()
                     mainHandler.post {
@@ -299,6 +305,14 @@ class PcVideoPlayerPlugin(
 
         val isKeyFrame = (flags and FLAG_KEYFRAME) != 0
         val isConfig = (flags and FLAG_CONFIG) != 0
+
+        val parsedConfig = H264RecordingHelper.extractSpsPps(packet, PACKET_HEADER_BYTES, payloadLength.toInt())
+        if (parsedConfig.sps != null || parsedConfig.pps != null) {
+            synchronized(recordingLock) {
+                if (parsedConfig.sps != null) cachedSps = parsedConfig.sps
+                if (parsedConfig.pps != null) cachedPps = parsedConfig.pps
+            }
+        }
 
         if (awaitingKeyFrame.get()) {
             if (!isKeyFrame && !isConfig) {
@@ -376,6 +390,7 @@ class PcVideoPlayerPlugin(
                     videoFps = fps
 
                     if (sizeChanged) {
+                        clearCachedCodecConfig()
                         textureEntry?.surfaceTexture()?.setDefaultBufferSize(w, h)
                         val targetSurface = surface
                         if (targetSurface != null && playing.get()) {
@@ -533,6 +548,13 @@ class PcVideoPlayerPlugin(
         }
     }
 
+    private fun clearCachedCodecConfig() {
+        synchronized(recordingLock) {
+            cachedSps = null
+            cachedPps = null
+        }
+    }
+
     private fun writeRecordingSampleIfActive(
         packet: ByteArray,
         payloadLength: Int,
@@ -545,18 +567,22 @@ class PcVideoPlayerPlugin(
             if (!recordingActive) return
             val activeMuxer = muxer ?: return
             if (waitingForRecordingKeyframe) {
-                if (!isKeyframe) return
+                if (!H264RecordingHelper.canStartMuxer(isKeyframe, cachedSps, cachedPps)) return
                 waitingForRecordingKeyframe = false
             }
             try {
                 if (!muxerStarted) {
+                    val sps = cachedSps ?: return
+                    val pps = cachedPps ?: return
                     val format = MediaFormat.createVideoFormat(MIME_H264, width, height)
+                    format.setByteBuffer("csd-0", ByteBuffer.wrap(sps))
+                    format.setByteBuffer("csd-1", ByteBuffer.wrap(pps))
                     muxerTrackIndex = activeMuxer.addTrack(format)
                     activeMuxer.start()
                     muxerStarted = true
                     recordingStartUs = presentationTimeUs
                 }
-                val sampleBuffer = ByteBuffer.wrap(packet, PACKET_HEADER_BYTES, payloadLength)
+                val sampleBuffer = H264RecordingHelper.slicePayload(packet, PACKET_HEADER_BYTES, payloadLength)
                 val info = MediaCodec.BufferInfo().apply {
                     offset = 0
                     size = payloadLength
@@ -603,6 +629,7 @@ class PcVideoPlayerPlugin(
 
     fun stopStream() {
         stopRecordingInternal()
+        clearCachedCodecConfig()
         playing.set(false)
         awaitingKeyFrame.set(true)
         renderedFramesInWindow.set(0)

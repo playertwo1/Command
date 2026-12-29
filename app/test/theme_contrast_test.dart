@@ -720,6 +720,126 @@ void main() {
     }
   });
 
+  group('CommandTheme WCAG 2.2 contrast tokens', () {
+    for (final preset in kThemePresets) {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        test(
+          '${preset.id} (${brightness.name}) CommandTheme tokens meet WCAG 2.2 AA on all surfaces',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final cmd = theme.extension<CommandTheme>()!;
+            final scheme = theme.colorScheme;
+
+            final surfaces = brightness == Brightness.light
+                ? <String, Color>{
+                    'surfaceContainerLowest': scheme.surfaceContainerLowest,
+                    'surface': scheme.surface,
+                    'surfaceContainerLow': scheme.surfaceContainerLow,
+                    'surfaceContainer': scheme.surfaceContainer,
+                    'surfaceContainerHigh': scheme.surfaceContainerHigh,
+                    'surfaceContainerHighest': scheme.surfaceContainerHighest,
+                  }
+                : <String, Color>{
+                    'cmd.surface': cmd.surface,
+                    'cmd.elevated': cmd.elevated,
+                    'scheme.surface': scheme.surface,
+                    'scheme.surfaceContainer': scheme.surfaceContainer,
+                    'scheme.surfaceContainerHigh': scheme.surfaceContainerHigh,
+                  };
+
+            if (brightness == Brightness.light) {
+              expect(cmd.warning, const Color(0xFF8E5A00));
+            }
+
+            for (final surfaceEntry in surfaces.entries) {
+              final borderRatio = contrastRatio(cmd.border, surfaceEntry.value);
+              expect(
+                borderRatio,
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} CommandTheme.border '
+                    '(${cmd.border}) vs ${surfaceEntry.key} (${surfaceEntry.value}) '
+                    'had ratio ${borderRatio.toStringAsFixed(2)}',
+              );
+
+              for (final tokenEntry in <String, Color>{
+                'muted': cmd.muted,
+                'success': cmd.success,
+                'warning': cmd.warning,
+                'danger': cmd.danger,
+              }.entries) {
+                final ratio = contrastRatio(
+                  tokenEntry.value,
+                  surfaceEntry.value,
+                );
+                expect(
+                  ratio,
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                  reason:
+                      '${preset.id} ${brightness.name} CommandTheme.${tokenEntry.key} '
+                      '(${tokenEntry.value}) vs ${surfaceEntry.key} (${surfaceEntry.value}) '
+                      'had ratio ${ratio.toStringAsFixed(2)}',
+                );
+              }
+            }
+          },
+        );
+      }
+    }
+
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      testWidgets(
+        'CommandTheme.of(context) fallback on bare MaterialApp meets WCAG AA (${brightness.name})',
+        (tester) async {
+          late CommandTheme resolved;
+          late ColorScheme scheme;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: brightness == Brightness.dark
+                  ? ThemeData.dark()
+                  : ThemeData.light(),
+              home: Builder(
+                builder: (context) {
+                  resolved = CommandTheme.of(context);
+                  scheme = Theme.of(context).colorScheme;
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          );
+
+          final surfaces = [
+            resolved.surface,
+            resolved.elevated,
+            scheme.surface,
+            scheme.surfaceContainerLow,
+            scheme.surfaceContainerHighest,
+          ];
+          for (final surface in surfaces) {
+            expect(
+              contrastRatio(resolved.border, surface),
+              greaterThanOrEqualTo(kWcagMinNonTextContrast),
+            );
+            for (final token in [
+              resolved.muted,
+              resolved.success,
+              resolved.warning,
+              resolved.danger,
+            ]) {
+              expect(
+                contrastRatio(token, surface),
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+              );
+            }
+          }
+        },
+      );
+    }
+  });
+
   group(
     'WCAG 2.2 — thermalColor & StatusLatencyBadge across all 6 presets',
     () {

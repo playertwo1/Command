@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/home/home_controller.dart';
 import 'package:command/src/home/mixer_page.dart';
@@ -592,6 +594,98 @@ void main() {
         expect(client.inputCalls.last.data.mute, true);
       },
     );
+
+    testWidgets(
+      'two-tier header displays long 2-line title at 360dp with device-specific semantics and pending guard',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final completer = Completer<Map<String, String?>>();
+        client.pendingSetDefaultCompleter = completer;
+
+        const longName =
+            'Headset Wireless Surround Pro USB Audio Interface (Realtek)';
+        final deviceA = _device('spk-1', 'Speakers');
+        final deviceB = _device('spk-2', longName);
+        controller.defaultOutputId.value = 'spk-1';
+
+        final semantics = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: ListView(
+                  children: [
+                    MixerDeviceCard(
+                      item: deviceA,
+                      controller: controller,
+                      isInput: false,
+                    ),
+                    MixerDeviceCard(
+                      item: deviceB,
+                      controller: controller,
+                      isInput: false,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text(longName), findsOneWidget);
+          expect(
+            find.bySemanticsLabel('Definir $longName como padrão'),
+            findsOneWidget,
+          );
+
+          // Tap to start in-flight switch; button shows pending state and guards duplicate taps.
+          await tester.tap(find.text('Definir padrão'));
+          await tester.pump();
+          expect(controller.pendingDefaultDeviceId.value, 'spk-2');
+          expect(find.text('Definindo padrão...'), findsOneWidget);
+
+          // Duplicate call while pending is ignored.
+          final dupResult = await controller.setDefaultDevice('spk-2');
+          expect(dupResult, isFalse);
+          expect(client.setDefaultDeviceIds, ['spk-2']);
+
+          completer.complete({'defaultOutput': 'spk-2', 'defaultInput': null});
+          await tester.pumpAndSettle();
+
+          expect(controller.pendingDefaultDeviceId.value, isNull);
+          expect(controller.defaultOutputId.value, 'spk-2');
+          expect(tester.takeException(), isNull);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+
+    test(
+      'routes setDefaultDevice and setAppOutputDevice errors to commandError without blanking controller.error',
+      () async {
+        client.throwOnSetDefault = true;
+        client.throwOnSetAppOutput = true;
+
+        final okDefault = await controller.setDefaultDevice('spk-2');
+        expect(okDefault, isFalse);
+        expect(controller.error.value, isNull);
+        expect(controller.commandError.value, isNotNull);
+        expect(controller.pendingDefaultDeviceId.value, isNull);
+
+        controller.clearCommandError();
+
+        final okAppOutput = await controller.setAppOutputDevice(42, 'spk-2');
+        expect(okAppOutput, isFalse);
+        expect(controller.error.value, isNull);
+        expect(controller.commandError.value, isNotNull);
+      },
+    );
   });
 }
 
@@ -640,6 +734,9 @@ class _FakeMixerClient extends CommandClient {
 
   String? defaultOutput;
   String? defaultInput;
+  Completer<Map<String, String?>>? pendingSetDefaultCompleter;
+  bool throwOnSetDefault = false;
+  bool throwOnSetAppOutput = false;
   final Map<String, MixerMaster> _devices = {};
 
   void seedDevice(MixerMaster device) {
@@ -738,11 +835,24 @@ class _FakeMixerClient extends CommandClient {
   @override
   Future<Map<String, String?>> setDefaultDevice(String id) async {
     setDefaultDeviceIds.add(id);
+    if (throwOnSetDefault) {
+      throw Exception('Failed to set default device');
+    }
+    if (pendingSetDefaultCompleter != null) {
+      return pendingSetDefaultCompleter!.future;
+    }
     if (id.startsWith('mic-')) {
       defaultInput = id;
     } else {
       defaultOutput = id;
     }
     return {'defaultOutput': defaultOutput, 'defaultInput': defaultInput};
+  }
+
+  @override
+  Future<void> setAppOutputDevice(int pid, String? deviceId) async {
+    if (throwOnSetAppOutput) {
+      throw Exception('Failed to set app output device');
+    }
   }
 }

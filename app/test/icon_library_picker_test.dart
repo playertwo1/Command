@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -8,7 +9,6 @@ import 'package:command/src/stream_deck/buttons/icon_pack_store.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
 import 'package:command/src/stream_deck/widgets/editor/icon_library_picker.dart';
 import 'package:command/src/stream_deck/widgets/editor/icon_picker_primitives.dart';
-import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
 import 'package:command/src/stream_deck/widgets/editor/two_state_section.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +18,14 @@ class _FakeIconPackAdapter implements HttpClientAdapter {
   List<Map<String, dynamic>> icons = [];
   Map<String, Uint8List> assets = {};
   int listCalls = 0;
+  int assetCalls = 0;
+  int currentInFlightAssets = 0;
+  int maxInFlightAssets = 0;
+  Duration? assetDelay;
+  Completer<void>? listPacksGate;
+  Completer<void>? searchIconsGate;
+  bool listPacksStarted = false;
+  bool searchIconsStarted = false;
 
   @override
   Future<ResponseBody> fetch(
@@ -28,6 +36,10 @@ class _FakeIconPackAdapter implements HttpClientAdapter {
     final path = options.path;
     if (path == '/api/icon-packs') {
       listCalls++;
+      listPacksStarted = true;
+      if (listPacksGate != null) {
+        await listPacksGate!.future;
+      }
       return ResponseBody.fromString(
         jsonEncode(packs),
         200,
@@ -37,6 +49,10 @@ class _FakeIconPackAdapter implements HttpClientAdapter {
       );
     }
     if (path == '/api/icon-packs/search') {
+      searchIconsStarted = true;
+      if (searchIconsGate != null) {
+        await searchIconsGate!.future;
+      }
       return ResponseBody.fromString(
         jsonEncode({
           'query': options.queryParameters['q'] ?? '',
@@ -51,19 +67,31 @@ class _FakeIconPackAdapter implements HttpClientAdapter {
       );
     }
     if (path.startsWith('/api/icon-packs/') && path.contains('/icons/')) {
-      final parts = path.split('/');
-      final key = '${parts[3]}/${parts[5]}';
-      final bytes = assets[key];
-      if (bytes != null) {
-        return ResponseBody.fromBytes(
-          bytes,
-          200,
-          headers: {
-            Headers.contentTypeHeader: ['image/svg+xml'],
-          },
-        );
+      assetCalls++;
+      currentInFlightAssets++;
+      if (currentInFlightAssets > maxInFlightAssets) {
+        maxInFlightAssets = currentInFlightAssets;
       }
-      return ResponseBody.fromString('not found', 404);
+      try {
+        if (assetDelay != null) {
+          await Future<void>.delayed(assetDelay!);
+        }
+        final parts = path.split('/');
+        final key = '${parts[3]}/${parts[5]}';
+        final bytes = assets[key];
+        if (bytes != null) {
+          return ResponseBody.fromBytes(
+            bytes,
+            200,
+            headers: {
+              Headers.contentTypeHeader: ['image/svg+xml'],
+            },
+          );
+        }
+        return ResponseBody.fromString('not found', 404);
+      } finally {
+        currentInFlightAssets--;
+      }
     }
     return ResponseBody.fromString('{}', 200);
   }
@@ -275,6 +303,181 @@ void main() {
     );
 
     testWidgets(
+      'virtualizes 400-icon pack so initial asset fetches stay bounded to visible tiles + cacheExtent',
+      (tester) async {
+        final adapter = _FakeIconPackAdapter();
+        adapter.packs = [
+          {
+            'id': 'mega-pack',
+            'name': 'Mega Pack',
+            'sourceFormat': 'streamdeck',
+            'iconCount': 400,
+            'isPersonal': false,
+          },
+        ];
+        adapter.icons = [
+          for (var i = 0; i < 400; i++)
+            {
+              'packId': 'mega-pack',
+              'packName': 'Mega Pack',
+              'iconId': 'icon_$i',
+              'name': 'Icon $i',
+              'tags': ['tag$i'],
+              'contentType': 'image/svg+xml',
+              'sizeBytes': sampleSvg.length,
+              'assetUrl': '/api/icon-packs/mega-pack/icons/icon_$i',
+            },
+        ];
+        for (var i = 0; i < 400; i++) {
+          adapter.assets['mega-pack/icon_$i'] = sampleSvg;
+        }
+
+        final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'))
+          ..httpClientAdapter = adapter
+          ..transformer = SyncTransformer();
+        final client = CommandClient(
+          baseUrl: 'http://localhost:4787',
+          dio: dio,
+        );
+        final signalR = SignalRService();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 360,
+                height: 640,
+                child: SingleChildScrollView(
+                  child: IconLibraryPicker(
+                    selectedBuiltIn: null,
+                    onSelectBuiltIn: (_) {},
+                    onSelectBase64: (_) {},
+                    client: client,
+                    signalR: signalR,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(IconPackStore.instance.loading.value, isFalse);
+        expect(IconPackStore.instance.error.value, isNull);
+        expect(adapter.assetCalls, greaterThan(0));
+        expect(
+          adapter.assetCalls,
+          lessThan(120),
+          reason:
+              'Virtualized grid must only fetch visible tiles + cacheExtent instead of all 400 icons',
+        );
+      },
+    );
+
+    test(
+      'IconPackStore caps concurrency, deduplicates in-flight keys, skips unmounted waiters, and enforces LRU eviction',
+      () async {
+        final adapter = _FakeIconPackAdapter();
+        adapter.assetDelay = const Duration(milliseconds: 10);
+        final icons = <IconPackIcon>[];
+        for (var i = 0; i < 50; i++) {
+          final id = 'icon_$i';
+          adapter.assets['p/$id'] = Uint8List.fromList(List.filled(64, i));
+          icons.add(
+            IconPackIcon(
+              packId: 'p',
+              packName: 'Pack',
+              iconId: id,
+              name: 'Icon $i',
+              tags: const [],
+              contentType: 'image/png',
+            ),
+          );
+        }
+
+        final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'))
+          ..httpClientAdapter = adapter;
+        final client = CommandClient(
+          baseUrl: 'http://localhost:4787',
+          dio: dio,
+        );
+
+        final store = IconPackStore.instance;
+        store.maxConcurrentLoads = 4;
+        store.maxCacheEntries = 10;
+
+        // Request 50 unique icons simultaneously + duplicate for icon_0 + cancelled waiter for icon_49.
+        final futures = <Future<Uint8List?>>[];
+        for (var i = 0; i < 49; i++) {
+          futures.add(store.loadIconBytes(icons[i], client: client));
+        }
+        final dupFuture = store.loadIconBytes(icons[0], client: client);
+        final skippedFuture = store.loadIconBytes(
+          icons[49],
+          client: client,
+          isStillNeeded: () => false,
+        );
+
+        final results = await Future.wait(futures);
+        final dupResult = await dupFuture;
+        final skippedResult = await skippedFuture;
+
+        expect(results.every((b) => b != null && b.length == 64), isTrue);
+        expect(dupResult, isNotNull);
+        expect(skippedResult, isNull);
+        expect(
+          adapter.maxInFlightAssets,
+          lessThanOrEqualTo(4),
+          reason:
+              'In-flight asset requests must never exceed maxConcurrentLoads',
+        );
+        expect(
+          adapter.assetCalls,
+          49,
+          reason:
+              'Duplicate key is deduplicated and unmounted queued tile is skipped',
+        );
+        expect(
+          store.cachedEntryCount,
+          lessThanOrEqualTo(10),
+          reason: 'LRU cache must evict oldest entries beyond maxCacheEntries',
+        );
+        expect(store.cachedBytes(icons[0]), isNull);
+        expect(store.cachedBytes(icons[48]), isNotNull);
+      },
+    );
+
+    test(
+      'IconPackStore.refresh dispatches listPacks and searchIcons in parallel',
+      () async {
+        final adapter = _FakeIconPackAdapter();
+        adapter.listPacksGate = Completer<void>();
+        adapter.searchIconsGate = Completer<void>();
+
+        final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'))
+          ..httpClientAdapter = adapter;
+        final client = CommandClient(
+          baseUrl: 'http://localhost:4787',
+          dio: dio,
+        );
+
+        final refreshFuture = IconPackStore.instance.refresh(client: client);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(adapter.listPacksStarted, isTrue);
+        expect(
+          adapter.searchIconsStarted,
+          isTrue,
+          reason: 'searchIcons must start concurrently with listPacks',
+        );
+
+        adapter.listPacksGate!.complete();
+        adapter.searchIconsGate!.complete();
+        await refreshFuture;
+      },
+    );
+
+    testWidgets(
       'exposes selected semantics on pack icon tile and header semantics on all section titles',
       (tester) async {
         final handle = tester.ensureSemantics();
@@ -380,93 +583,6 @@ void main() {
           expect(
             tester.getSemantics(builtInHeader),
             matchesSemantics(isHeader: true),
-          );
-        } finally {
-          handle.dispose();
-        }
-      },
-    );
-  });
-
-  group('IconGrid shared primitives semantics', () {
-    testWidgets(
-      'exposes header semantics on categories and selected state on tiles',
-      (tester) async {
-        final handle = tester.ensureSemantics();
-        try {
-          String? selected;
-
-          await tester.pumpWidget(
-            MaterialApp(
-              home: Scaffold(
-                body: StatefulBuilder(
-                  builder: (context, setState) => SingleChildScrollView(
-                    child: IconGrid(
-                      selected: selected,
-                      onSelect: (name) => setState(() => selected = name),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          final firstCategory = tr(iconCategories.keys.first);
-          expect(
-            tester.getSemantics(find.text(firstCategory)),
-            matchesSemantics(label: firstCategory, isHeader: true),
-          );
-
-          final clearTile = find.bySemanticsLabel('Sem ícone');
-          expect(
-            tester.getSemantics(clearTile),
-            matchesSemantics(
-              label: 'Sem ícone',
-              isButton: true,
-              isSelected: true,
-              hasTapAction: true,
-              hasFocusAction: true,
-              hasEnabledState: true,
-              isEnabled: true,
-              hasSelectedState: true,
-              isFocusable: true,
-            ),
-          );
-
-          final micTile = find.bySemanticsLabel(
-            'Ícone ${buttonIconLabel('mic')}',
-          );
-          await tester.tap(micTile);
-          await tester.pumpAndSettle();
-
-          expect(
-            tester.getSemantics(clearTile),
-            matchesSemantics(
-              label: 'Sem ícone',
-              isButton: true,
-              isSelected: false,
-              hasTapAction: true,
-              hasFocusAction: true,
-              hasEnabledState: true,
-              isEnabled: true,
-              hasSelectedState: true,
-              isFocusable: true,
-            ),
-          );
-          expect(
-            tester.getSemantics(micTile),
-            matchesSemantics(
-              label: 'Ícone ${buttonIconLabel('mic')}',
-              isButton: true,
-              isSelected: true,
-              hasTapAction: true,
-              hasFocusAction: true,
-              hasEnabledState: true,
-              isEnabled: true,
-              hasSelectedState: true,
-              isFocusable: true,
-            ),
           );
         } finally {
           handle.dispose();

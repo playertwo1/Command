@@ -344,11 +344,6 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                           key: const ValueKey('pin_sheet_rescan_button'),
                           tooltip: tr('Buscar PCs na rede'),
                           iconSize: 18,
-                          padding: const EdgeInsets.all(4),
-                          constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
-                          ),
                           icon: _discovering
                               ? const SizedBox(
                                   width: 14,

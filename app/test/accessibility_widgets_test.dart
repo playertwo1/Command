@@ -226,6 +226,9 @@ void main() {
             () => controller.defaultInputId,
           ).thenReturn(signal<String?>(null));
           when(
+            () => controller.pendingDefaultDeviceId,
+          ).thenReturn(signal<String?>(null));
+          when(
             () => controller.toggleMute(
               any(),
               any(),

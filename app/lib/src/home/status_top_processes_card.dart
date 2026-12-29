@@ -153,9 +153,21 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                Text(
+                  proc.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 2),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 5,
@@ -171,18 +183,6 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                       fontFamily: 'monospace',
                       fontSize: 12,
                       color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    proc.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
                     ),
                   ),
                 ),
@@ -202,22 +202,20 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
           if (widget.onTerminateProcess != null) ...[
             const SizedBox(width: 4),
             if (proc.isProtected)
-              IconButton(
+              AccessibleIconButton(
                 key: ValueKey('process_stop_${proc.pid}'),
                 icon: Icon(
                   Icons.lock_outline,
-                  size: 16,
+                  size: 18,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
                 tooltip: tr('Processo protegido do sistema'),
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 onPressed: null,
               )
             else if (isTerminating)
               SizedBox(
-                width: 36,
-                height: 36,
+                width: 48,
+                height: 48,
                 child: Center(
                   child: AccessibleProgressIndicator(
                     size: 16,
@@ -227,16 +225,14 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                 ),
               )
             else
-              IconButton(
+              AccessibleIconButton(
                 key: ValueKey('process_stop_${proc.pid}'),
                 icon: Icon(
                   Icons.stop_circle_outlined,
-                  size: 18,
+                  size: 20,
                   color: theme.colorScheme.error,
                 ),
                 tooltip: tr('Encerrar {name}', {'name': proc.name}),
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 onPressed: () => widget.onTerminateProcess!(proc),
               ),
           ],

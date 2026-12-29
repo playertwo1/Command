@@ -29,7 +29,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - run: npm ci
@@ -234,6 +234,10 @@ jobs:
           echo "Android: versionName $build_name, versionCode $build_number"
           flutter build apk --release --build-name="$build_name" --build-number="$build_number"
 
+      - name: Testes unitários Android (Kotlin/Gradle)
+        working-directory: app/android
+        run: ./gradlew :app:testReleaseUnitTest
+
       - name: Renomeia o APK
         run: cp app/build/app/outputs/flutter-apk/app-release.apk Command.apk
 
@@ -260,7 +264,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Instala o semantic-release
@@ -315,7 +319,7 @@ jobs:
 
       - name: Gera atestações de proveniência (build provenance)
         if: ${{ success() && needs.version.outputs.version != '' }}
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/velopack/Command-Setup.exe

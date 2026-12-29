@@ -1,15 +1,32 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 
+class _PendingIconLoad {
+  _PendingIconLoad({required this.icon, required this.api});
+
+  final IconPackIcon icon;
+  final CommandClient api;
+  final Completer<Uint8List?> completer = Completer<Uint8List?>();
+  final List<bool Function()> waiters = <bool Function()>[];
+
+  bool get hasActiveWaiter =>
+      waiters.isEmpty || waiters.any((check) => check());
+}
+
 /// Cache e estado reativo da biblioteca de pacotes de ícones do host.
 /// Reage automaticamente a `SignalRService.iconPacksUpdated` para manter o
 /// configurador web e celulares pareados sincronizados sem reiniciar o app.
 class IconPackStore {
   static final IconPackStore instance = IconPackStore._();
+
+  static const int defaultMaxConcurrentLoads = 6;
+  static const int defaultMaxCacheEntries = 200;
+  static const int defaultMaxCacheBytes = 16 * 1024 * 1024;
 
   IconPackStore._();
 
@@ -18,12 +35,24 @@ class IconPackStore {
   final loading = signal<bool>(false);
   final error = signal<String?>(null);
 
-  final Map<String, Uint8List> _assetCache = <String, Uint8List>{};
-  final Map<String, Future<Uint8List?>> _inFlight =
-      <String, Future<Uint8List?>>{};
+  int maxConcurrentLoads = defaultMaxConcurrentLoads;
+  int maxCacheEntries = defaultMaxCacheEntries;
+  int maxCacheBytes = defaultMaxCacheBytes;
+
+  final LinkedHashMap<String, Uint8List> _assetCache =
+      LinkedHashMap<String, Uint8List>();
+  int _assetCacheBytes = 0;
+
+  final Map<String, _PendingIconLoad> _inFlight = <String, _PendingIconLoad>{};
+  final Queue<_PendingIconLoad> _queue = Queue<_PendingIconLoad>();
+  int _activeLoads = 0;
+
   EffectCleanup? _signalRWatcher;
   int _lastSignalRRevision = -1;
   bool _loadedOnce = false;
+
+  int get cachedEntryCount => _assetCache.length;
+  int get cachedByteCount => _assetCacheBytes;
 
   CommandClient? _resolveClient([CommandClient? override]) {
     if (override != null) return override;
@@ -75,8 +104,10 @@ class IconPackStore {
     loading.value = true;
     error.value = null;
     try {
-      final fetchedPacks = await api.iconPacks.listPacks();
-      final searchRes = await api.iconPacks.searchIcons();
+      final (fetchedPacks, searchRes) = await (
+        api.iconPacks.listPacks(),
+        api.iconPacks.searchIcons(),
+      ).wait;
       packs.value = fetchedPacks;
       icons.value = searchRes.items;
       _loadedOnce = true;
@@ -84,6 +115,7 @@ class IconPackStore {
       // Remove cached assets for icons that no longer exist.
       final validKeys = searchRes.items.map((e) => e.cacheKey).toSet();
       _assetCache.removeWhere((key, _) => !validKeys.contains(key));
+      _recomputeCacheBytes();
     } catch (e) {
       error.value = _friendlyError(e);
     } finally {
@@ -91,31 +123,109 @@ class IconPackStore {
     }
   }
 
-  Uint8List? cachedBytes(IconPackIcon icon) => _assetCache[icon.cacheKey];
+  void _recomputeCacheBytes() {
+    var total = 0;
+    for (final bytes in _assetCache.values) {
+      total += bytes.length;
+    }
+    _assetCacheBytes = total;
+  }
 
-  Future<Uint8List?> loadIconBytes(IconPackIcon icon, {CommandClient? client}) {
-    final cached = _assetCache[icon.cacheKey];
+  void _putCache(String key, Uint8List bytes) {
+    final previous = _assetCache.remove(key);
+    if (previous != null) {
+      _assetCacheBytes -= previous.length;
+    }
+    _assetCache[key] = bytes;
+    _assetCacheBytes += bytes.length;
+
+    while (_assetCache.length > 1 &&
+        (_assetCache.length > maxCacheEntries ||
+            _assetCacheBytes > maxCacheBytes)) {
+      final oldestKey = _assetCache.keys.first;
+      final removed = _assetCache.remove(oldestKey);
+      if (removed != null) {
+        _assetCacheBytes -= removed.length;
+      }
+    }
+  }
+
+  Uint8List? cachedBytes(IconPackIcon icon) {
+    final bytes = _assetCache.remove(icon.cacheKey);
+    if (bytes != null) {
+      _assetCache[icon.cacheKey] = bytes;
+    }
+    return bytes;
+  }
+
+  Future<Uint8List?> loadIconBytes(
+    IconPackIcon icon, {
+    CommandClient? client,
+    bool Function()? isStillNeeded,
+  }) {
+    final cached = cachedBytes(icon);
     if (cached != null) return Future.value(cached);
 
     final existing = _inFlight[icon.cacheKey];
-    if (existing != null) return existing;
+    if (existing != null) {
+      if (isStillNeeded != null) {
+        existing.waiters.add(isStillNeeded);
+      }
+      return existing.completer.future;
+    }
 
     final api = _resolveClient(client);
     if (api == null) return Future.value(null);
 
-    final future = api.iconPacks
-        .getIconBytes(icon.packId, icon.iconId)
-        .then((bytes) {
-          if (bytes.isNotEmpty) {
-            _assetCache[icon.cacheKey] = bytes;
-            return bytes;
-          }
-          return null;
-        }, onError: (_) => null)
-        .whenComplete(() => _inFlight.remove(icon.cacheKey));
+    final task = _PendingIconLoad(icon: icon, api: api);
+    if (isStillNeeded != null) {
+      task.waiters.add(isStillNeeded);
+    }
+    _inFlight[icon.cacheKey] = task;
+    _queue.addLast(task);
+    _pumpQueue();
+    return task.completer.future;
+  }
 
-    _inFlight[icon.cacheKey] = future;
-    return future;
+  void _pumpQueue() {
+    while (_activeLoads < maxConcurrentLoads && _queue.isNotEmpty) {
+      final task = _queue.removeFirst();
+      final key = task.icon.cacheKey;
+      if (!task.hasActiveWaiter) {
+        if (identical(_inFlight[key], task)) {
+          _inFlight.remove(key);
+        }
+        if (!task.completer.isCompleted) {
+          task.completer.complete(null);
+        }
+        continue;
+      }
+
+      _activeLoads++;
+      unawaited(
+        task.api.iconPacks
+            .getIconBytes(task.icon.packId, task.icon.iconId)
+            .then<Uint8List?>((bytes) {
+              if (bytes.isNotEmpty) {
+                _putCache(key, bytes);
+                return bytes;
+              }
+              return null;
+            }, onError: (_) => null)
+            .then((result) {
+              if (!task.completer.isCompleted) {
+                task.completer.complete(result);
+              }
+            })
+            .whenComplete(() {
+              _activeLoads--;
+              if (identical(_inFlight[key], task)) {
+                _inFlight.remove(key);
+              }
+              _pumpQueue();
+            }),
+      );
+    }
   }
 
   Future<String?> loadIconBase64(
@@ -163,7 +273,7 @@ class IconPackStore {
       name: name,
       tags: tags,
     );
-    _assetCache[icon.cacheKey] = bytes;
+    _putCache(icon.cacheKey, bytes);
     await refresh(client: api);
     return icon;
   }
@@ -183,8 +293,19 @@ class IconPackStore {
     _signalRWatcher = null;
     _lastSignalRRevision = -1;
     _loadedOnce = false;
+    maxConcurrentLoads = defaultMaxConcurrentLoads;
+    maxCacheEntries = defaultMaxCacheEntries;
+    maxCacheBytes = defaultMaxCacheBytes;
     _assetCache.clear();
+    _assetCacheBytes = 0;
+    for (final task in _queue) {
+      if (!task.completer.isCompleted) {
+        task.completer.complete(null);
+      }
+    }
+    _queue.clear();
     _inFlight.clear();
+    _activeLoads = 0;
     packs.value = const [];
     icons.value = const [];
     loading.value = false;

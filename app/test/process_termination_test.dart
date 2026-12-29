@@ -43,20 +43,82 @@ void main() {
         ),
       );
 
-      final protectedBtn = tester.widget<IconButton>(
+      final protectedBtn = tester.widget<AccessibleIconButton>(
         find.byKey(const ValueKey('process_stop_4')),
       );
       expect(protectedBtn.onPressed, isNull);
       expect(find.byIcon(Icons.lock_outline), findsOneWidget);
 
-      final normalBtn = tester.widget<IconButton>(
+      final normalBtn = tester.widget<AccessibleIconButton>(
         find.byKey(const ValueKey('process_stop_4820')),
       );
       expect(normalBtn.onPressed, isNotNull);
 
+      final protectedSize = tester.getSize(
+        find.byKey(const ValueKey('process_stop_4')),
+      );
+      final normalSize = tester.getSize(
+        find.byKey(const ValueKey('process_stop_4820')),
+      );
+      expect(protectedSize.width, greaterThanOrEqualTo(48));
+      expect(protectedSize.height, greaterThanOrEqualTo(48));
+      expect(normalSize.width, greaterThanOrEqualTo(48));
+      expect(normalSize.height, greaterThanOrEqualTo(48));
+
       await tester.tap(find.byKey(const ValueKey('process_stop_4820')));
       await tester.pumpAndSettle();
       expect(tapped?.pid, 4820);
+    },
+  );
+
+  testWidgets(
+    'StatusTopProcessesCard keeps 48x48dp targets without overflow at 360dp width and 1.3x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      const data = TopProcessesData(
+        byMemory: [
+          TopProcessItem(
+            pid: 4820,
+            name: 'VeryLongProcessNameThatShouldEllipsizeCleanly.exe',
+            memoryMb: 4096.0,
+            isProtected: false,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StatusTopProcessesCard(
+                topProcesses: data,
+                loading: false,
+                error: null,
+                onRefresh: () {},
+                onTerminateProcess: (_) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final stopSize = tester.getSize(
+        find.byKey(const ValueKey('process_stop_4820')),
+      );
+      expect(stopSize.width, greaterThanOrEqualTo(48));
+      expect(stopSize.height, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
     },
   );
 

@@ -16,6 +16,7 @@ import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/health_alert_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/buttons/button_icons.dart';
+import 'package:command/src/stream_deck/widgets/editor/icon_library_picker.dart';
 import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -171,7 +172,7 @@ void main() {
     });
 
     testWidgets(
-      'enforces 24x24dp minimum target when given empty BoxConstraints and zero padding',
+      'enforces 48x48dp minimum target when given empty BoxConstraints and zero padding',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -193,17 +194,17 @@ void main() {
         );
 
         final iconButton = tester.widget<IconButton>(find.byType(IconButton));
-        expect(iconButton.constraints?.minWidth, 24.0);
-        expect(iconButton.constraints?.minHeight, 24.0);
+        expect(iconButton.constraints?.minWidth, kMinInteractiveDimension);
+        expect(iconButton.constraints?.minHeight, kMinInteractiveDimension);
 
         final size = tester.getSize(find.byType(AccessibleIconButton));
-        expect(size.width, greaterThanOrEqualTo(24.0));
-        expect(size.height, greaterThanOrEqualTo(24.0));
+        expect(size.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(size.height, greaterThanOrEqualTo(kMinInteractiveDimension));
       },
     );
 
     testWidgets(
-      'filled variant enforces 24x24dp minimum target when given empty BoxConstraints and zero padding',
+      'filled variant enforces 48x48dp minimum target when given empty BoxConstraints and zero padding',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -225,17 +226,17 @@ void main() {
         );
 
         final iconButton = tester.widget<IconButton>(find.byType(IconButton));
-        expect(iconButton.constraints?.minWidth, 24.0);
-        expect(iconButton.constraints?.minHeight, 24.0);
+        expect(iconButton.constraints?.minWidth, kMinInteractiveDimension);
+        expect(iconButton.constraints?.minHeight, kMinInteractiveDimension);
 
         final size = tester.getSize(find.byType(AccessibleIconButton));
-        expect(size.width, greaterThanOrEqualTo(24.0));
-        expect(size.height, greaterThanOrEqualTo(24.0));
+        expect(size.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(size.height, greaterThanOrEqualTo(kMinInteractiveDimension));
       },
     );
 
     testWidgets(
-      'clamps tight undersized constraints to 24x24dp without layout assertion errors',
+      'clamps tight undersized constraints to 48x48dp without layout assertion errors',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -263,12 +264,15 @@ void main() {
         final iconButton = tester.widget<IconButton>(find.byType(IconButton));
         expect(
           iconButton.constraints,
-          const BoxConstraints.tightFor(width: 24, height: 24),
+          const BoxConstraints.tightFor(
+            width: kMinInteractiveDimension,
+            height: kMinInteractiveDimension,
+          ),
         );
 
         final size = tester.getSize(find.byType(AccessibleIconButton));
-        expect(size.width, 24.0);
-        expect(size.height, 24.0);
+        expect(size.width, kMinInteractiveDimension);
+        expect(size.height, kMinInteractiveDimension);
       },
     );
 
@@ -1730,7 +1734,7 @@ void main() {
 
   group('Migrated icon, swatch, selectable, and input controls', () {
     testWidgets(
-      'IconGrid and ColorRow expose localized names, tooltips, button roles, and selected states',
+      'IconLibraryPicker and ColorRow expose localized names, tooltips, button roles, and selected states',
       (tester) async {
         final handle = tester.ensureSemantics();
         AppLanguage.choice.value = 'en';
@@ -1744,9 +1748,11 @@ void main() {
                 child: StatefulBuilder(
                   builder: (context, setState) => Column(
                     children: [
-                      IconGrid(
-                        selected: selectedIcon,
-                        onSelect: (icon) => setState(() => selectedIcon = icon),
+                      IconLibraryPicker(
+                        selectedBuiltIn: selectedIcon,
+                        onSelectBuiltIn: (icon) =>
+                            setState(() => selectedIcon = icon),
+                        onSelectBase64: (_) {},
                       ),
                       ColorRow(
                         selected: selectedColor,

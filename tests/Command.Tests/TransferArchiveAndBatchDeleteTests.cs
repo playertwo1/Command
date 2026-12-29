@@ -76,6 +76,68 @@ namespace Command.Tests
         }
 
         [Fact]
+        public async Task WriteArchiveAsync_WorksWithAsyncOnlyOutputStream()
+        {
+            var folder = Path.Combine(_outboundDir, "async-only");
+            Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(Path.Combine(folder, "note.txt"), "spooled zip payload");
+
+            var plan = _service.PrepareArchiveDownload("outbound", new[] { "async-only" }, "dev-1");
+            Assert.True(plan.Success);
+
+            using var backing = new MemoryStream();
+            using var asyncOnly = new AsyncOnlyWriteStream(backing);
+
+            await _service.WriteArchiveAsync(plan, asyncOnly);
+            backing.Position = 0;
+
+            using var zip = new ZipArchive(backing, ZipArchiveMode.Read);
+            var entry = zip.GetEntry("async-only/note.txt");
+            Assert.NotNull(entry);
+            using var reader = new StreamReader(entry!.Open());
+            Assert.Equal("spooled zip payload", await reader.ReadToEndAsync());
+        }
+
+        private sealed class AsyncOnlyWriteStream : Stream
+        {
+            private readonly Stream _inner;
+
+            public AsyncOnlyWriteStream(Stream inner)
+            {
+                _inner = inner;
+            }
+
+            public override bool CanRead => false;
+            public override bool CanSeek => false;
+            public override bool CanWrite => true;
+            public override long Length => throw new NotSupportedException();
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override void Flush() =>
+                throw new InvalidOperationException("Synchronous operations are disallowed. Call FlushAsync instead.");
+
+            public override Task FlushAsync(System.Threading.CancellationToken cancellationToken) =>
+                _inner.FlushAsync(cancellationToken);
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) =>
+                throw new InvalidOperationException("Synchronous operations are disallowed. Call WriteAsync instead.");
+
+            public override Task WriteAsync(byte[] buffer, int offset, int count, System.Threading.CancellationToken cancellationToken) =>
+                _inner.WriteAsync(buffer, offset, count, cancellationToken);
+
+            public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, System.Threading.CancellationToken cancellationToken = default) =>
+                _inner.WriteAsync(buffer, cancellationToken);
+        }
+
+        [Fact]
         public void PrepareArchiveDownload_RejectsPathTraversal()
         {
             var plan = _service.PrepareArchiveDownload("outbound", new[] { "../inbound/secret.txt" }, "dev-1");

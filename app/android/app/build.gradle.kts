@@ -55,6 +55,10 @@ android {
                 signingConfigs.getByName("debug")
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 flutter {

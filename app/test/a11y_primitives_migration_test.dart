@@ -221,8 +221,8 @@ void main() {
           );
 
           final switcherSize = tester.getSize(switcherFinder);
-          expect(switcherSize.width, greaterThanOrEqualTo(24.0));
-          expect(switcherSize.height, greaterThanOrEqualTo(24.0));
+          expect(switcherSize.width, greaterThanOrEqualTo(48.0));
+          expect(switcherSize.height, greaterThanOrEqualTo(48.0));
 
           final semantics = tester.getSemantics(switcherFinder);
           expect(

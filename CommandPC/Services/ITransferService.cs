@@ -86,6 +86,10 @@ namespace Command.Services
             IReadOnlyList<string> relativePaths,
             string requestingDeviceId);
 
+        Task<Stream> BuildArchiveStreamAsync(
+            ArchiveDownloadPlanResult plan,
+            CancellationToken cancellationToken = default);
+
         Task WriteArchiveAsync(
             ArchiveDownloadPlanResult plan,
             Stream outputStream,

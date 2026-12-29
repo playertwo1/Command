@@ -594,15 +594,7 @@ const Map<String, String> enDeck = {
   'Selecione o alvo do controle': 'Select control target',
   'Não foi possível listar os alvos disponíveis.':
       'Could not list available targets.',
-  'Biblioteca de ícones': 'Icon library',
   'Buscar': 'Search',
-  'Buscar ícones embutidos e pacotes do PC...':
-      'Search built-in icons and PC packs...',
-  'Carregando ícone...': 'Loading icon...',
-  'Ícones embutidos ({count})': 'Built-in icons ({count})',
-  'Pacotes do PC ({count})': 'PC packs ({count})',
-  'Buscando pacotes...': 'Searching packs...',
-  'Nenhum ícone de pacote encontrado.': 'No pack icons found.',
 
   // Display brightness slider & projection actions
   'Atualize o Command no PC': 'Update Command on PC',

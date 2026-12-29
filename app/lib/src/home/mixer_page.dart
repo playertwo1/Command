@@ -21,6 +21,7 @@ class MixerDeviceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final device = item.device;
     final channels = device.channels ?? [];
+    final deviceTitle = device.title ?? item.id ?? tr('Desconhecido');
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
@@ -28,95 +29,138 @@ class MixerDeviceCard extends StatelessWidget {
         leading: device.icon != null && device.icon!.isNotEmpty
             ? _buildDeviceIcon(device.icon!)
             : Icon(isInput ? Icons.mic : Icons.speaker),
-        title: Row(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: Text(
-                device.title ?? item.id ?? tr('Desconhecido'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    deviceTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                AccessibleIconButton(
+                  icon: Icon(
+                    device.mute
+                        ? (isInput ? Icons.mic_off : Icons.volume_off)
+                        : (isInput ? Icons.mic : Icons.volume_up),
+                    color: device.mute
+                        ? CommandColors.of(context).danger
+                        : null,
+                  ),
+                  tooltip: device.mute
+                      ? tr('Desmutar {name}', {'name': deviceTitle})
+                      : tr('Mutar {name}', {'name': deviceTitle}),
+                  toggled: device.mute,
+                  onPressed: () => controller.toggleMute(
+                    item.id!,
+                    device.mute,
+                    isInput: isInput,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                ),
+              ],
             ),
             Watch((context) {
               final defaultId = isInput
                   ? controller.defaultInputId.value
                   : controller.defaultOutputId.value;
+              final pendingId = controller.pendingDefaultDeviceId.value;
               final isDefault =
                   item.id != null && defaultId != null && item.id == defaultId;
               final colorScheme = Theme.of(context).colorScheme;
               if (isDefault) {
-                return Container(
-                  margin: const EdgeInsets.only(right: 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.check_circle,
-                        size: 14,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        tr('Padrão'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 2),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle,
+                          size: 14,
                           color: colorScheme.onPrimaryContainer,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Text(
+                          tr('Padrão'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               }
               if (item.id == null) return const SizedBox.shrink();
-              return TextButton(
-                onPressed: () => controller.setDefaultDevice(item.id!),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(48, 48),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                ),
-                child: Text(
-                  tr('Definir padrão'),
-                  style: const TextStyle(fontSize: 12),
+              final isPendingThis = pendingId == item.id;
+              final isAnyPending = pendingId != null;
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: isAnyPending
+                      ? null
+                      : () => controller.setDefaultDevice(item.id!),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(48, 48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
+                  child: Semantics(
+                    label: tr('Definir {name} como padrão', {
+                      'name': deviceTitle,
+                    }),
+                    child: ExcludeSemantics(
+                      child: isPendingThis
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const AccessibleProgressIndicator.decorative(
+                                  size: 14,
+                                  strokeWidth: 2,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    tr('Definindo padrão...'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              tr('Definir padrão'),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                    ),
+                  ),
                 ),
               );
             }),
-            AccessibleIconButton(
-              icon: Icon(
-                device.mute
-                    ? (isInput ? Icons.mic_off : Icons.volume_off)
-                    : (isInput ? Icons.mic : Icons.volume_up),
-                color: device.mute ? CommandColors.of(context).danger : null,
-              ),
-              tooltip: device.mute
-                  ? tr('Desmutar {name}', {
-                      'name': device.title ?? item.id ?? tr('Desconhecido'),
-                    })
-                  : tr('Mutar {name}', {
-                      'name': device.title ?? item.id ?? tr('Desconhecido'),
-                    }),
-              toggled: device.mute,
-              onPressed: () => controller.toggleMute(
-                item.id!,
-                device.mute,
-                isInput: isInput,
-              ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            ),
           ],
         ),
         subtitle: _ResponsiveSlider(
-          label: device.title ?? item.id ?? tr('Desconhecido'),
+          label: deviceTitle,
           initialVolume: device.volume,
           isMuted: device.mute,
           onVolumeChange: (val) =>
@@ -231,15 +275,15 @@ class MixerDeviceCard extends StatelessWidget {
       selected.isEmpty ? null : selected,
     );
     if (!context.mounted) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? tr('Saída de áudio atualizada para {name}.', {'name': appName})
-              : tr('Não foi possível alterar a saída de áudio do aplicativo.'),
+    if (ok) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Saída de áudio atualizada para {name}.', {'name': appName}),
+          ),
         ),
-      ),
-    );
+      );
+    }
   }
 
   Widget _buildDeviceIcon(String iconBase64) {

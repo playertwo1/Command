@@ -7,6 +7,8 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using Command.Lib;
 using Command.Models;
 using Microsoft.Extensions.Logging;
@@ -60,6 +62,7 @@ namespace Command.Services
         private readonly string _packsRoot;
         private readonly object _lock = new();
         private readonly Dictionary<string, IconPackManifest> _packs = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Dictionary<string, IconPackEntry>> _iconIndexes = new(StringComparer.OrdinalIgnoreCase);
         private readonly JsonSerializerOptions _jsonOptions = new()
         {
             WriteIndented = true,
@@ -167,19 +170,9 @@ namespace Command.Services
         {
             bytes = Array.Empty<byte>();
             contentType = "application/octet-stream";
-            if (!IsValidId(packId) || !IsValidId(iconId)) return false;
+            if (!TryResolveIconAsset(packId, iconId, out var resolvedPath, out contentType)) return false;
 
-            string? resolvedPath = null;
-            lock (_lock)
-            {
-                if (!_packs.TryGetValue(packId, out var pack)) return false;
-                var entry = pack.Icons.FirstOrDefault(i => string.Equals(i.Id, iconId, StringComparison.OrdinalIgnoreCase));
-                if (entry == null) return false;
-                contentType = entry.ContentType;
-                resolvedPath = SafeAssetPath(pack.Id, entry.FileName);
-            }
-
-            if (resolvedPath == null || !File.Exists(resolvedPath)) return false;
+            if (!File.Exists(resolvedPath)) return false;
             try
             {
                 bytes = File.ReadAllBytes(resolvedPath);
@@ -190,6 +183,65 @@ namespace Command.Services
                 _logger.LogWarning(ex, "Erro ao ler ícone {PackId}/{IconId}", packId, iconId);
                 return false;
             }
+        }
+
+        public async Task<(byte[] Bytes, string ContentType)?> ReadIconAssetAsync(
+            string packId,
+            string iconId,
+            CancellationToken ct = default)
+        {
+            if (!TryResolveIconAsset(packId, iconId, out var resolvedPath, out var contentType))
+            {
+                return null;
+            }
+
+            if (!File.Exists(resolvedPath)) return null;
+            try
+            {
+                var bytes = await File.ReadAllBytesAsync(resolvedPath, ct).ConfigureAwait(false);
+                return bytes.Length > 0 ? (bytes, contentType) : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Erro ao ler ícone {PackId}/{IconId}", packId, iconId);
+                return null;
+            }
+        }
+
+        private bool TryResolveIconAsset(string packId, string iconId, out string resolvedPath, out string contentType)
+        {
+            resolvedPath = string.Empty;
+            contentType = "application/octet-stream";
+            if (!IsValidId(packId) || !IsValidId(iconId)) return false;
+
+            lock (_lock)
+            {
+                if (!_packs.TryGetValue(packId, out var pack)) return false;
+                if (!_iconIndexes.TryGetValue(pack.Id, out var index) ||
+                    !index.TryGetValue(iconId, out var entry))
+                {
+                    return false;
+                }
+
+                var path = SafeAssetPath(pack.Id, entry.FileName);
+                if (path == null) return false;
+                resolvedPath = path;
+                contentType = entry.ContentType;
+                return true;
+            }
+        }
+
+        private static Dictionary<string, IconPackEntry> BuildIconIndex(IconPackManifest manifest)
+        {
+            var index = new Dictionary<string, IconPackEntry>(manifest.Icons.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var icon in manifest.Icons)
+            {
+                if (!string.IsNullOrEmpty(icon.Id))
+                {
+                    index[icon.Id] = icon;
+                }
+            }
+            return index;
         }
 
         /// <summary>
@@ -468,6 +520,15 @@ namespace Command.Services
                 personal.Icons.Add(entry);
                 SaveManifestAtomic(personal);
                 _packs[PersonalPackId] = personal;
+                if (!_iconIndexes.TryGetValue(PersonalPackId, out var personalIndex))
+                {
+                    personalIndex = BuildIconIndex(personal);
+                    _iconIndexes[PersonalPackId] = personalIndex;
+                }
+                else
+                {
+                    personalIndex[entry.Id] = entry;
+                }
                 return ToIconDto(personal, entry);
             }
         }
@@ -479,6 +540,7 @@ namespace Command.Services
             lock (_lock)
             {
                 if (!_packs.Remove(packId)) return false;
+                _iconIndexes.Remove(packId);
                 var packDir = GetPackDirectory(packId);
                 if (Directory.Exists(packDir))
                 {
@@ -507,6 +569,10 @@ namespace Command.Services
 
                 var entry = pack.Icons[idx];
                 pack.Icons.RemoveAt(idx);
+                if (_iconIndexes.TryGetValue(pack.Id, out var packIndex))
+                {
+                    packIndex.Remove(entry.Id);
+                }
                 var assetPath = SafeAssetPath(packId, entry.FileName);
                 if (assetPath != null && File.Exists(assetPath))
                 {
@@ -785,6 +851,7 @@ namespace Command.Services
                 {
                     SaveManifestAtomic(manifest);
                     _packs[manifest.Id] = manifest;
+                    _iconIndexes[manifest.Id] = BuildIconIndex(manifest);
                 }
             }
             catch
@@ -830,6 +897,7 @@ namespace Command.Services
                         {
                             manifest.Icons ??= new List<IconPackEntry>();
                             _packs[manifest.Id] = manifest;
+                            _iconIndexes[manifest.Id] = BuildIconIndex(manifest);
                         }
                     }
                     catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)

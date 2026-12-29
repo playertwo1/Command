@@ -52,6 +52,26 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
   String _selectedTab = _allTab;
   bool _busy = false;
   String? _statusMessage;
+  StatusBannerTone _statusTone = StatusBannerTone.info;
+
+  List<IconPackIcon>? _indexedPackIconsSource;
+  Map<String, List<IconPackIcon>> _iconsByPackId = const {};
+  Map<String, String> _normalizedSearchByKey = const {};
+
+  void _ensurePackIndex(List<IconPackIcon> packIcons) {
+    if (identical(packIcons, _indexedPackIconsSource)) return;
+    _indexedPackIconsSource = packIcons;
+    final byPack = <String, List<IconPackIcon>>{};
+    final searchMap = <String, String>{};
+    for (final icon in packIcons) {
+      (byPack[icon.packId] ??= <IconPackIcon>[]).add(icon);
+      searchMap[icon.cacheKey] = normalizeIconSearchText(
+        '${icon.name} ${icon.iconId.replaceAll('_', ' ')} ${icon.packName} ${icon.tags.join(' ')}',
+      );
+    }
+    _iconsByPackId = byPack;
+    _normalizedSearchByKey = searchMap;
+  }
 
   @override
   void initState() {
@@ -103,6 +123,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       if (!mounted) return;
       setState(() {
         _selectedTab = '$_packPrefix${imported.id}';
+        _statusTone = StatusBannerTone.success;
         _statusMessage = tr('Pacote "{name}" importado ({n} ícones).', {
           'name': imported.name,
           'n': imported.iconCount,
@@ -110,7 +131,10 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _statusMessage = IconPackStore.friendlyError(e));
+      setState(() {
+        _statusTone = StatusBannerTone.error;
+        _statusMessage = IconPackStore.friendlyError(e);
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -127,6 +151,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
     final bytes = await file.readAsBytes();
     if (bytes.isEmpty || bytes.length > 512 * 1024) {
       setState(() {
+        _statusTone = StatusBannerTone.error;
         _statusMessage = tr('A imagem excede o limite de 512 KiB.');
       });
       return;
@@ -134,6 +159,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
     if (buttonImageKind(bytes) == ButtonImageKind.raster &&
         bytes.length > 256 * 1024) {
       setState(() {
+        _statusTone = StatusBannerTone.error;
         _statusMessage = tr(
           'Imagens PNG, JPG ou WebP devem ter no máximo 256 KiB.',
         );
@@ -161,13 +187,17 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       widget.onSelectBase64(base64Encode(bytes));
       setState(() {
         _selectedTab = '$_packPrefix${added.packId}';
+        _statusTone = StatusBannerTone.success;
         _statusMessage = tr('Imagem salva em "{pack}".', {
           'pack': added.packName,
         });
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _statusMessage = IconPackStore.friendlyError(e));
+      setState(() {
+        _statusTone = StatusBannerTone.error;
+        _statusMessage = IconPackStore.friendlyError(e);
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -209,11 +239,15 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
         if (_selectedTab == '$_packPrefix${pack.id}') {
           _selectedTab = _allTab;
         }
+        _statusTone = StatusBannerTone.success;
         _statusMessage = tr('Pacote "{name}" excluído.', {'name': pack.name});
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _statusMessage = IconPackStore.friendlyError(e));
+      setState(() {
+        _statusTone = StatusBannerTone.error;
+        _statusMessage = IconPackStore.friendlyError(e);
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -226,6 +260,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
       widget.onSelectBase64(b64);
     } else {
       setState(() {
+        _statusTone = StatusBannerTone.error;
         _statusMessage = tr('Não foi possível carregar o ícone selecionado.');
       });
     }
@@ -235,16 +270,18 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
     List<IconPackIcon> allPackIcons, {
     String? packId,
   }) {
+    _ensurePackIndex(allPackIcons);
     final scoped = packId == null
         ? allPackIcons
-        : allPackIcons.where((i) => i.packId == packId);
+        : (_iconsByPackId[packId] ?? const <IconPackIcon>[]);
     final normalized = normalizeIconSearchText(_query);
-    if (normalized.isEmpty) return scoped.toList();
-    final tokens = normalized.split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+    if (normalized.isEmpty) return scoped;
+    final tokens = normalized
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList(growable: false);
     return scoped.where((icon) {
-      final hay = normalizeIconSearchText(
-        '${icon.name} ${icon.iconId.replaceAll('_', ' ')} ${icon.packName} ${icon.tags.join(' ')}',
-      );
+      final hay = _normalizedSearchByKey[icon.cacheKey] ?? '';
       for (final token in tokens) {
         if (!hay.contains(token)) return false;
       }
@@ -364,15 +401,23 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
           ],
 
           if (_statusMessage != null) ...[
-            Text(
-              _statusMessage!,
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            StatusBanner(
+              tone: _statusTone,
+              icon: _statusTone == StatusBannerTone.error
+                  ? Icons.error_outline
+                  : Icons.check_circle_outline,
+              liveRegion: true,
+              announcement: _statusMessage!,
+              child: Text(_statusMessage!),
             ),
             const SizedBox(height: 6),
           ] else if (storeError != null && packs.isEmpty) ...[
-            Text(
-              storeError,
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            StatusBanner(
+              tone: StatusBannerTone.error,
+              icon: Icons.error_outline,
+              liveRegion: true,
+              announcement: storeError,
+              child: Text(storeError),
             ),
             const SizedBox(height: 6),
           ],
@@ -437,6 +482,60 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
     });
   }
 
+  Widget _buildVirtualizedPackGrid(
+    BuildContext context,
+    List<IconPackIcon> icons,
+  ) {
+    final tileSize = widget.compact ? 38.0 : 40.0;
+    final maxGridHeight = widget.compact ? 220.0 : 280.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 320.0;
+        final stride = tileSize + widget.spacing;
+        final crossAxisCount = ((maxWidth + widget.spacing) / stride)
+            .floor()
+            .clamp(1, 20);
+        final rows = (icons.length / crossAxisCount).ceil();
+        final naturalHeight =
+            rows * tileSize + (rows > 1 ? (rows - 1) * widget.spacing : 0.0);
+        final boundedHeight = naturalHeight.clamp(tileSize, maxGridHeight);
+
+        return SizedBox(
+          height: boundedHeight,
+          child: GridView.builder(
+            // ignore: deprecated_member_use (o Flutter do CI ainda não tem scrollCacheExtent)
+            cacheExtent: tileSize * 2,
+            primary: false,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              mainAxisSpacing: widget.spacing,
+              crossAxisSpacing: widget.spacing,
+              mainAxisExtent: tileSize,
+            ),
+            itemCount: icons.length,
+            itemBuilder: (context, index) {
+              final icon = icons[index];
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: _PackIconTile(
+                  key: ValueKey(icon.cacheKey),
+                  icon: icon,
+                  store: _store,
+                  client: widget.client,
+                  compact: widget.compact,
+                  selectedBase64: widget.selectedBase64,
+                  onTap: () => _selectPackIcon(icon),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildSearchResults(
     BuildContext context,
     List<String> builtInMatches,
@@ -444,13 +543,18 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
   ) {
     final scheme = Theme.of(context).colorScheme;
     if (builtInMatches.isEmpty && packMatches.isEmpty) {
+      final emptyMessage = tr('Nenhum ícone encontrado para "{query}".', {
+        'query': _query.trim(),
+      });
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Text(
-          tr('Nenhum ícone encontrado para "{query}".', {
-            'query': _query.trim(),
-          }),
-          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+        child: AccessibleStatusRegion(
+          announcement: emptyMessage,
+          assertiveness: Assertiveness.polite,
+          child: Text(
+            emptyMessage,
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
         ),
       );
     }
@@ -471,22 +575,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
             title: tr('Pacotes instalados ({n})', {'n': packMatches.length}),
           ),
           const SizedBox(height: 4),
-          Wrap(
-            spacing: widget.spacing,
-            runSpacing: widget.spacing,
-            children: packMatches
-                .map(
-                  (icon) => _PackIconTile(
-                    icon: icon,
-                    store: _store,
-                    client: widget.client,
-                    compact: widget.compact,
-                    selectedBase64: widget.selectedBase64,
-                    onTap: () => _selectPackIcon(icon),
-                  ),
-                )
-                .toList(),
-          ),
+          _buildVirtualizedPackGrid(context, packMatches),
         ],
       ],
     );
@@ -507,22 +596,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
         ),
       );
     }
-    return Wrap(
-      spacing: widget.spacing,
-      runSpacing: widget.spacing,
-      children: icons
-          .map(
-            (icon) => _PackIconTile(
-              icon: icon,
-              store: _store,
-              client: widget.client,
-              compact: widget.compact,
-              selectedBase64: widget.selectedBase64,
-              onTap: () => _selectPackIcon(icon),
-            ),
-          )
-          .toList(),
-    );
+    return _buildVirtualizedPackGrid(context, icons);
   }
 
   Widget _buildAllView(
@@ -530,6 +604,7 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
     List<IconPackSummary> packs,
     List<IconPackIcon> packIcons,
   ) {
+    _ensurePackIndex(packIcons);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -539,27 +614,11 @@ class _IconLibraryPickerState extends State<IconLibraryPicker> {
           children: [_builtInOption(context, null)],
         ),
         for (final pack in packs) ...[
-          if (packIcons.any((i) => i.packId == pack.id)) ...[
+          if ((_iconsByPackId[pack.id]?.isNotEmpty) ?? false) ...[
             const SizedBox(height: 8),
             IconPickerSectionHeader(title: pack.name),
             const SizedBox(height: 4),
-            Wrap(
-              spacing: widget.spacing,
-              runSpacing: widget.spacing,
-              children: packIcons
-                  .where((i) => i.packId == pack.id)
-                  .map(
-                    (icon) => _PackIconTile(
-                      icon: icon,
-                      store: _store,
-                      client: widget.client,
-                      compact: widget.compact,
-                      selectedBase64: widget.selectedBase64,
-                      onTap: () => _selectPackIcon(icon),
-                    ),
-                  )
-                  .toList(),
-            ),
+            _buildVirtualizedPackGrid(context, _iconsByPackId[pack.id]!),
           ],
         ],
         for (final entry in iconCategories.entries) ...[
@@ -619,6 +678,7 @@ class _PackIconTile extends StatefulWidget {
   final VoidCallback onTap;
 
   const _PackIconTile({
+    super.key,
     required this.icon,
     required this.store,
     required this.client,
@@ -656,6 +716,7 @@ class _PackIconTileState extends State<_PackIconTile> {
   }
 
   void _load() {
+    final targetKey = widget.icon.cacheKey;
     final cached = widget.store.cachedBytes(widget.icon);
     if (cached != null) {
       _bytes = cached;
@@ -665,16 +726,20 @@ class _PackIconTileState extends State<_PackIconTile> {
     _bytes = null;
     _cachedBase64 = null;
     unawaited(
-      widget.store.loadIconBytes(widget.icon, client: widget.client).then((
-        data,
-      ) {
-        if (mounted && data != null) {
-          setState(() {
-            _bytes = data;
-            _cachedBase64 = base64Encode(data);
-          });
-        }
-      }),
+      widget.store
+          .loadIconBytes(
+            widget.icon,
+            client: widget.client,
+            isStillNeeded: () => mounted && widget.icon.cacheKey == targetKey,
+          )
+          .then((data) {
+            if (mounted && widget.icon.cacheKey == targetKey && data != null) {
+              setState(() {
+                _bytes = data;
+                _cachedBase64 = base64Encode(data);
+              });
+            }
+          }),
     );
   }
 

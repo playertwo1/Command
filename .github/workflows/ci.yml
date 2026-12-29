@@ -89,6 +89,10 @@ jobs:
       - name: Validar build APK em modo release (sem publicar)
         run: flutter build apk --release
 
+      - name: Testes unitários Android (Kotlin/Gradle)
+        working-directory: app/android
+        run: ./gradlew :app:testReleaseUnitTest
+
   scripts:
     name: Scripts (versionCode + governança)
     runs-on: ubuntu-24.04

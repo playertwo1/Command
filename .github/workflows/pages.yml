@@ -40,7 +40,7 @@ jobs:
       - name: Copia a landing para a raiz do site
         run: cp -r website/landing/. _site/
 
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 

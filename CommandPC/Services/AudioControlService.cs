@@ -25,59 +25,15 @@ namespace Command.Services
             if (string.IsNullOrEmpty(processName)) return 0;
             int affected = 0;
 
-            // try to find sessions by enumerating audio endpoints and their sessions
-            // O device e cada sessão são COM: descartar sempre, senão só saem na finalização
-            // do GC e empilham esperas de RPC entre apartamentos.
-            foreach (var device in _enumerator.EnumerateAudioEndPoints(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.DeviceState.Active))
-            {
-                using (device)
+            TraverseProcessSessions(
+                nameof(MuteByProcessName),
+                processName,
+                s =>
                 {
-                    try
-                    {
-                        foreach (var s in device.Sessions)
-                        {
-                            using (s)
-                            {
-                                try
-                                {
-                                    var pid = (int)s.GetProcessID();
-                                    using var p = System.Diagnostics.Process.GetProcessById(pid);
-                                    if (string.Equals(p.ProcessName, processName, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        s.Mute = mute;
-                                        affected++;
-                                    }
-                                }
-                                catch (ArgumentException ex)
-                                {
-                                    // Processo ja encerrou entre a leitura do PID da sessao e o lookup.
-                                    _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation} ({ProcessName})", nameof(MuteByProcessName), processName);
-                                }
-                                catch (InvalidOperationException ex)
-                                {
-                                    _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation} ({ProcessName})", nameof(MuteByProcessName), processName);
-                                }
-                                catch (Win32Exception ex)
-                                {
-                                    _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", nameof(MuteByProcessName), processName);
-                                }
-#pragma warning disable CA1031 // Falha em uma sessao NAudio/COM nao impede processamento das demais sessoes
-                                catch (Exception ex)
-                                {
-                                    _logger.LogWarning(ex, "Falha ao alterar mudo de sessao de audio em {Operation} para {ProcessName}", nameof(MuteByProcessName), processName);
-                                }
-#pragma warning restore CA1031
-                            }
-                        }
-                    }
-#pragma warning disable CA1031 // Falha ao enumerar sessoes em um dispositivo NAudio/COM nao interrompe outros dispositivos
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", nameof(MuteByProcessName), processName);
-                    }
-#pragma warning restore CA1031
-                }
-            }
+                    s.Mute = mute;
+                    affected++;
+                    return true;
+                });
 
             return affected;
         }
@@ -93,111 +49,35 @@ namespace Command.Services
         public bool? GetMuteStateByProcessName(string processName)
         {
             if (string.IsNullOrEmpty(processName)) return null;
-            foreach (var device in _enumerator.EnumerateAudioEndPoints(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.DeviceState.Active))
-            {
-                using (device)
+            bool? muteState = null;
+
+            TraverseProcessSessions(
+                nameof(GetMuteStateByProcessName),
+                processName,
+                s =>
                 {
-                    try
-                    {
-                        foreach (var s in device.Sessions)
-                        {
-                            using (s)
-                            {
-                                try
-                                {
-                                    var pid = (int)s.GetProcessID();
-                                    using var p = System.Diagnostics.Process.GetProcessById(pid);
-                                    if (string.Equals(p.ProcessName, processName, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        return s.Mute;
-                                    }
-                                }
-                                catch (ArgumentException ex)
-                                {
-                                    // Processo ja encerrou entre a leitura do PID da sessao e o lookup.
-                                    _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation} ({ProcessName})", nameof(GetMuteStateByProcessName), processName);
-                                }
-                                catch (InvalidOperationException ex)
-                                {
-                                    _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation} ({ProcessName})", nameof(GetMuteStateByProcessName), processName);
-                                }
-                                catch (Win32Exception ex)
-                                {
-                                    _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", nameof(GetMuteStateByProcessName), processName);
-                                }
-#pragma warning disable CA1031 // Falha em uma sessao NAudio/COM nao impede leitura das demais sessoes
-                                catch (Exception ex)
-                                {
-                                    _logger.LogWarning(ex, "Falha ao consultar mudo de sessao de audio em {Operation} para {ProcessName}", nameof(GetMuteStateByProcessName), processName);
-                                }
-#pragma warning restore CA1031
-                            }
-                        }
-                    }
-#pragma warning disable CA1031 // Falha ao enumerar sessoes em um dispositivo NAudio/COM nao interrompe outros dispositivos
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", nameof(GetMuteStateByProcessName), processName);
-                    }
-#pragma warning restore CA1031
-                }
-            }
-            return null;
+                    muteState = s.Mute;
+                    return false;
+                });
+
+            return muteState;
         }
 
         public double? GetVolumeByProcessName(string processName)
         {
             if (string.IsNullOrEmpty(processName)) return null;
-            foreach (var device in _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
-            {
-                using (device)
-                {
-                    try
-                    {
-                        foreach (var s in device.Sessions)
-                        {
-                            using (s)
-                            {
-                                try
-                                {
-                                    var pid = (int)s.GetProcessID();
-                                    using var p = System.Diagnostics.Process.GetProcessById(pid);
-                                    if (string.Equals(p.ProcessName, processName, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        return Math.Round(Math.Clamp(s.Volume, 0f, 1f) * 100.0, 1);
-                                    }
-                                }
-                                catch (ArgumentException ex)
-                                {
-                                    _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation} ({ProcessName})", nameof(GetVolumeByProcessName), processName);
-                                }
-                                catch (InvalidOperationException ex)
-                                {
-                                    _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation} ({ProcessName})", nameof(GetVolumeByProcessName), processName);
-                                }
-                                catch (Win32Exception ex)
-                                {
-                                    _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", nameof(GetVolumeByProcessName), processName);
-                                }
-#pragma warning disable CA1031 // Falha em uma sessao NAudio/COM nao impede leitura das demais sessoes
-                                catch (Exception ex)
-                                {
-                                    _logger.LogWarning(ex, "Falha ao consultar volume de sessao de audio em {Operation} para {ProcessName}", nameof(GetVolumeByProcessName), processName);
-                                }
-#pragma warning restore CA1031
-                            }
-                        }
-                    }
-#pragma warning disable CA1031 // Falha ao enumerar sessoes em um dispositivo NAudio/COM nao interrompe outros dispositivos
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", nameof(GetVolumeByProcessName), processName);
-                    }
-#pragma warning restore CA1031
-                }
-            }
+            double? volume = null;
 
-            return null;
+            TraverseProcessSessions(
+                nameof(GetVolumeByProcessName),
+                processName,
+                s =>
+                {
+                    volume = Math.Round(Math.Clamp(s.Volume, 0f, 1f) * 100.0, 1);
+                    return false;
+                });
+
+            return volume;
         }
 
         public int SetVolumeByProcessName(string processName, double volumePercent)
@@ -206,59 +86,19 @@ namespace Command.Services
             var scalar = (float)(Math.Clamp(volumePercent, 0.0, 100.0) / 100.0);
             int affected = 0;
 
-            foreach (var device in _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
-            {
-                using (device)
+            TraverseProcessSessions(
+                nameof(SetVolumeByProcessName),
+                processName,
+                s =>
                 {
-                    try
+                    s.Volume = scalar;
+                    if (scalar > 0f && s.Mute)
                     {
-                        foreach (var s in device.Sessions)
-                        {
-                            using (s)
-                            {
-                                try
-                                {
-                                    var pid = (int)s.GetProcessID();
-                                    using var p = System.Diagnostics.Process.GetProcessById(pid);
-                                    if (string.Equals(p.ProcessName, processName, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        s.Volume = scalar;
-                                        if (scalar > 0f && s.Mute)
-                                        {
-                                            s.Mute = false;
-                                        }
-                                        affected++;
-                                    }
-                                }
-                                catch (ArgumentException ex)
-                                {
-                                    _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation} ({ProcessName})", nameof(SetVolumeByProcessName), processName);
-                                }
-                                catch (InvalidOperationException ex)
-                                {
-                                    _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation} ({ProcessName})", nameof(SetVolumeByProcessName), processName);
-                                }
-                                catch (Win32Exception ex)
-                                {
-                                    _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", nameof(SetVolumeByProcessName), processName);
-                                }
-#pragma warning disable CA1031 // Falha em uma sessao NAudio/COM nao impede processamento das demais sessoes
-                                catch (Exception ex)
-                                {
-                                    _logger.LogWarning(ex, "Falha ao alterar volume de sessao de audio em {Operation} para {ProcessName}", nameof(SetVolumeByProcessName), processName);
-                                }
-#pragma warning restore CA1031
-                            }
-                        }
+                        s.Mute = false;
                     }
-#pragma warning disable CA1031 // Falha ao enumerar sessoes em um dispositivo NAudio/COM nao interrompe outros dispositivos
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", nameof(SetVolumeByProcessName), processName);
-                    }
-#pragma warning restore CA1031
-                }
-            }
+                    affected++;
+                    return true;
+                });
 
             return affected;
         }
@@ -267,6 +107,53 @@ namespace Command.Services
         {
             var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            TraverseRenderSessions(
+                nameof(GetActiveAudioProcessNames),
+                targetProcessName: null,
+                skipSystemSounds: true,
+                skipNonPositivePid: true,
+                (s, p) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(p.ProcessName))
+                    {
+                        names.Add(p.ProcessName);
+                    }
+                    return true;
+                });
+
+            return names.ToList();
+        }
+
+        private void TraverseProcessSessions(
+            string operation,
+            string processName,
+            Func<Command.Audio.IAudioSession, bool> onMatch)
+        {
+            TraverseRenderSessions(
+                operation,
+                targetProcessName: processName,
+                skipSystemSounds: false,
+                skipNonPositivePid: false,
+                (session, process) =>
+                {
+                    if (!string.Equals(process.ProcessName, processName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+
+                    return onMatch(session);
+                });
+        }
+
+        private void TraverseRenderSessions(
+            string operation,
+            string? targetProcessName,
+            bool skipSystemSounds,
+            bool skipNonPositivePid,
+            Func<Command.Audio.IAudioSession, System.Diagnostics.Process, bool> onSession)
+        {
+            // O device e cada sessão são COM: descartar sempre, senão só saem na finalização
+            // do GC e empilham esperas de RPC entre apartamentos.
             foreach (var device in _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
             {
                 using (device)
@@ -277,33 +164,62 @@ namespace Command.Services
                         {
                             using (s)
                             {
-                                if (s.IsSystemSoundsSession) continue;
+                                if (skipSystemSounds && s.IsSystemSoundsSession) continue;
                                 try
                                 {
                                     var pid = (int)s.GetProcessID();
-                                    if (pid <= 0) continue;
+                                    if (skipNonPositivePid && pid <= 0) continue;
                                     using var p = System.Diagnostics.Process.GetProcessById(pid);
-                                    if (!string.IsNullOrWhiteSpace(p.ProcessName))
+                                    if (!onSession(s, p))
                                     {
-                                        names.Add(p.ProcessName);
+                                        return;
                                     }
                                 }
                                 catch (ArgumentException ex)
                                 {
-                                    _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation}", nameof(GetActiveAudioProcessNames));
+                                    // Processo ja encerrou entre a leitura do PID da sessao e o lookup.
+                                    if (targetProcessName != null)
+                                    {
+                                        _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation} ({ProcessName})", operation, targetProcessName);
+                                    }
+                                    else
+                                    {
+                                        _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation}", operation);
+                                    }
                                 }
                                 catch (InvalidOperationException ex)
                                 {
-                                    _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation}", nameof(GetActiveAudioProcessNames));
+                                    if (targetProcessName != null)
+                                    {
+                                        _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation} ({ProcessName})", operation, targetProcessName);
+                                    }
+                                    else
+                                    {
+                                        _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation}", operation);
+                                    }
                                 }
                                 catch (Win32Exception ex)
                                 {
-                                    _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation}", nameof(GetActiveAudioProcessNames));
+                                    if (targetProcessName != null)
+                                    {
+                                        _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", operation, targetProcessName);
+                                    }
+                                    else
+                                    {
+                                        _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation}", operation);
+                                    }
                                 }
-#pragma warning disable CA1031 // Falha em uma sessao NAudio/COM nao impede enumeracao das demais sessoes
+#pragma warning disable CA1031 // Falha em uma sessao NAudio/COM nao impede processamento das demais sessoes
                                 catch (Exception ex)
                                 {
-                                    _logger.LogWarning(ex, "Falha ao listar sessao de audio em {Operation}", nameof(GetActiveAudioProcessNames));
+                                    if (targetProcessName != null)
+                                    {
+                                        _logger.LogWarning(ex, "Falha ao processar sessao de audio em {Operation} para {ProcessName}", operation, targetProcessName);
+                                    }
+                                    else
+                                    {
+                                        _logger.LogWarning(ex, "Falha ao processar sessao de audio em {Operation}", operation);
+                                    }
                                 }
 #pragma warning restore CA1031
                             }
@@ -312,13 +228,18 @@ namespace Command.Services
 #pragma warning disable CA1031 // Falha ao enumerar sessoes em um dispositivo NAudio/COM nao interrompe outros dispositivos
                     catch (Exception ex)
                     {
-                        _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation}", nameof(GetActiveAudioProcessNames));
+                        if (targetProcessName != null)
+                        {
+                            _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", operation, targetProcessName);
+                        }
+                        else
+                        {
+                            _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation}", operation);
+                        }
                     }
 #pragma warning restore CA1031
                 }
             }
-
-            return names.ToList();
         }
     }
 }

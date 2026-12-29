@@ -28,6 +28,10 @@ namespace Command.Services.Video
         private IntPtr _stagingTexture;
         private int _stagingWidth;
         private int _stagingHeight;
+        private byte[] _frameBuffer = Array.Empty<byte>();
+        private int[] _scaleXOffsets = Array.Empty<int>();
+        private int _scaleLutSrcWidth;
+        private int _scaleLutDstWidth;
         private string? _activeDisplayKey;
         private bool _dxgiDisabledForSession;
         private bool _disposed;
@@ -295,7 +299,7 @@ namespace Command.Services.Video
             _stagingHeight = (int)sourceDesc.Height;
         }
 
-        private RawVideoFrame CopyAndScaleBgra(IntPtr srcPtr, int srcRowPitch, int srcWidth, int srcHeight, int maxShortSide)
+        internal unsafe RawVideoFrame CopyAndScaleBgra(IntPtr srcPtr, int srcRowPitch, int srcWidth, int srcHeight, int maxShortSide)
         {
             int dstWidth = srcWidth;
             int dstHeight = srcHeight;
@@ -311,38 +315,73 @@ namespace Command.Services.Video
             dstHeight = Math.Max(2, dstHeight & ~1);
 
             int dstStride = dstWidth * 4;
-            var dst = new byte[dstStride * dstHeight];
+            int requiredBytes = dstStride * dstHeight;
+            byte[] dst = EnsureFrameBuffer(requiredBytes);
 
-            if (dstWidth == srcWidth && dstHeight == srcHeight)
+            byte* srcBase = (byte*)srcPtr;
+            fixed (byte* dstBase = dst)
             {
-                for (int y = 0; y < dstHeight; y++)
+                if (dstWidth == srcWidth && dstHeight == srcHeight)
                 {
-                    Marshal.Copy(IntPtr.Add(srcPtr, y * srcRowPitch), dst, y * dstStride, dstStride);
-                }
-            }
-            else
-            {
-                // Downscale rápido nearest/box por linha para manter 60 FPS sem alocação GDI.
-                var rowBuffer = new byte[srcWidth * 4];
-                for (int y = 0; y < dstHeight; y++)
-                {
-                    int srcY = (int)((long)y * srcHeight / dstHeight);
-                    Marshal.Copy(IntPtr.Add(srcPtr, srcY * srcRowPitch), rowBuffer, 0, rowBuffer.Length);
-                    int dstRowOffset = y * dstStride;
-                    for (int x = 0; x < dstWidth; x++)
+                    if (srcRowPitch == dstStride)
                     {
-                        int srcX = (int)((long)x * srcWidth / dstWidth) * 4;
-                        int dstX = dstRowOffset + (x * 4);
-                        dst[dstX] = rowBuffer[srcX];
-                        dst[dstX + 1] = rowBuffer[srcX + 1];
-                        dst[dstX + 2] = rowBuffer[srcX + 2];
-                        dst[dstX + 3] = 255;
+                        Buffer.MemoryCopy(srcBase, dstBase, requiredBytes, requiredBytes);
+                    }
+                    else
+                    {
+                        for (int y = 0; y < dstHeight; y++)
+                        {
+                            Buffer.MemoryCopy(srcBase + ((long)y * srcRowPitch), dstBase + ((long)y * dstStride), dstStride, dstStride);
+                        }
+                    }
+                }
+                else
+                {
+                    // Downscale rápido nearest/box por linha com LUT pré-computada sem alocação por frame.
+                    int[] xOffsets = EnsureScaleXOffsets(srcWidth, dstWidth);
+                    fixed (int* xLut = xOffsets)
+                    {
+                        for (int y = 0; y < dstHeight; y++)
+                        {
+                            int srcY = (int)((long)y * srcHeight / dstHeight);
+                            byte* srcRow = srcBase + ((long)srcY * srcRowPitch);
+                            uint* dstRow = (uint*)(dstBase + ((long)y * dstStride));
+                            for (int x = 0; x < dstWidth; x++)
+                            {
+                                dstRow[x] = (*(uint*)(srcRow + xLut[x])) | 0xFF000000u;
+                            }
+                        }
                     }
                 }
             }
 
             long timestampUs = (long)(_clock.Elapsed.TotalMilliseconds * 1000.0);
             return new RawVideoFrame(dst, dstWidth, dstHeight, dstStride, timestampUs);
+        }
+
+        private byte[] EnsureFrameBuffer(int requiredBytes)
+        {
+            if (_frameBuffer.Length < requiredBytes)
+            {
+                _frameBuffer = new byte[requiredBytes];
+            }
+            return _frameBuffer;
+        }
+
+        private int[] EnsureScaleXOffsets(int srcWidth, int dstWidth)
+        {
+            if (_scaleLutSrcWidth != srcWidth || _scaleLutDstWidth != dstWidth || _scaleXOffsets.Length < dstWidth)
+            {
+                var lut = _scaleXOffsets.Length >= dstWidth ? _scaleXOffsets : new int[dstWidth];
+                for (int x = 0; x < dstWidth; x++)
+                {
+                    lut[x] = (int)((long)x * srcWidth / dstWidth) * 4;
+                }
+                _scaleXOffsets = lut;
+                _scaleLutSrcWidth = srcWidth;
+                _scaleLutDstWidth = dstWidth;
+            }
+            return _scaleXOffsets;
         }
 
         private async Task<RawVideoFrame?> CaptureViaProviderFallbackAsync(
@@ -368,7 +407,7 @@ namespace Command.Services.Video
             try
             {
                 int stride = width * 4;
-                var buffer = new byte[stride * height];
+                var buffer = EnsureFrameBuffer(stride * height);
                 for (int y = 0; y < height; y++)
                 {
                     Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), buffer, y * stride, stride);

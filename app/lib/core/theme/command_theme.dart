@@ -65,7 +65,10 @@ class CommandTheme extends ThemeExtension<CommandTheme> {
   }
 
   /// Deriva tokens coerentes a partir de um [ColorScheme] quando a extensão não está registrada.
-  factory CommandTheme.fromScheme(ColorScheme scheme) {
+  factory CommandTheme.fromScheme(
+    ColorScheme scheme, {
+    Color? referenceSurface,
+  }) {
     final dark = scheme.brightness == Brightness.dark;
     final surface = dark
         ? scheme.surfaceContainer
@@ -73,34 +76,67 @@ class CommandTheme extends ThemeExtension<CommandTheme> {
     final elevated = dark
         ? scheme.surfaceContainerHigh
         : scheme.surfaceContainerLow;
-    final muted = scheme.onSurfaceVariant;
-    final referenceSurface = dark
-        ? (surface.computeLuminance() >= elevated.computeLuminance()
-              ? surface
-              : elevated)
-        : (surface.computeLuminance() <= elevated.computeLuminance()
-              ? surface
-              : elevated);
-    final inputHint = ensureMinContrast(
-      Color.alphaBlend(muted.withValues(alpha: 0.70), referenceSurface),
-      referenceSurface,
+    final refSurface =
+        referenceSurface ??
+        (dark
+            ? [
+                scheme.surface,
+                scheme.surfaceContainerLow,
+                scheme.surfaceContainerHighest,
+                surface,
+                elevated,
+              ].reduce(
+                (a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b,
+              )
+            : [
+                scheme.surface,
+                scheme.surfaceContainerLow,
+                scheme.surfaceContainerHighest,
+                surface,
+                elevated,
+              ].reduce(
+                (a, b) => a.computeLuminance() <= b.computeLuminance() ? a : b,
+              ));
+
+    Color ensureText(Color seed) => ensureMinContrast(
+      seed,
+      refSurface,
       minRatio: kWcagMinNormalTextContrast,
     );
-    final staleIndicator = ensureMinContrast(
-      Color.alphaBlend(muted.withValues(alpha: 0.55), referenceSurface),
-      referenceSurface,
-      minRatio: kWcagMinNonTextContrast,
+
+    Color ensureNonText(Color seed) =>
+        ensureMinContrast(seed, refSurface, minRatio: kWcagMinNonTextContrast);
+
+    final muted = ensureText(scheme.onSurfaceVariant);
+    final inputHint = ensureText(
+      Color.alphaBlend(
+        scheme.onSurfaceVariant.withValues(alpha: 0.70),
+        refSurface,
+      ),
     );
+    final staleIndicator = ensureNonText(
+      Color.alphaBlend(
+        scheme.onSurfaceVariant.withValues(alpha: 0.55),
+        refSurface,
+      ),
+    );
+
     return CommandTheme(
       surface: surface,
       elevated: elevated,
-      border: scheme.outlineVariant,
+      border: ensureNonText(scheme.outlineVariant),
       muted: muted,
       inputHint: inputHint,
       staleIndicator: staleIndicator,
-      success: dark ? const Color(0xFF34D5A0) : const Color(0xFF006C49),
-      warning: dark ? const Color(0xFFF0B65F) : const Color(0xFF9A6100),
-      danger: dark ? const Color(0xFFF87171) : const Color(0xFFBA1A1A),
+      success: ensureText(
+        dark ? const Color(0xFF34D5A0) : const Color(0xFF006C49),
+      ),
+      warning: ensureText(
+        dark ? const Color(0xFFF0B65F) : const Color(0xFF9A6100),
+      ),
+      danger: ensureText(
+        dark ? const Color(0xFFF87171) : const Color(0xFFBA1A1A),
+      ),
       telemetryStyle: const TextStyle(
         fontFamily: kTelemetryFontFamily,
         fontWeight: FontWeight.w500,

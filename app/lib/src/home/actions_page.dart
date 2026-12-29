@@ -250,6 +250,9 @@ class _ActionsPageState extends State<ActionsPage>
         final targetPc = overviewController.targetPc;
         final activePc = overviewController.currentPc;
 
+        final showPcSwitcher =
+            targetPc != null || overviewController.savedPcs.isNotEmpty;
+
         return Scaffold(
           floatingActionButton: FullscreenToggleFab(
             isFullscreen: widget.isFullscreen,
@@ -258,17 +261,17 @@ class _ActionsPageState extends State<ActionsPage>
           appBar: widget.isFullscreen
               ? null
               : AppBar(
+                  toolbarHeight: showPcSwitcher ? 80 : null,
                   title: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(tr('Ações')),
-                      if (targetPc != null ||
-                          overviewController.savedPcs.isNotEmpty)
+                      if (showPcSwitcher)
                         AccessibleSurface(
                           key: const ValueKey('actions_pc_switcher_button'),
-                          minWidth: 24,
-                          minHeight: 24,
+                          minWidth: 48,
+                          minHeight: 48,
                           alignment: Alignment.centerLeft,
                           borderRadius: BorderRadius.circular(8),
                           enableInkSplash: true,

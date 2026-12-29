@@ -636,52 +636,50 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
       onTap: () => _openRoutineDetails(routine),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    routine.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: colors.foreground,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '$stepLabel · $badgeLabel',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isBound ? accent : colors.muted,
-                      fontSize: 12,
-                      fontWeight: isBound ? FontWeight.w500 : FontWeight.normal,
-                    ),
-                  ),
-                  if (routine.description.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      routine.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: colors.muted, fontSize: 12),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!isBound)
-                  IconButton(
+                Text(
+                  routine.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.foreground,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '$stepLabel · $badgeLabel',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isBound ? accent : colors.muted,
+                    fontSize: 12,
+                    fontWeight: isBound ? FontWeight.w500 : FontWeight.normal,
+                  ),
+                ),
+                if (routine.description.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    routine.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: colors.muted, fontSize: 12),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (!isBound) ...[
+                  AccessibleIconButton(
                     key: Key('btn_bind_routine_${routine.id}'),
                     icon: Icon(
                       Icons.push_pin_outlined,
@@ -689,15 +687,11 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                       color: colors.muted,
                     ),
                     tooltip: tr('Fixar como Atalho Android'),
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
-                    ),
-                    padding: EdgeInsets.zero,
                     onPressed: isRunning ? null : () => _bindRoutine(routine),
                   ),
-                IconButton(
+                  const SizedBox(width: 4),
+                ],
+                AccessibleIconButton(
                   key: Key('btn_edit_routine_${routine.id}'),
                   icon: Icon(
                     Icons.edit_outlined,
@@ -705,16 +699,11 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                     color: colors.muted,
                   ),
                   tooltip: tr('Editar {name}', {'name': routine.name}),
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 36,
-                  ),
-                  padding: EdgeInsets.zero,
                   onPressed: isRunning ? null : () => _openBuilder(routine),
                 ),
-                if (!routine.isPreset)
-                  IconButton(
+                if (!routine.isPreset) ...[
+                  const SizedBox(width: 4),
+                  AccessibleIconButton(
                     key: Key('btn_delete_routine_${routine.id}'),
                     icon: Icon(
                       Icons.delete_outline,
@@ -722,15 +711,10 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                       color: errorColor,
                     ),
                     tooltip: tr('Excluir {name}', {'name': routine.name}),
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
-                    ),
-                    padding: EdgeInsets.zero,
                     onPressed: isRunning ? null : () => _deleteRoutine(routine),
                   ),
-                const SizedBox(width: 4),
+                ],
+                const Spacer(),
                 _buildExecuteButton(
                   routine,
                   isBound: isBound,
@@ -775,9 +759,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
         style: FilledButton.styleFrom(
           backgroundColor: scheme.primaryContainer,
           foregroundColor: scheme.onPrimaryContainer,
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          minimumSize: const Size(0, 36),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          minimumSize: const Size(0, 48),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(999),
           ),
@@ -796,9 +779,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
       style: OutlinedButton.styleFrom(
         foregroundColor: accent,
         side: BorderSide(color: colors.border),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-        minimumSize: const Size(0, 36),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        minimumSize: const Size(0, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
       onPressed: isRunning ? null : () => _executeRoutine(routine),

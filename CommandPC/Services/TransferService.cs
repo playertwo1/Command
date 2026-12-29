@@ -166,6 +166,11 @@ namespace Command.Services
             string requestingDeviceId) =>
             _outboundFiles.PrepareArchiveDownload(rootId, relativePaths, requestingDeviceId);
 
+        public Task<Stream> BuildArchiveStreamAsync(
+            ArchiveDownloadPlanResult plan,
+            CancellationToken cancellationToken = default) =>
+            _outboundFiles.BuildArchiveStreamAsync(plan, cancellationToken);
+
         public Task WriteArchiveAsync(
             ArchiveDownloadPlanResult plan,
             Stream outputStream,

@@ -67,7 +67,6 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final colors = CommandColors.of(context);
     final selected = _games.where((g) => g.$1 == _appId).firstOrNull;
     final visible = _games
@@ -106,7 +105,13 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
             semanticsLabel: tr('Carregando...'),
           )
         else if (_error != null)
-          Text(_error!, style: TextStyle(color: muted))
+          StatusBanner(
+            tone: StatusBannerTone.error,
+            icon: Icons.error_outline,
+            liveRegion: true,
+            announcement: _error!,
+            child: Text(_error!),
+          )
         else ...[
           if (_games.length > 8)
             Padding(

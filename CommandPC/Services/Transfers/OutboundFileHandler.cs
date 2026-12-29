@@ -413,26 +413,64 @@ namespace Command.Services.Transfers
                 TotalUncompressedBytes: totalBytes);
         }
 
+        public async Task<Stream> BuildArchiveStreamAsync(
+            ArchiveDownloadPlanResult plan,
+            CancellationToken cancellationToken = default)
+        {
+            var tempFilePath = Path.Combine(
+                Path.GetTempPath(),
+                $"command-archive-{Guid.NewGuid():N}.zip");
+            FileStream? tempStream = null;
+            try
+            {
+                tempStream = new FileStream(
+                    tempFilePath,
+                    FileMode.CreateNew,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    bufferSize: 64 * 1024,
+                    options: FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+
+                using (var archive = new ZipArchive(tempStream, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    foreach (var entry in plan.Entries)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var zipEntry = archive.CreateEntry(entry.EntryName, CompressionLevel.Fastest);
+                        await using var entryStream = zipEntry.Open();
+                        await using var fs = new FileStream(
+                            entry.FullPath,
+                            FileMode.Open,
+                            FileAccess.Read,
+                            FileShare.Read,
+                            bufferSize: 64 * 1024,
+                            useAsync: true);
+                        await fs.CopyToAsync(entryStream, 64 * 1024, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                await tempStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                tempStream.Position = 0;
+                var result = tempStream;
+                tempStream = null;
+                return result;
+            }
+            finally
+            {
+                if (tempStream != null)
+                {
+                    await tempStream.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+        }
+
         public async Task WriteArchiveAsync(
             ArchiveDownloadPlanResult plan,
             Stream outputStream,
             CancellationToken cancellationToken = default)
         {
-            using var archive = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true);
-            foreach (var entry in plan.Entries)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var zipEntry = archive.CreateEntry(entry.EntryName, CompressionLevel.Fastest);
-                await using var entryStream = zipEntry.Open();
-                await using var fs = new FileStream(
-                    entry.FullPath,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.Read,
-                    bufferSize: 64 * 1024,
-                    useAsync: true);
-                await fs.CopyToAsync(entryStream, 64 * 1024, cancellationToken).ConfigureAwait(false);
-            }
+            await using var archiveStream = await BuildArchiveStreamAsync(plan, cancellationToken).ConfigureAwait(false);
+            await archiveStream.CopyToAsync(outputStream, 64 * 1024, cancellationToken).ConfigureAwait(false);
         }
 
         private static string? CollectDirectoryEntries(

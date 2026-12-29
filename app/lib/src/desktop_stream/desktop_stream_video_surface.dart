@@ -51,29 +51,33 @@ class DesktopStreamVideoSurface extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   sizedTexture,
-                  Container(
-                    color: colors.scrim,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.lock_outline,
-                          color: colors.onScrim,
-                          size: 28,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          sessionMessage,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
+                  AccessibleStatusRegion(
+                    announcement: sessionMessage,
+                    assertiveness: Assertiveness.assertive,
+                    child: Container(
+                      color: colors.scrim,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.lock_outline,
                             color: colors.onScrim,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            size: 28,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                          Text(
+                            sessionMessage,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: colors.onScrim,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

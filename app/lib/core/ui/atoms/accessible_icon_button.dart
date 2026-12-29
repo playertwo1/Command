@@ -63,7 +63,7 @@ class AccessibleIconButton extends StatelessWidget {
          'AccessibleIconButton requires a non-empty tooltip.',
        );
 
-  static const double minTargetSize = 24.0;
+  static const double minTargetSize = kMinInteractiveDimension;
 
   static BoxConstraints? _normalizeConstraints(BoxConstraints? raw) {
     if (raw == null) return null;

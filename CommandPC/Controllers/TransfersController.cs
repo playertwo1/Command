@@ -549,14 +549,12 @@ namespace Command.Controllers
                 };
             }
 
-            Response.ContentType = "application/zip";
-            Response.Headers["Content-Disposition"] = $"attachment; filename=\"{plan.ArchiveFileName}\"";
+            var archiveStream = await _transferService.BuildArchiveStreamAsync(plan, HttpContext.RequestAborted);
             Response.Headers["X-Archive-File-Count"] = plan.Entries.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Response.Headers["X-Archive-Skipped-Symlinks"] = plan.SkippedSymlinks.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Response.Headers["X-Archive-Skipped-Blocked"] = plan.SkippedBlocked.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-            await _transferService.WriteArchiveAsync(plan, Response.Body, HttpContext.RequestAborted);
-            return new EmptyResult();
+            return File(archiveStream, "application/zip", plan.ArchiveFileName);
         }
 
         /// <summary>

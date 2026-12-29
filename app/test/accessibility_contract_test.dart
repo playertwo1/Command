@@ -305,6 +305,16 @@ void main() {
               '$filePath:${call.line} $widgetName uses empty BoxConstraints()',
             );
           }
+          for (final match in minTargetDimPattern.allMatches(bcCall.snippet)) {
+            final dimName = match.group(1)!;
+            final rawValue = match.group(2)!;
+            final value = double.tryParse(rawValue);
+            if (value != null && value < 48) {
+              violations.add(
+                '$filePath:${call.line} $widgetName BoxConstraints $dimName $rawValue < 48',
+              );
+            }
+          }
         }
       }
     }
@@ -1493,6 +1503,91 @@ class GoodSheet {
           syntheticValidSheet,
           'lib/src/good_sheet.dart',
         ),
+        isEmpty,
+      );
+    },
+  );
+
+  List<String> findBareDynamicStatusText(String source, String filePath) {
+    final violations = <String>[];
+    final liveRanges = <({int start, int end})>[
+      for (final call in findWidgetCalls(source, 'StatusBanner'))
+        if (RegExp(r'\bliveRegion\s*:\s*true\b').hasMatch(call.snippet))
+          (start: call.start, end: call.end),
+      for (final call in findWidgetCalls(source, 'AccessibleStatusRegion'))
+        (start: call.start, end: call.end),
+      for (final call in findWidgetCalls(source, 'SectionStateView'))
+        (start: call.start, end: call.end),
+      for (final call in findWidgetCalls(source, 'SnackBar'))
+        (start: call.start, end: call.end),
+    ];
+    bool inLive(int start, int end) =>
+        liveRanges.any((r) => start >= r.start && end <= r.end);
+
+    final dynamicStatusPattern = RegExp(
+      r'Text\s*\(\s*(?:_(?:validation)?[Ee]rror|_[Ss]tatusMessage|storeError|sessionStateMessage|sessionMessage)!?\b',
+    );
+    for (final call in findWidgetCalls(source, 'Text')) {
+      if (dynamicStatusPattern.hasMatch(call.snippet) &&
+          !inLive(call.start, call.end)) {
+        violations.add(
+          '$filePath:${call.line} bare dynamic status/error Text outside AccessibleStatusRegion/StatusBanner(liveRegion: true)/SectionStateView/SnackBar',
+        );
+      }
+    }
+    return violations;
+  }
+
+  test(
+    'Repo-wide live-region contract: dynamic status/error Text under lib/src/ must use live-region primitives',
+    () {
+      // Narrow, documented allowlist for non-live error text inside static dialogs/legacy widgets if any.
+      const allowlistedFiles = <String>{};
+
+      final srcDir = Directory('lib/src');
+      final violations = <String>[];
+      for (final entity in srcDir.listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final normalized = entity.path.replaceAll('\\', '/');
+        if (allowlistedFiles.contains(normalized)) continue;
+        final source = entity.readAsStringSync();
+        violations.addAll(findBareDynamicStatusText(source, normalized));
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+
+      const syntheticViolating = '''
+class BadStatusView {
+  String? _error;
+  String? _statusMessage;
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Text(_error!),
+      Text(_statusMessage!),
+      Text(storeError),
+      Text(sessionMessage),
+    ]);
+  }
+}
+''';
+      const syntheticValid = '''
+class GoodStatusView {
+  String? _error;
+  String? _statusMessage;
+  Widget build(BuildContext context) {
+    return Column(children: [
+      StatusBanner(liveRegion: true, child: Text(_error!)),
+      AccessibleStatusRegion(announcement: _statusMessage!, child: Text(_statusMessage!)),
+      SnackBar(content: Text(storeError)),
+    ]);
+  }
+}
+''';
+      expect(
+        findBareDynamicStatusText(syntheticViolating, 'lib/src/bad.dart'),
+        hasLength(4),
+      );
+      expect(
+        findBareDynamicStatusText(syntheticValid, 'lib/src/good.dart'),
         isEmpty,
       );
     },

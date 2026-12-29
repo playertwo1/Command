@@ -5,13 +5,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../buttons/button_icons.dart';
 import '../../buttons/button_look.dart';
 import '../../buttons/colors.dart';
-import 'icon_picker_primitives.dart';
-import 'unified_icon_picker_dialog.dart';
-
-export 'unified_icon_picker_dialog.dart';
 
 /// PNG, JPG, GIF animado ou SVG. Acima de 512 KiB devolve null.
 Future<String?> pickButtonImage() async {
@@ -26,84 +21,6 @@ Future<String?> pickButtonImage() async {
   final kind = buttonImageKind(bytes);
   if (kind == ButtonImageKind.raster && bytes.length > 256 * 1024) return null;
   return base64Encode(bytes);
-}
-
-/// Grade com os ícones embutidos; o primeiro quadrado é "sem ícone".
-class IconGrid extends StatelessWidget {
-  final String? selected;
-  final ValueChanged<String?> onSelect;
-  final ValueChanged<String>? onSelectBase64;
-  final double spacing;
-
-  const IconGrid({
-    super.key,
-    required this.selected,
-    required this.onSelect,
-    this.onSelectBase64,
-    this.spacing = 12,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    Widget option(String? name) {
-      final isSelected = selected == name;
-      final label = name == null
-          ? tr('Sem ícone')
-          : tr('Ícone {name}', {'name': buttonIconLabel(name)});
-      return IconPickerTile(
-        selected: isSelected,
-        semanticLabel: label,
-        tooltip: label,
-        size: 40,
-        borderRadius: 4,
-        onTap: () => onSelect(name),
-        child: name == null
-            ? Icon(Icons.block, color: scheme.onSurfaceVariant)
-            : Icon(buttonIconData(name), color: scheme.onSurface),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            option(null),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.search, size: 16),
-              label: Text(tr('Biblioteca de ícones')),
-              onPressed: () async {
-                final picked = await UnifiedIconPickerDialog.show(
-                  context,
-                  selectedIconName: selected,
-                );
-                if (picked == null) return;
-                if (picked.iconBase64 != null && onSelectBase64 != null) {
-                  onSelectBase64!(picked.iconBase64!);
-                } else {
-                  onSelect(picked.iconName);
-                }
-              },
-            ),
-          ],
-        ),
-        for (final entry in iconCategories.entries) ...[
-          const SizedBox(height: 8),
-          IconPickerSectionHeader(title: tr(entry.key)),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: spacing,
-            runSpacing: spacing,
-            children: entry.value.map(option).toList(),
-          ),
-        ],
-      ],
-    );
-  }
 }
 
 /// Prévia de uma imagem escolhida para o botão, com o "remover".

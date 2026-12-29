@@ -13,6 +13,7 @@ class HomeAudioMixerCoordinator {
   late final inputs = signal<List<MixerEntity>>([]);
   late final defaultOutputId = signal<String?>(null);
   late final defaultInputId = signal<String?>(null);
+  late final pendingDefaultDeviceId = signal<String?>(null);
   late final isLoading = signal(false);
   late final error = signal<String?>(null);
 
@@ -60,23 +61,31 @@ class HomeAudioMixerCoordinator {
     }
   }
 
-  Future<void> setDefaultDevice(String id) async {
+  Future<bool> setDefaultDevice(String id) async {
+    if (pendingDefaultDeviceId.value != null) return false;
+    pendingDefaultDeviceId.value = id;
     try {
       final defaults = await _client.setDefaultDevice(id);
       _applyDefaultDevices(defaults);
+      _commandError.value = null;
+      return true;
     } catch (e) {
-      error.value = e.toString();
+      _commandError.value = friendlyPcError(e);
       debugPrint('DEBUG ERROR (set default device): $e');
+      return false;
+    } finally {
+      pendingDefaultDeviceId.value = null;
     }
   }
 
   Future<bool> setAppOutputDevice(int pid, String? deviceId) async {
     try {
       await _client.setAppOutputDevice(pid, deviceId);
+      _commandError.value = null;
       await fetchOutputs();
       return true;
     } catch (e) {
-      error.value = e.toString();
+      _commandError.value = friendlyPcError(e);
       debugPrint('DEBUG ERROR (set app output device): $e');
       return false;
     }
